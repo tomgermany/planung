@@ -125,6 +125,22 @@ async function getCurrentUser() {
     }
 }
 
+
+/**
+ * Ändert das Passwort des angemeldeten Kontos über den geschützten API-Endpunkt.
+ *
+ * @param {string} currentPassword Bisheriges Passwort.
+ * @param {string} newPassword Neues Passwort.
+ * @returns {Promise<void>} Wird nach erfolgreicher Speicherung abgeschlossen.
+ */
+async function updatePassword(currentPassword, newPassword) {
+    const payload = await apiRequest('auth/change-password', {
+        method: 'POST',
+        body: { current_password: currentPassword, new_password: newPassword }
+    });
+    csrfToken = payload.csrf_token;
+}
+
 /**
  * Verknüpft Anmelde- und Abmeldeformular und startet die Sitzungsprüfung.
  *
