@@ -1,0 +1,54 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+    calculateDayCoverage,
+    calculateShiftDuration,
+    createShiftInterval,
+    isValidTime,
+    timeToMinutes
+} from '../public/assets/js/domain.js';
+
+/** Prüft Zeitformat und Umrechnung in Minuten. */
+test('Uhrzeiten werden validiert und umgerechnet', () => {
+    assert.equal(isValidTime('06:30'), true);
+    assert.equal(isValidTime('24:00'), false);
+    assert.equal(timeToMinutes('06:30'), 390);
+});
+
+/** Prüft reguläre Dienste, Nachtdienste und identische Anfangs-/Endzeiten. */
+test('Dienstlänge berücksichtigt Mitternacht', () => {
+    assert.equal(calculateShiftDuration('06:00', '14:00'), 480);
+    assert.equal(calculateShiftDuration('22:00', '06:00'), 480);
+    assert.throws(() => calculateShiftDuration('08:00', '08:00'), RangeError);
+});
+
+/** Prüft die Zuordnung des Dienstendes zum Folgetag. */
+test('Nachtdienst endet am Folgetag', () => {
+    const interval = createShiftInterval({ date: '2026-12-04', start: '22:00', end: '06:00' });
+    assert.equal(interval.start.getDate(), 4);
+    assert.equal(interval.end.getDate(), 5);
+});
+
+/** Prüft, dass ein Nachtdienst vom Vortag die Zeit nach Mitternacht abdeckt. */
+test('Besetzungsprüfung berücksichtigt Nachtdienst vom Vortag', () => {
+    const shifts = [
+        { date: '2026-12-03', start: '22:00', end: '06:00' },
+        { date: '2026-12-04', start: '06:00', end: '22:00' },
+        { date: '2026-12-04', start: '22:00', end: '06:00' }
+    ];
+    const result = calculateDayCoverage('2026-12-04', shifts);
+    assert.equal(result.coveredMinutes, 1440);
+    assert.equal(result.uncoveredMinutes, 0);
+});
+
+/** Prüft die minutengenaue Ermittlung einer einzelnen Besetzungslücke. */
+test('Besetzungsprüfung ermittelt die genaue Lückenzeit', () => {
+    const shifts = [
+        { date: '2026-12-03', start: '22:00', end: '06:00' },
+        { date: '2026-12-04', start: '06:00', end: '14:00' },
+        { date: '2026-12-04', start: '15:30', end: '22:00' },
+        { date: '2026-12-04', start: '22:00', end: '06:00' }
+    ];
+    const result = calculateDayCoverage('2026-12-04', shifts);
+    assert.equal(result.uncoveredMinutes, 90);
+});
