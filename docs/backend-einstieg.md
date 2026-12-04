@@ -39,17 +39,13 @@ Umgebungsvariablen haben Vorrang vor den Werten aus der lokalen Datei. Zugangsda
 
 ## 5. Erstes Teamleiterkonto
 
-Das Skript bin/create-first-team.php ist ausschließlich für die Kommandozeile bestimmt. Es legt nur dann ein Konto an, wenn die Benutzertabelle noch leer ist. Das Passwort wird mit Argon2id gehasht; ein unsicherer Fallback ist nicht vorgesehen.
+Für Shared Hosting ohne SSH steht public/setup.php als geschützte browserbasierte Ersteinrichtung zur Verfügung. Die lokale config.local.php muss dafür außerhalb von public/ liegen und zusätzlich einen zufälligen installer_key mit mindestens 64 Zeichen enthalten. Der Schlüssel darf nicht in Git eingecheckt oder über das Chatfenster geteilt werden.
 
-Benötigte zusätzliche Umgebungsvariablen:
+Die Installationsseite ist ausschließlich über HTTPS erreichbar. Sie prüft CSRF-Token, Installationsschlüssel und Argon2id in der tatsächlichen PHP-FPM-Umgebung. Sie legt Team, Benutzerkonto, Mitgliedschaft und die Rollen employee sowie team_lead in einer Transaktion an. Ein MySQL-Advisory-Lock schützt vor parallelen Erstinstallationen. Sobald Benutzer oder Teams vorhanden sind, wird die Einrichtung verweigert. Nach erfolgreicher Einrichtung ist installer_key aus config.local.php zu entfernen.
 
-- APP_BOOTSTRAP_EMAIL
-- APP_BOOTSTRAP_NAME
-- APP_BOOTSTRAP_PASSWORD
-- APP_BOOTSTRAP_TEAM
+Das Passwort muss mindestens 14 Zeichen lang sein. Es wird ausschließlich mit Argon2id gespeichert; ein unsicherer Fallback ist nicht vorgesehen.
 
-Das Passwort muss mindestens 14 Zeichen lang sein. Bei der Ausführung über SSH das Passwort verdeckt einlesen und nicht direkt als Teil eines Shell-Befehls eingeben, damit es nicht in der Shell-Historie landet. Nach der einmaligen Ausführung sind die Bootstrap-Variablen zu entfernen. Das Skript darf nicht als Web-Endpunkt eingebunden werden.
-
+Das Skript bin/create-first-team.php bleibt als Alternative für Server mit SSH-/CLI-Zugang erhalten. Es nimmt die Werte APP_BOOTSTRAP_EMAIL, APP_BOOTSTRAP_NAME, APP_BOOTSTRAP_PASSWORD und APP_BOOTSTRAP_TEAM aus Umgebungsvariablen entgegen und ist ausschließlich für die Kommandozeile bestimmt.
 ## 6. Aktuelle API-Endpunkte
 
 Alle Endpunkte liegen unter /api/v1/.
