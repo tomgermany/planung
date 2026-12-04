@@ -13,13 +13,14 @@ Webanwendung zur teamweiten Dienstplanung mit späterer Unterstützung für Andr
 
 ## Aktueller Stand: Working Model
 
-Der Branch working-model enthält einen lauffähigen Entwicklungsprototyp mit PHP-Anmeldung und MySQL-Kontenverwaltung. Der Branch working-model-manitu ergänzt eine für manitu Shared Hosting geeignete lokale Datenbankkonfiguration und eine Installationsanleitung.
+Der Branch working-model enthält einen lauffähigen Entwicklungsprototyp mit PHP-Anmeldung und MySQL-Kontenverwaltung. Der Branch working-model-manitu ergänzt eine für manitu Shared Hosting geeignete lokale Datenbankkonfiguration, eine geschützte browserbasierte Ersteinrichtung und eine Installationsanleitung.
 
 Enthalten sind:
 - Anmelde- und Abmeldeoberfläche mit serverseitiger PHP-Sitzung;
 - Passwortspeicherung mit Argon2id sowie eigene Passwortänderung;
 - CSRF-Schutz für schreibende API-Anfragen;
 - Teams, Mitgliedschaften und mehrere teambezogene Rollen;
+- geschützte einmalige Ersteinrichtung des ersten Teams und Teamleiterkontos ohne SSH;
 - Teamleiteroberfläche zum Anlegen weiterer Mitarbeiterkonten;
 - Vergabe der zusätzlichen Teamleiterrolle an mehrere Personen;
 - responsive Dienstplan-Demo mit acht synthetischen Mitarbeitern;
@@ -38,7 +39,7 @@ Der Sollwert in der Demo ist ein rechnerischer Richtwert auf Basis von Wochenstu
 
 Die Voraussetzungen, Datenbanktabellen, Konfigurationswege und Schritte zum einmaligen Anlegen des ersten Teamleiterkontos stehen in der Dokumentation zum PHP-Backend.
 
-Für die Installation auf manitu siehe docs/manitu-installation.md. Das Webroot soll auf public/ zeigen. Der Hoster muss PHP mit PDO-MySQL und Argon2id bereitstellen; der CLI-Zugang ist für das einmalige Bootstrap erforderlich.
+Für die Installation auf manitu siehe docs/manitu-installation.md. Das Webroot soll auf public/ zeigen. Der Hoster muss PHP mit PDO-MySQL und Argon2id bereitstellen. Für die browserbasierte Ersteinrichtung ist kein SSH-/CLI-Zugang erforderlich.
 
 ## Entwicklungsgrundsätze
 
