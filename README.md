@@ -8,31 +8,46 @@ Webanwendung zur teamweiten Dienstplanung mit späterer Unterstützung für Andr
 - PHP 8.2 oder neuer als Backend
 - MySQL 8.0 oder kompatibles MariaDB
 - REST-API über HTTPS
-- Web Crypto API für die geplante clientseitige Verschlüsselung
+- Web Crypto API als vorgesehene Grundlage für die spätere clientseitige Verschlüsselung
 - Kein Node.js auf dem Webserver erforderlich
 
-## Projektstatus
+## Aktueller Stand: Working Model
 
-Das Projekt befindet sich im Architektur- und Prototyping-Stadium. Fachliches Anforderungskonzept, Sicherheitsarchitektur und technische Architektur liegen unter `docs/`.
+Der Branch `working-model` enthält einen lauffähigen Entwicklungsprototyp mit PHP-Anmeldung und MySQL-Kontenverwaltung.
 
-Der aktuelle Arbeitsstand umfasst:
-- eine responsive Dienstplan-Demo mit lokalen synthetischen Daten;
-- Berechnung von Dienstdauern und Nachtdiensten;
-- Prüfung der täglichen Mindestbesetzung;
-- Erkennung zeitlicher Überschneidungen eines Mitarbeiters;
-- PHP-API-Grundlage mit Anmeldung, Sitzung und CSRF-Schutz;
-- MySQL-Schema für Teams, Benutzerkonten und mehrere Rollen pro Team;
-- einmaliges CLI-Bootstrap für das erste Teamleiterkonto.
+Enthalten sind:
+- Anmelde- und Abmeldeoberfläche mit serverseitiger PHP-Sitzung;
+- Passwortspeicherung mit Argon2id sowie eigene Passwortänderung;
+- CSRF-Schutz für schreibende API-Anfragen;
+- Teams, Mitgliedschaften und mehrere teambezogene Rollen;
+- Teamleiteroberfläche zum Anlegen weiterer Mitarbeiterkonten;
+- Vergabe der zusätzlichen Teamleiterrolle an mehrere Personen;
+- responsive Dienstplan-Demo mit acht synthetischen Mitarbeitern;
+- Monatsnavigation und Dienst eintragen/löschen;
+- Nachtdienste über Mitternacht;
+- Verhinderung zeitlicher Überschneidungen derselben Person;
+- minutengenaue Prüfung der täglichen Mindestbesetzung;
+- Monatsstundenübersicht je Mitarbeiter mit Wochenarbeitszeit und Soll-Richtwert;
+- automatisierte JavaScript-Tests und PHP-/JavaScript-Syntaxprüfungen in GitHub Actions.
 
-**Wichtig:** Die Anwendung ist noch nicht produktiv freigegeben. Bis zur vollständigen Umsetzung und Prüfung der Schlüsselverwaltung, Autorisierung, Protokollierung und verschlüsselten Datenspeicherung ausschließlich synthetische Testdaten verwenden.
+**Wichtig:** Die Konten und Rollen werden in MySQL gespeichert. Die Dienstplandaten der Demo bleiben dagegen synthetische Beispieldaten in `localStorage` des jeweiligen Browsers. Sie werden noch nicht zwischen Benutzern synchronisiert und sind nicht clientseitig verschlüsselt. Das Working Model ist daher ausdrücklich nicht für echte Mitarbeiter- oder Dienstplandaten freigegeben.
+
+Der Sollwert in der Demo ist ein rechnerischer Richtwert auf Basis von Wochenstunden × 52 / 12. Feiertage, individuelle Vertragsregeln, Urlaub und arbeitsrechtliche Sonderfälle werden noch nicht berücksichtigt.
+
+## Einrichtung
+
+Die Voraussetzungen, Datenbanktabellen, Umgebungsvariablen und Schritte zum einmaligen Anlegen des ersten Teamleiterkontos stehen in [Backend-Einstieg](docs/backend-einstieg.md).
+
+Das Webroot soll auf `public/` zeigen. Falls der Hoster das nicht zulässt, muss die Apache-Konfiguration aus der Repository-Wurzel ausdrücklich geprüft werden. Der Hoster muss PHP mit PDO-MySQL und Argon2id bereitstellen.
 
 ## Entwicklungsgrundsätze
 
 - `main` bleibt stabil; neue Arbeiten erfolgen in Branches und Pull Requests.
 - Jede selbst entwickelte Funktion erhält einen ausführlichen deutschen Kommentar.
-- Fachliche Berechnungen werden getrennt von der Darstellung implementiert und getestet.
+- Fachliche Berechnungen liegen getrennt von der Darstellung und werden automatisiert getestet.
 - Keine selbst entwickelten kryptografischen Verfahren.
 - Serverseitige Berechtigungsprüfung ist verpflichtend; die Oberfläche allein ist keine Zugriffskontrolle.
+- Ausschließlich synthetische Testdaten, bis Verschlüsselung und Sicherheitskonzept umgesetzt und unabhängig geprüft sind.
 
 ## Dokumentation
 
