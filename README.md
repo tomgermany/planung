@@ -23,8 +23,9 @@ Enthalten sind:
 - geschützte einmalige Ersteinrichtung des ersten Teams und Teamleiterkontos ohne SSH;
 - Teamleiteroberfläche zum Anlegen weiterer Mitarbeiterkonten;
 - Vergabe der zusätzlichen Teamleiterrolle an mehrere Personen;
-- responsive Dienstplan-Demo mit acht synthetischen Mitarbeitern;
-- Monatsnavigation und Dienst eintragen/löschen;
+- responsive Dienstplan-Demo mit acht synthetischen Mitarbeitern und kalenderbasierter Monatsansicht;
+- Monatsnavigation sowie Dienste direkt im Kalender eintragen/löschen;
+- separate kalenderbasierte Besetzungsprüfung mit rot markierten Fehlzeiten;
 - Nachtdienste über Mitternacht;
 - Verhinderung zeitlicher Überschneidungen derselben Person;
 - minutengenaue Prüfung der täglichen Mindestbesetzung;
