@@ -1,3 +1,4 @@
+import { initializeAuth } from './auth.js';
 import { calculateDayCoverage, calculateShiftDuration, compareShifts, shiftsOverlap, toDateKey } from './domain.js';
 
 const STORAGE_KEY = 'dienstplanung-prototyp-v1';
@@ -368,4 +369,4 @@ function initializeApplication() {
     renderApp();
 }
 
-initializeApplication();
+initializeAuth(initializeApplication);
