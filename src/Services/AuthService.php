@@ -119,4 +119,46 @@ final class AuthService
             'teams' => $this->getUserTeams((int) $user['id']),
         ];
     }
+
+    /**
+     * Ändert das Passwort eines bestehenden Kontos nach Prüfung des bisherigen Passworts.
+     *
+     * @param int $userId ID des angemeldeten Benutzers.
+     * @param string $currentPassword Bisheriges Passwort.
+     * @param string $newPassword Neues Passwort mit mindestens 14 Zeichen.
+     * @return bool True bei erfolgreicher Änderung, false bei falschem bisherigen Passwort.
+     */
+    public function changePassword(int $userId, string $currentPassword, string $newPassword): bool
+    {
+        if (strlen($newPassword) < 14 || strlen($newPassword) > 1024) {
+            throw new \\RuntimeException('Das neue Passwort muss mindestens 14 Zeichen lang sein.');
+        }
+        if (!defined('PASSWORD_ARGON2ID')) {
+            throw new \\RuntimeException('Diese PHP-Installation unterstützt Argon2id nicht.');
+        }
+
+        $statement = $this->database->prepare(
+            'SELECT password_hash FROM users WHERE id = :user_id AND is_active = 1 LIMIT 1'
+        );
+        $statement->execute(['user_id' => $userId]);
+        $currentHash = $statement->fetchColumn();
+
+        if (!is_string($currentHash) || !password_verify($currentPassword, $currentHash)) {
+            return false;
+        }
+
+        $newHash = password_hash($newPassword, PASSWORD_ARGON2ID);
+        if (!is_string($newHash)) {
+            throw new \\RuntimeException('Das neue Passwort konnte nicht sicher verarbeitet werden.');
+        }
+
+        $update = $this->database->prepare(
+            'UPDATE users SET password_hash = :password_hash WHERE id = :user_id'
+        );
+        $update->execute(['password_hash' => $newHash, 'user_id' => $userId]);
+
+        return $update->rowCount() === 1;
+    }
+
+
 }
