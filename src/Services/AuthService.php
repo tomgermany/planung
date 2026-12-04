@@ -30,7 +30,7 @@ final class AuthService
              WHERE email = :email
              LIMIT 1'
         );
-        $statement->execute(['email' => mb_strtolower(trim($email))]);
+        $statement->execute(['email' => strtolower(trim($email))]);
         $user = $statement->fetch();
 
         return is_array($user) ? $user : null;
