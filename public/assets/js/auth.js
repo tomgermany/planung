@@ -169,7 +169,7 @@ export async function initializeAuth(onAuthenticated) {
         const user = await getCurrentUser();
         if (user) {
             showApplicationView(user);
-            onAuthenticated();
+            onAuthenticated(user);
         } else {
             showLoginView();
         }
