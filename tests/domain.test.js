@@ -5,6 +5,7 @@ import {
     calculateShiftDuration,
     createShiftInterval,
     isValidTime,
+    shiftsOverlap,
     timeToMinutes
 } from '../public/assets/js/domain.js';
 
@@ -51,4 +52,14 @@ test('Besetzungsprüfung ermittelt die genaue Lückenzeit', () => {
     ];
     const result = calculateDayCoverage('2026-12-04', shifts);
     assert.equal(result.uncoveredMinutes, 90);
+});
+
+
+/** Prüft Überschneidungen auch dann, wenn einer der Dienste über Mitternacht geht. */
+test('Dienstüberschneidungen werden über Tagesgrenzen erkannt', () => {
+    const nightShift = { date: '2026-12-04', start: '22:00', end: '06:00' };
+    const nextMorning = { date: '2026-12-05', start: '05:30', end: '13:30' };
+    const nextAfternoon = { date: '2026-12-05', start: '06:00', end: '14:00' };
+    assert.equal(shiftsOverlap(nightShift, nextMorning), true);
+    assert.equal(shiftsOverlap(nightShift, nextAfternoon), false);
 });
