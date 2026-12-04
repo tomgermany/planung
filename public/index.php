@@ -56,7 +56,6 @@ function renderPrototypePage(): void
 <p id="password-message" class="form-message" role="status" aria-live="polite"></p>
 </form>
 </section>
-<section class="notice" role="note"><strong>Arbeitsmodell – keine produktive Anwendung</strong><p>Hier werden ausschließlich erfundene Demodaten in diesem Browser verwendet. Bitte keine echten Mitarbeiter- oder Dienstplandaten eingeben.</p></section>
 <section class="page-heading"><div><p class="eyebrow">Dienstplanübersicht</p><h1 id="month-heading">Dienstplan</h1><p class="muted">Mindestbesetzung: mindestens eine Person zu jeder Zeit</p></div><div class="month-controls"><button class="button secondary" id="previous-month" type="button">Zurück</button><button class="button secondary" id="next-month" type="button">Weiter</button></div></section>
 <section class="summary-grid" aria-label="Monatsübersicht">
 <article class="summary-card"><span>Geplante Dienste</span><strong id="summary-shifts">0</strong></article>
