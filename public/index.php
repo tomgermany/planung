@@ -27,7 +27,7 @@ function renderPrototypePage(): void
 <script type="module" src="/assets/js/app.js"></script>
 </head>
 <body>
-<header class="topbar"><strong>Dienstplanung</strong><div class="topbar-account"><span id="current-user"></span><button id="logout-button" class="button secondary" type="button" hidden>Abmelden</button></div></header>
+<header class="topbar"><strong>Dienstplanung</strong><div class="topbar-account"><span id="current-user"></span><button id="password-toggle" class="button secondary" type="button" hidden>Passwort ändern</button><button id="logout-button" class="button secondary" type="button" hidden>Abmelden</button></div></header>
 <main class="page-shell">
 <section id="login-view" class="login-panel panel" hidden>
 <h1>Anmeldung</h1>
@@ -40,6 +40,16 @@ function renderPrototypePage(): void
 </form>
 </section>
 <div id="app-content" hidden>
+<section id="password-panel" class="panel password-panel" hidden>
+<h2>Eigenes Passwort ändern</h2>
+<form id="password-form">
+<label for="current-password">Bisheriges Passwort</label><input id="current-password" name="current_password" type="password" autocomplete="current-password" required>
+<label for="new-password">Neues Passwort (mindestens 14 Zeichen)</label><input id="new-password" name="new_password" type="password" autocomplete="new-password" minlength="14" maxlength="1024" required>
+<label for="confirm-password">Neues Passwort wiederholen</label><input id="confirm-password" name="confirm_password" type="password" autocomplete="new-password" minlength="14" maxlength="1024" required>
+<button id="password-submit" class="button primary full" type="submit">Passwort speichern</button>
+<p id="password-message" class="form-message" role="status" aria-live="polite"></p>
+</form>
+</section>
 <section class="notice" role="note"><strong>Arbeitsmodell – keine produktive Anwendung</strong><p>Hier werden ausschließlich erfundene Demodaten in diesem Browser verwendet. Bitte keine echten Mitarbeiter- oder Dienstplandaten eingeben.</p></section>
 <section class="page-heading"><div><p class="eyebrow">Dienstplanübersicht</p><h1 id="month-heading">Dienstplan</h1><p class="muted">Mindestbesetzung: mindestens eine Person zu jeder Zeit</p></div><div class="month-controls"><button class="button secondary" id="previous-month" type="button">Zurück</button><button class="button secondary" id="next-month" type="button">Weiter</button></div></section>
 <section class="summary-grid" aria-label="Monatsübersicht">
