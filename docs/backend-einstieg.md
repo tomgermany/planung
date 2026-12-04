@@ -14,57 +14,57 @@ Der Webserver benötigt kein Node.js. Die JavaScript-Dateien werden statisch vom
 
 ## 2. Öffentliche und interne Dateien
 
-Das bevorzugte Webroot ist ausschließlich das Verzeichnis `public/`. Die Ordner `src/`, `database/`, `bin/`, `docs/` und `tests/` müssen außerhalb des öffentlich erreichbaren Verzeichnisses liegen.
+Das bevorzugte Webroot ist ausschließlich das Verzeichnis public/. Die Ordner src/, database/, bin/, docs/ und tests/ müssen außerhalb des öffentlich erreichbaren Verzeichnisses liegen.
 
-Wenn der Hoster nur das Repository-Hauptverzeichnis als Webroot zulässt, schützt die dortige `.htaccess` interne Ordner und leitet öffentliche Anfragen in `public/` weiter. Das funktioniert nur bei Apache mit aktivierter Rewrite-Unterstützung und entsprechender AllowOverride-Konfiguration. Die tatsächliche Serverkonfiguration muss beim Hoster geprüft werden.
+Wenn der Hoster nur das Repository-Hauptverzeichnis als Webroot zulässt, schützt die dortige .htaccess interne Ordner, die lokale Konfigurationsdatei und leitet öffentliche Anfragen in public/ weiter. Das funktioniert nur bei Apache mit aktivierter Rewrite-Unterstützung und entsprechender AllowOverride-Konfiguration. Die tatsächliche Serverkonfiguration muss beim Hoster geprüft werden.
 
 ## 3. Datenbank
 
-Das Schema liegt in `database/schema.sql`. Es legt zunächst Teams, Benutzerkonten, Teammitgliedschaften, Rollen und eine erste Audit-Tabelle an.
+Das Schema liegt in database/schema.sql. Es legt zunächst Teams, Benutzerkonten, Teammitgliedschaften, Rollen und eine erste Audit-Tabelle an.
 
-Die Rollen `employee` und `team_lead` sind teambezogen. Ein Benutzer kann beide Rollen besitzen und in mehreren Teams unterschiedliche Rollen haben. Es gibt keinen fest eingebauten Einzeladministrator.
+Die Rollen employee und team_lead sind teambezogen. Ein Benutzer kann beide Rollen besitzen und in mehreren Teams unterschiedliche Rollen haben. Es gibt keinen fest eingebauten Einzeladministrator.
 
 Das Schema enthält noch keine fachlichen Dienstplandaten. Diese werden erst ergänzt, wenn das Verschlüsselungsformat und die Schlüsselverwaltung umgesetzt sind.
 
 ## 4. Serverkonfiguration
 
-Die Datenbankverbindung liest diese Umgebungsvariablen:
+Die Datenbankverbindung unterstützt zwei Konfigurationswege:
 
-- `APP_DB_HOST`
-- `APP_DB_NAME`
-- `APP_DB_USER`
-- `APP_DB_PASSWORD`
+1. Umgebungsvariablen APP_DB_HOST, APP_DB_NAME, APP_DB_USER, APP_DB_PASSWORD und optional APP_DB_PORT;
+2. eine lokale Datei config.local.php im Projektverzeichnis, also eine Ebene oberhalb des empfohlenen Webroots public/.
 
-Die Werte dürfen nicht in Git eingecheckt oder über HTTP erreichbar abgelegt werden. Falls der Hoster keine Umgebungsvariablen für PHP anbietet, muss eine Konfigurationsdatei außerhalb des Webroots eingebunden werden; diese Anpassung ist vor dem Deployment vorzunehmen.
+Die lokale Datei muss ein PHP-Array mit einem Abschnitt database zurückgeben. Eine Vorlage ohne Zugangsdaten liegt in config.local.example.php. Die echte Datei wird durch .gitignore ausgeschlossen und durch die Root-.htaccess zusätzlich gesperrt. Sie darf nicht im Verzeichnis public/ liegen.
+
+Umgebungsvariablen haben Vorrang vor den Werten aus der lokalen Datei. Zugangsdaten dürfen niemals in Git eingecheckt oder über HTTP erreichbar abgelegt werden.
 
 ## 5. Erstes Teamleiterkonto
 
-Das Skript `bin/create-first-team.php` ist ausschließlich für die Kommandozeile bestimmt. Es legt nur dann ein Konto an, wenn die Benutzertabelle noch leer ist. Das Passwort wird mit Argon2id gehasht; ein unsicherer Fallback ist nicht vorgesehen.
+Das Skript bin/create-first-team.php ist ausschließlich für die Kommandozeile bestimmt. Es legt nur dann ein Konto an, wenn die Benutzertabelle noch leer ist. Das Passwort wird mit Argon2id gehasht; ein unsicherer Fallback ist nicht vorgesehen.
 
 Benötigte zusätzliche Umgebungsvariablen:
 
-- `APP_BOOTSTRAP_EMAIL`
-- `APP_BOOTSTRAP_NAME`
-- `APP_BOOTSTRAP_PASSWORD`
-- `APP_BOOTSTRAP_TEAM`
+- APP_BOOTSTRAP_EMAIL
+- APP_BOOTSTRAP_NAME
+- APP_BOOTSTRAP_PASSWORD
+- APP_BOOTSTRAP_TEAM
 
-Das Passwort muss mindestens 14 Zeichen lang sein. Nach der einmaligen Ausführung sind die Bootstrap-Variablen zu entfernen. Das Skript darf nicht als Web-Endpunkt eingebunden werden.
+Das Passwort muss mindestens 14 Zeichen lang sein. Bei der Ausführung über SSH das Passwort verdeckt einlesen und nicht direkt als Teil eines Shell-Befehls eingeben, damit es nicht in der Shell-Historie landet. Nach der einmaligen Ausführung sind die Bootstrap-Variablen zu entfernen. Das Skript darf nicht als Web-Endpunkt eingebunden werden.
 
 ## 6. Aktuelle API-Endpunkte
 
-Alle Endpunkte liegen unter `/api/v1/`.
+Alle Endpunkte liegen unter /api/v1/.
 
 | Methode | Endpunkt | Zweck |
 |---|---|---|
-| GET | `/auth/csrf` | CSRF-Token für die aktuelle Sitzung anfordern |
-| POST | `/auth/login` | Mit E-Mail und Passwort anmelden |
-| GET | `/auth/me` | Aktuelle Benutzeridentität und Teamrollen abrufen |
-| POST | `/auth/logout` | Sitzung beenden |
-| POST | `/auth/change-password` | Eigenes Passwort ändern |
-| GET | `/team/members?team_id=...` | Teammitglieder (Teamleitung) auflisten |
-| POST | `/team/members` | Mitarbeiterkonto anlegen (Teamleitung) |
+| GET | /auth/csrf | CSRF-Token für die aktuelle Sitzung anfordern |
+| POST | /auth/login | Mit E-Mail und Passwort anmelden |
+| GET | /auth/me | Aktuelle Benutzeridentität und Teamrollen abrufen |
+| POST | /auth/logout | Sitzung beenden |
+| POST | /auth/change-password | Eigenes Passwort ändern |
+| GET | /team/members?team_id=... | Teammitglieder (Teamleitung) auflisten |
+| POST | /team/members | Mitarbeiterkonto anlegen (Teamleitung) |
 
-Schreibende Anfragen benötigen den Header `X-CSRF-Token`. Die Sitzung wird serverseitig gehalten; das Cookie ist HttpOnly und SameSite=Strict. Bei HTTPS wird das Secure-Attribut gesetzt.
+Schreibende Anfragen benötigen den Header X-CSRF-Token. Die Sitzung wird serverseitig gehalten; das Cookie ist HttpOnly und SameSite=Strict. Bei HTTPS wird das Secure-Attribut gesetzt.
 
 ## 7. Noch offene Sicherheitsarbeiten
 
@@ -79,6 +79,6 @@ Vor einer Produktivfreigabe sind mindestens erforderlich:
 - Tests für Rollen- und Objektzugriffe;
 - Sicherheitsreview und Wiederherstellungstest.
 
-Die Teamleiteroberfläche kann weitere Konten mit E-Mail-Adresse, Anzeigename und Initialpasswort anlegen. Jedes Konto erhält die Rolle `employee`; optional wird zusätzlich `team_lead` vergeben. Initialpasswörter müssen mindestens 14 Zeichen lang sein und sind dem Mitarbeiter über einen getrennten sicheren Kanal mitzuteilen. Mitarbeiter können ihr Passwort nach der Anmeldung selbst ändern.
+Die Teamleiteroberfläche kann weitere Konten mit E-Mail-Adresse, Anzeigename und Initialpasswort anlegen. Jedes Konto erhält die Rolle employee; optional wird zusätzlich team_lead vergeben. Initialpasswörter müssen mindestens 14 Zeichen lang sein und sind dem Mitarbeiter über einen getrennten sicheren Kanal mitzuteilen. Mitarbeiter können ihr Passwort nach der Anmeldung selbst ändern.
 
 Die vorhandene Anmeldung und Kontenverwaltung sind Entwicklungsbausteine und noch keine vollständige produktive Sicherheitslösung. Insbesondere fehlen derzeit Rate-Limiting, ein sicherer Passwort-Reset durch die Teamleitung, Deaktivierung/Ausscheiden von Konten, eine unabhängige Audit-Sicherung und die Verschlüsselung fachlicher Daten.
