@@ -10,8 +10,9 @@ use RuntimeException;
 /**
  * Stellt eine zentral konfigurierte PDO-Verbindung zur MySQL-Datenbank bereit.
  *
- * Zugangsdaten werden ausschließlich aus Umgebungsvariablen gelesen. Sie dürfen
- * nicht in das öffentliche Verzeichnis oder in das Git-Repository gelangen.
+ * Die bevorzugte Konfiguration liegt in config.local.php im Projektverzeichnis
+ * außerhalb des empfohlenen Webroots public/. Umgebungsvariablen bleiben als
+ * Alternative für Server mit entsprechender Konfigurationsmöglichkeit erhalten.
  */
 final class Database
 {
@@ -23,17 +24,32 @@ final class Database
      */
     public static function connect(): PDO
     {
-        $host = getenv('APP_DB_HOST');
-        $name = getenv('APP_DB_NAME');
-        $user = getenv('APP_DB_USER');
-        $password = getenv('APP_DB_PASSWORD');
+        $localConfig = self::loadLocalConfig();
+        $databaseConfig = $localConfig['database'] ?? [];
 
-        if (!$host || !$name || !$user || $password === false) {
+        // Umgebungsvariablen haben Vorrang; Shared Hosting kann die lokale Datei verwenden.
+        $host = self::setting('APP_DB_HOST', $databaseConfig, 'host');
+        $name = self::setting('APP_DB_NAME', $databaseConfig, 'name');
+        $user = self::setting('APP_DB_USER', $databaseConfig, 'user');
+        $password = self::setting('APP_DB_PASSWORD', $databaseConfig, 'password');
+        $port = self::setting('APP_DB_PORT', $databaseConfig, 'port');
+
+        if (!is_string($host) || trim($host) === ''
+            || !is_string($name) || trim($name) === ''
+            || !is_string($user) || trim($user) === ''
+            || !is_string($password)) {
             throw new RuntimeException('Die Datenbankverbindung ist nicht vollständig konfiguriert.');
         }
 
-        $charset = 'utf8mb4';
-        $dsn = "mysql:host={$host};dbname={$name};charset={$charset}";
+        $portValue = $port === null || $port === '' ? null : filter_var($port, FILTER_VALIDATE_INT);
+        if ($portValue !== null && ($portValue === false || $portValue < 1 || $portValue > 65535)) {
+            throw new RuntimeException('Der konfigurierte Datenbank-Port ist ungültig.');
+        }
+
+        $dsn = 'mysql:host=' . $host
+            . ($portValue === null ? '' : ';port=' . $portValue)
+            . ';dbname=' . $name
+            . ';charset=utf8mb4';
 
         try {
             return new PDO($dsn, $user, $password, [
@@ -47,5 +63,43 @@ final class Database
             error_log('Datenbankverbindung fehlgeschlagen: ' . $exception->getMessage());
             throw new RuntimeException('Die Datenbank ist derzeit nicht erreichbar.');
         }
+    }
+
+    /**
+     * Lädt die optionale, nicht versionierte Konfigurationsdatei aus dem Projektverzeichnis.
+     *
+     * @return array<string, mixed> Lokale Anwendungskonfiguration oder ein leeres Array.
+     */
+    private static function loadLocalConfig(): array
+    {
+        $configFile = dirname(__DIR__, 2) . '/config.local.php';
+        if (!is_file($configFile)) {
+            return [];
+        }
+
+        $config = require $configFile;
+        if (!is_array($config)) {
+            throw new RuntimeException('Die lokale Anwendungskonfiguration muss ein PHP-Array zurückgeben.');
+        }
+
+        return $config;
+    }
+
+    /**
+     * Liest einen Wert zuerst aus der Prozessumgebung und danach aus der lokalen Konfiguration.
+     *
+     * @param string $environmentName Name der möglichen Umgebungsvariable.
+     * @param array<string, mixed> $config Datenbankkonfiguration aus config.local.php.
+     * @param string $configKey Schlüssel innerhalb des database-Abschnitts.
+     * @return mixed Konfigurationswert oder null, wenn er nicht gesetzt ist.
+     */
+    private static function setting(string $environmentName, array $config, string $configKey): mixed
+    {
+        $environmentValue = getenv($environmentName);
+        if ($environmentValue !== false) {
+            return $environmentValue;
+        }
+
+        return $config[$configKey] ?? null;
     }
 }
