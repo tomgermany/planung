@@ -15,7 +15,7 @@ return [
         // Optional: nur eintragen, wenn Manitu einen abweichenden Port nennt.
         // 'port' => 3306,
     ],
-    // Für die einmalige Ersteinrichtung einen zufälligen Schlüssel mit mindestens 32 Zeichen setzen.
+    // Für die einmalige Ersteinrichtung einen zufälligen Schlüssel mit mindestens 64 Zeichen setzen.
     // Diesen Schlüssel niemals in Git hochladen und nach erfolgreicher Einrichtung wieder entfernen.
-    'installer_key' => 'HIER_EINEN_ZUFAELLIGEN_SCHLUESSEL_MIT_MINDESTENS_32_ZEICHEN_EINTRAGEN',
+    'installer_key' => 'HIER_EINEN_ZUFAELLIGEN_SCHLUESSEL_MIT_MINDESTENS_64_ZEICHEN_EINTRAGEN',
 ];
