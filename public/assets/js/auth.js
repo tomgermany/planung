@@ -145,7 +145,7 @@ export async function initializeAuth(onAuthenticated) {
             const user = await login(email, password);
             loginForm.reset();
             showApplicationView(user);
-            onAuthenticated();
+            onAuthenticated(user);
         } catch (error) {
             showLoginView(error.message);
         } finally {
@@ -176,4 +176,31 @@ export async function initializeAuth(onAuthenticated) {
     } catch (error) {
         showLoginView(`Backend nicht erreichbar: ${error.message}`);
     }
+}
+
+
+/**
+ * Lädt die Mitgliederliste eines Teams über den geschützten Teamleiter-Endpunkt.
+ *
+ * @param {number} teamId ID des ausgewählten Teams.
+ * @returns {Promise<Array<object>>} Mitglieder mit ihren teambezogenen Rollen.
+ */
+export async function fetchTeamMembers(teamId) {
+    const payload = await apiRequest(\`team/members?team_id=\${encodeURIComponent(teamId)}\`);
+    return payload.members;
+}
+
+/**
+ * Legt über die PHP-API ein neues Mitarbeiterkonto im angegebenen Team an.
+ *
+ * @param {number} teamId ID des Teams.
+ * @param {object} member Kontodaten einschließlich Initialpasswort und optionaler Teamleiterrolle.
+ * @returns {Promise<object>} Neu angelegtes Mitglied ohne Passwortinformationen.
+ */
+export async function createTeamMember(teamId, member) {
+    const payload = await apiRequest('team/members', {
+        method: 'POST',
+        body: { team_id: teamId, ...member }
+    });
+    return payload.member;
 }
