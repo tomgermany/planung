@@ -1,0 +1,11 @@
+Options -Indexes
+
+# HTTPS muss für den Produktivbetrieb beim Hoster aktiviert und erzwungen werden.
+# Diese Weiterleitung setzt voraus, dass der Hoster HTTPS korrekt terminiert.
+RewriteEngine On
+RewriteCond %{HTTPS} !=on
+RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
+
+# Die API erhält einen eigenen Frontcontroller.
+RewriteRule ^api/v1/?$ api/index.php [QSA,L]
+RewriteRule ^api/v1/(.*)$ api/index.php [QSA,L]
