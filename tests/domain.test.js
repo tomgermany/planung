@@ -4,6 +4,7 @@ import {
     calculateDayCoverage,
     calculateShiftDuration,
     createShiftInterval,
+    isValidDateKey,
     isValidTime,
     shiftsOverlap,
     timeToMinutes
@@ -62,4 +63,13 @@ test('Dienstüberschneidungen werden über Tagesgrenzen erkannt', () => {
     const nextAfternoon = { date: '2026-12-05', start: '06:00', end: '14:00' };
     assert.equal(shiftsOverlap(nightShift, nextMorning), true);
     assert.equal(shiftsOverlap(nightShift, nextAfternoon), false);
+});
+
+
+/** Prüft gültige und ungültige Kalenderdaten einschließlich Schaltjahr. */
+test('Kalenderdaten werden tatsächlich auf ihre Existenz geprüft', () => {
+    assert.equal(isValidDateKey('2024-02-29'), true);
+    assert.equal(isValidDateKey('2026-02-29'), false);
+    assert.equal(isValidDateKey('2026-02-31'), false);
+    assert.equal(isValidDateKey('04.12.2026'), false);
 });
