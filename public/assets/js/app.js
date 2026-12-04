@@ -130,30 +130,44 @@ function escapeHtml(value) {
 }
 
 /**
- * Erzeugt eine Tabellenzeile für einen Dienst einschließlich Löschaktion.
- * @param {object} shift Dienstdatensatz.
- * @returns {string} HTML-Zeile.
- */
-function renderShiftRow(shift) {
-    const duration = calculateShiftDuration(shift.start, shift.end);
-    const nextDay = shift.end <= shift.start ? '<span class="small-note">+1 Tag</span>' : '';
-    const note = shift.note ? `<span class="small-note">${escapeHtml(shift.note)}</span>` : '';
-    return `<tr>
-        <td>${escapeHtml(formatDate(shift.date))}</td>
-        <td>${escapeHtml(getEmployeeName(shift.employeeId))}${note}</td>
-        <td>${escapeHtml(shift.start)}</td><td>${escapeHtml(shift.end)}${nextDay}</td>
-        <td>${formatHours(duration)}</td>
-        <td><button class="delete-button" type="button" data-delete-id="${escapeHtml(shift.id)}">Löschen</button></td>
-    </tr>`;
-}
-
-/**
- * Rendert die Dienstetabelle und blendet bei Bedarf den Leerzustand ein.
+ * Rendert den Monatskalender der geplanten Demodienste.
+ * Jeder Dienst wird am Startdatum in seiner Tageszelle angezeigt; Nachtdienste
+ * erhalten einen Hinweis auf das Ende am Folgetag. Löschaktionen bleiben direkt
+ * am jeweiligen Kalendereintrag erreichbar.
  * @returns {void}
  */
-function renderShiftTable() {
+function renderShiftCalendar() {
     const shifts = getCurrentMonthShifts();
-    document.querySelector('#shift-table-body').innerHTML = shifts.map(renderShiftRow).join('');
+    const year = currentMonth.getFullYear();
+    const month = currentMonth.getMonth();
+    const firstDayOffset = (new Date(year, month, 1).getDay() + 6) % 7;
+    const dayCount = getDaysInMonth(year, month);
+    const cellCount = Math.ceil((firstDayOffset + dayCount) / 7) * 7;
+    const weekdays = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'];
+    const cells = weekdays.map((day) => `<div class="calendar-weekday">${day}</div>`);
+
+    for (let index = 0; index < cellCount; index += 1) {
+        const dayNumber = index - firstDayOffset + 1;
+        if (dayNumber < 1 || dayNumber > dayCount) {
+            cells.push('<div class="calendar-day outside-month" aria-hidden="true"></div>');
+            continue;
+        }
+
+        const date = toDateKey(new Date(year, month, dayNumber));
+        const dayShifts = shifts.filter((shift) => shift.date === date);
+        const shiftMarkup = dayShifts.map((shift) => {
+            const overnight = shift.end <= shift.start;
+            const note = shift.note ? `<span class="calendar-note">${escapeHtml(shift.note)}</span>` : '';
+            return `<article class="calendar-shift">
+                <strong>${escapeHtml(shift.start)}–${escapeHtml(shift.end)}${overnight ? ' (+1 Tag)' : ''}</strong>
+                <span>${escapeHtml(getEmployeeName(shift.employeeId))}</span>${note}
+                <button class="delete-button" type="button" data-delete-id="${escapeHtml(shift.id)}">Entfernen</button>
+            </article>`;
+        }).join('');
+        cells.push(`<div class="calendar-day"><div class="calendar-date">${dayNumber}</div><div class="calendar-day-shifts">${shiftMarkup || '<span class="calendar-empty">Keine Dienste</span>'}</div></div>`);
+    }
+
+    document.querySelector('#shift-calendar').innerHTML = cells.join('');
     document.querySelector('#empty-state').hidden = shifts.length > 0;
 }
 
@@ -175,16 +189,40 @@ function calculateMonthCoverage() {
 }
 
 /**
- * Erzeugt die HTML-Zeile für einen Tag in der Besetzungsübersicht.
- * @param {object} result Besetzungsergebnis.
- * @returns {string} HTML-Zeile.
+ * Stellt die Besetzungsprüfung als Monatskalender dar.
+ * Tage mit nicht abgedeckten Minuten werden rot hervorgehoben und zeigen die
+ * fehlende Zeit direkt in ihrer Tageszelle; vollständig besetzte Tage erscheinen
+ * neutral als abgedeckt.
+ * @param {Array<object>} results Minutengenaue Tagesergebnisse des Monats.
+ * @returns {void}
  */
-function renderCoverageRow(result) {
-    const gap = result.uncoveredMinutes > 0;
-    const label = gap ? 'Lücke' : 'Abgedeckt';
-    const detail = gap ? `Fehlen: ${formatHours(result.uncoveredMinutes)}` : '24 Stunden besetzt';
-    return `<div class="coverage-row"><span>${escapeHtml(formatDate(result.date))}</span>
-        <strong class="${gap ? 'gap' : 'covered'}">${label}</strong><span>${detail}</span></div>`;
+function renderCoverageCalendar(results) {
+    const year = currentMonth.getFullYear();
+    const month = currentMonth.getMonth();
+    const firstDayOffset = (new Date(year, month, 1).getDay() + 6) % 7;
+    const dayCount = getDaysInMonth(year, month);
+    const cellCount = Math.ceil((firstDayOffset + dayCount) / 7) * 7;
+    const weekdays = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'];
+    const cells = weekdays.map((day) => `<div class="calendar-weekday">${day}</div>`);
+    const resultByDate = new Map(results.map((result) => [result.date, result]));
+
+    for (let index = 0; index < cellCount; index += 1) {
+        const dayNumber = index - firstDayOffset + 1;
+        if (dayNumber < 1 || dayNumber > dayCount) {
+            cells.push('<div class="calendar-day outside-month" aria-hidden="true"></div>');
+            continue;
+        }
+        const date = toDateKey(new Date(year, month, dayNumber));
+        const result = resultByDate.get(date);
+        const hasGap = result && result.uncoveredMinutes > 0;
+        const status = hasGap ? `Fehlen: ${formatHours(result.uncoveredMinutes)}` : '24 h abgedeckt';
+        cells.push(`<div class="calendar-day coverage-day ${hasGap ? 'coverage-gap' : 'coverage-ok'}">
+            <div class="calendar-date">${dayNumber}</div>
+            <strong>${hasGap ? 'Besetzungslücke' : 'Abgedeckt'}</strong>
+            <span>${status}</span>
+        </div>`);
+    }
+    document.querySelector('#coverage-calendar').innerHTML = cells.join('');
 }
 
 
@@ -264,7 +302,7 @@ function renderCoverage() {
     }
     document.querySelector('#summary-gaps').textContent = String(gapDays);
     document.querySelector('#summary-gap-hours').textContent = formatHours(gapMinutes);
-    document.querySelector('#coverage-list').innerHTML = results.map(renderCoverageRow).join('');
+    renderCoverageCalendar(results);
 }
 
 /**
@@ -288,7 +326,7 @@ function renderSummary() {
  */
 function renderApp() {
     renderSummary();
-    renderShiftTable();
+    renderShiftCalendar();
     renderCoverage();
     renderEmployeeHours();
 }
@@ -492,7 +530,7 @@ async function handleTeamMemberSubmit(event, teamId) {
  */
 function initializeApplication(user) {
     document.querySelector('#shift-form').addEventListener('submit', handleShiftSubmit);
-    document.querySelector('#shift-table-body').addEventListener('click', handleDeleteShift);
+    document.querySelector('#shift-calendar').addEventListener('click', handleDeleteShift);
     document.querySelector('#previous-month').addEventListener('click', showPreviousMonth);
     document.querySelector('#next-month').addEventListener('click', showNextMonth);
     document.querySelector('#reset-demo').addEventListener('click', resetDemoData);
