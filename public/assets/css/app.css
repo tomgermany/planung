@@ -21,3 +21,26 @@ form{display:flex;flex-direction:column}label{font-size:.84rem;font-weight:650;m
 .team-admin-panel{margin-bottom:18px}.team-admin-panel h3{margin:24px 0 0;font-size:1rem}.member-form{max-width:560px}.checkbox-label{display:flex;align-items:center;gap:9px;font-weight:500}.checkbox-label input{width:auto;min-height:auto}
 
 .password-panel{max-width:560px;margin-bottom:18px}.topbar-account{flex-wrap:wrap}
+
+
+/* Monatskalender für Dienste und Besetzungsprüfung */
+.month-calendar{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));border-top:1px solid #e1e6ed;border-left:1px solid #e1e6ed;overflow:hidden}
+.calendar-weekday{padding:9px 6px;text-align:center;background:#f4f6f9;color:#58657a;font-size:.78rem;font-weight:700;border-right:1px solid #e1e6ed;border-bottom:1px solid #e1e6ed}
+.calendar-day{min-width:0;min-height:145px;padding:8px;border-right:1px solid #e1e6ed;border-bottom:1px solid #e1e6ed;background:#fff}
+.calendar-day.outside-month{background:#f7f8fa}
+.calendar-date{font-weight:750;font-size:.9rem;margin-bottom:7px;color:#344158}
+.calendar-day-shifts{display:grid;gap:6px}
+.calendar-shift{display:grid;gap:3px;padding:7px;border:1px solid #d6e0ef;border-left:3px solid #2457a6;border-radius:5px;background:#f2f6fc;font-size:.76rem;overflow-wrap:anywhere}
+.calendar-shift strong{font-variant-numeric:tabular-nums}
+.calendar-shift .delete-button{justify-self:start;padding:1px 0;font-size:.72rem}
+.calendar-note{color:#69758a;font-size:.72rem}
+.calendar-empty{font-size:.72rem;color:#a0a8b5}
+.coverage-day{display:flex;flex-direction:column;gap:6px;min-height:94px}
+.coverage-day strong{font-size:.82rem}
+.coverage-day>span{font-size:.78rem;font-weight:650}
+.coverage-ok{background:#f3f8f4}
+.coverage-ok strong,.coverage-ok>span{color:#27623e}
+.coverage-gap{background:#fff0f0;box-shadow:inset 0 0 0 2px #c43b3b}
+.coverage-gap .calendar-date,.coverage-gap strong,.coverage-gap>span{color:#a32222}
+@media(max-width:900px){.calendar-day{min-height:125px;padding:6px}.calendar-shift{font-size:.7rem;padding:5px}}
+@media(max-width:600px){.month-calendar{grid-template-columns:repeat(7,minmax(92px,1fr));overflow-x:auto}.calendar-day{min-height:112px}.calendar-weekday{font-size:.7rem}.coverage-day{min-height:92px}}
