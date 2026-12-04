@@ -27,7 +27,7 @@ function renderPrototypePage(): void
 <script type="module" src="/assets/js/app.js"></script>
 </head>
 <body>
-<header class="topbar"><strong>Dienstplanung</strong><div class="topbar-account"><span id="current-user"></span><button id="logout-button" class="button secondary" type="button">Abmelden</button></div></header>
+<header class="topbar"><strong>Dienstplanung</strong><div class="topbar-account"><span id="current-user"></span><button id="logout-button" class="button secondary" type="button" hidden>Abmelden</button></div></header>
 <main class="page-shell">
 <section id="login-view" class="login-panel panel" hidden>
 <h1>Anmeldung</h1>
