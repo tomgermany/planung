@@ -30,7 +30,7 @@ function renderPrototypePage(): void
 <script type="module" src="/assets/js/app.js"></script>
 </head>
 <body>
-<header class="topbar"><strong>Dienstplanung</strong><div class="topbar-account"><span id="current-user"></span><button id="password-toggle" class="button secondary" type="button" hidden>Passwort ändern</button><button id="logout-button" class="button secondary" type="button" hidden>Abmelden</button></div></header>
+<header class="topbar"><strong>Dienstplanung</strong><div class="topbar-account"><span id="current-user"></span><button id="password-toggle" class="button secondary" type="button" hidden>Kontoeinstellungen</button><button id="logout-button" class="button secondary" type="button" hidden>Abmelden</button></div></header>
 <main class="page-shell">
 <section id="login-view" class="login-panel panel" hidden>
 <h1>Anmeldung</h1>
@@ -44,12 +44,15 @@ function renderPrototypePage(): void
 </section>
 <div id="app-content" hidden>
 <section id="password-panel" class="panel password-panel" hidden>
-<h2>Eigenes Passwort ändern</h2>
+<h2>Eigene Kontoeinstellungen</h2>
+<p class="muted">Hier kannst du deinen Namen, deine E-Mail-Adresse und bei Bedarf dein Passwort ändern. Zur Bestätigung ist immer dein aktuelles Passwort erforderlich.</p>
 <form id="password-form">
-<label for="current-password">Bisheriges Passwort</label><input id="current-password" name="current_password" type="password" autocomplete="current-password" required>
-<label for="new-password">Neues Passwort (mindestens 14 Zeichen)</label><input id="new-password" name="new_password" type="password" autocomplete="new-password" minlength="14" maxlength="1024" required>
-<label for="confirm-password">Neues Passwort wiederholen</label><input id="confirm-password" name="confirm_password" type="password" autocomplete="new-password" minlength="14" maxlength="1024" required>
-<button id="password-submit" class="button primary full" type="submit">Passwort speichern</button>
+<label for="profile-name">Anzeigename</label><input id="profile-name" name="display_name" maxlength="120" autocomplete="name" required>
+<label for="profile-email">E-Mail-Adresse (auch für die nächste Anmeldung)</label><input id="profile-email" name="email" type="email" maxlength="254" autocomplete="email" required>
+<label for="current-password">Aktuelles Passwort zur Bestätigung</label><input id="current-password" name="current_password" type="password" autocomplete="current-password" required>
+<label for="new-password">Neues Passwort (optional, mindestens 14 Zeichen)</label><input id="new-password" name="new_password" type="password" autocomplete="new-password" minlength="14" maxlength="1024">
+<label for="confirm-password">Neues Passwort wiederholen</label><input id="confirm-password" name="confirm_password" type="password" autocomplete="new-password" minlength="14" maxlength="1024">
+<button id="password-submit" class="button primary full" type="submit">Kontodaten speichern</button>
 <p id="password-message" class="form-message" role="status" aria-live="polite"></p>
 </form>
 </section>
