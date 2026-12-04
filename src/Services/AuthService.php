@@ -173,7 +173,7 @@ final class AuthService
      * @param string $displayName Neuer Anzeigename.
      * @param string|null $newPassword Optionales neues Passwort.
      * @return array{email:string,display_name:string} Aktualisierte, öffentliche Kontodaten.
-     * @throws \\RuntimeException Bei ungültigen Angaben oder falschem aktuellen Passwort.
+     * @throws \RuntimeException Bei ungültigen Angaben oder falschem aktuellen Passwort.
      */
     public function updateProfile(
         int $userId,
@@ -186,16 +186,16 @@ final class AuthService
         $displayName = trim($displayName);
 
         if (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 254) {
-            throw new \\RuntimeException('Bitte eine gültige E-Mail-Adresse mit höchstens 254 Zeichen angeben.');
+            throw new \RuntimeException('Bitte eine gültige E-Mail-Adresse mit höchstens 254 Zeichen angeben.');
         }
         if ($displayName === '' || (function_exists('mb_strlen')
             ? mb_strlen($displayName, 'UTF-8') > 120
             : strlen($displayName) > 480)) {
-            throw new \\RuntimeException('Bitte einen Namen mit höchstens 120 Zeichen angeben.');
+            throw new \RuntimeException('Bitte einen Namen mit höchstens 120 Zeichen angeben.');
         }
         if ($newPassword !== null && $newPassword !== ''
             && (strlen($newPassword) < 14 || strlen($newPassword) > 1024)) {
-            throw new \\RuntimeException('Das neue Passwort muss mindestens 14 Zeichen lang sein.');
+            throw new \RuntimeException('Das neue Passwort muss mindestens 14 Zeichen lang sein.');
         }
 
         $lookup = $this->database->prepare(
@@ -204,7 +204,7 @@ final class AuthService
         $lookup->execute(['user_id' => $userId]);
         $currentHash = $lookup->fetchColumn();
         if (!is_string($currentHash) || !password_verify($currentPassword, $currentHash)) {
-            throw new \\RuntimeException('Das aktuelle Passwort ist nicht korrekt.');
+            throw new \RuntimeException('Das aktuelle Passwort ist nicht korrekt.');
         }
 
         $duplicate = $this->database->prepare(
@@ -212,7 +212,7 @@ final class AuthService
         );
         $duplicate->execute(['email' => $email, 'user_id' => $userId]);
         if ($duplicate->fetchColumn() !== false) {
-            throw new \\RuntimeException('Diese E-Mail-Adresse wird bereits für ein anderes Konto verwendet.');
+            throw new \RuntimeException('Diese E-Mail-Adresse wird bereits für ein anderes Konto verwendet.');
         }
 
         $fields = ['email', 'display_name'];
@@ -220,11 +220,11 @@ final class AuthService
         $sql = 'UPDATE users SET email = :email, display_name = :display_name';
         if ($newPassword !== null && $newPassword !== '') {
             if (!defined('PASSWORD_ARGON2ID')) {
-                throw new \\RuntimeException('Diese PHP-Installation unterstützt Argon2id nicht.');
+                throw new \RuntimeException('Diese PHP-Installation unterstützt Argon2id nicht.');
             }
             $passwordHash = password_hash($newPassword, PASSWORD_ARGON2ID);
             if (!is_string($passwordHash)) {
-                throw new \\RuntimeException('Das neue Passwort konnte nicht sicher verarbeitet werden.');
+                throw new \RuntimeException('Das neue Passwort konnte nicht sicher verarbeitet werden.');
             }
             $sql .= ', password_hash = :password_hash';
             $parameters['password_hash'] = $passwordHash;
@@ -241,7 +241,7 @@ final class AuthService
                 $exists = $this->database->prepare('SELECT 1 FROM users WHERE id = :user_id AND is_active = 1');
                 $exists->execute(['user_id' => $userId]);
                 if ($exists->fetchColumn() === false) {
-                    throw new \\RuntimeException('Das Benutzerkonto ist nicht mehr aktiv.');
+                    throw new \RuntimeException('Das Benutzerkonto ist nicht mehr aktiv.');
                 }
             }
 
@@ -255,7 +255,7 @@ final class AuthService
                 'metadata' => json_encode(['changed_fields' => $fields], JSON_THROW_ON_ERROR),
             ]);
             $this->database->commit();
-        } catch (\\Throwable $exception) {
+        } catch (\Throwable $exception) {
             if ($this->database->inTransaction()) {
                 $this->database->rollBack();
             }
