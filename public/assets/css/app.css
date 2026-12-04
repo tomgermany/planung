@@ -24,3 +24,6 @@ form{display:flex;flex-direction:column}label{font-size:.84rem;font-weight:650;m
 /* Das Profilformular verwendet dieselbe kompakte Gestaltung wie die übrigen Kontobereiche. */
 .password-panel>p{margin:6px 0 12px}
 .password-panel form{max-width:560px}
+
+/* Wochenkontrolle in der Mitarbeiterstundenübersicht */
+.employee-hours-panel td small{display:block;margin-top:3px;font-size:.72rem;font-weight:500;white-space:normal}.employee-hours-panel .weekly-overload{background:#fff0f0}.employee-hours-panel th:last-child{min-width:190px}
