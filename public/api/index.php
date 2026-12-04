@@ -114,6 +114,39 @@ function handleApiRequest(): never
         JsonResponse::send(['success' => true]);
     }
 
+
+    if ($method === 'POST' && $path === '/api/v1/auth/update-profile') {
+        $user = requireAuthenticatedUser();
+        $input = readJsonBody();
+        $currentPassword = isset($input['current_password']) && is_string($input['current_password'])
+            ? $input['current_password'] : '';
+        $email = isset($input['email']) && is_string($input['email']) ? $input['email'] : '';
+        $displayName = isset($input['display_name']) && is_string($input['display_name'])
+            ? $input['display_name'] : '';
+        $newPassword = isset($input['new_password']) && is_string($input['new_password'])
+            ? $input['new_password'] : null;
+
+        $auth = new AuthService(Database::connect());
+        try {
+            $profile = $auth->updateProfile(
+                (int) $user['id'],
+                $currentPassword,
+                $email,
+                $displayName,
+                $newPassword
+            );
+        } catch (RuntimeException $exception) {
+            JsonResponse::error('PROFILE_UPDATE_FAILED', $exception->getMessage(), 422);
+        }
+
+        // Die Sitzung erhält die neuen Kontodaten; ein Passwortwechsel erneuert zusätzlich die Sitzungskennung.
+        $_SESSION['user']['email'] = $profile['email'];
+        $_SESSION['user']['display_name'] = $profile['display_name'];
+        SessionManager::regenerate();
+        $csrfToken = CsrfProtection::rotateToken();
+        JsonResponse::send(['success' => true, 'user' => $_SESSION['user'], 'csrf_token' => $csrfToken]);
+    }
+
     if ($method === 'POST' && $path === '/api/v1/auth/change-password') {
         $user = requireAuthenticatedUser();
         $input = readJsonBody();
