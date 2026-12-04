@@ -1,4 +1,4 @@
-import { initializeAuth } from './auth.js';
+import { createTeamMember, fetchTeamMembers, initializeAuth } from './auth.js';
 import { calculateDayCoverage, calculateShiftDuration, compareShifts, isValidDateKey, shiftsOverlap, toDateKey } from './domain.js';
 
 const STORAGE_KEY = 'dienstplanung-prototyp-v1';
@@ -412,17 +412,102 @@ function showNextMonth() {
     changeMonth(1);
 }
 
+
+
+/**
+ * Rendert die Mitgliederliste des angemeldeten Teams.
+ *
+ * @param {Array<object>} members Vom Backend gelieferte Mitglieder.
+ * @returns {void}
+ */
+function renderTeamMembers(members) {
+    document.querySelector('#team-members-body').innerHTML = members.map((member) => {
+        const roles = member.roles.map((role) => role === 'team_lead' ? 'Teamleitung' : 'Mitarbeiter').join(', ');
+        return `<tr>
+            <td>${escapeHtml(member.display_name)}</td>
+            <td>${escapeHtml(member.email)}</td>
+            <td>${escapeHtml(roles)}</td>
+            <td>${member.is_active ? 'Aktiv' : 'Deaktiviert'}</td>
+        </tr>`;
+    }).join('');
+}
+
+/**
+ * Lädt die Teammitglieder vom Backend und zeigt Fehler in der Verwaltungsansicht.
+ *
+ * @param {number} teamId ID des Teams.
+ * @returns {Promise<void>} Wird nach dem Rendern der Mitgliederliste abgeschlossen.
+ */
+async function loadTeamMembers(teamId) {
+    const message = document.querySelector('#team-member-message');
+    try {
+        const members = await fetchTeamMembers(teamId);
+        renderTeamMembers(members);
+        message.textContent = `${members.length} Teammitglied(er) geladen.`;
+        message.classList.remove('error');
+    } catch (error) {
+        message.textContent = error.message;
+        message.classList.add('error');
+    }
+}
+
+/**
+ * Legt über das Teamleiterformular ein neues Benutzerkonto an.
+ *
+ * @param {SubmitEvent} event Absendeereignis des Formulars.
+ * @param {number} teamId ID des Teams, in dem das Konto angelegt wird.
+ * @returns {Promise<void>} Wird nach Rückmeldung und Aktualisierung der Liste abgeschlossen.
+ */
+async function handleTeamMemberSubmit(event, teamId) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const data = new FormData(form);
+    const submitButton = form.querySelector('button[type="submit"]');
+    submitButton.disabled = true;
+
+    try {
+        await createTeamMember(teamId, {
+            display_name: String(data.get('display_name')).trim(),
+            email: String(data.get('email')).trim(),
+            initial_password: String(data.get('initial_password')),
+            also_team_lead: data.get('also_team_lead') === 'on'
+        });
+        form.reset();
+        document.querySelector('#team-member-message').textContent =
+            'Konto angelegt. Das Initialpasswort muss dem Mitarbeiter über einen getrennten sicheren Kanal mitgeteilt werden.';
+        document.querySelector('#team-member-message').classList.remove('error');
+        await loadTeamMembers(teamId);
+    } catch (error) {
+        const message = document.querySelector('#team-member-message');
+        message.textContent = error.message;
+        message.classList.add('error');
+    } finally {
+        submitButton.disabled = false;
+    }
+}
+
 /**
  * Registriert alle Ereignisbehandler und rendert den initialen Zustand.
  * @returns {void}
  */
-function initializeApplication() {
+function initializeApplication(user) {
     document.querySelector('#shift-form').addEventListener('submit', handleShiftSubmit);
     document.querySelector('#shift-table-body').addEventListener('click', handleDeleteShift);
     document.querySelector('#previous-month').addEventListener('click', showPreviousMonth);
     document.querySelector('#next-month').addEventListener('click', showNextMonth);
     document.querySelector('#reset-demo').addEventListener('click', resetDemoData);
     document.querySelector('#shift-date').value = toDateKey(new Date());
+
+    // Die Kontenverwaltung wird nur für Benutzer mit Teamleiterrolle eingeblendet.
+    const leadTeam = user?.teams?.find((team) => team.roles.includes('team_lead'));
+    if (leadTeam) {
+        document.querySelector('#team-admin-panel').hidden = false;
+        document.querySelector('#team-member-form').addEventListener('submit', (event) => {
+            handleTeamMemberSubmit(event, leadTeam.id);
+        });
+        loadTeamMembers(leadTeam.id);
+    }
+
     renderApp();
 }
 
