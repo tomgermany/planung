@@ -131,10 +131,10 @@ final class AuthService
     public function changePassword(int $userId, string $currentPassword, string $newPassword): bool
     {
         if (strlen($newPassword) < 14 || strlen($newPassword) > 1024) {
-            throw new \\RuntimeException('Das neue Passwort muss mindestens 14 Zeichen lang sein.');
+            throw new \RuntimeException('Das neue Passwort muss mindestens 14 Zeichen lang sein.');
         }
         if (!defined('PASSWORD_ARGON2ID')) {
-            throw new \\RuntimeException('Diese PHP-Installation unterstützt Argon2id nicht.');
+            throw new \RuntimeException('Diese PHP-Installation unterstützt Argon2id nicht.');
         }
 
         $statement = $this->database->prepare(
@@ -149,7 +149,7 @@ final class AuthService
 
         $newHash = password_hash($newPassword, PASSWORD_ARGON2ID);
         if (!is_string($newHash)) {
-            throw new \\RuntimeException('Das neue Passwort konnte nicht sicher verarbeitet werden.');
+            throw new \RuntimeException('Das neue Passwort konnte nicht sicher verarbeitet werden.');
         }
 
         $update = $this->database->prepare(
