@@ -1,0 +1,58 @@
+<?php
+declare(strict_types=1);
+
+/**
+ * Gibt die HTML-Einstiegsseite des Prototyps mit restriktiven Basis-Headern aus.
+ *
+ * In dieser Entwicklungsstufe werden ausschließlich synthetische Demodaten
+ * im Browser gespeichert. PHP überträgt keine fachlichen Mitarbeiterdaten.
+ *
+ * @return void
+ */
+function renderPrototypePage(): void
+{
+    header('Content-Type: text/html; charset=utf-8');
+    header('X-Content-Type-Options: nosniff');
+    header('Referrer-Policy: strict-origin-when-cross-origin');
+    header("Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; base-uri 'self'; form-action 'self'; frame-ancestors 'none'");
+    ?>
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Interaktiver Prototyp einer teamweiten Dienstplanung">
+<title>Dienstplanung – Arbeitsmodell</title>
+<link rel="stylesheet" href="/assets/css/app.css">
+<script type="module" src="/assets/js/app.js"></script>
+</head>
+<body>
+<header class="topbar"><strong>Dienstplanung</strong><span>Prototyp · lokale Demodaten</span></header>
+<main class="page-shell">
+<section class="notice" role="note"><strong>Arbeitsmodell – keine produktive Anwendung</strong><p>Hier werden ausschließlich erfundene Demodaten in diesem Browser verwendet. Bitte keine echten Mitarbeiter- oder Dienstplandaten eingeben.</p></section>
+<section class="page-heading"><div><p class="eyebrow">Dienstplanübersicht</p><h1 id="month-heading">Dienstplan</h1><p class="muted">Mindestbesetzung: mindestens eine Person zu jeder Zeit</p></div><div class="month-controls"><button class="button secondary" id="previous-month" type="button">Zurück</button><button class="button secondary" id="next-month" type="button">Weiter</button></div></section>
+<section class="summary-grid" aria-label="Monatsübersicht">
+<article class="summary-card"><span>Geplante Dienste</span><strong id="summary-shifts">0</strong></article>
+<article class="summary-card"><span>Geplante Stunden</span><strong id="summary-hours">0,0 h</strong></article>
+<article class="summary-card"><span>Tage mit Besetzungslücken</span><strong id="summary-gaps">0</strong></article>
+<article class="summary-card"><span>Fehlende Besetzungszeit</span><strong id="summary-gap-hours">0,0 h</strong></article>
+</section>
+<div class="content-grid">
+<section class="panel"><div class="panel-heading"><div><h2>Geplante Dienste</h2><p class="muted">Dienste über Mitternacht werden berücksichtigt.</p></div><span class="status-pill">Entwurf</span></div>
+<div class="table-wrap"><table><thead><tr><th>Datum</th><th>Mitarbeiter</th><th>Beginn</th><th>Ende</th><th>Dauer</th><th>Aktion</th></tr></thead><tbody id="shift-table-body"></tbody></table></div><p id="empty-state" class="empty-state" hidden>Noch keine Dienste in diesem Monat.</p></section>
+<aside class="panel"><h2>Dienst eintragen</h2><p class="muted">Der Eintrag wird nur lokal in diesem Browser gespeichert.</p>
+<form id="shift-form">
+<label for="shift-date">Diensttag</label><input id="shift-date" name="date" type="date" required>
+<label for="shift-employee">Mitarbeiter</label><select id="shift-employee" name="employeeId" required><option value="demo-1">Mitarbeiter A</option><option value="demo-2">Mitarbeiter B</option><option value="demo-3">Mitarbeiter C</option><option value="demo-4">Mitarbeiter D</option></select>
+<div class="time-fields"><div><label for="shift-start">Beginn</label><input id="shift-start" name="start" type="time" value="06:00" required></div><div><label for="shift-end">Ende</label><input id="shift-end" name="end" type="time" value="14:00" required></div></div>
+<label for="shift-note">Interne Notiz (Demodaten)</label><input id="shift-note" name="note" type="text" maxlength="80" placeholder="Optional">
+<button class="button primary full" type="submit">Dienst hinzufügen</button><p id="form-message" class="form-message" role="status" aria-live="polite"></p>
+</form></aside></div>
+<section class="panel coverage-panel"><div class="panel-heading"><div><h2>Besetzungsprüfung</h2><p class="muted">Prüft den Monat minutengenau gegen die Mindestbesetzung von einer Person.</p></div></div><div id="coverage-list" class="coverage-list"></div></section>
+<footer class="page-footer"><span>Arbeitsmodell – Dienstübersicht, Eintragen, Löschen und Besetzungsprüfung.</span><button id="reset-demo" class="text-button" type="button">Demodaten zurücksetzen</button></footer>
+</main>
+</body></html>
+<?php
+}
+
+renderPrototypePage();
