@@ -25,6 +25,7 @@ final class SessionManager
         ini_set('session.use_strict_mode', '1');
         ini_set('session.use_only_cookies', '1');
         ini_set('session.cookie_httponly', '1');
+        ini_set('session.gc_maxlifetime', '43200');
 
         $isHttps = isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off';
 
@@ -37,6 +38,20 @@ final class SessionManager
         ]);
 
         session_start();
+
+        // Inaktive Sitzungen enden nach 30 Minuten, die absolute Laufzeit nach 12 Stunden.
+        $now = time();
+        $createdAt = isset($_SESSION['created_at']) ? (int) $_SESSION['created_at'] : $now;
+        $lastActivity = isset($_SESSION['last_activity']) ? (int) $_SESSION['last_activity'] : $now;
+
+        if (($now - $lastActivity) > 1800 || ($now - $createdAt) > 43200) {
+            $_SESSION = [];
+            session_regenerate_id(true);
+            $createdAt = $now;
+        }
+
+        $_SESSION['created_at'] = $createdAt;
+        $_SESSION['last_activity'] = $now;
     }
 
     /**
