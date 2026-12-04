@@ -17,3 +17,5 @@ form{display:flex;flex-direction:column}label{font-size:.84rem;font-weight:650;m
 @media(max-width:600px){.topbar-account{gap:8px}.topbar-account span{max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.login-panel{margin-top:24px;padding:18px}}
 
 .employee-hours-panel{margin-bottom:18px}.employee-hours-panel td:last-child{font-variant-numeric:tabular-nums;font-weight:650}
+
+.team-admin-panel{margin-bottom:18px}.team-admin-panel h3{margin:24px 0 0;font-size:1rem}.member-form{max-width:560px}.checkbox-label{display:flex;align-items:center;gap:9px;font-weight:500}.checkbox-label input{width:auto;min-height:auto}
