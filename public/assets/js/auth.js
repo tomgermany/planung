@@ -1,0 +1,177 @@
+/**
+ * Stellt die Verbindung zwischen der Browseroberfläche und der PHP-Anmeldung her.
+ * Die eigentlichen Dienstplandaten bleiben in diesem Prototyp synthetische
+ * Demodaten im lokalen Browser und werden nicht an das Backend übertragen.
+ */
+
+let csrfToken = '';
+
+/**
+ * Sendet eine JSON-Anfrage an die PHP-API und verarbeitet einheitliche Fehler.
+ *
+ * @param {string} path Relativer API-Pfad unter /api/v1/.
+ * @param {object} options Fetch-Optionen einschließlich Methode und JSON-Daten.
+ * @returns {Promise<object>} Dekodierte Antwort der API.
+ * @throws {Error} Bei Netzwerkfehlern oder einer negativen API-Antwort.
+ */
+async function apiRequest(path, options = {}) {
+    const method = options.method ?? 'GET';
+    const headers = { Accept: 'application/json', ...(options.headers ?? {}) };
+
+    if (options.body !== undefined) {
+        headers['Content-Type'] = 'application/json';
+    }
+    if (method !== 'GET' && csrfToken) {
+        headers['X-CSRF-Token'] = csrfToken;
+    }
+
+    const response = await fetch(`/api/v1/${path}`, {
+        method,
+        headers,
+        credentials: 'same-origin',
+        body: options.body === undefined ? undefined : JSON.stringify(options.body)
+    });
+
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok || payload.success !== true) {
+        const message = payload.error?.message ?? 'Die Anfrage konnte nicht verarbeitet werden.';
+        const error = new Error(message);
+        error.status = response.status;
+        throw error;
+    }
+
+    return payload;
+}
+
+/**
+ * Fordert für die aktuelle PHP-Sitzung ein CSRF-Token an.
+ *
+ * @returns {Promise<void>} Wird abgeschlossen, sobald das Token vorliegt.
+ */
+async function loadCsrfToken() {
+    const payload = await apiRequest('auth/csrf');
+    csrfToken = payload.csrf_token;
+}
+
+/**
+ * Schaltet die Anmeldeansicht ein und die Dienstplanoberfläche aus.
+ *
+ * @param {string} message Optionaler Hinweis unter dem Anmeldeformular.
+ * @returns {void}
+ */
+function showLoginView(message = '') {
+    document.querySelector('#login-view').hidden = false;
+    document.querySelector('#app-content').hidden = true;
+    document.querySelector('#login-message').textContent = message;
+}
+
+/**
+ * Schaltet die Dienstplanoberfläche ein und zeigt das angemeldete Konto an.
+ *
+ * @param {object} user Benutzerinformationen aus der PHP-Sitzung.
+ * @returns {void}
+ */
+function showApplicationView(user) {
+    document.querySelector('#login-view').hidden = true;
+    document.querySelector('#app-content').hidden = false;
+    document.querySelector('#current-user').textContent = user.display_name;
+}
+
+/**
+ * Meldet einen Benutzer mit E-Mail-Adresse und Passwort an der PHP-API an.
+ *
+ * @param {string} email E-Mail-Adresse des Kontos.
+ * @param {string} password Passwort im Klartext für diese HTTPS-Anfrage.
+ * @returns {Promise<object>} Angemeldete Benutzeridentität.
+ */
+async function login(email, password) {
+    const payload = await apiRequest('auth/login', {
+        method: 'POST',
+        body: { email, password }
+    });
+    csrfToken = payload.csrf_token;
+    return payload.user;
+}
+
+/**
+ * Beendet die serverseitige Sitzung und verwirft das lokale CSRF-Token.
+ *
+ * @returns {Promise<void>} Wird nach erfolgreicher Abmeldung abgeschlossen.
+ */
+async function logout() {
+    await apiRequest('auth/logout', { method: 'POST' });
+    csrfToken = '';
+    await loadCsrfToken();
+    showLoginView('Sie wurden abgemeldet.');
+}
+
+/**
+ * Prüft beim Seitenaufruf, ob bereits eine gültige Anmeldung besteht.
+ *
+ * @returns {Promise<object|null>} Benutzer oder null bei fehlender Anmeldung.
+ */
+async function getCurrentUser() {
+    try {
+        const payload = await apiRequest('auth/me');
+        return payload.user;
+    } catch (error) {
+        if (error.status === 401) return null;
+        throw error;
+    }
+}
+
+/**
+ * Verknüpft Anmelde- und Abmeldeformular und startet die Sitzungsprüfung.
+ *
+ * @param {Function} onAuthenticated Callback zum Start der geschützten Demooberfläche.
+ * @returns {Promise<void>} Wird nach Initialisierung der Authentifizierung abgeschlossen.
+ */
+export async function initializeAuth(onAuthenticated) {
+    const loginForm = document.querySelector('#login-form');
+    const logoutButton = document.querySelector('#logout-button');
+
+    loginForm.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const formData = new FormData(loginForm);
+        const email = String(formData.get('email')).trim();
+        const password = String(formData.get('password'));
+
+        document.querySelector('#login-submit').disabled = true;
+        document.querySelector('#login-message').textContent = 'Anmeldung wird geprüft …';
+
+        try {
+            const user = await login(email, password);
+            loginForm.reset();
+            showApplicationView(user);
+            onAuthenticated();
+        } catch (error) {
+            showLoginView(error.message);
+        } finally {
+            document.querySelector('#login-submit').disabled = false;
+        }
+    });
+
+    logoutButton.addEventListener('click', async () => {
+        logoutButton.disabled = true;
+        try {
+            await logout();
+        } catch (error) {
+            showLoginView(error.message);
+        } finally {
+            logoutButton.disabled = false;
+        }
+    });
+
+    try {
+        await loadCsrfToken();
+        const user = await getCurrentUser();
+        if (user) {
+            showApplicationView(user);
+            onAuthenticated();
+        } else {
+            showLoginView();
+        }
+    } catch (error) {
+        showLoginView(`Backend nicht erreichbar: ${error.message}`);
+    }
+}
