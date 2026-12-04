@@ -2,6 +2,14 @@ import { createTeamMember, fetchTeamMembers, initializeAuth } from './auth.js';
 import { calculateDayCoverage, calculateShiftDuration, compareShifts, isValidDateKey, shiftsOverlap, toDateKey, createShiftInterval } from './domain.js';
 
 const STORAGE_KEY = 'dienstplanung-prototyp-v1';
+const SHIFT_TYPES_KEY = 'dienstplanung-schichtarten-v1';
+const DEFAULT_SHIFT_TYPES = [
+    { code: 'FD', name: 'Frühdienst', start: '06:00', end: '14:00' },
+    { code: 'SD', name: 'Spätdienst', start: '14:00', end: '22:00' },
+    { code: 'ND', name: 'Nachtdienst', start: '22:00', end: '06:00' },
+    { code: 'WD', name: 'Wochendienst', start: '08:00', end: '16:00' }
+];
+let shiftTypes = loadShiftTypes();
 const EMPLOYEES = [
     { id: 'demo-1', name: 'Mitarbeiter A', weeklyHours: 20 },
     { id: 'demo-2', name: 'Mitarbeiter B', weeklyHours: 20 },
@@ -57,6 +65,31 @@ function loadState() {
  */
 function saveState() {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+}
+
+/**
+ * Lädt die konfigurierten Dienstarten aus dem Browser oder verwendet die Vorgaben.
+ * @returns {Array<{code:string,name:string,start:string,end:string}>} Dienstarten.
+ */
+function loadShiftTypes() {
+    try {
+        const raw = localStorage.getItem(SHIFT_TYPES_KEY);
+        if (raw) {
+            const parsed = JSON.parse(raw);
+            if (Array.isArray(parsed) && parsed.length) return parsed;
+        }
+    } catch (error) {
+        console.warn('Dienstarten konnten nicht geladen werden.', error);
+    }
+    return DEFAULT_SHIFT_TYPES.map((type) => ({ ...type }));
+}
+
+/**
+ * Speichert die Dienstarten lokal im Browser.
+ * @returns {void}
+ */
+function saveShiftTypes() {
+    localStorage.setItem(SHIFT_TYPES_KEY, JSON.stringify(shiftTypes));
 }
 
 /**
@@ -140,6 +173,130 @@ function buildCalendarDays() {
 }
 
 /**
+ * Rendert die Auswahl der Dienstarten anhand der Teamvorgaben.
+ * @returns {void}
+ */
+function renderShiftTypeOptions() {
+    const select = document.querySelector('#shift-type');
+    const selected = select.value;
+    select.innerHTML = '<option value="">Individuelle Uhrzeit</option>' + shiftTypes.map((type) =>
+        `<option value="${escapeHtml(type.code)}">${escapeHtml(type.code)} – ${escapeHtml(type.name)} (${type.start}–${type.end})</option>`
+    ).join('');
+    if (shiftTypes.some((type) => type.code === selected)) select.value = selected;
+}
+
+/**
+ * Zeigt eine gewählte Dienstart an und übernimmt deren Standardzeiten in das Formular.
+ * Die Uhrzeiten bleiben anschließend manuell anpassbar.
+ * @returns {void}
+ */
+function applySelectedShiftType() {
+    const type = shiftTypes.find((item) => item.code === document.querySelector('#shift-type').value);
+    if (!type) return;
+    document.querySelector('#shift-start').value = type.start;
+    document.querySelector('#shift-end').value = type.end;
+}
+
+/**
+ * Rendert die separat pflegbare Liste der Dienstarten für die Teamleitung.
+ * @returns {void}
+ */
+function renderShiftTypeAdmin() {
+    document.querySelector('#shift-types-body').innerHTML = shiftTypes.map((type) => `<tr>
+        <td><strong>${escapeHtml(type.code)}</strong></td>
+        <td>${escapeHtml(type.name)}</td>
+        <td>${type.start}–${type.end}</td>
+        <td><button class="text-button" type="button" data-edit-type="${escapeHtml(type.code)}">Bearbeiten</button>
+            <button class="text-button danger-text" type="button" data-delete-type="${escapeHtml(type.code)}">Löschen</button></td>
+    </tr>`).join('');
+}
+
+/**
+ * Speichert eine neue oder geänderte Dienstart und aktualisiert beide Auswahlbereiche.
+ * @param {SubmitEvent} event Absendeereignis des Dienstartenformulars.
+ * @returns {void}
+ */
+function handleShiftTypeSubmit(event) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    const code = String(data.get('code')).trim().toUpperCase();
+    const type = {
+        code,
+        name: String(data.get('name')).trim(),
+        start: String(data.get('start')),
+        end: String(data.get('end'))
+    };
+    if (!/^[A-Z0-9]{2,5}$/.test(code) || !type.name || type.name.length > 60) {
+        showTypeMessage('Bitte ein Kürzel aus 2–5 Buchstaben/Ziffern und eine Bezeichnung eingeben.', true);
+        return;
+    }
+    try {
+        calculateShiftDuration(type.start, type.end);
+    } catch (error) {
+        showTypeMessage(error.message, true);
+        return;
+    }
+    const originalCode = String(data.get('originalCode'));
+    if (shiftTypes.some((item) => item.code === code && item.code !== originalCode)) {
+        showTypeMessage('Dieses Kürzel ist bereits vergeben.', true);
+        return;
+    }
+    shiftTypes = shiftTypes.filter((item) => item.code !== originalCode);
+    shiftTypes.push(type);
+    shiftTypes.sort((a, b) => a.code.localeCompare(b.code));
+    saveShiftTypes();
+    renderShiftTypeOptions();
+    renderShiftTypeAdmin();
+    event.currentTarget.reset();
+    document.querySelector('#shift-type-original').value = '';
+    showTypeMessage('Dienstart wurde gespeichert.');
+}
+
+/**
+ * Gibt eine Rückmeldung unter dem Dienstartenformular aus.
+ * @param {string} message Anzuzeigender Text.
+ * @param {boolean} isError True bei einer Fehlermeldung.
+ * @returns {void}
+ */
+function showTypeMessage(message, isError = false) {
+    const element = document.querySelector('#shift-type-message');
+    element.textContent = message;
+    element.classList.toggle('error', isError);
+}
+
+/**
+ * Reagiert auf Bearbeiten- und Löschen-Aktionen in der Dienstartenliste.
+ * Bestehende Dienste behalten ihre gespeicherten Uhrzeiten.
+ * @param {MouseEvent} event Klick in der Dienstartenliste.
+ * @returns {void}
+ */
+function handleShiftTypeAdminClick(event) {
+    const editButton = event.target.closest('[data-edit-type]');
+    const deleteButton = event.target.closest('[data-delete-type]');
+    if (editButton) {
+        const type = shiftTypes.find((item) => item.code === editButton.dataset.editType);
+        if (!type) return;
+        document.querySelector('#shift-type-original').value = type.code;
+        document.querySelector('#shift-type-code').value = type.code;
+        document.querySelector('#shift-type-name').value = type.name;
+        document.querySelector('#shift-type-start').value = type.start;
+        document.querySelector('#shift-type-end').value = type.end;
+        document.querySelector('#shift-type-code').readOnly = true;
+    } else if (deleteButton) {
+        const code = deleteButton.dataset.deleteType;
+        if (shiftTypes.length <= 1) {
+            showTypeMessage('Mindestens eine Dienstart muss erhalten bleiben.', true);
+            return;
+        }
+        shiftTypes = shiftTypes.filter((item) => item.code !== code);
+        saveShiftTypes();
+        renderShiftTypeOptions();
+        renderShiftTypeAdmin();
+        showTypeMessage('Dienstart wurde gelöscht. Bereits eingetragene Dienste bleiben unverändert.');
+    }
+}
+
+/**
  * Rendert die Wochentagsköpfe und Tageszellen eines Monatskalenders.
  * @param {string} contentClass Zusätzliche Klasse für den Inhalt der Tageszellen.
  * @param {Function} renderCell Callback zur Darstellung eines Kalendertages.
@@ -174,7 +331,7 @@ function renderCalendarShift(shift, date) {
     const note = shift.note && !continues ? `<span class="calendar-shift-note">${escapeHtml(shift.note)}</span>` : '';
     return `<div class="calendar-shift">
         <div class="calendar-shift-time">${timeLabel(visibleStart)}–${timeLabel(visibleEnd)}${continues ? ' <span class="shift-next-day">Fortsetzung</span>' : ''}</div>
-        <div class="calendar-shift-name">${escapeHtml(getEmployeeName(shift.employeeId))}</div>
+        <div class="calendar-shift-name">${shift.typeCode ? `<strong>${escapeHtml(shift.typeCode)}</strong> · ` : ''}${escapeHtml(getEmployeeName(shift.employeeId))}</div>
         ${note}
         <button class="calendar-delete" type="button" data-delete-id="${escapeHtml(shift.id)}" aria-label="Dienst von ${escapeHtml(getEmployeeName(shift.employeeId))} löschen">Löschen</button>
         <span class="calendar-shift-duration">${formatHours(duration)}</span>
@@ -453,10 +610,13 @@ function showFormMessage(message, isError = false) {
 function handleShiftSubmit(event) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
+    const selectedType = shiftTypes.find((type) => type.code === String(data.get('typeCode')));
     const shift = {
         id: `demo-${crypto.randomUUID()}`,
         date: String(data.get('date')),
         employeeId: String(data.get('employeeId')),
+        typeCode: selectedType?.code ?? '',
+        typeName: selectedType?.name ?? '',
         start: String(data.get('start')),
         end: String(data.get('end')),
         note: String(data.get('note')).trim()
@@ -614,6 +774,11 @@ async function handleTeamMemberSubmit(event, teamId) {
  */
 function initializeApplication(user) {
     document.querySelector('#shift-form').addEventListener('submit', handleShiftSubmit);
+    document.querySelector('#shift-type').addEventListener('change', applySelectedShiftType);
+    document.querySelector('#shift-type-form').addEventListener('submit', handleShiftTypeSubmit);
+    document.querySelector('#shift-types-body').addEventListener('click', handleShiftTypeAdminClick);
+    renderShiftTypeOptions();
+    renderShiftTypeAdmin();
     document.querySelector('#shift-calendar').addEventListener('click', handleDeleteShift);
     document.querySelector('#previous-month').addEventListener('click', showPreviousMonth);
     document.querySelector('#next-month').addEventListener('click', showNextMonth);
@@ -624,6 +789,7 @@ function initializeApplication(user) {
     const leadTeam = user?.teams?.find((team) => team.roles.includes('team_lead'));
     if (leadTeam) {
         document.querySelector('#team-admin-panel').hidden = false;
+        document.querySelector('#shift-type-admin-panel').hidden = false;
         document.querySelector('#team-member-form').addEventListener('submit', (event) => {
             handleTeamMemberSubmit(event, leadTeam.id);
         });
