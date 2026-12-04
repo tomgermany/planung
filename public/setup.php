@@ -1,8 +1,8 @@
 <?php
 declare(strict_types=1);
 
-use App\\Config\\Database;
-use App\\Security\\SessionManager;
+use App\Config\Database;
+use App\Security\SessionManager;
 
 require_once dirname(__DIR__) . '/src/Config/Database.php';
 require_once dirname(__DIR__) . '/src/Security/SessionManager.php';
@@ -158,7 +158,7 @@ try {
 }
 
 if ($counts['users'] > 0) {
-    renderSetupPage('Die Ersteinrichtung ist bereits abgeschlossen. Sobald ein Benutzerkonto existiert, ist dieser Installationsweg dauerhaft gesperrt.', false);
+    renderSetupPage('Die Ersteinrichtung ist bereits abgeschlossen. Sobald ein Benutzerkonto existiert, wird dieser Installationsweg gesperrt.', false);
 }
 
 if ($counts['teams'] > 0) {
@@ -299,7 +299,7 @@ try {
     // Die einmalige Einrichtung ist ab jetzt durch den vorhandenen Benutzer dauerhaft gesperrt.
     session_regenerate_id(true);
     unset($_SESSION['setup_csrf']);
-    renderSetupPage('Das erste Team und das Teamleiterkonto wurden erfolgreich angelegt. Die Ersteinrichtung ist jetzt dauerhaft gesperrt. Entferne anschließend den Eintrag installer_key aus config.local.php und melde dich über die Startseite an.', false);
+    renderSetupPage('Das erste Team und das Teamleiterkonto wurden erfolgreich angelegt. Die Ersteinrichtung ist jetzt gesperrt. Entferne anschließend den Eintrag installer_key aus config.local.php und melde dich über die Startseite an.', false);
 } catch (Throwable $exception) {
     error_log('Ersteinrichtung fehlgeschlagen: ' . $exception->getMessage());
     renderSetupPage('Die Ersteinrichtung konnte nicht abgeschlossen werden. Es wurden keine Zugangsdaten ausgegeben. Bitte Serverprotokoll und Datenbankstatus prüfen.', true, $csrfToken, [
