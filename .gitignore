@@ -1,0 +1,12 @@
+# Lokale Zugangsdaten und Host-Konfigurationen
+/config.local.php
+/config.*.local.php
+
+# Lokale Entwicklungs- und Betriebsausgaben
+/.env
+/.env.*
+/vendor/
+/node_modules/
+*.log
+.DS_Store
+Thumbs.db
