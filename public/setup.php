@@ -9,6 +9,7 @@ require_once dirname(__DIR__) . '/src/Security/SessionManager.php';
 
 SessionManager::start();
 
+header('Content-Type: text/html; charset=utf-8');
 header('Cache-Control: no-store, private');
 header('X-Content-Type-Options: nosniff');
 header('X-Frame-Options: DENY');
@@ -70,7 +71,7 @@ function renderSetupPage(
 <form method="post" action="/setup.php" autocomplete="off">
 <input type="hidden" name="csrf_token" value="<?= $safeToken ?>">
 <label for="installer-key">Einmaliger Installationsschlüssel</label>
-<input id="installer-key" name="installer_key" type="password" minlength="32" maxlength="256" autocomplete="off" required>
+<input id="installer-key" name="installer_key" type="password" minlength="64" maxlength="256" autocomplete="off" required>
 <label for="display-name">Name der Teamleitung</label>
 <input id="display-name" name="display_name" type="text" maxlength="120" value="<?= $displayName ?>" required>
 <label for="email">E-Mail-Adresse</label>
@@ -89,6 +90,7 @@ function renderSetupPage(
 </body>
 </html>
 <?php
+    <?php if (!$showForm): ?><p><a href="/">Zur Anmeldung</a></p><?php endif; ?>
     exit;
 }
 
@@ -166,8 +168,8 @@ if ($counts['teams'] > 0) {
 }
 
 $installerKey = $localConfig['installer_key'] ?? null;
-if (!is_string($installerKey) || strlen($installerKey) < 32 || strlen($installerKey) > 256) {
-    renderSetupPage('Der Installationsschlüssel fehlt oder ist zu kurz. Hinterlege in config.local.php einen zufälligen Schlüssel mit mindestens 32 Zeichen und rufe diese Seite erneut auf.', false, '', [], 503);
+if (!is_string($installerKey) || strlen($installerKey) < 64 || strlen($installerKey) > 256) {
+    renderSetupPage('Der Installationsschlüssel fehlt oder ist zu kurz. Hinterlege in config.local.php einen zufälligen Schlüssel mit mindestens 64 Zeichen und rufe diese Seite erneut auf.', false, '', [], 503);
 }
 
 if (!defined('PASSWORD_ARGON2ID')) {
