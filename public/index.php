@@ -27,8 +27,19 @@ function renderPrototypePage(): void
 <script type="module" src="/assets/js/app.js"></script>
 </head>
 <body>
-<header class="topbar"><strong>Dienstplanung</strong><span>Prototyp · lokale Demodaten</span></header>
+<header class="topbar"><strong>Dienstplanung</strong><div class="topbar-account"><span id="current-user"></span><button id="logout-button" class="button secondary" type="button">Abmelden</button></div></header>
 <main class="page-shell">
+<section id="login-view" class="login-panel panel" hidden>
+<h1>Anmeldung</h1>
+<p class="muted">Bitte mit dem vom Team eingerichteten Benutzerkonto anmelden.</p>
+<form id="login-form" autocomplete="on">
+<label for="login-email">E-Mail-Adresse</label><input id="login-email" name="email" type="email" autocomplete="username" required maxlength="254">
+<label for="login-password">Passwort</label><input id="login-password" name="password" type="password" autocomplete="current-password" required maxlength="1024">
+<button id="login-submit" class="button primary full" type="submit">Anmelden</button>
+<p id="login-message" class="form-message" role="status" aria-live="polite"></p>
+</form>
+</section>
+<div id="app-content" hidden>
 <section class="notice" role="note"><strong>Arbeitsmodell – keine produktive Anwendung</strong><p>Hier werden ausschließlich erfundene Demodaten in diesem Browser verwendet. Bitte keine echten Mitarbeiter- oder Dienstplandaten eingeben.</p></section>
 <section class="page-heading"><div><p class="eyebrow">Dienstplanübersicht</p><h1 id="month-heading">Dienstplan</h1><p class="muted">Mindestbesetzung: mindestens eine Person zu jeder Zeit</p></div><div class="month-controls"><button class="button secondary" id="previous-month" type="button">Zurück</button><button class="button secondary" id="next-month" type="button">Weiter</button></div></section>
 <section class="summary-grid" aria-label="Monatsübersicht">
@@ -50,6 +61,7 @@ function renderPrototypePage(): void
 </form></aside></div>
 <section class="panel coverage-panel"><div class="panel-heading"><div><h2>Besetzungsprüfung</h2><p class="muted">Prüft den Monat minutengenau gegen die Mindestbesetzung von einer Person.</p></div></div><div id="coverage-list" class="coverage-list"></div></section>
 <footer class="page-footer"><span>Arbeitsmodell – Dienstübersicht, Eintragen, Löschen und Besetzungsprüfung.</span><button id="reset-demo" class="text-button" type="button">Demodaten zurücksetzen</button></footer>
+</div>
 </main>
 </body></html>
 <?php
