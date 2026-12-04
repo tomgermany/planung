@@ -604,7 +604,7 @@ function renderEmployeeHours() {
             : 'Keine Dienste';
         const weeklyClass = weeklyOverload ? 'gap weekly-overload' : 'covered';
         return `<tr>
-            <td>${escapeHtml(employee.name)}</td><td>${employee.monthlyHours.toLocaleString('de-DE', { maximumFractionDigits: 2 })} h/Monat</td>
+            <td>${escapeHtml(employee.name)}</td><td>${(employee.monthlyHours * 12 / 52).toLocaleString('de-DE', { maximumFractionDigits: 2 })} h/Woche</td>
             <td>${formatHours(employee.targetMinutes)}</td><td>${formatHours(employee.plannedMinutes)}</td>
             <td class="${differenceClass}">${formatSignedHours(employee.differenceMinutes)}</td>
             <td class="${weeklyClass}"><strong>${formatHours(employee.maximumWeekMinutes)}</strong><small>${escapeHtml(weekLabel)} · ${weeklyOverload ? `+${formatHours(employee.weeklyDifferenceMinutes)} über Soll` : 'Wochen-Soll eingehalten'}</small></td>
@@ -644,7 +644,7 @@ function handleMonthlyHoursSubmit(event) {
     const effectiveMonth = String(data.get('effectiveMonth'));
     const monthlyHours = Number(String(data.get('monthlyHours')).replace(',', '.'));
     if (!EMPLOYEES.some((employee) => employee.id === employeeId)
-        || !/^\\d{4}-(0[1-9]|1[0-2])$/.test(effectiveMonth)
+        || !/^\d{4}-(0[1-9]|1[0-2])$/.test(effectiveMonth)
         || !Number.isFinite(monthlyHours) || monthlyHours <= 0 || monthlyHours > 300) {
         showMonthlyHoursMessage('Bitte Mitarbeiter, gültigen Monat und Stunden zwischen 0,1 und 300 eingeben.', true);
         return;
