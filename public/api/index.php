@@ -114,6 +114,30 @@ function handleApiRequest(): never
         JsonResponse::send(['success' => true]);
     }
 
+    if ($method === 'POST' && $path === '/api/v1/auth/change-password') {
+        $user = requireAuthenticatedUser();
+        $input = readJsonBody();
+        $currentPassword = isset($input['current_password']) && is_string($input['current_password'])
+            ? $input['current_password'] : '';
+        $newPassword = isset($input['new_password']) && is_string($input['new_password'])
+            ? $input['new_password'] : '';
+
+        $auth = new AuthService(Database::connect());
+        try {
+            $changed = $auth->changePassword((int) $user['id'], $currentPassword, $newPassword);
+        } catch (RuntimeException $exception) {
+            JsonResponse::error('PASSWORD_POLICY', $exception->getMessage(), 422);
+        }
+
+        if (!$changed) {
+            JsonResponse::error('PASSWORD_INVALID', 'Das bisherige Passwort ist nicht korrekt.', 400);
+        }
+
+        SessionManager::regenerate();
+        $csrfToken = CsrfProtection::rotateToken();
+        JsonResponse::send(['success' => true, 'csrf_token' => $csrfToken]);
+    }
+
     if ($method === 'GET' && $path === '/api/v1/team/members') {
         $user = requireAuthenticatedUser();
         $teamId = filter_input(INPUT_GET, 'team_id', FILTER_VALIDATE_INT);
