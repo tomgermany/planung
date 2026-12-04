@@ -1,6 +1,12 @@
-# Diese Datei ist nur wirksam, wenn der Hoster Apache bzw. AllowOverride aktiviert.
+# Falls der Hoster das Repository-Hauptverzeichnis als Webroot verwendet,
+# werden ausschließlich Inhalte aus public/ ausgeliefert.
 Options -Indexes
+RewriteEngine On
 
-<FilesMatch "^(\.env|composer\.(json|lock)|package(-lock)?\.json|schema\.sql)$">
-    Require all denied
-</FilesMatch>
+# Interne Projektbereiche dürfen niemals direkt über HTTP erreichbar sein.
+RewriteRule ^(src|database|docs|tests|bin|\.github)(/|$) - [F,L]
+RewriteRule ^(README\.md|package(-lock)?\.json)$ - [F,L]
+
+# Öffentliche Dateien werden aus public/ bedient, ohne die URL zu verändern.
+RewriteCond %{REQUEST_URI} !^/public/
+RewriteRule ^(.*)$ public/$1 [L]
