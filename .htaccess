@@ -3,9 +3,9 @@
 Options -Indexes
 RewriteEngine On
 
-# Interne Projektbereiche dürfen niemals direkt über HTTP erreichbar sein.
+# Interne Projektbereiche und lokale Geheimnisse dürfen niemals direkt über HTTP erreichbar sein.
 RewriteRule ^(src|database|docs|tests|bin|\.github)(/|$) - [F,L]
-RewriteRule ^(README\.md|package(-lock)?\.json)$ - [F,L]
+RewriteRule ^(README\.md|package(-lock)?\.json|config\.local\.php)$ - [F,L]
 
 # Öffentliche Dateien werden aus public/ bedient, ohne die URL zu verändern.
 RewriteCond %{REQUEST_URI} !^/public/
