@@ -6,6 +6,7 @@ use App\Http\JsonResponse;
 use App\Security\CsrfProtection;
 use App\Security\SessionManager;
 use App\Services\AuthService;
+use App\Services\TeamService;
 
 require_once dirname(__DIR__, 2) . '/src/Http/JsonResponse.php';
 require_once dirname(__DIR__, 2) . '/src/Config/Database.php';
