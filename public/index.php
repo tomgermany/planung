@@ -79,6 +79,7 @@ function renderPrototypePage(): void
 <option value="demo-1">Mitarbeiter A</option><option value="demo-2">Mitarbeiter B</option><option value="demo-3">Mitarbeiter C</option>
 <option value="demo-4">Mitarbeiter D</option><option value="demo-5">Mitarbeiter E</option><option value="demo-6">Mitarbeiter F</option>
 <option value="demo-7">Mitarbeiter G</option><option value="demo-8">Mitarbeiter H</option></select></div>
+<div class="shift-type-field"><label for="shift-type">Dienstart</label><select id="shift-type" name="typeCode"><option value="">Individuelle Uhrzeit</option></select></div>
 <div><label for="shift-start">Beginn</label><input id="shift-start" name="start" type="time" value="06:00" required></div>
 <div><label for="shift-end">Ende</label><input id="shift-end" name="end" type="time" value="14:00" required></div>
 <div class="note-field"><label for="shift-note">Interne Notiz (Demodaten)</label><input id="shift-note" name="note" type="text" maxlength="80" placeholder="Optional"></div>
@@ -96,6 +97,23 @@ function renderPrototypePage(): void
 <section class="panel employee-hours-panel">
 <div class="panel-heading"><div><h2>Monatsstunden je Mitarbeiter</h2><p class="muted">Monatssumme plus höchste Wochenarbeitszeit in den Kalenderwochen des ausgewählten Monats. Überschreitungen des Wochen-Solls werden markiert.</p></div></div>
 <div class="table-wrap"><table><thead><tr><th>Mitarbeiter</th><th>Arbeitszeit</th><th>Monatliches Soll</th><th>Geplant</th><th>Differenz</th><th>Höchste Wochenzeit / Prüfung</th></tr></thead><tbody id="employee-hours-body"></tbody></table></div>
+</section>
+
+<section id="shift-type-admin-panel" class="panel team-admin-panel" hidden>
+<div class="panel-heading"><div><h2>Dienstarten festlegen</h2><p class="muted">Kürzel und Standardzeiten für Früh-, Spät-, Nacht- und weitere Dienste können hier gepflegt werden.</p></div></div>
+<div class="table-wrap"><table><thead><tr><th>Kürzel</th><th>Bezeichnung</th><th>Standardzeit</th><th>Aktionen</th></tr></thead><tbody id="shift-types-body"></tbody></table></div>
+<h3>Dienstart hinzufügen oder bearbeiten</h3>
+<form id="shift-type-form" class="member-form">
+<input id="shift-type-original" name="originalCode" type="hidden">
+<label for="shift-type-code">Kürzel (2–5 Zeichen)</label><input id="shift-type-code" name="code" maxlength="5" required>
+<label for="shift-type-name">Bezeichnung</label><input id="shift-type-name" name="name" maxlength="60" required>
+<div class="shift-type-time-fields">
+<div><label for="shift-type-start">Beginn</label><input id="shift-type-start" name="start" type="time" value="06:00" required></div>
+<div><label for="shift-type-end">Ende</label><input id="shift-type-end" name="end" type="time" value="14:00" required></div>
+</div>
+<button class="button primary" type="submit">Dienstart speichern</button>
+<p id="shift-type-message" class="form-message" role="status" aria-live="polite"></p>
+</form>
 </section>
 
 <section id="team-admin-panel" class="panel team-admin-panel" hidden>
