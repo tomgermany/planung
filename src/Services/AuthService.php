@@ -1,0 +1,122 @@
+<?php
+declare(strict_types=1);
+
+namespace App\Services;
+
+use PDO;
+
+/**
+ * Kapselt die Datenbankzugriffe für Anmeldung und Benutzeridentität.
+ *
+ * Die Klasse gibt niemals Passwort-Hashes oder andere Zugangsdaten zurück.
+ */
+final class AuthService
+{
+    public function __construct(private readonly PDO $database)
+    {
+    }
+
+    /**
+     * Sucht ein aktives Konto anhand der normalisierten E-Mail-Adresse.
+     *
+     * @param string $email E-Mail-Adresse aus dem Anmeldeformular.
+     * @return array<string, mixed>|null Konto einschließlich Passwort-Hash oder null.
+     */
+    public function findUserByEmail(string $email): ?array
+    {
+        $statement = $this->database->prepare(
+            'SELECT id, email, password_hash, display_name, is_active
+             FROM users
+             WHERE email = :email
+             LIMIT 1'
+        );
+        $statement->execute(['email' => mb_strtolower(trim($email))]);
+        $user = $statement->fetch();
+
+        return is_array($user) ? $user : null;
+    }
+
+    /**
+     * Liefert die Rollen eines Benutzers innerhalb eines Teams.
+     *
+     * Ein Benutzer kann mehrere Rollen besitzen. Teamleiterrechte sind immer
+     * an ein konkretes Team gebunden und nicht global fest verdrahtet.
+     *
+     * @param int $userId Interne Benutzer-ID.
+     * @param int $teamId Team-ID.
+     * @return list<string> Rollen wie employee und team_lead.
+     */
+    public function getRolesForTeam(int $userId, int $teamId): array
+    {
+        $statement = $this->database->prepare(
+            'SELECT role_key
+             FROM user_roles
+             WHERE user_id = :user_id AND team_id = :team_id'
+        );
+        $statement->execute(['user_id' => $userId, 'team_id' => $teamId]);
+
+        return array_values(array_map(
+            static fn (array $row): string => (string) $row['role_key'],
+            $statement->fetchAll()
+        ));
+    }
+
+    /**
+     * Liefert die Teams, denen ein Benutzer zugeordnet ist, samt Rollen.
+     *
+     * @param int $userId Interne Benutzer-ID.
+     * @return list<array<string, mixed>> Teams und die jeweiligen Rollen.
+     */
+    public function getUserTeams(int $userId): array
+    {
+        $statement = $this->database->prepare(
+            'SELECT t.id, t.name
+             FROM teams t
+             INNER JOIN team_memberships tm ON tm.team_id = t.id
+             WHERE tm.user_id = :user_id AND tm.is_active = 1
+             ORDER BY t.name'
+        );
+        $statement->execute(['user_id' => $userId]);
+
+        $teams = [];
+        foreach ($statement->fetchAll() as $team) {
+            $teamId = (int) $team['id'];
+            $teams[] = [
+                'id' => $teamId,
+                'name' => (string) $team['name'],
+                'roles' => $this->getRolesForTeam($userId, $teamId),
+            ];
+        }
+
+        return $teams;
+    }
+
+    /**
+     * Prüft, ob ein Konto aktiv ist und das übermittelte Passwort stimmt.
+     *
+     * @param string $email E-Mail-Adresse.
+     * @param string $password Ungehashtes Passwort aus der aktuellen Anfrage.
+     * @return array<string, mixed>|null Sichere Benutzerinformationen oder null.
+     */
+    public function authenticate(string $email, string $password): ?array
+    {
+        $user = $this->findUserByEmail($email);
+
+        // password_verify wird auch mit einem festen Dummy-Hash aufgerufen,
+        // wenn das Konto unbekannt ist, um einfache Timing-Unterschiede zu reduzieren.
+        $dummyHash = '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2uheWG/igi.';
+        $hash = is_array($user) ? (string) $user['password_hash'] : $dummyHash;
+        $passwordMatches = password_verify($password, $hash);
+
+        if (!$user || (int) $user['is_active'] !== 1 || !$passwordMatches) {
+            return null;
+        }
+
+        return [
+            'id' => (int) $user['id'],
+            'email' => (string) $user['email'],
+            'display_name' => (string) $user['display_name'],
+            'teams' => $this->getUserTeams((int) $user['id']),
+        ];
+    }
+}
