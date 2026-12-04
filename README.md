@@ -13,7 +13,7 @@ Webanwendung zur teamweiten Dienstplanung mit späterer Unterstützung für Andr
 
 ## Aktueller Stand: Working Model
 
-Der Branch `working-model` enthält einen lauffähigen Entwicklungsprototyp mit PHP-Anmeldung und MySQL-Kontenverwaltung.
+Der Branch working-model enthält einen lauffähigen Entwicklungsprototyp mit PHP-Anmeldung und MySQL-Kontenverwaltung. Der Branch working-model-manitu ergänzt eine für manitu Shared Hosting geeignete lokale Datenbankkonfiguration und eine Installationsanleitung.
 
 Enthalten sind:
 - Anmelde- und Abmeldeoberfläche mit serverseitiger PHP-Sitzung;
@@ -30,19 +30,19 @@ Enthalten sind:
 - Monatsstundenübersicht je Mitarbeiter mit Wochenarbeitszeit und Soll-Richtwert;
 - automatisierte JavaScript-Tests und PHP-/JavaScript-Syntaxprüfungen in GitHub Actions.
 
-**Wichtig:** Die Konten und Rollen werden in MySQL gespeichert. Die Dienstplandaten der Demo bleiben dagegen synthetische Beispieldaten in `localStorage` des jeweiligen Browsers. Sie werden noch nicht zwischen Benutzern synchronisiert und sind nicht clientseitig verschlüsselt. Das Working Model ist daher ausdrücklich nicht für echte Mitarbeiter- oder Dienstplandaten freigegeben.
+**Wichtig:** Die Konten und Rollen werden in MySQL gespeichert. Die Dienstplandaten der Demo bleiben dagegen synthetische Beispieldaten in localStorage des jeweiligen Browsers. Sie werden noch nicht zwischen Benutzern synchronisiert und sind nicht clientseitig verschlüsselt. Das Working Model ist daher ausdrücklich nicht für echte Mitarbeiter- oder Dienstplandaten freigegeben.
 
 Der Sollwert in der Demo ist ein rechnerischer Richtwert auf Basis von Wochenstunden × 52 / 12. Feiertage, individuelle Vertragsregeln, Urlaub und arbeitsrechtliche Sonderfälle werden noch nicht berücksichtigt.
 
 ## Einrichtung
 
-Die Voraussetzungen, Datenbanktabellen, Umgebungsvariablen und Schritte zum einmaligen Anlegen des ersten Teamleiterkontos stehen in [Backend-Einstieg](docs/backend-einstieg.md).
+Die Voraussetzungen, Datenbanktabellen, Konfigurationswege und Schritte zum einmaligen Anlegen des ersten Teamleiterkontos stehen in der Dokumentation zum PHP-Backend.
 
-Das Webroot soll auf `public/` zeigen. Falls der Hoster das nicht zulässt, muss die Apache-Konfiguration aus der Repository-Wurzel ausdrücklich geprüft werden. Der Hoster muss PHP mit PDO-MySQL und Argon2id bereitstellen.
+Für die Installation auf manitu siehe docs/manitu-installation.md. Das Webroot soll auf public/ zeigen. Der Hoster muss PHP mit PDO-MySQL und Argon2id bereitstellen; der CLI-Zugang ist für das einmalige Bootstrap erforderlich.
 
 ## Entwicklungsgrundsätze
 
-- `main` bleibt stabil; neue Arbeiten erfolgen in Branches und Pull Requests.
+- main bleibt stabil; neue Arbeiten erfolgen in Branches und Pull Requests.
 - Jede selbst entwickelte Funktion erhält einen ausführlichen deutschen Kommentar.
 - Fachliche Berechnungen liegen getrennt von der Darstellung und werden automatisiert getestet.
 - Keine selbst entwickelten kryptografischen Verfahren.
@@ -51,7 +51,8 @@ Das Webroot soll auf `public/` zeigen. Falls der Hoster das nicht zulässt, muss
 
 ## Dokumentation
 
-- [Fachliches Anforderungskonzept](docs/anforderungskonzept.md)
-- [Sicherheitsarchitektur](docs/sicherheitsarchitektur.md)
-- [Technische Architektur](docs/technische-architektur.md)
-- [PHP-Backend und API-Einstieg](docs/backend-einstieg.md)
+- Fachliches Anforderungskonzept: docs/anforderungskonzept.md
+- Sicherheitsarchitektur: docs/sicherheitsarchitektur.md
+- Technische Architektur: docs/technische-architektur.md
+- PHP-Backend und API-Einstieg: docs/backend-einstieg.md
+- Installation bei manitu: docs/manitu-installation.md
