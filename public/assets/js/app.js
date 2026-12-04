@@ -1,0 +1,361 @@
+import { calculateDayCoverage, calculateShiftDuration, compareShifts, toDateKey } from './domain.js';
+
+const STORAGE_KEY = 'dienstplanung-prototyp-v1';
+const EMPLOYEES = [
+    { id: 'demo-1', name: 'Mitarbeiter A' },
+    { id: 'demo-2', name: 'Mitarbeiter B' },
+    { id: 'demo-3', name: 'Mitarbeiter C' },
+    { id: 'demo-4', name: 'Mitarbeiter D' }
+];
+let currentMonth = new Date();
+currentMonth.setDate(1);
+let state = loadState();
+
+/**
+ * Erstellt erfundene Beispieldienste für den ersten Aufruf.
+ * @returns {{shifts:Array<object>}} Ausgangszustand mit synthetischen Testdaten.
+ */
+function createInitialState() {
+    const now = new Date();
+    const prefix = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    return { shifts: [
+        { id: 'sample-1', date: `${prefix}-01`, employeeId: 'demo-1', start: '06:00', end: '14:00', note: '' },
+        { id: 'sample-2', date: `${prefix}-01`, employeeId: 'demo-2', start: '14:00', end: '22:00', note: '' },
+        { id: 'sample-3', date: `${prefix}-01`, employeeId: 'demo-3', start: '22:00', end: '06:00', note: 'Nachtdienst' },
+        { id: 'sample-4', date: `${prefix}-02`, employeeId: 'demo-4', start: '06:00', end: '14:00', note: '' },
+        { id: 'sample-5', date: `${prefix}-02`, employeeId: 'demo-1', start: '14:00', end: '22:00', note: '' },
+        { id: 'sample-6', date: `${prefix}-02`, employeeId: 'demo-2', start: '22:00', end: '06:00', note: 'Nachtdienst' }
+    ] };
+}
+
+/**
+ * Lädt Demodaten aus localStorage oder stellt den Ausgangszustand wieder her.
+ * @returns {{shifts:Array<object>}} Geladener oder neu erstellter Zustand.
+ */
+function loadState() {
+    try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+            const parsed = JSON.parse(raw);
+            if (parsed && Array.isArray(parsed.shifts)) return parsed;
+        }
+    } catch (error) {
+        console.warn('Lokale Demodaten konnten nicht gelesen werden.', error);
+    }
+    return createInitialState();
+}
+
+/**
+ * Speichert ausschließlich synthetische Demodaten im aktuellen Browser.
+ * localStorage ist ausdrücklich nicht für echte Mitarbeiterdaten vorgesehen.
+ * @returns {void}
+ */
+function saveState() {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+}
+
+/**
+ * Ermittelt die Anzahl der Kalendertage eines Monats.
+ * @param {number} year Kalenderjahr.
+ * @param {number} monthIndex Monatsindex von 0 bis 11.
+ * @returns {number} Anzahl der Tage.
+ */
+function getDaysInMonth(year, monthIndex) {
+    return new Date(year, monthIndex + 1, 0).getDate();
+}
+
+/**
+ * Prüft, ob ein Dienst anhand seines Startdatums zum ausgewählten Monat gehört.
+ * @param {object} shift Zu prüfender Dienst.
+ * @returns {boolean} True bei passendem Jahr und Monat.
+ */
+function isShiftInCurrentMonth(shift) {
+    const year = currentMonth.getFullYear();
+    const month = String(currentMonth.getMonth() + 1).padStart(2, '0');
+    return shift.date.startsWith(`${year}-${month}`);
+}
+
+/**
+ * Liefert die Dienste des aktuellen Monats in chronologischer Reihenfolge.
+ * @returns {Array<object>} Sortierte Monatsdienste.
+ */
+function getCurrentMonthShifts() {
+    return state.shifts.filter(isShiftInCurrentMonth).sort(compareShifts);
+}
+
+/**
+ * Formatiert ein ISO-Datum für die deutsche Anzeige.
+ * @param {string} value Datum im Format YYYY-MM-DD.
+ * @returns {string} Formatiertes Datum.
+ */
+function formatDate(value) {
+    const parts = value.split('-').map(Number);
+    return new Intl.DateTimeFormat('de-DE').format(new Date(parts[0], parts[1] - 1, parts[2]));
+}
+
+/**
+ * Formatiert eine Minutenzahl als deutsche Stundenangabe.
+ * @param {number} minutes Dauer in Minuten.
+ * @returns {string} Stunden mit einer Dezimalstelle.
+ */
+function formatHours(minutes) {
+    return `${(minutes / 60).toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} h`;
+}
+
+/**
+ * Ermittelt den Anzeigenamen eines Mitarbeiters anhand seiner Demo-ID.
+ * @param {string} employeeId Technische Mitarbeiter-ID.
+ * @returns {string} Anzeigename oder neutraler Ersatztext.
+ */
+function getEmployeeName(employeeId) {
+    for (const employee of EMPLOYEES) {
+        if (employee.id === employeeId) return employee.name;
+    }
+    return 'Unbekannt';
+}
+
+/**
+ * Maskiert dynamische Inhalte, bevor sie in HTML-Text eingesetzt werden.
+ * @param {string} value Ungeprüfter Text.
+ * @returns {string} HTML-sicher maskierter Text.
+ */
+function escapeHtml(value) {
+    return String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#039;');
+}
+
+/**
+ * Erzeugt eine Tabellenzeile für einen Dienst einschließlich Löschaktion.
+ * @param {object} shift Dienstdatensatz.
+ * @returns {string} HTML-Zeile.
+ */
+function renderShiftRow(shift) {
+    const duration = calculateShiftDuration(shift.start, shift.end);
+    const nextDay = shift.end <= shift.start ? '<span class="small-note">+1 Tag</span>' : '';
+    const note = shift.note ? `<span class="small-note">${escapeHtml(shift.note)}</span>` : '';
+    return `<tr>
+        <td>${escapeHtml(formatDate(shift.date))}</td>
+        <td>${escapeHtml(getEmployeeName(shift.employeeId))}${note}</td>
+        <td>${escapeHtml(shift.start)}</td><td>${escapeHtml(shift.end)}${nextDay}</td>
+        <td>${formatHours(duration)}</td>
+        <td><button class="delete-button" type="button" data-delete-id="${escapeHtml(shift.id)}">Löschen</button></td>
+    </tr>`;
+}
+
+/**
+ * Rendert die Dienstetabelle und blendet bei Bedarf den Leerzustand ein.
+ * @returns {void}
+ */
+function renderShiftTable() {
+    const shifts = getCurrentMonthShifts();
+    document.querySelector('#shift-table-body').innerHTML = shifts.map(renderShiftRow).join('');
+    document.querySelector('#empty-state').hidden = shifts.length > 0;
+}
+
+/**
+ * Berechnet die Besetzung für jeden Tag des angezeigten Monats.
+ * Alle gespeicherten Dienste werden berücksichtigt, damit Nachtdienste vom
+ * Vortag in die Folgetagsprüfung einfließen.
+ * @returns {Array<object>} Tageswerte der Besetzungsprüfung.
+ */
+function calculateMonthCoverage() {
+    const year = currentMonth.getFullYear();
+    const month = currentMonth.getMonth();
+    const results = [];
+    for (let day = 1; day <= getDaysInMonth(year, month); day += 1) {
+        const date = toDateKey(new Date(year, month, day));
+        results.push({ date, ...calculateDayCoverage(date, state.shifts) });
+    }
+    return results;
+}
+
+/**
+ * Erzeugt die HTML-Zeile für einen Tag in der Besetzungsübersicht.
+ * @param {object} result Besetzungsergebnis.
+ * @returns {string} HTML-Zeile.
+ */
+function renderCoverageRow(result) {
+    const gap = result.uncoveredMinutes > 0;
+    const label = gap ? 'Lücke' : 'Abgedeckt';
+    const detail = gap ? `Fehlen: ${formatHours(result.uncoveredMinutes)}` : '24 Stunden besetzt';
+    return `<div class="coverage-row"><span>${escapeHtml(formatDate(result.date))}</span>
+        <strong class="${gap ? 'gap' : 'covered'}">${label}</strong><span>${detail}</span></div>`;
+}
+
+/**
+ * Aktualisiert die Besetzungsübersicht und die zugehörigen Monatskennzahlen.
+ * @returns {void}
+ */
+function renderCoverage() {
+    const results = calculateMonthCoverage();
+    let gapDays = 0;
+    let gapMinutes = 0;
+    for (const result of results) {
+        if (result.uncoveredMinutes > 0) {
+            gapDays += 1;
+            gapMinutes += result.uncoveredMinutes;
+        }
+    }
+    document.querySelector('#summary-gaps').textContent = String(gapDays);
+    document.querySelector('#summary-gap-hours').textContent = formatHours(gapMinutes);
+    document.querySelector('#coverage-list').innerHTML = results.map(renderCoverageRow).join('');
+}
+
+/**
+ * Aktualisiert Monatsüberschrift, Anzahl der Dienste und geplante Gesamtstunden.
+ * @returns {void}
+ */
+function renderSummary() {
+    const shifts = getCurrentMonthShifts();
+    let minutes = 0;
+    for (const shift of shifts) minutes += calculateShiftDuration(shift.start, shift.end);
+    document.querySelector('#summary-shifts').textContent = String(shifts.length);
+    document.querySelector('#summary-hours').textContent = formatHours(minutes);
+    document.querySelector('#month-heading').textContent = new Intl.DateTimeFormat('de-DE', {
+        month: 'long', year: 'numeric'
+    }).format(currentMonth);
+}
+
+/**
+ * Rendert alle sichtbaren Bereiche neu.
+ * @returns {void}
+ */
+function renderApp() {
+    renderSummary();
+    renderShiftTable();
+    renderCoverage();
+}
+
+/**
+ * Gibt eine Erfolgsmeldung oder einen Fehler unter dem Eingabeformular aus.
+ * @param {string} message Anzuzeigender Text.
+ * @param {boolean} isError True für eine Fehlermeldung.
+ * @returns {void}
+ */
+function showFormMessage(message, isError = false) {
+    const element = document.querySelector('#form-message');
+    element.textContent = message;
+    element.classList.toggle('error', isError);
+}
+
+/**
+ * Prüft Formulareingaben und fügt einen neuen Dienst zu den Demodaten hinzu.
+ * @param {SubmitEvent} event Absendeereignis des Formulars.
+ * @returns {void}
+ */
+function handleShiftSubmit(event) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    const shift = {
+        id: `demo-${crypto.randomUUID()}`,
+        date: String(data.get('date')),
+        employeeId: String(data.get('employeeId')),
+        start: String(data.get('start')),
+        end: String(data.get('end')),
+        note: String(data.get('note')).trim()
+    };
+
+    if (!shift.date || !EMPLOYEES.some(isSelectedEmployee)) {
+        showFormMessage('Bitte Datum und Mitarbeiter auswählen.', true);
+        return;
+    }
+    try {
+        calculateShiftDuration(shift.start, shift.end);
+    } catch (error) {
+        showFormMessage(error.message, true);
+        return;
+    }
+
+    state.shifts.push(shift);
+    saveState();
+    currentMonth = new Date(`${shift.date}T00:00:00`);
+    currentMonth.setDate(1);
+    renderApp();
+    showFormMessage('Der Demodienst wurde lokal eingetragen.');
+    document.querySelector('#shift-note').value = '';
+}
+
+/**
+ * Prüft, ob ein Mitarbeiter der aktuell ausgewählten Formularoption entspricht.
+ * @param {object} employee Mitarbeiterdatensatz.
+ * @returns {boolean} True bei übereinstimmender ID.
+ */
+function isSelectedEmployee(employee) {
+    return employee.id === document.querySelector('#shift-employee').value;
+}
+
+/**
+ * Entfernt den angeklickten Dienst aus den lokalen Demodaten.
+ * @param {MouseEvent} event Klickereignis aus der Dienstetabelle.
+ * @returns {void}
+ */
+function handleDeleteShift(event) {
+    const button = event.target.closest('[data-delete-id]');
+    if (!button) return;
+    const shiftId = button.dataset.deleteId;
+    state.shifts = state.shifts.filter(keepOtherShifts);
+    saveState();
+    renderApp();
+
+    /**
+     * Behält alle Dienste außer dem ausgewählten Löschdatensatz.
+     * @param {object} shift Zu prüfender Dienst.
+     * @returns {boolean} True, wenn der Dienst erhalten bleibt.
+     */
+    function keepOtherShifts(shift) {
+        return shift.id !== shiftId;
+    }
+}
+
+/**
+ * Wechselt den angezeigten Monat um die angegebene Anzahl Monate.
+ * @param {number} offset Monatsverschiebung, beispielsweise -1 oder +1.
+ * @returns {void}
+ */
+function changeMonth(offset) {
+    currentMonth = new Date(currentMonth.getFullYear(), currentMonth.getMonth() + offset, 1);
+    renderApp();
+}
+
+/**
+ * Setzt den lokalen Browser-Datensatz auf die erfundenen Beispieldienste zurück.
+ * @returns {void}
+ */
+function resetDemoData() {
+    state = createInitialState();
+    saveState();
+    renderApp();
+    showFormMessage('Die ursprünglichen Demodaten wurden wiederhergestellt.');
+}
+
+/**
+ * Zeigt den vorherigen Monat an.
+ * @returns {void}
+ */
+function showPreviousMonth() {
+    changeMonth(-1);
+}
+
+/**
+ * Zeigt den nächsten Monat an.
+ * @returns {void}
+ */
+function showNextMonth() {
+    changeMonth(1);
+}
+
+/**
+ * Registriert alle Ereignisbehandler und rendert den initialen Zustand.
+ * @returns {void}
+ */
+function initializeApplication() {
+    document.querySelector('#shift-form').addEventListener('submit', handleShiftSubmit);
+    document.querySelector('#shift-table-body').addEventListener('click', handleDeleteShift);
+    document.querySelector('#previous-month').addEventListener('click', showPreviousMonth);
+    document.querySelector('#next-month').addEventListener('click', showNextMonth);
+    document.querySelector('#reset-demo').addEventListener('click', resetDemoData);
+    document.querySelector('#shift-date').value = toDateKey(new Date());
+    renderApp();
+}
+
+initializeApplication();
