@@ -5,7 +5,6 @@ namespace App\Services;
 
 use PDO;
 use RuntimeException;
-use RuntimeException;
 
 /**
  * Verwaltet Teammitgliedschaften und die dazugehörigen Teamrollen.
