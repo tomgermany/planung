@@ -177,6 +177,12 @@ function renderShiftCalendar() {
  * Vortag in die Folgetagsprüfung einfließen.
  * @returns {Array<object>} Tageswerte der Besetzungsprüfung.
  */
+/**
+ * Berechnet für jeden Kalendertag des angezeigten Monats die minutengenaue
+ * Mindestbesetzung. Dienste, die am Vortag begonnen haben, werden durch die
+ * zentrale Tagesberechnung ebenfalls berücksichtigt.
+ * @returns {Array<object>} Besetzungsergebnis für jeden Tag des Monats.
+ */
 function calculateMonthCoverage() {
     const year = currentMonth.getFullYear();
     const month = currentMonth.getMonth();
