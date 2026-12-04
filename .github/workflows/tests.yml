@@ -16,6 +16,8 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: JavaScript-Syntax aller Module prüfen
+        run: find public/assets/js tests -name '*.js' -print0 | xargs -0 -n1 node --check
       - name: JavaScript-Tests ausführen
         run: npm test
       - name: PHP einrichten
