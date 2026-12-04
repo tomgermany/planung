@@ -63,6 +63,8 @@ function showLoginView(message = '') {
     document.querySelector('#login-view').hidden = false;
     document.querySelector('#app-content').hidden = true;
     document.querySelector('#logout-button').hidden = true;
+    document.querySelector('#password-toggle').hidden = true;
+    document.querySelector('#password-panel').hidden = true;
     document.querySelector('#login-message').textContent = message;
 }
 
@@ -76,6 +78,7 @@ function showApplicationView(user) {
     document.querySelector('#login-view').hidden = true;
     document.querySelector('#app-content').hidden = false;
     document.querySelector('#logout-button').hidden = false;
+    document.querySelector('#password-toggle').hidden = false;
     document.querySelector('#current-user').textContent = user.display_name;
 }
 
@@ -131,6 +134,9 @@ async function getCurrentUser() {
 export async function initializeAuth(onAuthenticated) {
     const loginForm = document.querySelector('#login-form');
     const logoutButton = document.querySelector('#logout-button');
+    const passwordToggle = document.querySelector('#password-toggle');
+    const passwordPanel = document.querySelector('#password-panel');
+    const passwordForm = document.querySelector('#password-form');
 
     loginForm.addEventListener('submit', async (event) => {
         event.preventDefault();
@@ -150,6 +156,40 @@ export async function initializeAuth(onAuthenticated) {
             showLoginView(error.message);
         } finally {
             document.querySelector('#login-submit').disabled = false;
+        }
+    });
+
+    passwordToggle.addEventListener('click', () => {
+        passwordPanel.hidden = !passwordPanel.hidden;
+    });
+
+    passwordForm.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const data = new FormData(passwordForm);
+        const currentPassword = String(data.get('current_password'));
+        const newPassword = String(data.get('new_password'));
+        const confirmation = String(data.get('confirm_password'));
+        const message = document.querySelector('#password-message');
+
+        if (newPassword !== confirmation) {
+            message.textContent = 'Die beiden neuen Passwörter stimmen nicht überein.';
+            message.classList.add('error');
+            return;
+        }
+
+        const button = document.querySelector('#password-submit');
+        button.disabled = true;
+        try {
+            await updatePassword(currentPassword, newPassword);
+            passwordForm.reset();
+            message.textContent = 'Das Passwort wurde geändert.';
+            message.classList.remove('error');
+            passwordPanel.hidden = true;
+        } catch (error) {
+            message.textContent = error.message;
+            message.classList.add('error');
+        } finally {
+            button.disabled = false;
         }
     });
 
