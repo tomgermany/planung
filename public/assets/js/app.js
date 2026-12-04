@@ -3,6 +3,7 @@ import { calculateDayCoverage, calculateShiftDuration, compareShifts, isValidDat
 
 const STORAGE_KEY = 'dienstplanung-prototyp-v1';
 const SHIFT_TYPES_KEY = 'dienstplanung-schichtarten-v1';
+const HOURS_HISTORY_KEY = 'dienstplanung-sollstunden-historie-v1';
 const DEFAULT_SHIFT_TYPES = [
     { code: 'FD', name: 'Frühdienst', start: '06:00', end: '14:00' },
     { code: 'SD', name: 'Spätdienst', start: '14:00', end: '22:00' },
@@ -24,6 +25,7 @@ const WEEKDAY_LABELS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
 let currentMonth = new Date();
 currentMonth.setDate(1);
 let state = loadState();
+let monthlyHoursHistory = loadMonthlyHoursHistory();
 
 /**
  * Erstellt erfundene Beispieldienste für den ersten Aufruf.
@@ -128,6 +130,54 @@ function formatHours(minutes) {
  */
 function getEmployeeName(employeeId) {
     return EMPLOYEES.find((employee) => employee.id === employeeId)?.name ?? 'Unbekannt';
+}
+
+/**
+ * Lädt die zeitlich gestaffelten monatlichen Sollstunden aus dem aktuellen Browser.
+ * @returns {Array<{employeeId:string,effectiveMonth:string,monthlyHours:number}>} Historieneinträge.
+ */
+function loadMonthlyHoursHistory() {
+    try {
+        const raw = localStorage.getItem(HOURS_HISTORY_KEY);
+        const parsed = raw ? JSON.parse(raw) : [];
+        if (Array.isArray(parsed)) return parsed;
+    } catch (error) {
+        console.warn('Sollstunden-Historie konnte nicht geladen werden.', error);
+    }
+    return [];
+}
+
+/**
+ * Speichert die Sollstunden-Historie lokal im Browser.
+ * @returns {void}
+ */
+function saveMonthlyHoursHistory() {
+    localStorage.setItem(HOURS_HISTORY_KEY, JSON.stringify(monthlyHoursHistory));
+}
+
+/**
+ * Liefert die für einen Mitarbeiter und Monat gültigen Vertragssollstunden.
+ * Der letzte Eintrag ab oder vor dem ausgewählten Monat gilt bis zur nächsten Änderung.
+ * Ohne Historieneintrag wird der bisherige Demo-Wochenwert in einen Monatswert umgerechnet.
+ * @param {object} employee Demomitarbeiter.
+ * @param {string} monthKey Monat im Format YYYY-MM.
+ * @returns {number} Monatliche Sollstunden.
+ */
+function getMonthlyContractHours(employee, monthKey) {
+    const entries = monthlyHoursHistory
+        .filter((entry) => entry.employeeId === employee.id && entry.effectiveMonth <= monthKey)
+        .sort((a, b) => a.effectiveMonth.localeCompare(b.effectiveMonth));
+    return entries.length
+        ? Number(entries[entries.length - 1].monthlyHours)
+        : employee.weeklyHours * 52 / 12;
+}
+
+/**
+ * Gibt den Monat der aktuell angezeigten Dienstplanansicht als YYYY-MM zurück.
+ * @returns {string} Ausgewählter Monat.
+ */
+function getCurrentMonthKey() {
+    return `${currentMonth.getFullYear()}-${String(currentMonth.getMonth() + 1).padStart(2, '0')}`;
 }
 
 /**
@@ -512,11 +562,14 @@ function calculateEmployeeMonthSummary() {
         for (const shift of state.shifts) {
             if (shift.employeeId === employee.id) plannedMinutes += getShiftMinutesInCurrentMonth(shift);
         }
-        const targetMinutes = employee.weeklyHours * 52 / 12 * 60;
+        const monthlyHours = getMonthlyContractHours(employee, getCurrentMonthKey());
+        const targetMinutes = monthlyHours * 60;
         const maximumWeek = getMaximumEmployeeWeek(employee.id);
-        const weeklyTargetMinutes = employee.weeklyHours * 60;
+        // Die Wochenprüfung leitet ein durchschnittliches Wochensoll aus dem Monatssoll ab.
+        const weeklyTargetMinutes = monthlyHours * 12 / 52 * 60;
         return {
             ...employee,
+            monthlyHours,
             targetMinutes,
             plannedMinutes,
             differenceMinutes: plannedMinutes - targetMinutes,
@@ -551,12 +604,73 @@ function renderEmployeeHours() {
             : 'Keine Dienste';
         const weeklyClass = weeklyOverload ? 'gap weekly-overload' : 'covered';
         return `<tr>
-            <td>${escapeHtml(employee.name)}</td><td>${employee.weeklyHours} h/Woche</td>
+            <td>${escapeHtml(employee.name)}</td><td>${employee.monthlyHours.toLocaleString('de-DE', { maximumFractionDigits: 2 })} h/Monat</td>
             <td>${formatHours(employee.targetMinutes)}</td><td>${formatHours(employee.plannedMinutes)}</td>
             <td class="${differenceClass}">${formatSignedHours(employee.differenceMinutes)}</td>
             <td class="${weeklyClass}"><strong>${formatHours(employee.maximumWeekMinutes)}</strong><small>${escapeHtml(weekLabel)} · ${weeklyOverload ? `+${formatHours(employee.weeklyDifferenceMinutes)} über Soll` : 'Wochen-Soll eingehalten'}</small></td>
         </tr>`;
     }).join('');
+    renderMonthlyHoursHistory();
+}
+
+/**
+ * Rendert die gespeicherten Sollstundenänderungen chronologisch.
+ * @returns {void}
+ */
+function renderMonthlyHoursHistory() {
+    const body = document.querySelector('#monthly-hours-history-body');
+    if (!body) return;
+    const entries = [...monthlyHoursHistory].sort((a, b) =>
+        b.effectiveMonth.localeCompare(a.effectiveMonth) || getEmployeeName(a.employeeId).localeCompare(getEmployeeName(b.employeeId))
+    );
+    body.innerHTML = entries.length ? entries.map((entry) => {
+        const [year, month] = entry.effectiveMonth.split('-').map(Number);
+        const label = new Intl.DateTimeFormat('de-DE', { month: 'long', year: 'numeric' }).format(new Date(year, month - 1, 1));
+        return `<tr><td>${escapeHtml(getEmployeeName(entry.employeeId))}</td><td>${label}</td>
+            <td>${Number(entry.monthlyHours).toLocaleString('de-DE')} h</td></tr>`;
+    }).join('') : '<tr><td colspan="3">Noch keine Änderungen hinterlegt.</td></tr>';
+}
+
+/**
+ * Übernimmt eine neue monatliche Sollstundenvorgabe ab dem angegebenen Monat.
+ * Ein bereits vorhandener Eintrag desselben Mitarbeiters und Monats wird ersetzt.
+ * @param {SubmitEvent} event Absendeereignis des Sollstundenformulars.
+ * @returns {void}
+ */
+function handleMonthlyHoursSubmit(event) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    const employeeId = String(data.get('employeeId'));
+    const effectiveMonth = String(data.get('effectiveMonth'));
+    const monthlyHours = Number(String(data.get('monthlyHours')).replace(',', '.'));
+    if (!EMPLOYEES.some((employee) => employee.id === employeeId)
+        || !/^\\d{4}-(0[1-9]|1[0-2])$/.test(effectiveMonth)
+        || !Number.isFinite(monthlyHours) || monthlyHours <= 0 || monthlyHours > 300) {
+        showMonthlyHoursMessage('Bitte Mitarbeiter, gültigen Monat und Stunden zwischen 0,1 und 300 eingeben.', true);
+        return;
+    }
+
+    monthlyHoursHistory = monthlyHoursHistory.filter((entry) =>
+        !(entry.employeeId === employeeId && entry.effectiveMonth === effectiveMonth)
+    );
+    monthlyHoursHistory.push({ employeeId, effectiveMonth, monthlyHours });
+    saveMonthlyHoursHistory();
+    renderApp();
+    event.currentTarget.reset();
+    document.querySelector('#hours-effective-month').value = getCurrentMonthKey();
+    showMonthlyHoursMessage('Sollstundenänderung gespeichert. Sie gilt ab dem gewählten Monat bis zur nächsten Änderung.');
+}
+
+/**
+ * Zeigt eine Rückmeldung unter dem Sollstundenformular an.
+ * @param {string} message Rückmeldung.
+ * @param {boolean} isError True bei einer Fehlermeldung.
+ * @returns {void}
+ */
+function showMonthlyHoursMessage(message, isError = false) {
+    const element = document.querySelector('#monthly-hours-message');
+    element.textContent = message;
+    element.classList.toggle('error', isError);
 }
 
 /**
@@ -777,6 +891,8 @@ function initializeApplication(user) {
     document.querySelector('#shift-form').addEventListener('submit', handleShiftSubmit);
     document.querySelector('#shift-type').addEventListener('change', applySelectedShiftType);
     document.querySelector('#shift-type-form').addEventListener('submit', handleShiftTypeSubmit);
+    document.querySelector('#monthly-hours-form').addEventListener('submit', handleMonthlyHoursSubmit);
+    document.querySelector('#hours-effective-month').value = getCurrentMonthKey();
     document.querySelector('#shift-types-body').addEventListener('click', handleShiftTypeAdminClick);
     renderShiftTypeOptions();
     renderShiftTypeAdmin();
@@ -791,6 +907,7 @@ function initializeApplication(user) {
     if (leadTeam) {
         document.querySelector('#team-admin-panel').hidden = false;
         document.querySelector('#shift-type-admin-panel').hidden = false;
+        document.querySelector('#employee-hours-admin-panel').hidden = false;
         document.querySelector('#team-member-form').addEventListener('submit', (event) => {
             handleTeamMemberSubmit(event, leadTeam.id);
         });
