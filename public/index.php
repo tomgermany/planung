@@ -48,13 +48,20 @@ function renderPrototypePage(): void
 <article class="summary-card"><span>Tage mit Besetzungslücken</span><strong id="summary-gaps">0</strong></article>
 <article class="summary-card"><span>Fehlende Besetzungszeit</span><strong id="summary-gap-hours">0,0 h</strong></article>
 </section>
+<section class="panel employee-hours-panel">
+<div class="panel-heading"><div><h2>Monatsstunden je Mitarbeiter</h2><p class="muted">Soll-Richtwert aus der vereinbarten Wochenarbeitszeit; Dienste des ausgewählten Monats.</p></div></div>
+<div class="table-wrap"><table><thead><tr><th>Mitarbeiter</th><th>Arbeitszeit</th><th>Monatliches Soll</th><th>Geplant</th><th>Differenz</th></tr></thead><tbody id="employee-hours-body"></tbody></table></div>
+</section>
 <div class="content-grid">
 <section class="panel"><div class="panel-heading"><div><h2>Geplante Dienste</h2><p class="muted">Dienste über Mitternacht werden berücksichtigt.</p></div><span class="status-pill">Entwurf</span></div>
 <div class="table-wrap"><table><thead><tr><th>Datum</th><th>Mitarbeiter</th><th>Beginn</th><th>Ende</th><th>Dauer</th><th>Aktion</th></tr></thead><tbody id="shift-table-body"></tbody></table></div><p id="empty-state" class="empty-state" hidden>Noch keine Dienste in diesem Monat.</p></section>
 <aside class="panel"><h2>Dienst eintragen</h2><p class="muted">Der Eintrag wird nur lokal in diesem Browser gespeichert.</p>
 <form id="shift-form">
 <label for="shift-date">Diensttag</label><input id="shift-date" name="date" type="date" required>
-<label for="shift-employee">Mitarbeiter</label><select id="shift-employee" name="employeeId" required><option value="demo-1">Mitarbeiter A</option><option value="demo-2">Mitarbeiter B</option><option value="demo-3">Mitarbeiter C</option><option value="demo-4">Mitarbeiter D</option></select>
+<label for="shift-employee">Mitarbeiter</label><select id="shift-employee" name="employeeId" required>
+<option value="demo-1">Mitarbeiter A</option><option value="demo-2">Mitarbeiter B</option><option value="demo-3">Mitarbeiter C</option>
+<option value="demo-4">Mitarbeiter D</option><option value="demo-5">Mitarbeiter E</option><option value="demo-6">Mitarbeiter F</option>
+<option value="demo-7">Mitarbeiter G</option><option value="demo-8">Mitarbeiter H</option></select>
 <div class="time-fields"><div><label for="shift-start">Beginn</label><input id="shift-start" name="start" type="time" value="06:00" required></div><div><label for="shift-end">Ende</label><input id="shift-end" name="end" type="time" value="14:00" required></div></div>
 <label for="shift-note">Interne Notiz (Demodaten)</label><input id="shift-note" name="note" type="text" maxlength="80" placeholder="Optional">
 <button class="button primary full" type="submit">Dienst hinzufügen</button><p id="form-message" class="form-message" role="status" aria-live="polite"></p>
