@@ -226,7 +226,7 @@ function calculateEmployeeMonthSummary() {
  */
 function formatSignedHours(minutes) {
     const sign = minutes > 0 ? '+' : minutes < 0 ? '−' : '';
-    return \`\${sign}\${formatHours(Math.abs(minutes))}\`;
+    return `${sign}${formatHours(Math.abs(minutes))}`;
 }
 
 /**
@@ -238,13 +238,13 @@ function renderEmployeeHours() {
     const rows = calculateEmployeeMonthSummary();
     document.querySelector('#employee-hours-body').innerHTML = rows.map((employee) => {
         const differenceClass = employee.differenceMinutes < 0 ? 'gap' : 'covered';
-        return \`<tr>
-            <td>\${escapeHtml(employee.name)}</td>
-            <td>\${employee.weeklyHours} h/Woche</td>
-            <td>\${formatHours(employee.targetMinutes)}</td>
-            <td>\${formatHours(employee.plannedMinutes)}</td>
-            <td class="\${differenceClass}">\${formatSignedHours(employee.differenceMinutes)}</td>
-        </tr>\`;
+        return `<tr>
+            <td>${escapeHtml(employee.name)}</td>
+            <td>${employee.weeklyHours} h/Woche</td>
+            <td>${formatHours(employee.targetMinutes)}</td>
+            <td>${formatHours(employee.plannedMinutes)}</td>
+            <td class="${differenceClass}">${formatSignedHours(employee.differenceMinutes)}</td>
+        </tr>`;
     }).join('');
 }
 
