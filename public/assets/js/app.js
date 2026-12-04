@@ -305,9 +305,48 @@ function renderCoverageCalendar() {
 }
 
 /**
- * Berechnet für jeden Demomitarbeiter den monatlichen Soll-Richtwert,
- * die geplanten Dienststunden und die Differenz.
- * @returns {Array<object>} Stundenwerte für alle Mitarbeiter.
+ * Ermittelt die höchste Wochenarbeitszeit eines Mitarbeiters in den Wochen,
+ * die den ausgewählten Monat berühren. Dienste werden an Wochen- und
+ * Monatsgrenzen minutengenau aufgeteilt; die Kalenderwoche beginnt am Montag.
+ * @param {string} employeeId Technische Mitarbeiter-ID.
+ * @returns {{minutes:number,weekStart:string}} Höchste Wochenzeit und Wochenbeginn.
+ */
+function getMaximumEmployeeWeek(employeeId) {
+    const monthStart = new Date(currentMonth.getFullYear(), currentMonth.getMonth(), 1);
+    const monthEnd = new Date(currentMonth.getFullYear(), currentMonth.getMonth() + 1, 1);
+    const weeklyMinutes = new Map();
+
+    for (const shift of state.shifts) {
+        if (shift.employeeId !== employeeId) continue;
+        const interval = createShiftInterval(shift);
+        const firstWeek = new Date(interval.start);
+        firstWeek.setHours(0, 0, 0, 0);
+        firstWeek.setDate(firstWeek.getDate() - ((firstWeek.getDay() + 6) % 7));
+
+        for (let weekStart = new Date(firstWeek); weekStart < interval.end; weekStart.setDate(weekStart.getDate() + 7)) {
+            const weekEnd = new Date(weekStart);
+            weekEnd.setDate(weekEnd.getDate() + 7);
+            // Nur Wochen berücksichtigen, die mindestens einen Tag im gewählten Monat haben.
+            if (weekStart >= monthEnd || weekEnd <= monthStart) continue;
+            const start = Math.max(interval.start.getTime(), weekStart.getTime());
+            const end = Math.min(interval.end.getTime(), weekEnd.getTime());
+            const key = toDateKey(weekStart);
+            weeklyMinutes.set(key, (weeklyMinutes.get(key) ?? 0) + Math.max(0, Math.round((end - start) / 60000)));
+        }
+    }
+
+    let maximum = { minutes: 0, weekStart: '' };
+    for (const [weekStart, minutes] of weeklyMinutes) {
+        if (minutes > maximum.minutes) maximum = { minutes, weekStart };
+    }
+    return maximum;
+}
+
+/**
+ * Berechnet Monatsstunden und Wochenkontrolle für alle Demomitarbeiter.
+ * Die Monatsdifferenz allein kann eine starke Überlastung in einer Einzelwoche
+ * verdecken; deshalb wird zusätzlich die stärkste Kalenderwoche ausgewiesen.
+ * @returns {Array<object>} Stundenwerte und Wochenprüfung für alle Mitarbeiter.
  */
 function calculateEmployeeMonthSummary() {
     return EMPLOYEES.map((employee) => {
@@ -316,7 +355,17 @@ function calculateEmployeeMonthSummary() {
             if (shift.employeeId === employee.id) plannedMinutes += getShiftMinutesInCurrentMonth(shift);
         }
         const targetMinutes = employee.weeklyHours * 52 / 12 * 60;
-        return { ...employee, targetMinutes, plannedMinutes, differenceMinutes: plannedMinutes - targetMinutes };
+        const maximumWeek = getMaximumEmployeeWeek(employee.id);
+        const weeklyTargetMinutes = employee.weeklyHours * 60;
+        return {
+            ...employee,
+            targetMinutes,
+            plannedMinutes,
+            differenceMinutes: plannedMinutes - targetMinutes,
+            maximumWeekMinutes: maximumWeek.minutes,
+            maximumWeekStart: maximumWeek.weekStart,
+            weeklyDifferenceMinutes: maximumWeek.minutes - weeklyTargetMinutes
+        };
     });
 }
 
@@ -338,10 +387,16 @@ function renderEmployeeHours() {
     const rows = calculateEmployeeMonthSummary();
     document.querySelector('#employee-hours-body').innerHTML = rows.map((employee) => {
         const differenceClass = employee.differenceMinutes < 0 ? 'gap' : 'covered';
+        const weeklyOverload = employee.weeklyDifferenceMinutes > 0;
+        const weekLabel = employee.maximumWeekStart
+            ? `KW ab ${formatDate(employee.maximumWeekStart)}`
+            : 'Keine Dienste';
+        const weeklyClass = weeklyOverload ? 'gap weekly-overload' : 'covered';
         return `<tr>
             <td>${escapeHtml(employee.name)}</td><td>${employee.weeklyHours} h/Woche</td>
             <td>${formatHours(employee.targetMinutes)}</td><td>${formatHours(employee.plannedMinutes)}</td>
             <td class="${differenceClass}">${formatSignedHours(employee.differenceMinutes)}</td>
+            <td class="${weeklyClass}"><strong>${formatHours(employee.maximumWeekMinutes)}</strong><small>${escapeHtml(weekLabel)} · ${weeklyOverload ? `+${formatHours(employee.weeklyDifferenceMinutes)} über Soll` : 'Wochen-Soll eingehalten'}</small></td>
         </tr>`;
     }).join('');
 }
