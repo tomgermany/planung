@@ -94,8 +94,8 @@ function renderPrototypePage(): void
 </section>
 
 <section class="panel employee-hours-panel">
-<div class="panel-heading"><div><h2>Monatsstunden je Mitarbeiter</h2><p class="muted">Soll-Richtwert aus der vereinbarten Wochenarbeitszeit; Dienste des ausgewählten Monats.</p></div></div>
-<div class="table-wrap"><table><thead><tr><th>Mitarbeiter</th><th>Arbeitszeit</th><th>Monatliches Soll</th><th>Geplant</th><th>Differenz</th></tr></thead><tbody id="employee-hours-body"></tbody></table></div>
+<div class="panel-heading"><div><h2>Monatsstunden je Mitarbeiter</h2><p class="muted">Monatssumme plus höchste Wochenarbeitszeit in den Kalenderwochen des ausgewählten Monats. Überschreitungen des Wochen-Solls werden markiert.</p></div></div>
+<div class="table-wrap"><table><thead><tr><th>Mitarbeiter</th><th>Arbeitszeit</th><th>Monatliches Soll</th><th>Geplant</th><th>Differenz</th><th>Höchste Wochenzeit / Prüfung</th></tr></thead><tbody id="employee-hours-body"></tbody></table></div>
 </section>
 
 <section id="team-admin-panel" class="panel team-admin-panel" hidden>
