@@ -85,12 +85,12 @@ function renderSetupPage(
 <button class="button primary full" type="submit">Team und Teamleiterkonto anlegen</button>
 </form>
 <?php endif; ?>
+<?php if (!$showForm): ?><p><a href="/">Zur Anmeldung</a></p><?php endif; ?>
 </section>
 </main>
 </body>
 </html>
 <?php
-    <?php if (!$showForm): ?><p><a href="/">Zur Anmeldung</a></p><?php endif; ?>
     exit;
 }
 
