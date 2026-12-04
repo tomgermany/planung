@@ -186,7 +186,7 @@ export async function initializeAuth(onAuthenticated) {
  * @returns {Promise<Array<object>>} Mitglieder mit ihren teambezogenen Rollen.
  */
 export async function fetchTeamMembers(teamId) {
-    const payload = await apiRequest(\`team/members?team_id=\${encodeURIComponent(teamId)}\`);
+    const payload = await apiRequest(`team/members?team_id=${encodeURIComponent(teamId)}`);
     return payload.members;
 }
 
