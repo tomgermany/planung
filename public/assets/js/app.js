@@ -155,16 +155,25 @@ function renderCalendar(renderCell) {
 }
 
 /**
- * Rendert einen einzelnen Dienst als kompakten Eintrag innerhalb eines Kalendertages.
- * @param {object} shift Dienstdatensatz.
- * @returns {string} HTML-Element für den Kalendereintrag.
+ * Rendert den sichtbaren Anteil eines Dienstes innerhalb eines Kalendertages.
+ * Ein Nachtdienst bleibt ein Datensatz, wird aber an Mitternacht optisch geteilt.
+ * @param {object} shift Ursprünglicher Dienstdatensatz.
+ * @param {string} date Angezeigter Kalendertag.
+ * @returns {string} HTML-Element für den Tagesanteil.
  */
-function renderCalendarShift(shift) {
-    const duration = calculateShiftDuration(shift.start, shift.end);
-    const nextDay = shift.end <= shift.start ? ' <span class="shift-next-day">+1</span>' : '';
-    const note = shift.note ? `<span class="calendar-shift-note">${escapeHtml(shift.note)}</span>` : '';
+function renderCalendarShift(shift, date) {
+    const interval = createShiftInterval(shift);
+    const dayStart = new Date(`${date}T00:00:00`);
+    const dayEnd = new Date(dayStart);
+    dayEnd.setDate(dayEnd.getDate() + 1);
+    const visibleStart = new Date(Math.max(interval.start.getTime(), dayStart.getTime()));
+    const visibleEnd = new Date(Math.min(interval.end.getTime(), dayEnd.getTime()));
+    const timeLabel = (value) => `${String(value.getHours()).padStart(2, '0')}:${String(value.getMinutes()).padStart(2, '0')}`;
+    const duration = Math.round((visibleEnd - visibleStart) / 60000);
+    const continues = interval.start < dayStart;
+    const note = shift.note && !continues ? `<span class="calendar-shift-note">${escapeHtml(shift.note)}</span>` : '';
     return `<div class="calendar-shift">
-        <div class="calendar-shift-time">${escapeHtml(shift.start)}–${escapeHtml(shift.end)}${nextDay}</div>
+        <div class="calendar-shift-time">${timeLabel(visibleStart)}–${timeLabel(visibleEnd)}${continues ? ' <span class="shift-next-day">Fortsetzung</span>' : ''}</div>
         <div class="calendar-shift-name">${escapeHtml(getEmployeeName(shift.employeeId))}</div>
         ${note}
         <button class="calendar-delete" type="button" data-delete-id="${escapeHtml(shift.id)}" aria-label="Dienst von ${escapeHtml(getEmployeeName(shift.employeeId))} löschen">Löschen</button>
@@ -173,22 +182,46 @@ function renderCalendarShift(shift) {
 }
 
 /**
+ * Ermittelt alle Dienstanteile, die einen bestimmten Kalendertag berühren.
+ * @param {string} date Datum im Format YYYY-MM-DD.
+ * @returns {Array<object>} Dienste, die an diesem Tag ganz oder teilweise stattfinden.
+ */
+function getShiftsForDate(date) {
+    const dayStart = new Date(`${date}T00:00:00`);
+    const dayEnd = new Date(dayStart);
+    dayEnd.setDate(dayEnd.getDate() + 1);
+    return state.shifts.filter((shift) => {
+        const interval = createShiftInterval(shift);
+        return interval.start < dayEnd && interval.end > dayStart;
+    }).sort((a, b) => createShiftInterval(a).start - createShiftInterval(b).start);
+}
+
+/**
+ * Berechnet die Dienstminuten innerhalb des aktuell angezeigten Monats.
+ * Dabei werden Nachtdienste an der Monatsgrenze korrekt aufgeteilt.
+ * @param {object} shift Dienstdatensatz.
+ * @returns {number} Minuten des Dienstes innerhalb des Monats.
+ */
+function getShiftMinutesInCurrentMonth(shift) {
+    const interval = createShiftInterval(shift);
+    const monthStart = new Date(currentMonth.getFullYear(), currentMonth.getMonth(), 1);
+    const monthEnd = new Date(currentMonth.getFullYear(), currentMonth.getMonth() + 1, 1);
+    const start = Math.max(interval.start.getTime(), monthStart.getTime());
+    const end = Math.min(interval.end.getTime(), monthEnd.getTime());
+    return Math.max(0, Math.round((end - start) / 60000));
+}
+
+/**
  * Rendert den Monatskalender der geplanten Dienste.
- * Dienste werden im Kalender am jeweiligen Starttag angezeigt.
+ * Nachtdienste erscheinen ab Mitternacht zusätzlich am Folgetag.
  * @returns {void}
  */
 function renderShiftCalendar() {
-    const shiftsByDate = new Map();
-    for (const shift of getCurrentMonthShifts()) {
-        if (!shiftsByDate.has(shift.date)) shiftsByDate.set(shift.date, []);
-        shiftsByDate.get(shift.date).push(shift);
-    }
-
     document.querySelector('#shift-calendar').innerHTML = renderCalendar((cell) => {
-        const shifts = shiftsByDate.get(cell.date) ?? [];
+        const shifts = getShiftsForDate(cell.date);
         return `<div class="calendar-day">
             <div class="calendar-day-heading"><span class="calendar-day-number">${cell.day}</span><span class="calendar-day-count">${shifts.length ? `${shifts.length} Dienst(e)` : ''}</span></div>
-            <div class="calendar-day-content">${shifts.length ? shifts.map(renderCalendarShift).join('') : '<span class="calendar-no-shifts">Keine Dienste</span>'}</div>
+            <div class="calendar-day-content">${shifts.length ? shifts.map((shift) => renderCalendarShift(shift, cell.date)).join('') : '<span class="calendar-no-shifts">Keine Dienste</span>'}</div>
         </div>`;
     });
 }
@@ -279,8 +312,8 @@ function renderCoverageCalendar() {
 function calculateEmployeeMonthSummary() {
     return EMPLOYEES.map((employee) => {
         let plannedMinutes = 0;
-        for (const shift of getCurrentMonthShifts()) {
-            if (shift.employeeId === employee.id) plannedMinutes += calculateShiftDuration(shift.start, shift.end);
+        for (const shift of state.shifts) {
+            if (shift.employeeId === employee.id) plannedMinutes += getShiftMinutesInCurrentMonth(shift);
         }
         const targetMinutes = employee.weeklyHours * 52 / 12 * 60;
         return { ...employee, targetMinutes, plannedMinutes, differenceMinutes: plannedMinutes - targetMinutes };
@@ -320,7 +353,7 @@ function renderEmployeeHours() {
 function renderSummary() {
     const shifts = getCurrentMonthShifts();
     let plannedMinutes = 0;
-    for (const shift of shifts) plannedMinutes += calculateShiftDuration(shift.start, shift.end);
+    for (const shift of state.shifts) plannedMinutes += getShiftMinutesInCurrentMonth(shift);
     const coverage = calculateMonthCoverage();
     const gapDays = coverage.filter((result) => result.uncoveredMinutes > 0).length;
     const gapMinutes = coverage.reduce((total, result) => total + result.uncoveredMinutes, 0);
