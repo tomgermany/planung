@@ -61,7 +61,6 @@ function renderPrototypePage(): void
 <article class="summary-card"><span>Tage mit Besetzungslücken</span><strong id="summary-gaps">0</strong></article>
 <article class="summary-card"><span>Fehlende Besetzungszeit</span><strong id="summary-gap-hours">0,0 h</strong></article>
 </section>
-
 <div class="content-grid">
 <section class="panel"><div class="panel-heading"><div><h2>Geplante Dienste</h2><p class="muted">Monatskalender mit allen eingetragenen Diensten. Nachtdienste werden am Starttag angezeigt und über Mitternacht gekennzeichnet.</p></div><span class="status-pill">Entwurf</span></div>
 <div id="shift-calendar" class="month-calendar" aria-label="Kalender der geplanten Dienste"></div><p id="empty-state" class="empty-state" hidden>Noch keine Dienste in diesem Monat.</p></section>
@@ -76,9 +75,7 @@ function renderPrototypePage(): void
 <label for="shift-note">Interne Notiz (Demodaten)</label><input id="shift-note" name="note" type="text" maxlength="80" placeholder="Optional">
 <button class="button primary full" type="submit">Dienst hinzufügen</button><p id="form-message" class="form-message" role="status" aria-live="polite"></p>
 </form></aside></div>
-<label for="shift-note">Interne Notiz (Demodaten)</label><input id="shift-note" name="note" type="text" maxlength="80" placeholder="Optional">
-<button class="button primary full" type="submit">Dienst hinzufügen</button><p id="form-message" class="form-message" role="status" aria-live="polite"></p>
-</form></aside></div>
+<section class="panel coverage-panel"><div class="panel-heading"><div><h2>Besetzungsprüfung</h2><p class="muted">Jeder Kalendertag zeigt, ob die Mindestbesetzung rund um die Uhr erreicht wird. Fehlende Zeiten sind rot markiert.</p></div></div><div id="coverage-calendar" class="month-calendar coverage-calendar" aria-label="Kalender der Besetzungsprüfung"></div></section>
 <section class="panel employee-hours-panel">
 <div class="panel-heading"><div><h2>Monatsstunden je Mitarbeiter</h2><p class="muted">Soll-Richtwert aus der vereinbarten Wochenarbeitszeit; Dienste des ausgewählten Monats.</p></div></div>
 <div class="table-wrap"><table><thead><tr><th>Mitarbeiter</th><th>Arbeitszeit</th><th>Monatliches Soll</th><th>Geplant</th><th>Differenz</th></tr></thead><tbody id="employee-hours-body"></tbody></table></div>
@@ -96,7 +93,6 @@ function renderPrototypePage(): void
 <p id="team-member-message" class="form-message" role="status" aria-live="polite"></p>
 </form>
 </section>
-<section class="panel coverage-panel"><div class="panel-heading"><div><h2>Besetzungsprüfung</h2><p class="muted">Jeder Kalendertag zeigt, ob die Mindestbesetzung rund um die Uhr erreicht wird. Fehlende Zeiten sind rot markiert.</p></div></div><div id="coverage-calendar" class="month-calendar coverage-calendar" aria-label="Kalender der Besetzungsprüfung"></div></section>
 <footer class="page-footer"><span>Arbeitsmodell – Dienstübersicht, Eintragen, Löschen und Besetzungsprüfung.</span><button id="reset-demo" class="text-button" type="button">Demodaten zurücksetzen</button></footer>
 </div>
 </main>
