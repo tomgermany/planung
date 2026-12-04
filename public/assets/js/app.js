@@ -1,5 +1,5 @@
 import { createTeamMember, fetchTeamMembers, initializeAuth } from './auth.js';
-import { calculateDayCoverage, calculateShiftDuration, compareShifts, isValidDateKey, shiftsOverlap, toDateKey } from './domain.js';
+import { calculateDayCoverage, calculateShiftDuration, compareShifts, isValidDateKey, shiftsOverlap, toDateKey, createShiftInterval } from './domain.js';
 
 const STORAGE_KEY = 'dienstplanung-prototyp-v1';
 const EMPLOYEES = [
@@ -12,6 +12,7 @@ const EMPLOYEES = [
     { id: 'demo-7', name: 'Mitarbeiter G', weeklyHours: 40 },
     { id: 'demo-8', name: 'Mitarbeiter H', weeklyHours: 40 }
 ];
+const WEEKDAY_LABELS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
 let currentMonth = new Date();
 currentMonth.setDate(1);
 let state = loadState();
@@ -52,7 +53,6 @@ function loadState() {
 
 /**
  * Speichert ausschließlich synthetische Demodaten im aktuellen Browser.
- * localStorage ist ausdrücklich nicht für echte Mitarbeiterdaten vorgesehen.
  * @returns {void}
  */
 function saveState() {
@@ -67,25 +67,6 @@ function saveState() {
  */
 function getDaysInMonth(year, monthIndex) {
     return new Date(year, monthIndex + 1, 0).getDate();
-}
-
-/**
- * Prüft, ob ein Dienst anhand seines Startdatums zum ausgewählten Monat gehört.
- * @param {object} shift Zu prüfender Dienst.
- * @returns {boolean} True bei passendem Jahr und Monat.
- */
-function isShiftInCurrentMonth(shift) {
-    const year = currentMonth.getFullYear();
-    const month = String(currentMonth.getMonth() + 1).padStart(2, '0');
-    return shift.date.startsWith(`${year}-${month}`);
-}
-
-/**
- * Liefert die Dienste des aktuellen Monats in chronologischer Reihenfolge.
- * @returns {Array<object>} Sortierte Monatsdienste.
- */
-function getCurrentMonthShifts() {
-    return state.shifts.filter(isShiftInCurrentMonth).sort(compareShifts);
 }
 
 /**
@@ -113,10 +94,7 @@ function formatHours(minutes) {
  * @returns {string} Anzeigename oder neutraler Ersatztext.
  */
 function getEmployeeName(employeeId) {
-    for (const employee of EMPLOYEES) {
-        if (employee.id === employeeId) return employee.name;
-    }
-    return 'Unbekannt';
+    return EMPLOYEES.find((employee) => employee.id === employeeId)?.name ?? 'Unbekannt';
 }
 
 /**
@@ -130,58 +108,134 @@ function escapeHtml(value) {
 }
 
 /**
- * Rendert den Monatskalender der geplanten Demodienste.
- * Jeder Dienst wird am Startdatum in seiner Tageszelle angezeigt; Nachtdienste
- * erhalten einen Hinweis auf das Ende am Folgetag. Löschaktionen bleiben direkt
- * am jeweiligen Kalendereintrag erreichbar.
+ * Liefert alle Dienste des aktuell gewählten Monats chronologisch sortiert.
+ * @returns {Array<object>} Monatsdienste.
+ */
+function getCurrentMonthShifts() {
+    const year = currentMonth.getFullYear();
+    const month = String(currentMonth.getMonth() + 1).padStart(2, '0');
+    return state.shifts.filter((shift) => shift.date.startsWith(`${year}-${month}`)).sort(compareShifts);
+}
+
+/**
+ * Erzeugt die Kalendertage einschließlich der leeren Felder vor dem Monatsersten.
+ * Die Woche beginnt entsprechend der deutschen Kalenderdarstellung am Montag.
+ * @returns {Array<{date:string,day:number,inMonth:boolean}>} Zellen für das Monatsraster.
+ */
+function buildCalendarDays() {
+    const year = currentMonth.getFullYear();
+    const month = currentMonth.getMonth();
+    const firstWeekday = (new Date(year, month, 1).getDay() + 6) % 7;
+    const dayCount = getDaysInMonth(year, month);
+    const cells = [];
+    for (let index = 0; index < firstWeekday; index += 1) {
+        cells.push({ date: '', day: 0, inMonth: false });
+    }
+    for (let day = 1; day <= dayCount; day += 1) {
+        const date = toDateKey(new Date(year, month, day));
+        cells.push({ date, day, inMonth: true });
+    }
+    while (cells.length % 7 !== 0) cells.push({ date: '', day: 0, inMonth: false });
+    return cells;
+}
+
+/**
+ * Rendert die Wochentagsköpfe und Tageszellen eines Monatskalenders.
+ * @param {string} contentClass Zusätzliche Klasse für den Inhalt der Tageszellen.
+ * @param {Function} renderCell Callback zur Darstellung eines Kalendertages.
+ * @returns {string} Vollständiges Kalender-Markup.
+ */
+function renderCalendar(renderCell) {
+    const weekdayHeader = WEEKDAY_LABELS.map((label) => `<div class="calendar-weekday">${label}</div>`).join('');
+    const days = buildCalendarDays().map((cell) => {
+        if (!cell.inMonth) return '<div class="calendar-day calendar-day-empty" aria-hidden="true"></div>';
+        return renderCell(cell);
+    }).join('');
+    return `${weekdayHeader}${days}`;
+}
+
+/**
+ * Rendert einen einzelnen Dienst als kompakten Eintrag innerhalb eines Kalendertages.
+ * @param {object} shift Dienstdatensatz.
+ * @returns {string} HTML-Element für den Kalendereintrag.
+ */
+function renderCalendarShift(shift) {
+    const duration = calculateShiftDuration(shift.start, shift.end);
+    const nextDay = shift.end <= shift.start ? ' <span class="shift-next-day">+1</span>' : '';
+    const note = shift.note ? `<span class="calendar-shift-note">${escapeHtml(shift.note)}</span>` : '';
+    return `<div class="calendar-shift">
+        <div class="calendar-shift-time">${escapeHtml(shift.start)}–${escapeHtml(shift.end)}${nextDay}</div>
+        <div class="calendar-shift-name">${escapeHtml(getEmployeeName(shift.employeeId))}</div>
+        ${note}
+        <button class="calendar-delete" type="button" data-delete-id="${escapeHtml(shift.id)}" aria-label="Dienst von ${escapeHtml(getEmployeeName(shift.employeeId))} löschen">Löschen</button>
+        <span class="calendar-shift-duration">${formatHours(duration)}</span>
+    </div>`;
+}
+
+/**
+ * Rendert den Monatskalender der geplanten Dienste.
+ * Dienste werden im Kalender am jeweiligen Starttag angezeigt.
  * @returns {void}
  */
 function renderShiftCalendar() {
-    const shifts = getCurrentMonthShifts();
-    const year = currentMonth.getFullYear();
-    const month = currentMonth.getMonth();
-    const firstDayOffset = (new Date(year, month, 1).getDay() + 6) % 7;
-    const dayCount = getDaysInMonth(year, month);
-    const cellCount = Math.ceil((firstDayOffset + dayCount) / 7) * 7;
-    const weekdays = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'];
-    const cells = weekdays.map((day) => `<div class="calendar-weekday">${day}</div>`);
-
-    for (let index = 0; index < cellCount; index += 1) {
-        const dayNumber = index - firstDayOffset + 1;
-        if (dayNumber < 1 || dayNumber > dayCount) {
-            cells.push('<div class="calendar-day outside-month" aria-hidden="true"></div>');
-            continue;
-        }
-
-        const date = toDateKey(new Date(year, month, dayNumber));
-        const dayShifts = shifts.filter((shift) => shift.date === date);
-        const shiftMarkup = dayShifts.map((shift) => {
-            const overnight = shift.end <= shift.start;
-            const note = shift.note ? `<span class="calendar-note">${escapeHtml(shift.note)}</span>` : '';
-            return `<article class="calendar-shift">
-                <strong>${escapeHtml(shift.start)}–${escapeHtml(shift.end)}${overnight ? ' (+1 Tag)' : ''}</strong>
-                <span>${escapeHtml(getEmployeeName(shift.employeeId))}</span>${note}
-                <button class="delete-button" type="button" data-delete-id="${escapeHtml(shift.id)}">Entfernen</button>
-            </article>`;
-        }).join('');
-        cells.push(`<div class="calendar-day"><div class="calendar-date">${dayNumber}</div><div class="calendar-day-shifts">${shiftMarkup || '<span class="calendar-empty">Keine Dienste</span>'}</div></div>`);
+    const shiftsByDate = new Map();
+    for (const shift of getCurrentMonthShifts()) {
+        if (!shiftsByDate.has(shift.date)) shiftsByDate.set(shift.date, []);
+        shiftsByDate.get(shift.date).push(shift);
     }
 
-    document.querySelector('#shift-calendar').innerHTML = cells.join('');
-    document.querySelector('#empty-state').hidden = shifts.length > 0;
+    document.querySelector('#shift-calendar').innerHTML = renderCalendar((cell) => {
+        const shifts = shiftsByDate.get(cell.date) ?? [];
+        return `<div class="calendar-day">
+            <div class="calendar-day-heading"><span class="calendar-day-number">${cell.day}</span><span class="calendar-day-count">${shifts.length ? `${shifts.length} Dienst(e)` : ''}</span></div>
+            <div class="calendar-day-content">${shifts.length ? shifts.map(renderCalendarShift).join('') : '<span class="calendar-no-shifts">Keine Dienste</span>'}</div>
+        </div>`;
+    });
+}
+
+/**
+ * Ermittelt die nicht besetzten Zeitabschnitte eines Kalendertages minutengenau.
+ * Nachtdienste vom Vortag und in den Folgetag reichende Dienste werden berücksichtigt.
+ * @param {string} date Datum im Format YYYY-MM-DD.
+ * @returns {Array<{start:number,end:number}>} Fehlende Zeitintervalle in Tagesminuten.
+ */
+function calculateGapRanges(date) {
+    const dayStart = new Date(`${date}T00:00:00`);
+    const dayEnd = new Date(dayStart);
+    dayEnd.setDate(dayEnd.getDate() + 1);
+    const intervals = state.shifts.map(createShiftInterval)
+        .filter((interval) => interval.start < dayEnd && interval.end > dayStart);
+    const gaps = [];
+    let gapStart = null;
+
+    for (let minute = 0; minute <= 1440; minute += 1) {
+        const instant = dayStart.getTime() + minute * 60_000;
+        const covered = minute < 1440 && intervals.some((interval) =>
+            interval.start.getTime() <= instant && interval.end.getTime() > instant
+        );
+        if (!covered && gapStart === null && minute < 1440) gapStart = minute;
+        if ((covered || minute === 1440) && gapStart !== null) {
+            gaps.push({ start: gapStart, end: minute });
+            gapStart = null;
+        }
+    }
+    return gaps;
+}
+
+/**
+ * Formatiert Tagesminuten als Uhrzeit.
+ * @param {number} minute Minuten seit Mitternacht.
+ * @returns {string} Uhrzeit HH:MM.
+ */
+function formatMinuteTime(minute) {
+    const hours = Math.floor(minute / 60);
+    const minutes = minute % 60;
+    return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
 }
 
 /**
  * Berechnet die Besetzung für jeden Tag des angezeigten Monats.
- * Alle gespeicherten Dienste werden berücksichtigt, damit Nachtdienste vom
- * Vortag in die Folgetagsprüfung einfließen.
  * @returns {Array<object>} Tageswerte der Besetzungsprüfung.
- */
-/**
- * Berechnet für jeden Kalendertag des angezeigten Monats die minutengenaue
- * Mindestbesetzung. Dienste, die am Vortag begonnen haben, werden durch die
- * zentrale Tagesberechnung ebenfalls berücksichtigt.
- * @returns {Array<object>} Besetzungsergebnis für jeden Tag des Monats.
  */
 function calculateMonthCoverage() {
     const year = currentMonth.getFullYear();
@@ -189,82 +243,52 @@ function calculateMonthCoverage() {
     const results = [];
     for (let day = 1; day <= getDaysInMonth(year, month); day += 1) {
         const date = toDateKey(new Date(year, month, day));
-        results.push({ date, ...calculateDayCoverage(date, state.shifts) });
+        results.push({ date, ...calculateDayCoverage(date, state.shifts), gaps: calculateGapRanges(date) });
     }
     return results;
 }
 
 /**
- * Stellt die Besetzungsprüfung als Monatskalender dar.
- * Tage mit nicht abgedeckten Minuten werden rot hervorgehoben und zeigen die
- * fehlende Zeit direkt in ihrer Tageszelle; vollständig besetzte Tage erscheinen
- * neutral als abgedeckt.
- * @param {Array<object>} results Minutengenaue Tagesergebnisse des Monats.
+ * Rendert den Besetzungskalender. Tage mit fehlender Zeit erhalten eine rote Markierung.
+ * Die Tageszelle nennt sowohl die fehlenden Stunden als auch die konkreten Zeiträume.
  * @returns {void}
  */
-function renderCoverageCalendar(results) {
-    const year = currentMonth.getFullYear();
-    const month = currentMonth.getMonth();
-    const firstDayOffset = (new Date(year, month, 1).getDay() + 6) % 7;
-    const dayCount = getDaysInMonth(year, month);
-    const cellCount = Math.ceil((firstDayOffset + dayCount) / 7) * 7;
-    const weekdays = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'];
-    const cells = weekdays.map((day) => `<div class="calendar-weekday">${day}</div>`);
-    const resultByDate = new Map(results.map((result) => [result.date, result]));
-
-    for (let index = 0; index < cellCount; index += 1) {
-        const dayNumber = index - firstDayOffset + 1;
-        if (dayNumber < 1 || dayNumber > dayCount) {
-            cells.push('<div class="calendar-day outside-month" aria-hidden="true"></div>');
-            continue;
-        }
-        const date = toDateKey(new Date(year, month, dayNumber));
-        const result = resultByDate.get(date);
-        const hasGap = result && result.uncoveredMinutes > 0;
-        const status = hasGap ? `Fehlen: ${formatHours(result.uncoveredMinutes)}` : '24 h abgedeckt';
-        cells.push(`<div class="calendar-day coverage-day ${hasGap ? 'coverage-gap' : 'coverage-ok'}">
-            <div class="calendar-date">${dayNumber}</div>
-            <strong>${hasGap ? 'Besetzungslücke' : 'Abgedeckt'}</strong>
-            <span>${status}</span>
-        </div>`);
-    }
-    document.querySelector('#coverage-calendar').innerHTML = cells.join('');
+function renderCoverageCalendar() {
+    const results = new Map(calculateMonthCoverage().map((result) => [result.date, result]));
+    document.querySelector('#coverage-calendar').innerHTML = renderCalendar((cell) => {
+        const result = results.get(cell.date);
+        const hasGap = result.uncoveredMinutes > 0;
+        const ranges = result.gaps.map((gap) =>
+            `${formatMinuteTime(gap.start)}–${formatMinuteTime(gap.end)}`
+        ).join(', ');
+        const detail = hasGap
+            ? `<strong class="coverage-gap-hours">Fehlen: ${formatHours(result.uncoveredMinutes)}</strong><span class="coverage-gap-times">${escapeHtml(ranges)}</span>`
+            : '<strong class="coverage-ok">24 h besetzt</strong>';
+        return `<div class="calendar-day coverage-day ${hasGap ? 'has-gap' : 'is-covered'}">
+            <div class="calendar-day-heading"><span class="calendar-day-number">${cell.day}</span></div>
+            <div class="coverage-day-detail">${detail}</div>
+        </div>`;
+    });
 }
-
-
 
 /**
  * Berechnet für jeden Demomitarbeiter den monatlichen Soll-Richtwert,
  * die geplanten Dienststunden und die Differenz.
- *
- * Der Sollwert basiert auf 52 Wochen pro Jahr und 12 Monaten. Er ist ein
- * rechnerischer Richtwert für das Arbeitsmodell, keine rechtliche Abrechnung
- * oder Berücksichtigung von Feiertagen und individuellen Vertragsregeln.
- *
  * @returns {Array<object>} Stundenwerte für alle Mitarbeiter.
  */
 function calculateEmployeeMonthSummary() {
     return EMPLOYEES.map((employee) => {
         let plannedMinutes = 0;
         for (const shift of getCurrentMonthShifts()) {
-            if (shift.employeeId === employee.id) {
-                plannedMinutes += calculateShiftDuration(shift.start, shift.end);
-            }
+            if (shift.employeeId === employee.id) plannedMinutes += calculateShiftDuration(shift.start, shift.end);
         }
-
         const targetMinutes = employee.weeklyHours * 52 / 12 * 60;
-        return {
-            ...employee,
-            targetMinutes,
-            plannedMinutes,
-            differenceMinutes: plannedMinutes - targetMinutes
-        };
+        return { ...employee, targetMinutes, plannedMinutes, differenceMinutes: plannedMinutes - targetMinutes };
     });
 }
 
 /**
  * Formatiert eine Stundendifferenz mit explizitem Vorzeichen.
- *
  * @param {number} minutes Differenz in Minuten.
  * @returns {string} Vorzeichen und Stundenwert im deutschen Zahlenformat.
  */
@@ -275,7 +299,6 @@ function formatSignedHours(minutes) {
 
 /**
  * Rendert die Monatsstundenübersicht aller acht synthetischen Demomitarbeiter.
- *
  * @returns {void}
  */
 function renderEmployeeHours() {
@@ -283,57 +306,42 @@ function renderEmployeeHours() {
     document.querySelector('#employee-hours-body').innerHTML = rows.map((employee) => {
         const differenceClass = employee.differenceMinutes < 0 ? 'gap' : 'covered';
         return `<tr>
-            <td>${escapeHtml(employee.name)}</td>
-            <td>${employee.weeklyHours} h/Woche</td>
-            <td>${formatHours(employee.targetMinutes)}</td>
-            <td>${formatHours(employee.plannedMinutes)}</td>
+            <td>${escapeHtml(employee.name)}</td><td>${employee.weeklyHours} h/Woche</td>
+            <td>${formatHours(employee.targetMinutes)}</td><td>${formatHours(employee.plannedMinutes)}</td>
             <td class="${differenceClass}">${formatSignedHours(employee.differenceMinutes)}</td>
         </tr>`;
     }).join('');
 }
 
 /**
- * Aktualisiert die Besetzungsübersicht und die zugehörigen Monatskennzahlen.
- * @returns {void}
- */
-function renderCoverage() {
-    const results = calculateMonthCoverage();
-    let gapDays = 0;
-    let gapMinutes = 0;
-    for (const result of results) {
-        if (result.uncoveredMinutes > 0) {
-            gapDays += 1;
-            gapMinutes += result.uncoveredMinutes;
-        }
-    }
-    document.querySelector('#summary-gaps').textContent = String(gapDays);
-    document.querySelector('#summary-gap-hours').textContent = formatHours(gapMinutes);
-    renderCoverageCalendar(results);
-}
-
-/**
- * Aktualisiert Monatsüberschrift, Anzahl der Dienste und geplante Gesamtstunden.
+ * Aktualisiert die Monatskennzahlen einschließlich fehlender Besetzungszeit.
  * @returns {void}
  */
 function renderSummary() {
     const shifts = getCurrentMonthShifts();
-    let minutes = 0;
-    for (const shift of shifts) minutes += calculateShiftDuration(shift.start, shift.end);
+    let plannedMinutes = 0;
+    for (const shift of shifts) plannedMinutes += calculateShiftDuration(shift.start, shift.end);
+    const coverage = calculateMonthCoverage();
+    const gapDays = coverage.filter((result) => result.uncoveredMinutes > 0).length;
+    const gapMinutes = coverage.reduce((total, result) => total + result.uncoveredMinutes, 0);
+
     document.querySelector('#summary-shifts').textContent = String(shifts.length);
-    document.querySelector('#summary-hours').textContent = formatHours(minutes);
+    document.querySelector('#summary-hours').textContent = formatHours(plannedMinutes);
+    document.querySelector('#summary-gaps').textContent = String(gapDays);
+    document.querySelector('#summary-gap-hours').textContent = formatHours(gapMinutes);
     document.querySelector('#month-heading').textContent = new Intl.DateTimeFormat('de-DE', {
         month: 'long', year: 'numeric'
     }).format(currentMonth);
 }
 
 /**
- * Rendert alle sichtbaren Bereiche neu.
+ * Rendert alle Bereiche neu, die vom ausgewählten Monat oder den Demodiensten abhängen.
  * @returns {void}
  */
 function renderApp() {
     renderSummary();
     renderShiftCalendar();
-    renderCoverage();
+    renderCoverageCalendar();
     renderEmployeeHours();
 }
 
@@ -366,8 +374,7 @@ function handleShiftSubmit(event) {
         note: String(data.get('note')).trim()
     };
 
-    if (!isValidDateKey(shift.date)
-        || !EMPLOYEES.some((employee) => employee.id === shift.employeeId)) {
+    if (!isValidDateKey(shift.date) || !EMPLOYEES.some((employee) => employee.id === shift.employeeId)) {
         showFormMessage('Bitte ein gültiges Datum und einen Mitarbeiter auswählen.', true);
         return;
     }
@@ -391,6 +398,7 @@ function handleShiftSubmit(event) {
     saveState();
     currentMonth = new Date(`${shift.date}T00:00:00`);
     currentMonth.setDate(1);
+    document.querySelector('#shift-date').value = shift.date;
     renderApp();
     showFormMessage('Der Demodienst wurde lokal eingetragen.');
     document.querySelector('#shift-note').value = '';
@@ -398,25 +406,16 @@ function handleShiftSubmit(event) {
 
 /**
  * Entfernt den angeklickten Dienst aus den lokalen Demodaten.
- * @param {MouseEvent} event Klickereignis aus der Dienstetabelle.
+ * @param {MouseEvent} event Klickereignis aus einem Kalendereintrag.
  * @returns {void}
  */
 function handleDeleteShift(event) {
     const button = event.target.closest('[data-delete-id]');
     if (!button) return;
     const shiftId = button.dataset.deleteId;
-    state.shifts = state.shifts.filter(keepOtherShifts);
+    state.shifts = state.shifts.filter((shift) => shift.id !== shiftId);
     saveState();
     renderApp();
-
-    /**
-     * Behält alle Dienste außer dem ausgewählten Löschdatensatz.
-     * @param {object} shift Zu prüfender Dienst.
-     * @returns {boolean} True, wenn der Dienst erhalten bleibt.
-     */
-    function keepOtherShifts(shift) {
-        return shift.id !== shiftId;
-    }
 }
 
 /**
@@ -456,29 +455,21 @@ function showNextMonth() {
     changeMonth(1);
 }
 
-
-
 /**
  * Rendert die Mitgliederliste des angemeldeten Teams.
- *
  * @param {Array<object>} members Vom Backend gelieferte Mitglieder.
  * @returns {void}
  */
 function renderTeamMembers(members) {
     document.querySelector('#team-members-body').innerHTML = members.map((member) => {
         const roles = member.roles.map((role) => role === 'team_lead' ? 'Teamleitung' : 'Mitarbeiter').join(', ');
-        return `<tr>
-            <td>${escapeHtml(member.display_name)}</td>
-            <td>${escapeHtml(member.email)}</td>
-            <td>${escapeHtml(roles)}</td>
-            <td>${member.is_active ? 'Aktiv' : 'Deaktiviert'}</td>
-        </tr>`;
+        return `<tr><td>${escapeHtml(member.display_name)}</td><td>${escapeHtml(member.email)}</td>
+            <td>${escapeHtml(roles)}</td><td>${member.is_active ? 'Aktiv' : 'Deaktiviert'}</td></tr>`;
     }).join('');
 }
 
 /**
  * Lädt die Teammitglieder vom Backend und zeigt Fehler in der Verwaltungsansicht.
- *
  * @param {number} teamId ID des Teams.
  * @returns {Promise<void>} Wird nach dem Rendern der Mitgliederliste abgeschlossen.
  */
@@ -497,7 +488,6 @@ async function loadTeamMembers(teamId) {
 
 /**
  * Legt über das Teamleiterformular ein neues Benutzerkonto an.
- *
  * @param {SubmitEvent} event Absendeereignis des Formulars.
  * @param {number} teamId ID des Teams, in dem das Konto angelegt wird.
  * @returns {Promise<void>} Wird nach Rückmeldung und Aktualisierung der Liste abgeschlossen.
@@ -508,7 +498,6 @@ async function handleTeamMemberSubmit(event, teamId) {
     const data = new FormData(form);
     const submitButton = form.querySelector('button[type="submit"]');
     submitButton.disabled = true;
-
     try {
         await createTeamMember(teamId, {
             display_name: String(data.get('display_name')).trim(),
@@ -532,6 +521,7 @@ async function handleTeamMemberSubmit(event, teamId) {
 
 /**
  * Registriert alle Ereignisbehandler und rendert den initialen Zustand.
+ * @param {object} user Angemeldeter Benutzer mit seinen Teamrollen.
  * @returns {void}
  */
 function initializeApplication(user) {
