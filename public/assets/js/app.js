@@ -1,5 +1,5 @@
 import { initializeAuth } from './auth.js';
-import { calculateDayCoverage, calculateShiftDuration, compareShifts, shiftsOverlap, toDateKey } from './domain.js';
+import { calculateDayCoverage, calculateShiftDuration, compareShifts, isValidDateKey, shiftsOverlap, toDateKey } from './domain.js';
 
 const STORAGE_KEY = 'dienstplanung-prototyp-v1';
 const EMPLOYEES = [
@@ -256,7 +256,7 @@ function handleShiftSubmit(event) {
         note: String(data.get('note')).trim()
     };
 
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(shift.date)
+    if (!isValidDateKey(shift.date)
         || !EMPLOYEES.some((employee) => employee.id === shift.employeeId)) {
         showFormMessage('Bitte ein gültiges Datum und einen Mitarbeiter auswählen.', true);
         return;
@@ -284,15 +284,6 @@ function handleShiftSubmit(event) {
     renderApp();
     showFormMessage('Der Demodienst wurde lokal eingetragen.');
     document.querySelector('#shift-note').value = '';
-}
-
-/**
- * Prüft, ob ein Mitarbeiter der aktuell ausgewählten Formularoption entspricht.
- * @param {object} employee Mitarbeiterdatensatz.
- * @returns {boolean} True bei übereinstimmender ID.
- */
-function isSelectedEmployee(employee) {
-    return employee.id === document.querySelector('#shift-employee').value;
 }
 
 /**
