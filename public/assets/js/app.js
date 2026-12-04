@@ -249,6 +249,7 @@ function handleShiftTypeSubmit(event) {
     renderShiftTypeAdmin();
     event.currentTarget.reset();
     document.querySelector('#shift-type-original').value = '';
+    document.querySelector('#shift-type-code').readOnly = false;
     showTypeMessage('Dienstart wurde gespeichert.');
 }
 
