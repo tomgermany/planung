@@ -119,3 +119,19 @@ export function shiftsOverlap(first, second) {
     const secondInterval = createShiftInterval(second);
     return firstInterval.start < secondInterval.end && secondInterval.start < firstInterval.end;
 }
+
+/**
+ * Prüft, ob ein Datum exakt existiert und im ISO-Format YYYY-MM-DD vorliegt.
+ * Die Prüfung verhindert beispielsweise den ungültigen 31. Februar.
+ *
+ * @param {string} value Datumsschlüssel.
+ * @returns {boolean} True bei einem real existierenden Kalenderdatum.
+ */
+export function isValidDateKey(value) {
+    if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+    const [year, month, day] = value.split('-').map(Number);
+    const date = new Date(year, month - 1, day);
+    return date.getFullYear() === year
+        && date.getMonth() === month - 1
+        && date.getDate() === day;
+}
