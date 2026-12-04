@@ -133,12 +133,13 @@ async function getCurrentUser() {
  * @param {string} newPassword Neues Passwort.
  * @returns {Promise<void>} Wird nach erfolgreicher Speicherung abgeschlossen.
  */
-async function updatePassword(currentPassword, newPassword) {
-    const payload = await apiRequest('auth/change-password', {
+async function updateProfile(profile) {
+    const payload = await apiRequest('auth/update-profile', {
         method: 'POST',
-        body: { current_password: currentPassword, new_password: newPassword }
+        body: profile
     });
     csrfToken = payload.csrf_token;
+    return payload.user;
 }
 
 /**
@@ -177,13 +178,23 @@ export async function initializeAuth(onAuthenticated) {
 
     passwordToggle.addEventListener('click', () => {
         passwordPanel.hidden = !passwordPanel.hidden;
+        if (!passwordPanel.hidden) {
+            passwordForm.querySelector('#profile-name').value =
+                document.querySelector('#current-user').textContent;
+            // Die aktuelle E-Mail-Adresse wird beim Öffnen aus der Sitzung geladen.
+            getCurrentUser().then((user) => {
+                if (user) passwordForm.querySelector('#profile-email').value = user.email;
+            }).catch((error) => {
+                document.querySelector('#password-message').textContent = error.message;
+            });
+        }
     });
 
     passwordForm.addEventListener('submit', async (event) => {
         event.preventDefault();
         const data = new FormData(passwordForm);
         const currentPassword = String(data.get('current_password'));
-        const newPassword = String(data.get('new_password'));
+        const newPassword = String(data.get('new_password')).trim();
         const confirmation = String(data.get('confirm_password'));
         const message = document.querySelector('#password-message');
 
@@ -192,13 +203,26 @@ export async function initializeAuth(onAuthenticated) {
             message.classList.add('error');
             return;
         }
+        if (newPassword !== '' && newPassword.length < 14) {
+            message.textContent = 'Das neue Passwort muss mindestens 14 Zeichen lang sein.';
+            message.classList.add('error');
+            return;
+        }
 
         const button = document.querySelector('#password-submit');
         button.disabled = true;
         try {
-            await updatePassword(currentPassword, newPassword);
+            const user = await updateProfile({
+                current_password: currentPassword,
+                email: String(data.get('email')).trim(),
+                display_name: String(data.get('display_name')).trim(),
+                new_password: newPassword
+            });
             passwordForm.reset();
-            message.textContent = 'Das Passwort wurde geändert.';
+            passwordForm.querySelector('#profile-name').value = user.display_name;
+            passwordForm.querySelector('#profile-email').value = user.email;
+            document.querySelector('#current-user').textContent = user.display_name;
+            message.textContent = 'Die Kontodaten wurden gespeichert.';
             message.classList.remove('error');
             passwordPanel.hidden = true;
         } catch (error) {
