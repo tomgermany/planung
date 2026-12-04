@@ -66,6 +66,19 @@ function renderPrototypePage(): void
 <label for="shift-note">Interne Notiz (Demodaten)</label><input id="shift-note" name="note" type="text" maxlength="80" placeholder="Optional">
 <button class="button primary full" type="submit">Dienst hinzufügen</button><p id="form-message" class="form-message" role="status" aria-live="polite"></p>
 </form></aside></div>
+<section id="team-admin-panel" class="panel team-admin-panel" hidden>
+<div class="panel-heading"><div><h2>Teammitglieder verwalten</h2><p class="muted">Nur Teamleiter können Konten für dieses Team anlegen.</p></div></div>
+<div class="table-wrap"><table><thead><tr><th>Name</th><th>E-Mail</th><th>Rollen</th><th>Status</th></tr></thead><tbody id="team-members-body"></tbody></table></div>
+<h3>Neues Konto anlegen</h3>
+<form id="team-member-form" class="member-form">
+<label for="member-name">Name</label><input id="member-name" name="display_name" maxlength="120" required>
+<label for="member-email">E-Mail-Adresse</label><input id="member-email" name="email" type="email" maxlength="254" required>
+<label for="member-password">Initialpasswort (mindestens 14 Zeichen)</label><input id="member-password" name="initial_password" type="password" minlength="14" maxlength="1024" required>
+<label class="checkbox-label"><input id="member-team-lead" name="also_team_lead" type="checkbox"> Zusätzlich Teamleiterrechte vergeben</label>
+<button class="button primary" type="submit">Mitarbeiterkonto anlegen</button>
+<p id="team-member-message" class="form-message" role="status" aria-live="polite"></p>
+</form>
+</section>
 <section class="panel coverage-panel"><div class="panel-heading"><div><h2>Besetzungsprüfung</h2><p class="muted">Prüft den Monat minutengenau gegen die Mindestbesetzung von einer Person.</p></div></div><div id="coverage-list" class="coverage-list"></div></section>
 <footer class="page-footer"><span>Arbeitsmodell – Dienstübersicht, Eintragen, Löschen und Besetzungsprüfung.</span><button id="reset-demo" class="text-button" type="button">Demodaten zurücksetzen</button></footer>
 </div>
