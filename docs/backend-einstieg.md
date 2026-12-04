@@ -60,6 +60,9 @@ Alle Endpunkte liegen unter `/api/v1/`.
 | POST | `/auth/login` | Mit E-Mail und Passwort anmelden |
 | GET | `/auth/me` | Aktuelle Benutzeridentität und Teamrollen abrufen |
 | POST | `/auth/logout` | Sitzung beenden |
+| POST | `/auth/change-password` | Eigenes Passwort ändern |
+| GET | `/team/members?team_id=...` | Teammitglieder (Teamleitung) auflisten |
+| POST | `/team/members` | Mitarbeiterkonto anlegen (Teamleitung) |
 
 Schreibende Anfragen benötigen den Header `X-CSRF-Token`. Die Sitzung wird serverseitig gehalten; das Cookie ist HttpOnly und SameSite=Strict. Bei HTTPS wird das Secure-Attribut gesetzt.
 
@@ -76,4 +79,6 @@ Vor einer Produktivfreigabe sind mindestens erforderlich:
 - Tests für Rollen- und Objektzugriffe;
 - Sicherheitsreview und Wiederherstellungstest.
 
-Die vorhandene Anmeldung ist daher ein Entwicklungsbaustein und noch keine vollständige produktive Sicherheitslösung.
+Die Teamleiteroberfläche kann weitere Konten mit E-Mail-Adresse, Anzeigename und Initialpasswort anlegen. Jedes Konto erhält die Rolle `employee`; optional wird zusätzlich `team_lead` vergeben. Initialpasswörter müssen mindestens 14 Zeichen lang sein und sind dem Mitarbeiter über einen getrennten sicheren Kanal mitzuteilen. Mitarbeiter können ihr Passwort nach der Anmeldung selbst ändern.
+
+Die vorhandene Anmeldung und Kontenverwaltung sind Entwicklungsbausteine und noch keine vollständige produktive Sicherheitslösung. Insbesondere fehlen derzeit Rate-Limiting, ein sicherer Passwort-Reset durch die Teamleitung, Deaktivierung/Ausscheiden von Konten, eine unabhängige Audit-Sicherung und die Verschlüsselung fachlicher Daten.
