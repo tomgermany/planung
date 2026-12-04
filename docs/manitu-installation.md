@@ -7,12 +7,12 @@
 ## 1. Voraussetzungen
 
 - Webhosting-Paket mit PHP und MySQL/MariaDB;
-- Datenbank und Datenbankbenutzer aus dem manitu-Kundenmenü;
-- HTTPS für die Domain;
+- eigene Datenbank und eigener Datenbankbenutzer;
+- HTTPS für die Subdomain;
 - SFTP/FTP-Zugang zum Webspace;
-- SSH-/CLI-Zugang für das einmalige Anlegen des ersten Teamleiterkontos.
+- PHP-FPM mit PDO-MySQL und Argon2id.
 
-Die manitu-PHP-Informationsseite weist PHP 8.3, 8.4 und 8.5 sowie PDO mit dem Treiber mysql aus. Welche PHP-Version im eigenen Paket verfügbar ist, muss im Kundenmenü geprüft werden. PHP 8.4 ist eine geeignete Wahl, sofern das Paket sie anbietet.
+SSH ist für die hier beschriebene Ersteinrichtung nicht erforderlich. Der erste Teamleiter wird über die geschützte PHP-Installationsseite angelegt.
 
 ## 2. Branch herunterladen
 
@@ -30,7 +30,7 @@ Beispielhafte Struktur; der tatsächliche Pfad hängt von der Domain-Konfigurati
 
 ~~~text
 planung/
-├── config.local.php          # Zugangsdaten, nicht öffentlich
+├── config.local.php          # Datenbankzugang und Installationsschlüssel, nicht öffentlich
 ├── config.local.example.php  # Vorlage ohne echte Zugangsdaten
 ├── src/
 ├── database/
@@ -38,6 +38,7 @@ planung/
 ├── docs/
 └── public/                    # DocumentRoot der Domain
     ├── index.php
+    ├── setup.php              # geschützte einmalige Ersteinrichtung
     ├── api/
     └── assets/
 ~~~
@@ -48,9 +49,9 @@ Falls das Paket keinen frei konfigurierbaren DocumentRoot erlaubt, kann die Repo
 
 ## 4. Datenbank anlegen und Schema importieren
 
-1. Im manitu-Kundenmenü eine MySQL-Datenbank und einen eigenen Datenbankbenutzer anlegen.
+1. Im manitu-Kundenmenü eine eigene MySQL-Datenbank und einen eigenen Datenbankbenutzer anlegen.
 2. Hostname, Datenbankname, Benutzername und Passwort aus dem Kundenmenü notieren.
-3. Das Schema aus database/schema.sql über phpMyAdmin importieren.
+3. Das Schema aus database/schema.sql über phpMyAdmin in diese Datenbank importieren.
 4. Keine Zugangsdaten in die SQL-Datei oder ins Git-Repository eintragen.
 
 Manitu stellt phpMyAdmin unter https://phpmyadmin.manitu.de/ bereit.
@@ -59,7 +60,7 @@ Manitu stellt phpMyAdmin unter https://phpmyadmin.manitu.de/ bereit.
 
 Im Projektverzeichnis neben src/ und public/ die Datei config.local.php anlegen. Dazu config.local.example.php kopieren und die vier Datenbankwerte durch die Angaben aus dem Kundenmenü ersetzen.
 
-Beispiel:
+Ergänze in derselben Datei einen zufälligen Installationsschlüssel:
 
 ~~~php
 <?php
@@ -72,55 +73,43 @@ return [
         'user' => 'DATENBANKBENUTZER',
         'password' => 'EIGENES_DATENBANKPASSWORT',
     ],
+    'installer_key' => 'HIER_EINEN_ZUFAELLIGEN_SCHLUESSEL_MIT_MINDESTENS_64_ZEICHEN_EINTRAGEN',
 ];
 ~~~
+
+Erzeuge den Installationsschlüssel mit einem Passwortmanager als zufälligen Wert mit mindestens 64 Zeichen. Verwende dafür kein selbst gewähltes Passwort. Der Schlüssel ist ein zusätzliches Geheimnis und darf nicht in GitHub oder in dieses Chatfenster kopiert werden.
 
 Die Datei muss außerhalb von public/ liegen und darf nicht in Git hochgeladen werden. Wenn SSH verfügbar ist, die Dateirechte auf den Eigentümer beschränken (zum Beispiel chmod 600 config.local.php). Die PHP-Anwendung läuft bei manitu unter PHP-FPM mit dem jeweiligen Benutzerkontext.
 
 Die Anwendung kann alternativ weiterhin über die Umgebungsvariablen APP_DB_HOST, APP_DB_NAME, APP_DB_USER und APP_DB_PASSWORD konfiguriert werden. Die lokale Datei ist für Shared Hosting vorgesehen, bei dem solche Variablen nicht komfortabel für PHP-FPM gesetzt werden können.
 
-## 6. PHP und Argon2id prüfen
+## 6. Erstes Teamleiterkonto über den Browser anlegen
 
-Im Kundenmenü PHP 8.4 auswählen, sofern verfügbar. manitu betreibt PHP als FPM; PHP-Einstellungen gehören deshalb bei Bedarf in eine .user.ini, nicht in die .htaccess. Für die aktuelle Anwendung ist keine zusätzliche PHP-Einstellung in .user.ini erforderlich.
+Die Datei public/setup.php ist Bestandteil des Repositorys. Sie ist nur für die einmalige Ersteinrichtung gedacht und setzt voraus, dass die lokale config.local.php außerhalb des Webroots liegt.
 
-Vor dem Bootstrap muss Argon2id in der verwendeten PHP-CLI-Version verfügbar sein. Per SSH prüfen:
+1. Rufe https://planung.MeinName.eu/setup.php auf.
+2. Die Seite prüft die Datenbankverbindung und die Argon2id-Unterstützung der tatsächlich verwendeten PHP-FPM-Umgebung.
+3. Trage den Installationsschlüssel aus config.local.php ein.
+4. Trage Namen, E-Mail-Adresse und Teamnamen ein.
+5. Lege ein persönliches Passwort mit mindestens 14 Zeichen fest und bestätige es.
+6. Starte die Einrichtung. Team, Benutzerkonto, Mitgliedschaft und beide Rollen (employee und team_lead) werden in einer Datenbanktransaktion angelegt.
+7. Nach Erfolg entferne die Zeile installer_key vollständig aus config.local.php. Die Datei anschließend speichern.
 
-~~~sh
-php8.4 -r 'var_dump(defined("PASSWORD_ARGON2ID"), password_algos());'
-~~~
+Die Installationsseite akzeptiert ausschließlich HTTPS, prüft ein sitzungsgebundenes CSRF-Token und vergleicht den Installationsschlüssel mit konstanter Laufzeit. Ein MySQL-Advisory-Lock verhindert parallele Erstinstallationen. Wenn bereits ein Benutzerkonto oder ein Team vorhanden ist, wird der Vorgang verweigert. Es gibt keinen unsicheren Passwort-Hash-Fallback.
 
-Wenn PASSWORD_ARGON2ID nicht verfügbar ist, das Bootstrap nicht ausführen. Es gibt absichtlich keinen unsicheren Passwort-Hash-Fallback.
+Die Installationsseite wird nicht automatisch gelöscht, bleibt aber nach erfolgreicher Einrichtung gesperrt. Durch das Entfernen des Installationsschlüssels aus config.local.php wird eine erneute Freigabe zusätzlich verhindert. Die Datei setup.php kann danach auf dem Webspace verbleiben, da sie ohne gültigen Schlüssel und bei vorhandenem Benutzerkonto keine weitere Einrichtung zulässt.
 
-Die manitu-Dokumentation beschreibt den Aufruf versionsgebundener PHP-CLI-Binaries im Format php[MAJORVERSION].[MINORVERSION], zum Beispiel php8.2. Für PHP 8.4 ist entsprechend php8.4 zu verwenden, sofern diese CLI-Version im Paket verfügbar ist.
+Das CLI-Skript bin/create-first-team.php bleibt als alternative Möglichkeit für Server mit SSH-/CLI-Zugang erhalten. Es ist nicht erforderlich, wenn die browserbasierte Einrichtung verwendet wird.
 
-## 7. Erstes Teamleiterkonto anlegen
+## 7. Erster Aufruf
 
-Das Skript bin/create-first-team.php ist ausschließlich für die Kommandozeile bestimmt. Es legt nur dann ein erstes Teamleiterkonto an, wenn die Tabelle users noch leer ist.
+1. Rufe die Domain per HTTPS auf.
+2. Melde dich mit der soeben angelegten E-Mail-Adresse und dem persönlichen Passwort an.
+3. Prüfe, ob die Teamverwaltung erreichbar ist.
+4. Lege bei Bedarf ein Testkonto an und prüfe dessen Passwortänderung.
+5. Verwende zunächst ausschließlich Testkonten und synthetische Dienstplandaten.
 
-Die Zugangsdaten werden als Umgebungsvariablen übergeben. Das Passwort nicht direkt in einen Shell-Befehl schreiben, da dieser in der Shell-Historie landen kann. Stattdessen in einer interaktiven SSH-Sitzung verdeckt einlesen:
-
-~~~sh
-read -r -p 'E-Mail: ' APP_BOOTSTRAP_EMAIL
-read -r -p 'Anzeigename: ' APP_BOOTSTRAP_NAME
-read -r -p 'Teamname: ' APP_BOOTSTRAP_TEAM
-read -r -s -p 'Initialpasswort (mindestens 14 Zeichen): ' APP_BOOTSTRAP_PASSWORD
-printf '\n'
-export APP_BOOTSTRAP_EMAIL APP_BOOTSTRAP_NAME APP_BOOTSTRAP_TEAM APP_BOOTSTRAP_PASSWORD
-php8.4 bin/create-first-team.php
-unset APP_BOOTSTRAP_EMAIL APP_BOOTSTRAP_NAME APP_BOOTSTRAP_TEAM APP_BOOTSTRAP_PASSWORD
-~~~
-
-Wenn die Ausführung erfolgreich war, ist das erste Teamleiterkonto angelegt. Bei fehlendem SSH-/CLI-Zugang darf das Skript nicht als Webdatei hochgeladen oder durch einen öffentlich erreichbaren Installer ersetzt werden. In diesem Fall muss vor der Einrichtung ein sicherer, vom Hoster unterstützter CLI-Weg geklärt werden.
-
-## 8. Erster Aufruf
-
-1. Domain per HTTPS aufrufen.
-2. Mit dem soeben angelegten Teamleiterkonto anmelden.
-3. Prüfen, ob die Teamverwaltung erreichbar ist.
-4. Ein Testkonto anlegen und dessen Passwortänderung prüfen.
-5. Die Anwendung zunächst ausschließlich mit Testkonten und synthetischen Dienstplandaten verwenden.
-
-## 9. Wichtige Grenzen dieses Stands
+## 8. Wichtige Grenzen dieses Stands
 
 Der Manitu-Upload macht aus dem Working Model keine produktive Dienstplananwendung. Insbesondere fehlen weiterhin:
 
