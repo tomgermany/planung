@@ -12,6 +12,7 @@ require_once dirname(__DIR__, 2) . '/src/Config/Database.php';
 require_once dirname(__DIR__, 2) . '/src/Security/SessionManager.php';
 require_once dirname(__DIR__, 2) . '/src/Security/CsrfProtection.php';
 require_once dirname(__DIR__, 2) . '/src/Services/AuthService.php';
+require_once dirname(__DIR__, 2) . '/src/Services/TeamService.php';
 
 SessionManager::start();
 
@@ -110,6 +111,58 @@ function handleApiRequest(): never
         requireAuthenticatedUser();
         SessionManager::destroy();
         JsonResponse::send(['success' => true]);
+    }
+
+    if ($method === 'GET' && $path === '/api/v1/team/members') {
+        $user = requireAuthenticatedUser();
+        $teamId = filter_input(INPUT_GET, 'team_id', FILTER_VALIDATE_INT);
+        if (!is_int($teamId) || $teamId < 1) {
+            JsonResponse::error('INVALID_TEAM', 'Die Team-ID ist ungültig.', 400);
+        }
+
+        $teamService = new TeamService(Database::connect());
+        if (!$teamService->hasRole((int) $user['id'], $teamId, 'team_lead')) {
+            JsonResponse::error('FORBIDDEN', 'Für diese Aktion ist eine Teamleiterrolle erforderlich.', 403);
+        }
+
+        JsonResponse::send([
+            'success' => true,
+            'members' => $teamService->listMembers($teamId),
+        ]);
+    }
+
+    if ($method === 'POST' && $path === '/api/v1/team/members') {
+        $user = requireAuthenticatedUser();
+        $input = readJsonBody();
+        $teamId = isset($input['team_id']) && is_numeric($input['team_id']) ? (int) $input['team_id'] : 0;
+        if ($teamId < 1) {
+            JsonResponse::error('INVALID_TEAM', 'Die Team-ID ist ungültig.', 400);
+        }
+
+        $teamService = new TeamService(Database::connect());
+        if (!$teamService->hasRole((int) $user['id'], $teamId, 'team_lead')) {
+            JsonResponse::error('FORBIDDEN', 'Für diese Aktion ist eine Teamleiterrolle erforderlich.', 403);
+        }
+
+        $email = isset($input['email']) && is_string($input['email']) ? $input['email'] : '';
+        $displayName = isset($input['display_name']) && is_string($input['display_name']) ? $input['display_name'] : '';
+        $password = isset($input['initial_password']) && is_string($input['initial_password']) ? $input['initial_password'] : '';
+        $alsoTeamLead = ($input['also_team_lead'] ?? false) === true;
+
+        try {
+            $member = $teamService->createMember(
+                $teamId,
+                (int) $user['id'],
+                $email,
+                $displayName,
+                $password,
+                $alsoTeamLead
+            );
+        } catch (RuntimeException $exception) {
+            JsonResponse::error('VALIDATION_ERROR', $exception->getMessage(), 422);
+        }
+
+        JsonResponse::send(['success' => true, 'member' => $member], 201);
     }
 
     JsonResponse::error('NOT_FOUND', 'Der angeforderte API-Endpunkt wurde nicht gefunden.', 404);
