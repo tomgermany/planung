@@ -256,7 +256,7 @@ function handleShiftSubmit(event) {
         note: String(data.get('note')).trim()
     };
 
-    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(shift.date)
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(shift.date)
         || !EMPLOYEES.some((employee) => employee.id === shift.employeeId)) {
         showFormMessage('Bitte ein gültiges Datum und einen Mitarbeiter auswählen.', true);
         return;
