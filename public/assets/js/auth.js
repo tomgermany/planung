@@ -62,6 +62,7 @@ async function loadCsrfToken() {
 function showLoginView(message = '') {
     document.querySelector('#login-view').hidden = false;
     document.querySelector('#app-content').hidden = true;
+    document.querySelector('#logout-button').hidden = true;
     document.querySelector('#login-message').textContent = message;
 }
 
@@ -74,6 +75,7 @@ function showLoginView(message = '') {
 function showApplicationView(user) {
     document.querySelector('#login-view').hidden = true;
     document.querySelector('#app-content').hidden = false;
+    document.querySelector('#logout-button').hidden = false;
     document.querySelector('#current-user').textContent = user.display_name;
 }
 
