@@ -3,10 +3,14 @@ import { calculateDayCoverage, calculateShiftDuration, compareShifts, isValidDat
 
 const STORAGE_KEY = 'dienstplanung-prototyp-v1';
 const EMPLOYEES = [
-    { id: 'demo-1', name: 'Mitarbeiter A' },
-    { id: 'demo-2', name: 'Mitarbeiter B' },
-    { id: 'demo-3', name: 'Mitarbeiter C' },
-    { id: 'demo-4', name: 'Mitarbeiter D' }
+    { id: 'demo-1', name: 'Mitarbeiter A', weeklyHours: 20 },
+    { id: 'demo-2', name: 'Mitarbeiter B', weeklyHours: 20 },
+    { id: 'demo-3', name: 'Mitarbeiter C', weeklyHours: 20 },
+    { id: 'demo-4', name: 'Mitarbeiter D', weeklyHours: 32 },
+    { id: 'demo-5', name: 'Mitarbeiter E', weeklyHours: 32 },
+    { id: 'demo-6', name: 'Mitarbeiter F', weeklyHours: 32 },
+    { id: 'demo-7', name: 'Mitarbeiter G', weeklyHours: 40 },
+    { id: 'demo-8', name: 'Mitarbeiter H', weeklyHours: 40 }
 ];
 let currentMonth = new Date();
 currentMonth.setDate(1);
@@ -183,6 +187,67 @@ function renderCoverageRow(result) {
         <strong class="${gap ? 'gap' : 'covered'}">${label}</strong><span>${detail}</span></div>`;
 }
 
+
+
+/**
+ * Berechnet für jeden Demomitarbeiter den monatlichen Soll-Richtwert,
+ * die geplanten Dienststunden und die Differenz.
+ *
+ * Der Sollwert basiert auf 52 Wochen pro Jahr und 12 Monaten. Er ist ein
+ * rechnerischer Richtwert für das Arbeitsmodell, keine rechtliche Abrechnung
+ * oder Berücksichtigung von Feiertagen und individuellen Vertragsregeln.
+ *
+ * @returns {Array<object>} Stundenwerte für alle Mitarbeiter.
+ */
+function calculateEmployeeMonthSummary() {
+    return EMPLOYEES.map((employee) => {
+        let plannedMinutes = 0;
+        for (const shift of getCurrentMonthShifts()) {
+            if (shift.employeeId === employee.id) {
+                plannedMinutes += calculateShiftDuration(shift.start, shift.end);
+            }
+        }
+
+        const targetMinutes = employee.weeklyHours * 52 / 12 * 60;
+        return {
+            ...employee,
+            targetMinutes,
+            plannedMinutes,
+            differenceMinutes: plannedMinutes - targetMinutes
+        };
+    });
+}
+
+/**
+ * Formatiert eine Stundendifferenz mit explizitem Vorzeichen.
+ *
+ * @param {number} minutes Differenz in Minuten.
+ * @returns {string} Vorzeichen und Stundenwert im deutschen Zahlenformat.
+ */
+function formatSignedHours(minutes) {
+    const sign = minutes > 0 ? '+' : minutes < 0 ? '−' : '';
+    return \`\${sign}\${formatHours(Math.abs(minutes))}\`;
+}
+
+/**
+ * Rendert die Monatsstundenübersicht aller acht synthetischen Demomitarbeiter.
+ *
+ * @returns {void}
+ */
+function renderEmployeeHours() {
+    const rows = calculateEmployeeMonthSummary();
+    document.querySelector('#employee-hours-body').innerHTML = rows.map((employee) => {
+        const differenceClass = employee.differenceMinutes < 0 ? 'gap' : 'covered';
+        return \`<tr>
+            <td>\${escapeHtml(employee.name)}</td>
+            <td>\${employee.weeklyHours} h/Woche</td>
+            <td>\${formatHours(employee.targetMinutes)}</td>
+            <td>\${formatHours(employee.plannedMinutes)}</td>
+            <td class="\${differenceClass}">\${formatSignedHours(employee.differenceMinutes)}</td>
+        </tr>\`;
+    }).join('');
+}
+
 /**
  * Aktualisiert die Besetzungsübersicht und die zugehörigen Monatskennzahlen.
  * @returns {void}
@@ -225,6 +290,7 @@ function renderApp() {
     renderSummary();
     renderShiftTable();
     renderCoverage();
+    renderEmployeeHours();
 }
 
 /**
