@@ -1,4 +1,4 @@
-import { calculateDayCoverage, calculateShiftDuration, compareShifts, toDateKey } from './domain.js';
+import { calculateDayCoverage, calculateShiftDuration, compareShifts, shiftsOverlap, toDateKey } from './domain.js';
 
 const STORAGE_KEY = 'dienstplanung-prototyp-v1';
 const EMPLOYEES = [
@@ -255,14 +255,24 @@ function handleShiftSubmit(event) {
         note: String(data.get('note')).trim()
     };
 
-    if (!shift.date || !EMPLOYEES.some(isSelectedEmployee)) {
-        showFormMessage('Bitte Datum und Mitarbeiter auswählen.', true);
+    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(shift.date)
+        || !EMPLOYEES.some((employee) => employee.id === shift.employeeId)) {
+        showFormMessage('Bitte ein gültiges Datum und einen Mitarbeiter auswählen.', true);
         return;
     }
     try {
         calculateShiftDuration(shift.start, shift.end);
     } catch (error) {
         showFormMessage(error.message, true);
+        return;
+    }
+
+    // Ein Mitarbeiter darf nicht gleichzeitig in zwei Diensten eingetragen sein.
+    const hasOverlap = state.shifts.some((existingShift) =>
+        existingShift.employeeId === shift.employeeId && shiftsOverlap(existingShift, shift)
+    );
+    if (hasOverlap) {
+        showFormMessage('Dieser Mitarbeiter ist zu dieser Zeit bereits eingeteilt.', true);
         return;
     }
 
