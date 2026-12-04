@@ -104,3 +104,18 @@ export function calculateDayCoverage(date, shifts) {
 export function compareShifts(first, second) {
     return `${first.date}T${first.start}`.localeCompare(`${second.date}T${second.start}`);
 }
+
+/**
+ * Prüft, ob sich zwei Dienste zeitlich überschneiden.
+ * Die Berechnung verwendet absolute Zeitpunkte und erkennt deshalb auch
+ * Überschneidungen zwischen einem Nachtdienst und einem Dienst am Folgetag.
+ *
+ * @param {object} first Erster Dienst mit Datum, Beginn und Ende.
+ * @param {object} second Zweiter Dienst mit Datum, Beginn und Ende.
+ * @returns {boolean} True, wenn beide Dienste einen gemeinsamen Zeitraum haben.
+ */
+export function shiftsOverlap(first, second) {
+    const firstInterval = createShiftInterval(first);
+    const secondInterval = createShiftInterval(second);
+    return firstInterval.start < secondInterval.end && secondInterval.start < firstInterval.end;
+}
