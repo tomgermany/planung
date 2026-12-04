@@ -195,7 +195,8 @@ if (!is_string($providedCsrf) || !hash_equals($csrfToken, $providedCsrf)) {
 }
 
 $providedKey = $_POST['installer_key'] ?? '';
-if (!is_string($providedKey) || !hash_equals($installerKey, $providedKey)) {
+if (!is_string($providedKey) || strlen($providedKey) < 64 || strlen($providedKey) > 256
+    || !hash_equals($installerKey, $providedKey)) {
     renderSetupPage('Der Installationsschlüssel ist nicht korrekt.', true, $csrfToken, [
         'email' => is_string($_POST['email'] ?? null) ? $_POST['email'] : '',
         'display_name' => is_string($_POST['display_name'] ?? null) ? $_POST['display_name'] : '',
