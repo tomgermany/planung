@@ -1,0 +1,6 @@
+# Diese Datei ist nur wirksam, wenn der Hoster Apache bzw. AllowOverride aktiviert.
+Options -Indexes
+
+<FilesMatch "^(\.env|composer\.(json|lock)|package(-lock)?\.json|schema\.sql)$">
+    Require all denied
+</FilesMatch>
