@@ -958,6 +958,8 @@ async function initializeApplication(user) {
     activeTeamId = activeTeam ? Number(activeTeam.id) : null;
     canManageShifts = Boolean(leadTeam);
     document.querySelector('#shift-entry-panel').hidden = !leadTeam;
+    document.querySelector('#calendar-description').textContent =
+        'Monatsübersicht des gemeinsamen Team-Dienstplans. Eigene Dienste sind rot hervorgehoben.';
 
     // Mitarbeiter erhalten eine bewusst reduzierte, reine Dienstplanansicht.
     // Kennzahlen, Besetzungsanalyse und interne Stunden-/Verwaltungsbereiche
@@ -969,7 +971,7 @@ async function initializeApplication(user) {
         document.querySelector('#employee-hours-panel').hidden = true;
         document.querySelector('#draft-status').hidden = true;
         document.querySelector('#calendar-description').textContent =
-            'Monatsübersicht des gemeinsamen Team-Dienstplans.';
+            'Gemeinsamer Team-Dienstplan. Deine eigenen Dienste sind rot hervorgehoben.';
     }
 
     if (leadTeam) {
