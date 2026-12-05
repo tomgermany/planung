@@ -26,8 +26,8 @@ function renderPrototypePage(): void
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="Interaktiver Prototyp einer teamweiten Dienstplanung">
 <title>Dienstplanung – Arbeitsmodell</title>
-<link rel="stylesheet" href="/assets/css/app.css?v=20261205-6">
-<script type="module" src="/assets/js/app.js?v=20261205-7"></script>
+<link rel="stylesheet" href="/assets/css/app.css?v=20261205-7">
+<script type="module" src="/assets/js/app.js?v=20261205-8"></script>
 </head>
 <body>
 <header class="topbar"><strong>Dienstplanung</strong><div class="topbar-account"><span id="current-user"></span><button id="password-toggle" class="button secondary" type="button" hidden>Kontoeinstellungen</button><button id="logout-button" class="button secondary" type="button" hidden>Abmelden</button></div></header>
@@ -129,6 +129,13 @@ function renderPrototypePage(): void
 <button class="button primary" type="submit">Dienstart speichern</button>
 <p id="shift-type-message" class="form-message" role="status" aria-live="polite"></p>
 </form>
+</section>
+
+<section id="rotation-admin-panel" class="panel team-admin-panel" hidden>
+<div class="panel-heading"><div><h2>Rotationsplan 2027</h2><p class="muted">Sechs-Wochen-Rotation ab Freitag, 01.01.2027. Die Rotationswochen laufen Freitag bis Donnerstag. TeamA, TeamB, TeamC, TeamD, TeamF und teamG werden automatisch zugeordnet; die Teamleitung bleibt außerhalb der festen Rotation.</p></div></div>
+<p class="muted">ND und ND-WE werden als Bereitschaft mit 22:00–06:00 angezeigt, zählen aber mit 0 regulären Sollstunden. Tatsächliche Einsätze sind separat als Überstunden zu erfassen.</p>
+<button id="generate-rotation-2027" class="button primary" type="button">Rotationsplan 2027 erzeugen</button>
+<p id="rotation-message" class="form-message" role="status" aria-live="polite"></p>
 </section>
 
 <section id="team-admin-panel" class="panel team-admin-panel" hidden>
