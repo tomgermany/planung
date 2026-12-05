@@ -37,12 +37,14 @@ final class ShiftService
         $until = $firstDay->modify('last day of this month')->format('Y-m-d');
 
         $statement = $this->database->prepare(
-            'SELECT id, date_value, employee_id, start_time, end_time,
-                    type_code, type_name, note
-             FROM shifts
-             WHERE team_id = :team_id
-               AND date_value BETWEEN :from_date AND :until_date
-             ORDER BY date_value, start_time, id'
+            'SELECT s.id, s.date_value, s.employee_id, s.employee_user_id,
+                    u.display_name AS employee_name,
+                    s.start_time, s.end_time, s.type_code, s.type_name, s.note
+             FROM shifts s
+             LEFT JOIN users u ON u.id = s.employee_user_id
+             WHERE s.team_id = :team_id
+               AND s.date_value BETWEEN :from_date AND :until_date
+             ORDER BY s.date_value, s.start_time, s.id'
         );
         $statement->execute([
             'team_id' => $teamId,
@@ -53,7 +55,12 @@ final class ShiftService
         return array_map(static fn (array $row): array => [
             'id' => (string) $row['id'],
             'date' => (string) $row['date_value'],
-            'employeeId' => (string) $row['employee_id'],
+            'employeeId' => $row['employee_user_id'] !== null
+                ? (string) $row['employee_user_id']
+                : (string) $row['employee_id'],
+            'employeeName' => $row['employee_name'] !== null
+                ? (string) $row['employee_name']
+                : '',
             'start' => substr((string) $row['start_time'], 0, 5),
             'end' => substr((string) $row['end_time'], 0, 5),
             'typeCode' => (string) ($row['type_code'] ?? ''),
@@ -73,7 +80,10 @@ final class ShiftService
     public function create(int $teamId, int $actorUserId, array $input): array
     {
         $date = is_string($input['date'] ?? null) ? $input['date'] : '';
-        $employeeId = is_string($input['employeeId'] ?? null) ? trim($input['employeeId']) : '';
+        $employeeUserId = filter_var($input['employeeId'] ?? null, FILTER_VALIDATE_INT);
+        $employeeId = is_int($employeeUserId) && $employeeUserId > 0
+            ? 'user-' . $employeeUserId
+            : '';
         $start = is_string($input['start'] ?? null) ? $input['start'] : '';
         $end = is_string($input['end'] ?? null) ? $input['end'] : '';
         $typeCode = is_string($input['typeCode'] ?? null) ? trim($input['typeCode']) : '';
@@ -84,8 +94,24 @@ final class ShiftService
         if (!$dateObject || $dateObject->format('Y-m-d') !== $date) {
             throw new RuntimeException('Bitte ein gültiges Dienst-Datum angeben.');
         }
-        if ($employeeId === '' || strlen($employeeId) > 40) {
-            throw new RuntimeException('Bitte einen Mitarbeiter auswählen.');
+        if ($employeeId === '' || strlen($employeeId) > 40 || !is_int($employeeUserId) || $employeeUserId < 1) {
+            throw new RuntimeException('Bitte einen gültigen Mitarbeiter auswählen.');
+        }
+
+        // Ein Dienst darf nur einem aktiven Mitglied desselben Teams zugeordnet werden.
+        $memberCheck = $this->database->prepare(
+            'SELECT 1
+             FROM team_memberships tm
+             INNER JOIN users u ON u.id = tm.user_id
+             WHERE tm.team_id = :team_id
+               AND tm.user_id = :user_id
+               AND tm.is_active = 1
+               AND u.is_active = 1
+             LIMIT 1'
+        );
+        $memberCheck->execute(['team_id' => $teamId, 'user_id' => $employeeUserId]);
+        if ($memberCheck->fetchColumn() === false) {
+            throw new RuntimeException('Der ausgewählte Mitarbeiter gehört nicht mehr zu diesem Team.');
         }
         if (!preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d$/', $start)
             || !preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d$/', $end)) {
@@ -139,15 +165,16 @@ final class ShiftService
         try {
             $insert = $this->database->prepare(
                 'INSERT INTO shifts
-                    (team_id, employee_id, date_value, start_time, end_time,
+                    (team_id, employee_id, employee_user_id, date_value, start_time, end_time,
                      type_code, type_name, note, created_by)
                  VALUES
-                    (:team_id, :employee_id, :date_value, :start_time, :end_time,
+                    (:team_id, :employee_id, :employee_user_id, :date_value, :start_time, :end_time,
                      :type_code, :type_name, :note, :created_by)'
             );
             $insert->execute([
                 'team_id' => $teamId,
                 'employee_id' => $employeeId,
+                'employee_user_id' => $employeeUserId,
                 'date_value' => $date,
                 'start_time' => $start . ':00',
                 'end_time' => $end . ':00',
@@ -184,7 +211,8 @@ final class ShiftService
         return [
             'id' => (string) $shiftId,
             'date' => $date,
-            'employeeId' => $employeeId,
+            'employeeId' => (string) $employeeUserId,
+            'employeeName' => '',
             'start' => $start,
             'end' => $end,
             'typeCode' => $typeCode,
