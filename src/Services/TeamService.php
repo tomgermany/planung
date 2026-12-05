@@ -355,12 +355,12 @@ final class TeamService
         $actor = $actorQuery->fetch() ?: ['display_name' => 'Unbekannt', 'email' => ''];
 
         $audit = $this->database->prepare(
-            'INSERT INTO audit_events
+            "INSERT INTO audit_events
                 (team_id, actor_user_id, actor_display_name, actor_email,
                  event_type, object_type, object_id, subject_display_name, subject_email, metadata_json)
              VALUES
                 (:team_id, :actor_id, :actor_name, :actor_email,
-                 :event_type, 'user', :object_id, :subject_name, :subject_email, :metadata)'
+                 :event_type, 'user', :object_id, :subject_name, :subject_email, :metadata)"
         );
         $audit->execute([
             'team_id' => $teamId,
