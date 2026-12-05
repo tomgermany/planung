@@ -58,13 +58,13 @@ final class TeamService
     public function listMembers(int $teamId): array
     {
         $statement = $this->database->prepare(
-            "SELECT u.id, u.email, u.display_name, u.is_active,
+            "SELECT u.id, u.email, u.display_name, u.is_active, tm.calendar_color,
                     GROUP_CONCAT(ur.role_key ORDER BY ur.role_key SEPARATOR ',') AS roles
              FROM team_memberships tm
              INNER JOIN users u ON u.id = tm.user_id
              LEFT JOIN user_roles ur ON ur.user_id = tm.user_id AND ur.team_id = tm.team_id
              WHERE tm.team_id = :team_id AND tm.is_active = 1
-             GROUP BY u.id, u.email, u.display_name, u.is_active
+             GROUP BY u.id, u.email, u.display_name, u.is_active, tm.calendar_color
              ORDER BY u.display_name"
         );
         $statement->execute(['team_id' => $teamId]);
@@ -75,6 +75,7 @@ final class TeamService
                 'email' => (string) $row['email'],
                 'display_name' => (string) $row['display_name'],
                 'is_active' => (bool) $row['is_active'],
+                'calendar_color' => (string) $row['calendar_color'],
                 'roles' => $row['roles'] === null || $row['roles'] === ''
                     ? []
                     : explode(',', (string) $row['roles']),
