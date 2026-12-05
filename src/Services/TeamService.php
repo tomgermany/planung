@@ -197,4 +197,192 @@ final class TeamService
 
         throw new RuntimeException('Das neue Mitglied konnte nach dem Anlegen nicht geladen werden.');
     }
+
+    /**
+     * Aktiviert oder deaktiviert ein Mitglied. Das Konto wird global gesperrt,
+     * damit auch bereits bestehende Sitzungen bei der nächsten API-Anfrage enden.
+     */
+    public function setMemberActive(int $teamId, int $actorUserId, int $memberId, bool $active): void
+    {
+        if ($memberId === $actorUserId && !$active) {
+            throw new RuntimeException('Die eigene Teamleitung kann sich nicht selbst deaktivieren.');
+        }
+        $member = $this->findMember($teamId, $memberId);
+        if (!$member) {
+            throw new RuntimeException('Das Teammitglied wurde nicht gefunden.');
+        }
+        if (!$active && in_array('team_lead', $member['roles'], true)) {
+            $count = $this->database->prepare(
+                "SELECT COUNT(*) FROM team_memberships tm
+                 INNER JOIN users u ON u.id = tm.user_id AND u.is_active = 1
+                 INNER JOIN user_roles ur ON ur.user_id = tm.user_id AND ur.team_id = tm.team_id
+                 WHERE tm.team_id = :team_id AND tm.is_active = 1 AND ur.role_key = 'team_lead'"
+            );
+            $count->execute(['team_id' => $teamId]);
+            if ((int) $count->fetchColumn() <= 1) {
+                throw new RuntimeException('Die letzte aktive Teamleitung kann nicht deaktiviert werden.');
+            }
+        }
+
+        $this->database->beginTransaction();
+        try {
+            $update = $this->database->prepare('UPDATE users SET is_active = :active WHERE id = :id');
+            $update->execute(['active' => $active ? 1 : 0, 'id' => $memberId]);
+            $this->writeMemberAudit($teamId, $actorUserId, $member, $active ? 'team_member.activated' : 'team_member.deactivated');
+            $this->database->commit();
+        } catch (\Throwable $exception) {
+            if ($this->database->inTransaction()) $this->database->rollBack();
+            throw $exception;
+        }
+    }
+
+    /**
+     * Setzt ein neues temporäres Passwort und erzwingt dessen Änderung beim nächsten Login.
+     */
+    public function resetMemberPassword(int $teamId, int $actorUserId, int $memberId, string $temporaryPassword): void
+    {
+        $member = $this->findMember($teamId, $memberId);
+        if (!$member) throw new RuntimeException('Das Teammitglied wurde nicht gefunden.');
+        if (strlen($temporaryPassword) < 14 || strlen($temporaryPassword) > 1024) {
+            throw new RuntimeException('Das temporäre Passwort muss mindestens 14 Zeichen lang sein.');
+        }
+        if (!defined('PASSWORD_ARGON2ID')) {
+            throw new RuntimeException('Diese PHP-Installation unterstützt Argon2id nicht.');
+        }
+        $hash = password_hash($temporaryPassword, PASSWORD_ARGON2ID);
+        if (!is_string($hash)) throw new RuntimeException('Das Passwort konnte nicht sicher verarbeitet werden.');
+
+        $this->database->beginTransaction();
+        try {
+            $update = $this->database->prepare(
+                'UPDATE users SET password_hash = :hash, must_change_password = 1 WHERE id = :id'
+            );
+            $update->execute(['hash' => $hash, 'id' => $memberId]);
+            $this->writeMemberAudit($teamId, $actorUserId, $member, 'team_member.password_reset');
+            $this->database->commit();
+        } catch (\Throwable $exception) {
+            if ($this->database->inTransaction()) $this->database->rollBack();
+            throw $exception;
+        }
+    }
+
+    /** Ändert die Kalenderfarbe eines Mitglieds innerhalb des Teams. */
+    public function setMemberColor(int $teamId, int $actorUserId, int $memberId, string $color): void
+    {
+        $member = $this->findMember($teamId, $memberId);
+        if (!$member) throw new RuntimeException('Das Teammitglied wurde nicht gefunden.');
+        if (!preg_match('/^#[0-9A-Fa-f]{6}$/', $color)) {
+            throw new RuntimeException('Bitte eine gültige sechsstellige HTML-Farbe auswählen.');
+        }
+        $update = $this->database->prepare(
+            'UPDATE team_memberships SET calendar_color = :color WHERE team_id = :team_id AND user_id = :user_id'
+        );
+        $update->execute(['color' => strtoupper($color), 'team_id' => $teamId, 'user_id' => $memberId]);
+        $this->writeMemberAudit($teamId, $actorUserId, $member, 'team_member.color_changed', ['calendar_color' => strtoupper($color)]);
+    }
+
+    /**
+     * Löscht das Konto und seine zugeordneten Dienste. Audit-Einträge bleiben
+     * einschließlich Namens-/E-Mail-Schnappschuss und ursprünglicher Benutzer-ID erhalten.
+     */
+    public function deleteMember(int $teamId, int $actorUserId, int $memberId): void
+    {
+        if ($memberId === $actorUserId) {
+            throw new RuntimeException('Die eigene Teamleitung kann nicht gelöscht werden.');
+        }
+        $member = $this->findMember($teamId, $memberId);
+        if (!$member) throw new RuntimeException('Das Teammitglied wurde nicht gefunden.');
+        if (in_array('team_lead', $member['roles'], true)) {
+            $count = $this->database->prepare(
+                "SELECT COUNT(*) FROM team_memberships tm
+                 INNER JOIN users u ON u.id = tm.user_id AND u.is_active = 1
+                 INNER JOIN user_roles ur ON ur.user_id = tm.user_id AND ur.team_id = tm.team_id
+                 WHERE tm.team_id = :team_id AND tm.is_active = 1 AND ur.role_key = 'team_lead'"
+            );
+            $count->execute(['team_id' => $teamId]);
+            if ((int) $count->fetchColumn() <= 1) {
+                throw new RuntimeException('Die letzte Teamleitung kann nicht gelöscht werden.');
+            }
+        }
+
+        $this->database->beginTransaction();
+        try {
+            $removeShifts = $this->database->prepare(
+                'DELETE FROM shifts WHERE team_id = :team_id AND employee_user_id = :user_id'
+            );
+            $removeShifts->execute(['team_id' => $teamId, 'user_id' => $memberId]);
+            $removedShiftCount = $removeShifts->rowCount();
+
+            $this->writeMemberAudit($teamId, $actorUserId, $member, 'team_member.deleted', [
+                'deleted_assigned_shifts' => $removedShiftCount,
+                'deleted_member' => true,
+            ]);
+
+            $delete = $this->database->prepare('DELETE FROM users WHERE id = :id');
+            $delete->execute(['id' => $memberId]);
+            if ($delete->rowCount() !== 1) throw new RuntimeException('Das Benutzerkonto konnte nicht gelöscht werden.');
+            $this->database->commit();
+        } catch (\Throwable $exception) {
+            if ($this->database->inTransaction()) $this->database->rollBack();
+            throw $exception;
+        }
+    }
+
+    /** Liefert ein Mitglied nur dann, wenn es dem angegebenen Team angehört. */
+    private function findMember(int $teamId, int $memberId): ?array
+    {
+        $query = $this->database->prepare(
+            "SELECT u.id, u.email, u.display_name, u.is_active,
+                    GROUP_CONCAT(ur.role_key ORDER BY ur.role_key SEPARATOR ',') AS roles
+             FROM team_memberships tm
+             INNER JOIN users u ON u.id = tm.user_id
+             LEFT JOIN user_roles ur ON ur.user_id = tm.user_id AND ur.team_id = tm.team_id
+             WHERE tm.team_id = :team_id AND tm.user_id = :user_id
+             GROUP BY u.id, u.email, u.display_name, u.is_active"
+        );
+        $query->execute(['team_id' => $teamId, 'user_id' => $memberId]);
+        $row = $query->fetch();
+        if (!is_array($row)) return null;
+        return [
+            'id' => (int) $row['id'],
+            'email' => (string) $row['email'],
+            'display_name' => (string) $row['display_name'],
+            'is_active' => (bool) $row['is_active'],
+            'roles' => $row['roles'] ? explode(',', (string) $row['roles']) : [],
+        ];
+    }
+
+    /** Schreibt ein Audit-Ereignis mit unveränderlichem Personen-Schnappschuss. */
+    private function writeMemberAudit(
+        int $teamId,
+        int $actorUserId,
+        array $member,
+        string $eventType,
+        array $extra = []
+    ): void {
+        $actorQuery = $this->database->prepare('SELECT display_name, email FROM users WHERE id = :id');
+        $actorQuery->execute(['id' => $actorUserId]);
+        $actor = $actorQuery->fetch() ?: ['display_name' => 'Unbekannt', 'email' => ''];
+
+        $audit = $this->database->prepare(
+            'INSERT INTO audit_events
+                (team_id, actor_user_id, actor_display_name, actor_email,
+                 event_type, object_type, object_id, subject_display_name, subject_email, metadata_json)
+             VALUES
+                (:team_id, :actor_id, :actor_name, :actor_email,
+                 :event_type, "user", :object_id, :subject_name, :subject_email, :metadata)'
+        );
+        $audit->execute([
+            'team_id' => $teamId,
+            'actor_id' => $actorUserId,
+            'actor_name' => (string) $actor['display_name'],
+            'actor_email' => (string) $actor['email'],
+            'event_type' => $eventType,
+            'object_id' => (string) $member['id'],
+            'subject_name' => (string) $member['display_name'],
+            'subject_email' => (string) $member['email'],
+            'metadata' => json_encode($extra, JSON_THROW_ON_ERROR),
+        ]);
+    }
+
 }
