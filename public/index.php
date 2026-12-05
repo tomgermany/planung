@@ -26,8 +26,8 @@ function renderPrototypePage(): void
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="Interaktiver Prototyp einer teamweiten Dienstplanung">
 <title>Dienstplanung – Arbeitsmodell</title>
-<link rel="stylesheet" href="/assets/css/app.css?v=20261205-1">
-<script type="module" src="/assets/js/app.js?v=20261205-1"></script>
+<link rel="stylesheet" href="/assets/css/app.css?v=20261205-2">
+<script type="module" src="/assets/js/app.js?v=20261205-2"></script>
 </head>
 <body>
 <header class="topbar"><strong>Dienstplanung</strong><div class="topbar-account"><span id="current-user"></span><button id="password-toggle" class="button secondary" type="button" hidden>Kontoeinstellungen</button><button id="logout-button" class="button secondary" type="button" hidden>Abmelden</button></div></header>
@@ -75,9 +75,7 @@ function renderPrototypePage(): void
 <div class="shift-form-fields">
 <div><label for="shift-date">Diensttag</label><input id="shift-date" name="date" type="date" required></div>
 <div><label for="shift-employee">Mitarbeiter</label><select id="shift-employee" name="employeeId" required>
-<option value="demo-1">Mitarbeiter A</option><option value="demo-2">Mitarbeiter B</option><option value="demo-3">Mitarbeiter C</option>
-<option value="demo-4">Mitarbeiter D</option><option value="demo-5">Mitarbeiter E</option><option value="demo-6">Mitarbeiter F</option>
-<option value="demo-7">Mitarbeiter G</option><option value="demo-8">Mitarbeiter H</option></select></div>
+<option value="">Mitarbeiter auswählen</option></select></div>
 <div class="shift-type-field"><label for="shift-type">Dienstart</label><select id="shift-type" name="typeCode"><option value="">Individuelle Uhrzeit</option></select></div>
 <div><label for="shift-start">Beginn</label><input id="shift-start" name="start" type="time" value="06:00" required></div>
 <div><label for="shift-end">Ende</label><input id="shift-end" name="end" type="time" value="14:00" required></div>
