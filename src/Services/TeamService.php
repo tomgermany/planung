@@ -309,9 +309,9 @@ final class TeamService
         $this->database->beginTransaction();
         try {
             $removeShifts = $this->database->prepare(
-                'DELETE FROM shifts WHERE team_id = :team_id AND employee_user_id = :user_id'
+                'DELETE FROM shifts WHERE employee_user_id = :user_id'
             );
-            $removeShifts->execute(['team_id' => $teamId, 'user_id' => $memberId]);
+            $removeShifts->execute(['user_id' => $memberId]);
             $removedShiftCount = $removeShifts->rowCount();
 
             $this->writeMemberAudit($teamId, $actorUserId, $member, 'team_member.deleted', [
