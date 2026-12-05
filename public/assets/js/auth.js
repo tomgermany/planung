@@ -284,3 +284,47 @@ export async function createTeamMember(teamId, member) {
     });
     return payload.member;
 }
+
+
+/**
+ * Lädt die Dienste des gewählten Monats aus der gemeinsamen Teamdatenbank.
+ *
+ * @param {number} teamId ID des Teams.
+ * @param {string} month Monat im Format YYYY-MM.
+ * @returns {Promise<Array<object>>} Gespeicherte Dienste.
+ */
+export async function fetchTeamShifts(teamId, month) {
+    const payload = await apiRequest(
+        `team/shifts?team_id=${encodeURIComponent(teamId)}&month=${encodeURIComponent(month)}`
+    );
+    return payload.shifts;
+}
+
+/**
+ * Speichert einen neuen Dienst über die serverseitig geschützte Team-API.
+ *
+ * @param {number} teamId ID des Teams.
+ * @param {object} shift Dienstangaben.
+ * @returns {Promise<object>} Der dauerhaft gespeicherte Dienst.
+ */
+export async function createTeamShift(teamId, shift) {
+    const payload = await apiRequest('team/shifts', {
+        method: 'POST',
+        body: { team_id: teamId, ...shift }
+    });
+    return payload.shift;
+}
+
+/**
+ * Löscht einen Dienst aus dem gemeinsamen Team-Dienstplan.
+ *
+ * @param {number} teamId ID des Teams.
+ * @param {string|number} shiftId ID des zu löschenden Dienstes.
+ * @returns {Promise<void>} Wird nach erfolgreicher Löschung abgeschlossen.
+ */
+export async function deleteTeamShift(teamId, shiftId) {
+    await apiRequest('team/shifts/delete', {
+        method: 'POST',
+        body: { team_id: teamId, shift_id: shiftId }
+    });
+}
