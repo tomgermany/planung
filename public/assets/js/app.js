@@ -1,5 +1,5 @@
-import { createTeamMember, fetchTeamMembers, fetchTeamShifts, createTeamShift, deleteTeamShift, manageTeamMember, assignLegacyTeamShifts, initializeAuth } from './auth.js?v=20261205-6';
-import { calculateDayCoverage, calculateShiftDuration, compareShifts, isValidDateKey, shiftsOverlap, toDateKey, createShiftInterval } from './domain.js?v=20261205-6';
+import { createTeamMember, fetchTeamMembers, fetchTeamShifts, createTeamShift, deleteTeamShift, manageTeamMember, generateTeamRotation2027, initializeAuth } from './auth.js?v=20261205-8';
+import { calculateDayCoverage, calculateShiftDuration, compareShifts, isValidDateKey, shiftsOverlap, toDateKey, createShiftInterval } from './domain.js?v=20261205-8';
 
 const STORAGE_KEY = 'dienstplanung-prototyp-v1';
 const SHIFT_TYPES_KEY = 'dienstplanung-schichtarten-v1';
@@ -7,8 +7,10 @@ const HOURS_HISTORY_KEY = 'dienstplanung-sollstunden-historie-v1';
 const DEFAULT_SHIFT_TYPES = [
     { code: 'FD', name: 'Frühdienst', start: '06:00', end: '14:00' },
     { code: 'SD', name: 'Spätdienst', start: '14:00', end: '22:00' },
-    { code: 'ND', name: 'Nachtdienst', start: '22:00', end: '06:00' },
-    { code: 'WD', name: 'Wochendienst', start: '08:00', end: '16:00' }
+    { code: 'FD-WE', name: 'Frühdienst Wochenende', start: '06:00', end: '14:00' },
+    { code: 'SD-WE', name: 'Spätdienst Wochenende', start: '14:00', end: '22:00' },
+    { code: 'ND', name: 'Nachtdienst Bereitschaft', start: '22:00', end: '06:00' },
+    { code: 'ND-WE', name: 'Nachtdienst Wochenende Bereitschaft', start: '22:00', end: '06:00' }
 ];
 let shiftTypes = loadShiftTypes();
 const EMPLOYEES = [
@@ -82,7 +84,12 @@ function loadShiftTypes() {
         const raw = localStorage.getItem(SHIFT_TYPES_KEY);
         if (raw) {
             const parsed = JSON.parse(raw);
-            if (Array.isArray(parsed) && parsed.length) return parsed;
+            if (Array.isArray(parsed) && parsed.length) {
+                // Die sechs vereinbarten Rotationsarten ersetzen gleichnamige alte Browserwerte.
+                const custom = parsed.filter((item) => !DEFAULT_SHIFT_TYPES.some((base) => base.code === item.code)
+                    && !['FW', 'SW', 'FE', 'SE', 'N1', 'N2', 'WD'].includes(item.code));
+                return [...DEFAULT_SHIFT_TYPES.map((base) => ({ ...base })), ...custom];
+            }
         }
     } catch (error) {
         console.warn('Dienstarten konnten nicht geladen werden.', error);
@@ -283,7 +290,7 @@ function handleShiftTypeSubmit(event) {
         start: String(data.get('start')),
         end: String(data.get('end'))
     };
-    if (!/^[A-Z0-9]{2,5}$/.test(code) || !type.name || type.name.length > 60) {
+    if (!/^[A-Z0-9-]{2,5}$/.test(code) || !type.name || type.name.length > 60) {
         showTypeMessage('Bitte ein Kürzel aus 2–5 Buchstaben/Ziffern und eine Bezeichnung eingeben.', true);
         return;
     }
@@ -400,7 +407,7 @@ function renderCalendarShift(shift, date) {
         <div class="calendar-shift-name">${shift.typeCode ? `<strong>${escapeHtml(shift.typeCode)}</strong> · ` : ''}${escapeHtml(employeeName)}${isOwnShift ? ' <strong class="own-shift-label">· Dein Dienst</strong>' : ''}</div>
         ${note}
         ${canManageShifts ? `<button class="calendar-delete" type="button" data-delete-id="${escapeHtml(shift.id)}" aria-label="Dienst von ${escapeHtml(getEmployeeName(shift.employeeId))} löschen">Löschen</button>` : ''}
-        <span class="calendar-shift-duration">${formatHours(duration)}</span>
+        <span class="calendar-shift-duration">${['ND', 'ND-WE'].includes(shift.typeCode) ? 'Bereitschaft · 0 Sollstunden' : formatHours(duration)}</span>
     </div>`;
 }
 
@@ -426,6 +433,7 @@ function getShiftsForDate(date) {
  * @returns {number} Minuten des Dienstes innerhalb des Monats.
  */
 function getShiftMinutesInCurrentMonth(shift) {
+    if (['ND', 'ND-WE'].includes(shift.typeCode)) return 0; // Bereitschaft zählt nicht als reguläre Arbeitszeit.
     const interval = createShiftInterval(shift);
     const monthStart = new Date(currentMonth.getFullYear(), currentMonth.getMonth(), 1);
     const monthEnd = new Date(currentMonth.getFullYear(), currentMonth.getMonth() + 1, 1);
@@ -540,7 +548,7 @@ function getMaximumEmployeeWeek(employeeId) {
     const weeklyMinutes = new Map();
 
     for (const shift of state.shifts) {
-        if (shift.employeeId !== employeeId) continue;
+        if (shift.employeeId !== employeeId || ['ND', 'ND-WE'].includes(shift.typeCode)) continue;
         const interval = createShiftInterval(shift);
         const firstWeek = new Date(interval.start);
         firstWeek.setHours(0, 0, 0, 0);
@@ -1020,6 +1028,41 @@ async function handleTeamMemberSubmit(event, teamId) {
 }
 
 /**
+ * Erzeugt nach ausdrücklicher Bestätigung die Jahresrotation 2027 und lädt Januar.
+ * Die serverseitige API prüft, ob im Zieljahr bereits Dienste existieren.
+ * @returns {Promise<void>}
+ */
+async function handleGenerateRotation2027() {
+    if (!activeTeamId) return;
+    const confirmed = window.confirm(
+        'Den vollständigen Rotationsplan vom 01.01.2027 bis 31.12.2027 erzeugen? ' +
+        'Die sechs Mitarbeiter TeamA, TeamB, TeamC, TeamD, TeamF und teamG werden fest zugeordnet. ' +
+        'Die Teamleitung bleibt außerhalb der Rotation. Bereits vorhandene Dienste in 2027 verhindern die Erzeugung.'
+    );
+    if (!confirmed) return;
+
+    const button = document.querySelector('#generate-rotation-2027');
+    const message = document.querySelector('#rotation-message');
+    button.disabled = true;
+    message.textContent = 'Rotationsplan wird erzeugt …';
+    message.classList.remove('error');
+    try {
+        const result = await generateTeamRotation2027(activeTeamId);
+        currentMonth = new Date(2027, 0, 1);
+        state.shifts = await fetchTeamShifts(activeTeamId, getCurrentMonthKey());
+        renderApp();
+        message.textContent =
+            `Rotation gespeichert: ${result.created} Dienste für 2027. Januar 2027 wird jetzt im Kalender angezeigt. ` +
+            'Die Rotation beginnt am Freitag, 01.01.2027; die Rotationswochen laufen jeweils Freitag bis Donnerstag.';
+    } catch (error) {
+        message.textContent = error.message;
+        message.classList.add('error');
+    } finally {
+        button.disabled = false;
+    }
+}
+
+/**
  * Registriert alle Ereignisbehandler und rendert den initialen Zustand.
  * @param {object} user Angemeldeter Benutzer mit seinen Teamrollen.
  * @returns {void}
@@ -1036,6 +1079,7 @@ async function initializeApplication(user) {
     document.querySelector('#shift-calendar').addEventListener('click', handleDeleteShift);
     document.querySelector('#previous-month').addEventListener('click', showPreviousMonth);
     document.querySelector('#next-month').addEventListener('click', showNextMonth);
+    document.querySelector('#generate-rotation-2027').addEventListener('click', handleGenerateRotation2027);
 
     document.querySelector('#shift-date').value = toDateKey(new Date());
 
@@ -1067,29 +1111,13 @@ async function initializeApplication(user) {
         document.querySelector('#team-admin-panel').hidden = false;
         document.querySelector('#shift-type-admin-panel').hidden = false;
         document.querySelector('#employee-hours-admin-panel').hidden = false;
+        document.querySelector('#rotation-admin-panel').hidden = false;
         document.querySelector('#team-members-body').addEventListener('click', handleTeamMemberAdminClick);
         document.querySelector('#team-members-body').addEventListener('change', handleMemberColorChange);
         document.querySelector('#team-member-form').addEventListener('submit', (event) => {
             handleTeamMemberSubmit(event, leadTeam.id);
         });
         await loadTeamMembers(leadTeam.id);
-        // Bereits vorhandene Demo-Dienste werden genau einmal auf aktive Konten verteilt.
-        const assignmentFlag = `dienstplanung-legacy-assigned-v1-team-${leadTeam.id}`;
-        if (!localStorage.getItem(assignmentFlag)) {
-            try {
-                const assignment = await assignLegacyTeamShifts(leadTeam.id);
-                localStorage.setItem(assignmentFlag, '1');
-                if (assignment.assigned || assignment.skipped) {
-                    document.querySelector('#team-member-message').textContent =
-                        `Demo-Dienste zugeordnet: ${assignment.assigned}; nicht zuordenbar: ${assignment.skipped}.`;
-                }
-                await loadTeamMembers(leadTeam.id);
-            } catch (error) {
-                document.querySelector('#team-member-message').textContent =
-                    `Demo-Dienste konnten nicht automatisch zugeordnet werden: ${error.message}`;
-                document.querySelector('#team-member-message').classList.add('error');
-            }
-        }
     }
 
     if (!activeTeamId) {
