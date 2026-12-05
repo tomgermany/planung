@@ -44,3 +44,20 @@ form{display:flex;flex-direction:column}label{font-size:.84rem;font-weight:650;m
 .calendar-shift-own .calendar-shift-time{color:#a32222}
 .calendar-shift-own .calendar-shift-name{color:#742323}
 .calendar-shift-own .own-shift-label{color:#a32222;font-size:.66rem}
+
+
+/* Mitarbeiterfarben werden zentral pro Teammitglied vergeben; eigene Dienste bleiben rot. */
+.calendar-shift {
+    border-left-color: var(--employee-color, #3971B9);
+    background: color-mix(in srgb, var(--employee-color, #3971B9) 12%, white);
+}
+.calendar-shift-time { color: var(--employee-color, #244b7d); }
+.calendar-shift-name { color: #29384e; }
+.calendar-shift-own { border-left-color: #c73535; background: #fff0f0; }
+.calendar-shift-own .calendar-shift-time { color: #a32222; }
+.calendar-shift-own .calendar-shift-name { color: #742323; }
+.member-actions { display:flex; align-items:center; gap:6px; flex-wrap:wrap; white-space:normal; }
+.member-actions input[type="color"] { width:42px; min-width:42px; height:34px; min-height:34px; padding:2px; }
+.button.small { min-height:32px; padding:5px 8px; font-size:.72rem; }
+.button.danger { color:#8d2424; border-color:#d8a4a4; }
+@media(max-width:760px){.member-actions{min-width:190px}.member-actions .button{font-size:.65rem}}
