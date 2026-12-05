@@ -580,7 +580,9 @@ function getMaximumEmployeeWeek(employeeId) {
  * @returns {Array<object>} Stundenwerte und Wochenprüfung für alle Mitarbeiter.
  */
 function calculateEmployeeMonthSummary() {
-    return EMPLOYEES.map((employee) => {
+    // Die Stundenübersicht arbeitet mit den echten Konten des Teams statt alten Demo-IDs.
+    const employees = teamMembers.map((member) => ({ id: String(member.id), name: member.display_name, weeklyHours: 0 }));
+    return employees.map((employee) => {
         let plannedMinutes = 0;
         for (const shift of state.shifts) {
             if (shift.employeeId === employee.id) plannedMinutes += getShiftMinutesInCurrentMonth(shift);
@@ -628,9 +630,9 @@ function renderEmployeeHours() {
         const weeklyClass = weeklyOverload ? 'gap weekly-overload' : 'covered';
         return `<tr>
             <td>${escapeHtml(employee.name)}</td><td>${(employee.monthlyHours * 12 / 52).toLocaleString('de-DE', { maximumFractionDigits: 2 })} h/Woche</td>
-            <td>${formatHours(employee.targetMinutes)}</td><td>${formatHours(employee.plannedMinutes)}</td>
-            <td class="${differenceClass}">${formatSignedHours(employee.differenceMinutes)}</td>
-            <td class="${weeklyClass}"><strong>${formatHours(employee.maximumWeekMinutes)}</strong><small>${escapeHtml(weekLabel)} · ${weeklyOverload ? `+${formatHours(employee.weeklyDifferenceMinutes)} über Soll` : 'Wochen-Soll eingehalten'}</small></td>
+            <td>${employee.monthlyHours > 0 ? formatHours(employee.targetMinutes) : 'Nicht hinterlegt'}</td><td>${formatHours(employee.plannedMinutes)}</td>
+            <td class="${employee.monthlyHours > 0 ? differenceClass : ''}">${employee.monthlyHours > 0 ? formatSignedHours(employee.differenceMinutes) : '–'}</td>
+            <td class="${employee.monthlyHours > 0 ? weeklyClass : ''}"><strong>${formatHours(employee.maximumWeekMinutes)}</strong><small>${escapeHtml(weekLabel)} · ${employee.monthlyHours > 0 ? (weeklyOverload ? `+${formatHours(employee.weeklyDifferenceMinutes)} über Soll` : 'Wochen-Soll eingehalten') : 'Sollstunden noch nicht hinterlegt'}</small></td>
         </tr>`;
     }).join('');
     renderMonthlyHoursHistory();
@@ -666,7 +668,7 @@ function handleMonthlyHoursSubmit(event) {
     const employeeId = String(data.get('employeeId'));
     const effectiveMonth = String(data.get('effectiveMonth'));
     const monthlyHours = Number(String(data.get('monthlyHours')).replace(',', '.'));
-    if (!EMPLOYEES.some((employee) => employee.id === employeeId)
+    if (!teamMembers.some((member) => String(member.id) === employeeId)
         || !/^\d{4}-(0[1-9]|1[0-2])$/.test(effectiveMonth)
         || !Number.isFinite(monthlyHours) || monthlyHours <= 0 || monthlyHours > 300) {
         showMonthlyHoursMessage('Bitte Mitarbeiter, gültigen Monat und Stunden zwischen 0,1 und 300 eingeben.', true);
@@ -874,6 +876,14 @@ function renderShiftEmployeeOptions() {
     ).join('');
     if (teamMembers.some((member) => String(member.id) === previousValue)) {
         select.value = previousValue;
+    }
+    const hoursSelect = document.querySelector('#hours-employee');
+    if (hoursSelect) {
+        const previousHoursValue = hoursSelect.value;
+        hoursSelect.innerHTML = '<option value="">Mitarbeiter auswählen</option>' + teamMembers.map((member) =>
+            `<option value="${escapeHtml(member.id)}">${escapeHtml(member.display_name)}</option>`
+        ).join('');
+        if (teamMembers.some((member) => String(member.id) === previousHoursValue)) hoursSelect.value = previousHoursValue;
     }
 }
 
