@@ -31,7 +31,7 @@ CREATE TABLE team_memberships (
     joined_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (team_id, user_id),
     CONSTRAINT fk_membership_team FOREIGN KEY (team_id) REFERENCES teams (id),
-    CONSTRAINT fk_membership_user FOREIGN KEY (user_id) REFERENCES users (id)
+    CONSTRAINT fk_membership_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE user_roles (
