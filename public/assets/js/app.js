@@ -1063,13 +1063,19 @@ async function initializeApplication(user) {
         // Bereits vorhandene Demo-Dienste werden genau einmal auf aktive Konten verteilt.
         const assignmentFlag = `dienstplanung-legacy-assigned-v1-team-${leadTeam.id}`;
         if (!localStorage.getItem(assignmentFlag)) {
-            const assignment = await assignLegacyTeamShifts(leadTeam.id);
-            localStorage.setItem(assignmentFlag, '1');
-            if (assignment.assigned || assignment.skipped) {
+            try {
+                const assignment = await assignLegacyTeamShifts(leadTeam.id);
+                localStorage.setItem(assignmentFlag, '1');
+                if (assignment.assigned || assignment.skipped) {
+                    document.querySelector('#team-member-message').textContent =
+                        `Demo-Dienste zugeordnet: ${assignment.assigned}; nicht zuordenbar: ${assignment.skipped}.`;
+                }
+                await loadTeamMembers(leadTeam.id);
+            } catch (error) {
                 document.querySelector('#team-member-message').textContent =
-                    `Demo-Dienste zugeordnet: ${assignment.assigned}; nicht zuordenbar: ${assignment.skipped}.`;
+                    `Demo-Dienste konnten nicht automatisch zugeordnet werden: ${error.message}`;
+                document.querySelector('#team-member-message').classList.add('error');
             }
-            await loadTeamMembers(leadTeam.id);
         }
     }
 
