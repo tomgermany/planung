@@ -4,6 +4,7 @@
  */
 
 let csrfToken = '';
+let authenticatedUser = null;
 
 /**
  * Sendet eine JSON-Anfrage an die PHP-API und verarbeitet einheitliche Fehler.
@@ -74,12 +75,34 @@ function showLoginView(message = '') {
  * @returns {void}
  */
 function showApplicationView(user) {
+    authenticatedUser = user;
     document.querySelector('#login-view').hidden = true;
     document.querySelector('#app-content').hidden = false;
     document.querySelector('#logout-button').hidden = false;
     document.querySelector('#password-toggle').hidden = false;
     document.querySelector('#current-user').textContent = user.display_name;
 }
+
+
+/**
+ * Öffnet nach einem administrativen Passwort-Reset zwingend die Passwortänderung.
+ * Die eigentliche Dienstplaninitialisierung erfolgt erst nach erfolgreicher Änderung.
+ */
+function showForcedPasswordChange(user) {
+    const panel = document.querySelector('#password-panel');
+    const form = document.querySelector('#password-form');
+    panel.hidden = false;
+    document.querySelector('#password-toggle').hidden = true;
+    form.querySelector('#profile-name').value = user.display_name;
+    form.querySelector('#profile-email').value = user.email;
+    form.querySelector('#new-password').required = true;
+    form.querySelector('#confirm-password').required = true;
+    document.querySelector('#password-submit').textContent = 'Neues Passwort festlegen';
+    const message = document.querySelector('#password-message');
+    message.textContent = 'Dein Passwort wurde zurückgesetzt. Bitte lege jetzt ein neues persönliches Passwort fest.';
+    message.classList.remove('error');
+}
+
 
 /**
  * Meldet einen Benutzer mit E-Mail-Adresse und Passwort an der PHP-API an.
@@ -167,7 +190,8 @@ export async function initializeAuth(onAuthenticated) {
             const user = await login(email, password);
             loginForm.reset();
             showApplicationView(user);
-            onAuthenticated(user);
+            if (user.must_change_password) showForcedPasswordChange(user);
+            else onAuthenticated(user);
         } catch (error) {
             showLoginView(error.message);
         } finally {
@@ -224,6 +248,14 @@ export async function initializeAuth(onAuthenticated) {
             message.textContent = 'Die Kontodaten wurden gespeichert.';
             message.classList.remove('error');
             passwordPanel.hidden = true;
+            form.querySelector('#new-password').required = false;
+            form.querySelector('#confirm-password').required = false;
+            document.querySelector('#password-submit').textContent = 'Kontodaten speichern';
+            if (authenticatedUser?.must_change_password) {
+                user.must_change_password = false;
+                authenticatedUser = user;
+                onAuthenticated(user);
+            }
         } catch (error) {
             message.textContent = error.message;
             message.classList.add('error');
@@ -248,7 +280,8 @@ export async function initializeAuth(onAuthenticated) {
         const user = await getCurrentUser();
         if (user) {
             showApplicationView(user);
-            onAuthenticated(user);
+            if (user.must_change_password) showForcedPasswordChange(user);
+            else onAuthenticated(user);
         } else {
             showLoginView();
         }
