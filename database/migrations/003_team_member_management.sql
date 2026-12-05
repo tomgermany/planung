@@ -29,6 +29,10 @@ SET a.subject_display_name = u.display_name,
     a.subject_email = u.email
 WHERE a.subject_display_name IS NULL;
 
+ALTER TABLE team_memberships DROP FOREIGN KEY fk_membership_user;
+ALTER TABLE team_memberships
+    ADD CONSTRAINT fk_membership_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE;
+
 -- Audit-Einträge dürfen nicht an die Lebensdauer des Benutzerkontos gekoppelt sein.
 ALTER TABLE audit_events DROP FOREIGN KEY fk_audit_actor;
 
