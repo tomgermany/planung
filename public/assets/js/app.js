@@ -1047,7 +1047,7 @@ async function handleGenerateRotation2027() {
     const confirmed = window.confirm(
         'Den vollständigen Rotationsplan vom 01.01.2027 bis 31.12.2027 erzeugen? ' +
         'Die sechs Mitarbeiter TeamA, TeamB, TeamC, TeamD, TeamF und teamG werden fest zugeordnet. ' +
-        'Die Teamleitung bleibt außerhalb der Rotation. Bereits vorhandene Dienste in 2027 verhindern die Erzeugung.'
+        'Die Teamleitung bleibt außerhalb der Rotation. Die erste Woche ist bis Sonntag, 03.01., verkürzt; ab 04.01. gilt Montag bis Sonntag. Bereits vorhandene Dienste in 2027 verhindern die Erzeugung.'
     );
     if (!confirmed) return;
 
@@ -1063,7 +1063,7 @@ async function handleGenerateRotation2027() {
         renderApp();
         message.textContent =
             `Rotation gespeichert: ${result.created} Dienste für 2027. Januar 2027 wird jetzt im Kalender angezeigt. ` +
-            'Die Rotation beginnt am Freitag, 01.01.2027; die Rotationswochen laufen jeweils Freitag bis Donnerstag.';
+            'Die erste Rotationswoche ist vom 01. bis 03.01.2027 verkürzt. Ab Montag, 04.01.2027, laufen die Rotationswochen vollständig von Montag bis Sonntag.';
     } catch (error) {
         message.textContent = error.message;
         message.classList.add('error');
