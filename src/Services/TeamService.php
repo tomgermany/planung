@@ -219,17 +219,8 @@ final class TeamService
         if (!$member) {
             throw new RuntimeException('Das Teammitglied wurde nicht gefunden.');
         }
-        if (!$active && in_array('team_lead', $member['roles'], true)) {
-            $count = $this->database->prepare(
-                "SELECT COUNT(*) FROM team_memberships tm
-                 INNER JOIN users u ON u.id = tm.user_id AND u.is_active = 1
-                 INNER JOIN user_roles ur ON ur.user_id = tm.user_id AND ur.team_id = tm.team_id
-                 WHERE tm.team_id = :team_id AND tm.is_active = 1 AND ur.role_key = 'team_lead'"
-            );
-            $count->execute(['team_id' => $teamId]);
-            if ((int) $count->fetchColumn() <= 1) {
-                throw new RuntimeException('Die letzte aktive Teamleitung kann nicht deaktiviert werden.');
-            }
+        if (!$active && $this->isLastActiveTeamLeadInAnyTeam($memberId)) {
+            throw new RuntimeException('Dieses Konto ist die letzte aktive Teamleitung mindestens eines zugehörigen Teams und kann deshalb nicht deaktiviert werden.');
         }
 
         $this->database->beginTransaction();
@@ -300,17 +291,8 @@ final class TeamService
         }
         $member = $this->findMember($teamId, $memberId);
         if (!$member) throw new RuntimeException('Das Teammitglied wurde nicht gefunden.');
-        if (in_array('team_lead', $member['roles'], true)) {
-            $count = $this->database->prepare(
-                "SELECT COUNT(*) FROM team_memberships tm
-                 INNER JOIN users u ON u.id = tm.user_id AND u.is_active = 1
-                 INNER JOIN user_roles ur ON ur.user_id = tm.user_id AND ur.team_id = tm.team_id
-                 WHERE tm.team_id = :team_id AND tm.is_active = 1 AND ur.role_key = 'team_lead'"
-            );
-            $count->execute(['team_id' => $teamId]);
-            if ((int) $count->fetchColumn() <= 1) {
-                throw new RuntimeException('Die letzte Teamleitung kann nicht gelöscht werden.');
-            }
+        if ($this->isLastActiveTeamLeadInAnyTeam($memberId)) {
+            throw new RuntimeException('Dieses Konto ist die letzte aktive Teamleitung mindestens eines zugehörigen Teams und kann deshalb nicht gelöscht werden.');
         }
 
         $this->database->beginTransaction();
@@ -391,6 +373,38 @@ final class TeamService
             'subject_email' => (string) $member['email'],
             'metadata' => json_encode($extra, JSON_THROW_ON_ERROR),
         ]);
+    }
+
+
+    /** Verhindert das Sperren/Löschen der letzten aktiven Teamleitung in irgendeinem zugehörigen Team. */
+    private function isLastActiveTeamLeadInAnyTeam(int $memberId): bool
+    {
+        $query = $this->database->prepare(
+            "SELECT COUNT(*)
+             FROM team_memberships target_membership
+             INNER JOIN users target_user
+                 ON target_user.id = target_membership.user_id AND target_user.is_active = 1
+             INNER JOIN user_roles target_role
+                 ON target_role.user_id = target_membership.user_id
+                AND target_role.team_id = target_membership.team_id
+                AND target_role.role_key = 'team_lead'
+             WHERE target_membership.user_id = :member_id
+               AND target_membership.is_active = 1
+               AND (
+                   SELECT COUNT(*)
+                   FROM team_memberships active_membership
+                   INNER JOIN users active_user
+                       ON active_user.id = active_membership.user_id AND active_user.is_active = 1
+                   INNER JOIN user_roles active_role
+                       ON active_role.user_id = active_membership.user_id
+                      AND active_role.team_id = active_membership.team_id
+                      AND active_role.role_key = 'team_lead'
+                   WHERE active_membership.team_id = target_membership.team_id
+                     AND active_membership.is_active = 1
+               ) <= 1"
+        );
+        $query->execute(['member_id' => $memberId]);
+        return (int) $query->fetchColumn() > 0;
     }
 
 }
