@@ -306,13 +306,15 @@ final class ShiftService
         $created = 0;
         $first = new DateTimeImmutable('2027-01-01');
         $last = new DateTimeImmutable('2027-12-31');
+        // ISO-Kalenderwochen beginnen am Montag. Die Woche mit dem 01.01.2027
+        // ist Rotationswoche 1; sie ist vom 01. bis 03.01. nur teilweise sichtbar.
+        $firstRotationMonday = new DateTimeImmutable('2026-12-28');
         $this->database->beginTransaction();
         try {
             for ($day = $first; $day <= $last; $day = $day->modify('+1 day')) {
-                // Die sieben Tage jeder Rotationswoche laufen Freitag bis Donnerstag.
-                // So ist der gewünschte Start am 01.01.2027 tatsächlich Woche 1.
-                $daysFromStart = (int) $first->diff($day)->format('%a');
-                $weekIndex = intdiv($daysFromStart, 7) % 6;
+                // Ab Montag, 04.01.2027, beginnt die vollständige Rotationswoche 2.
+                $daysFromRotationMonday = (int) $firstRotationMonday->diff($day)->format('%a');
+                $weekIndex = intdiv($daysFromRotationMonday, 7) % 6;
                 $weekday = (int) $day->format('N');
 
                 foreach (array_keys($members) as $slotIndex => $slot) {
@@ -359,7 +361,7 @@ final class ShiftService
                 'actor_email' => $actor['email'],
                 'metadata' => json_encode([
                     'start' => '2027-01-01', 'end' => '2027-12-31',
-                    'cycle_days' => 42, 'week_anchor' => 'Friday',
+                    'cycle_days' => 42, 'week_anchor' => 'Monday', 'first_rotation_monday' => '2026-12-28',
                     'employee_slots' => array_combine(array_keys($names), array_values($names)),
                     'created_shifts' => $created,
                     'night_standby_regular_minutes' => 0,
