@@ -92,6 +92,7 @@ function showForcedPasswordChange(user) {
     const panel = document.querySelector('#password-panel');
     const form = document.querySelector('#password-form');
     panel.hidden = false;
+    document.querySelector('#app-content').classList.add('password-reset-only');
     document.querySelector('#password-toggle').hidden = true;
     form.querySelector('#profile-name').value = user.display_name;
     form.querySelector('#profile-email').value = user.email;
@@ -248,6 +249,7 @@ export async function initializeAuth(onAuthenticated) {
             message.textContent = 'Die Kontodaten wurden gespeichert.';
             message.classList.remove('error');
             passwordPanel.hidden = true;
+            document.querySelector('#app-content').classList.remove('password-reset-only');
             form.querySelector('#new-password').required = false;
             form.querySelector('#confirm-password').required = false;
             document.querySelector('#password-submit').textContent = 'Kontodaten speichern';
