@@ -342,3 +342,20 @@ export async function importLegacyTeamShifts(teamId, shifts) {
         body: { team_id: teamId, shifts }
     });
 }
+
+
+/** Führt eine administrative Aktion an einem Teammitglied aus. */
+export async function manageTeamMember(teamId, memberId, action, extra = {}) {
+    await apiRequest('team/members/manage', {
+        method: 'POST',
+        body: { team_id: teamId, member_id: memberId, action, ...extra }
+    });
+}
+
+/** Ordnet noch nicht verknüpfte Demo-Dienste aktiven Teamkonten zu. */
+export async function assignLegacyTeamShifts(teamId) {
+    return apiRequest('team/shifts/assign-legacy', {
+        method: 'POST',
+        body: { team_id: teamId }
+    });
+}
