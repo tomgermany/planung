@@ -271,6 +271,34 @@ function handleApiRequest(): never
         JsonResponse::send(['success' => true, 'shift' => $shift], 201);
     }
 
+
+    // Übernimmt einmalig bisherige lokale Dienste aus dem Browser in die Teamdatenbank.
+    if ($method === 'POST' && $path === '/api/v1/team/shifts/import') {
+        $user = requireAuthenticatedUser();
+        $input = readJsonBody();
+        $teamId = isset($input['team_id']) && is_numeric($input['team_id']) ? (int) $input['team_id'] : 0;
+        $legacyShifts = is_array($input['shifts'] ?? null) ? $input['shifts'] : [];
+        if ($teamId < 1) {
+            JsonResponse::error('INVALID_TEAM', 'Die Team-ID ist ungültig.', 400);
+        }
+
+        $teamService = new TeamService(Database::connect());
+        if (!$teamService->hasRole((int) $user['id'], $teamId, 'team_lead')) {
+            JsonResponse::error('FORBIDDEN', 'Nur die Teamleitung darf lokale Dienste übernehmen.', 403);
+        }
+
+        try {
+            $result = (new ShiftService(Database::connect()))->importLegacy(
+                $teamId,
+                (int) $user['id'],
+                $legacyShifts
+            );
+        } catch (RuntimeException $exception) {
+            JsonResponse::error('SHIFT_IMPORT_FAILED', $exception->getMessage(), 422);
+        }
+        JsonResponse::send(['success' => true] + $result);
+    }
+
     // Das Löschen ist ebenfalls auf Teamleitungen und das eigene Team begrenzt.
     if ($method === 'POST' && $path === '/api/v1/team/shifts/delete') {
         $user = requireAuthenticatedUser();
