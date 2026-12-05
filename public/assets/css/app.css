@@ -61,3 +61,7 @@ form{display:flex;flex-direction:column}label{font-size:.84rem;font-weight:650;m
 .button.small { min-height:32px; padding:5px 8px; font-size:.72rem; }
 .button.danger { color:#8d2424; border-color:#d8a4a4; }
 @media(max-width:760px){.member-actions{min-width:190px}.member-actions .button{font-size:.65rem}}
+
+
+/* Während eines erzwungenen Passwortwechsels bleibt nur das Passwortformular sichtbar. */
+#app-content.password-reset-only > :not(#password-panel) { display:none !important; }
