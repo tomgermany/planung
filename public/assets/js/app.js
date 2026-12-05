@@ -930,6 +930,20 @@ async function initializeApplication(user) {
     activeTeamId = activeTeam ? Number(activeTeam.id) : null;
     canManageShifts = Boolean(leadTeam);
     document.querySelector('#shift-entry-panel').hidden = !leadTeam;
+
+    // Mitarbeiter erhalten eine bewusst reduzierte, reine Dienstplanansicht.
+    // Kennzahlen, Besetzungsanalyse und interne Stunden-/Verwaltungsbereiche
+    // bleiben Teamleitungen vorbehalten.
+    if (!leadTeam) {
+        document.querySelector('#summary-grid').hidden = true;
+        document.querySelector('#management-heading-note').hidden = true;
+        document.querySelector('#coverage-panel').hidden = true;
+        document.querySelector('#employee-hours-panel').hidden = true;
+        document.querySelector('#draft-status').hidden = true;
+        document.querySelector('#calendar-description').textContent =
+            'Monatsübersicht des gemeinsamen Team-Dienstplans.';
+    }
+
     if (leadTeam) {
         document.querySelector('#team-admin-panel').hidden = false;
         document.querySelector('#shift-type-admin-panel').hidden = false;
