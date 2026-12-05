@@ -193,6 +193,41 @@ final class ShiftService
         ];
     }
 
+
+    /**
+     * Übernimmt alte lokale Browserdienste einmalig in die zentrale Datenbank.
+     * Bereits vorhandene oder ungültige Einträge werden übersprungen.
+     *
+     * @param int $teamId Team-ID.
+     * @param int $actorUserId ID der importierenden Teamleitung.
+     * @param array<mixed> $legacyShifts Bisherige lokale Dienstobjekte.
+     * @return array{imported:int,skipped:int} Anzahl übernommener und übersprungener Einträge.
+     */
+    public function importLegacy(int $teamId, int $actorUserId, array $legacyShifts): array
+    {
+        if (count($legacyShifts) > 100) {
+            throw new RuntimeException('Es können höchstens 100 lokale Dienste auf einmal übernommen werden.');
+        }
+
+        $imported = 0;
+        $skipped = 0;
+        foreach ($legacyShifts as $legacyShift) {
+            if (!is_array($legacyShift)) {
+                $skipped++;
+                continue;
+            }
+            try {
+                $this->create($teamId, $actorUserId, $legacyShift);
+                $imported++;
+            } catch (RuntimeException) {
+                // Bereits importierte, zeitlich kollidierende oder ungültige Dienste bleiben unverändert.
+                $skipped++;
+            }
+        }
+
+        return ['imported' => $imported, 'skipped' => $skipped];
+    }
+
     /**
      * Löscht einen Dienst nur innerhalb des angegebenen Teams und protokolliert die Aktion.
      *
