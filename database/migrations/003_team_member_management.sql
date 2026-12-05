@@ -7,6 +7,19 @@ ALTER TABLE users
 ALTER TABLE team_memberships
     ADD COLUMN calendar_color CHAR(7) NOT NULL DEFAULT '#3971B9' AFTER is_active;
 
+-- Bestehende Konten erhalten automatisch unterschiedliche, gut unterscheidbare Farben.
+UPDATE team_memberships
+SET calendar_color = CASE MOD(user_id, 8)
+    WHEN 0 THEN '#3971B9'
+    WHEN 1 THEN '#26856B'
+    WHEN 2 THEN '#9A6B18'
+    WHEN 3 THEN '#8055A3'
+    WHEN 4 THEN '#B65C32'
+    WHEN 5 THEN '#547A34'
+    WHEN 6 THEN '#A04468'
+    ELSE '#4D697D'
+END;
+
 ALTER TABLE audit_events
     ADD COLUMN actor_display_name VARCHAR(120) NULL AFTER actor_user_id,
     ADD COLUMN actor_email VARCHAR(254) NULL AFTER actor_display_name,
