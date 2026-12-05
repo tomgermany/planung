@@ -1,5 +1,5 @@
-import { createTeamMember, fetchTeamMembers, fetchTeamShifts, createTeamShift, deleteTeamShift, importLegacyTeamShifts, initializeAuth } from './auth.js?v=20261205-1';
-import { calculateDayCoverage, calculateShiftDuration, compareShifts, isValidDateKey, shiftsOverlap, toDateKey, createShiftInterval } from './domain.js?v=20261205-1';
+import { createTeamMember, fetchTeamMembers, fetchTeamShifts, createTeamShift, deleteTeamShift, importLegacyTeamShifts, initializeAuth } from './auth.js?v=20261205-2';
+import { calculateDayCoverage, calculateShiftDuration, compareShifts, isValidDateKey, shiftsOverlap, toDateKey, createShiftInterval } from './domain.js?v=20261205-2';
 
 const STORAGE_KEY = 'dienstplanung-prototyp-v1';
 const SHIFT_TYPES_KEY = 'dienstplanung-schichtarten-v1';
@@ -27,6 +27,8 @@ currentMonth.setDate(1);
 let state = { shifts: [] };
 let activeTeamId = null;
 let canManageShifts = false;
+let currentUserId = null;
+let teamMembers = [];
 let monthlyHoursHistory = loadMonthlyHoursHistory();
 
 /**
@@ -130,7 +132,10 @@ function formatHours(minutes) {
  * @param {string} employeeId Technische Mitarbeiter-ID.
  * @returns {string} Anzeigename oder neutraler Ersatztext.
  */
-function getEmployeeName(employeeId) {
+function getEmployeeName(employeeId, shift = null) {
+    const member = teamMembers.find((item) => String(item.id) === String(employeeId));
+    if (member) return member.display_name;
+    if (shift?.employeeName) return shift.employeeName;
     return EMPLOYEES.find((employee) => employee.id === employeeId)?.name ?? 'Unbekannt';
 }
 
@@ -382,9 +387,12 @@ function renderCalendarShift(shift, date) {
     const duration = Math.round((visibleEnd - visibleStart) / 60000);
     const continues = interval.start < dayStart;
     const note = shift.note && !continues ? `<span class="calendar-shift-note">${escapeHtml(shift.note)}</span>` : '';
-    return `<div class="calendar-shift">
+    const isOwnShift = currentUserId !== null && String(shift.employeeId) === String(currentUserId);
+    const ownClass = isOwnShift ? ' calendar-shift-own' : '';
+    const employeeName = getEmployeeName(shift.employeeId, shift);
+    return `<div class="calendar-shift${ownClass}"${isOwnShift ? ' aria-label="Dein Dienst"' : ''}>
         <div class="calendar-shift-time">${timeLabel(visibleStart)}–${timeLabel(visibleEnd)}${continues ? ' <span class="shift-next-day">Fortsetzung</span>' : ''}</div>
-        <div class="calendar-shift-name">${shift.typeCode ? `<strong>${escapeHtml(shift.typeCode)}</strong> · ` : ''}${escapeHtml(getEmployeeName(shift.employeeId))}</div>
+        <div class="calendar-shift-name">${shift.typeCode ? `<strong>${escapeHtml(shift.typeCode)}</strong> · ` : ''}${escapeHtml(employeeName)}${isOwnShift ? ' <strong class="own-shift-label">· Dein Dienst</strong>' : ''}</div>
         ${note}
         ${canManageShifts ? `<button class="calendar-delete" type="button" data-delete-id="${escapeHtml(shift.id)}" aria-label="Dienst von ${escapeHtml(getEmployeeName(shift.employeeId))} löschen">Löschen</button>` : ''}
         <span class="calendar-shift-duration">${formatHours(duration)}</span>
@@ -740,8 +748,8 @@ async function handleShiftSubmit(event) {
     };
 
     if (!activeTeamId || !isValidDateKey(shift.date)
-        || !EMPLOYEES.some((employee) => employee.id === shift.employeeId)) {
-        showFormMessage('Bitte ein gültiges Datum und einen Mitarbeiter auswählen.', true);
+        || !teamMembers.some((member) => String(member.id) === shift.employeeId)) {
+        showFormMessage('Bitte ein gültiges Datum und einen aktiven Teammitarbeiter auswählen.', true);
         return;
     }
     try {
@@ -844,6 +852,23 @@ function showNextMonth() {
  * @param {Array<object>} members Vom Backend gelieferte Mitglieder.
  * @returns {void}
  */
+function renderShiftEmployeeOptions() {
+    const select = document.querySelector('#shift-employee');
+    if (!select) return;
+    const previousValue = select.value;
+    select.innerHTML = '<option value="">Mitarbeiter auswählen</option>' + teamMembers.map((member) =>
+        `<option value="${escapeHtml(member.id)}">${escapeHtml(member.display_name)}</option>`
+    ).join('');
+    if (teamMembers.some((member) => String(member.id) === previousValue)) {
+        select.value = previousValue;
+    }
+}
+
+/**
+ * Rendert die Mitgliederliste des angemeldeten Teams.
+ * @param {Array<object>} members Vom Backend gelieferte Mitglieder.
+ * @returns {void}
+ */
 function renderTeamMembers(members) {
     document.querySelector('#team-members-body').innerHTML = members.map((member) => {
         const roles = member.roles.map((role) => role === 'team_lead' ? 'Teamleitung' : 'Mitarbeiter').join(', ');
@@ -861,6 +886,8 @@ async function loadTeamMembers(teamId) {
     const message = document.querySelector('#team-member-message');
     try {
         const members = await fetchTeamMembers(teamId);
+        teamMembers = members.filter((member) => member.is_active);
+        renderShiftEmployeeOptions();
         renderTeamMembers(members);
         message.textContent = `${members.length} Teammitglied(er) geladen.`;
         message.classList.remove('error');
@@ -925,6 +952,7 @@ async function initializeApplication(user) {
 
     // Für die erste Ausbaustufe wird das erste Team des Kontos als aktiver Dienstplan verwendet.
     // Teamleitungen dürfen Dienste pflegen; alle Teammitglieder können den Plan lesen.
+    currentUserId = user?.id !== undefined && user?.id !== null ? String(user.id) : null;
     const leadTeam = user?.teams?.find((team) => team.roles.includes('team_lead'));
     const activeTeam = leadTeam ?? user?.teams?.[0] ?? null;
     activeTeamId = activeTeam ? Number(activeTeam.id) : null;
@@ -951,7 +979,7 @@ async function initializeApplication(user) {
         document.querySelector('#team-member-form').addEventListener('submit', (event) => {
             handleTeamMemberSubmit(event, leadTeam.id);
         });
-        loadTeamMembers(leadTeam.id);
+        await loadTeamMembers(leadTeam.id);
     }
 
     if (!activeTeamId) {
