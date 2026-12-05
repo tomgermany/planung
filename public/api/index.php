@@ -55,6 +55,16 @@ function requireAuthenticatedUser(): array
         JsonResponse::error('AUTH_REQUIRED', 'Bitte melden Sie sich erneut an.', 401);
     }
 
+    // Deaktivierte Konten dürfen auch mit einer noch offenen Browsersitzung
+    // keine weiteren API-Aktionen ausführen.
+    $database = Database::connect();
+    $activeCheck = $database->prepare('SELECT is_active FROM users WHERE id = :id LIMIT 1');
+    $activeCheck->execute(['id' => (int) $user['id']]);
+    if ((int) $activeCheck->fetchColumn() !== 1) {
+        SessionManager::destroy();
+        JsonResponse::error('ACCOUNT_DISABLED', 'Dieses Benutzerkonto wurde deaktiviert.', 401);
+    }
+
     return $user;
 }
 
@@ -225,6 +235,54 @@ function handleApiRequest(): never
         JsonResponse::send(['success' => true, 'member' => $member], 201);
     }
 
+
+
+    // Administrative Aktionen an bestehenden Teamkonten.
+    if ($method === 'POST' && $path === '/api/v1/team/members/manage') {
+        $user = requireAuthenticatedUser();
+        $input = readJsonBody();
+        $teamId = isset($input['team_id']) && is_numeric($input['team_id']) ? (int) $input['team_id'] : 0;
+        $memberId = isset($input['member_id']) && is_numeric($input['member_id']) ? (int) $input['member_id'] : 0;
+        $action = isset($input['action']) && is_string($input['action']) ? $input['action'] : '';
+        if ($teamId < 1 || $memberId < 1) {
+            JsonResponse::error('INVALID_MEMBER', 'Team- oder Mitarbeiter-ID ist ungültig.', 400);
+        }
+
+        $database = Database::connect();
+        $teamService = new TeamService($database);
+        if (!$teamService->hasRole((int) $user['id'], $teamId, 'team_lead')) {
+            JsonResponse::error('FORBIDDEN', 'Für diese Aktion ist eine Teamleiterrolle erforderlich.', 403);
+        }
+
+        try {
+            switch ($action) {
+                case 'activate':
+                    $teamService->setMemberActive($teamId, (int) $user['id'], $memberId, true);
+                    break;
+                case 'deactivate':
+                    $teamService->setMemberActive($teamId, (int) $user['id'], $memberId, false);
+                    break;
+                case 'reset_password':
+                    $temporaryPassword = isset($input['temporary_password']) && is_string($input['temporary_password'])
+                        ? $input['temporary_password'] : '';
+                    $teamService->resetMemberPassword($teamId, (int) $user['id'], $memberId, $temporaryPassword);
+                    break;
+                case 'set_color':
+                    $color = isset($input['color']) && is_string($input['color']) ? $input['color'] : '';
+                    $teamService->setMemberColor($teamId, (int) $user['id'], $memberId, $color);
+                    break;
+                case 'delete':
+                    $teamService->deleteMember($teamId, (int) $user['id'], $memberId);
+                    break;
+                default:
+                    JsonResponse::error('INVALID_ACTION', 'Diese Mitarbeiteraktion ist nicht bekannt.', 400);
+            }
+        } catch (RuntimeException $exception) {
+            JsonResponse::error('MEMBER_ACTION_FAILED', $exception->getMessage(), 422);
+        }
+
+        JsonResponse::send(['success' => true]);
+    }
 
     // Teammitglieder mit Mitarbeiterrolle dürfen den gemeinsamen Dienstplan lesen.
     if ($method === 'GET' && $path === '/api/v1/team/shifts') {
