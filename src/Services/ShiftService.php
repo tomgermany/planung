@@ -215,6 +215,171 @@ final class ShiftService
 
 
     /**
+     * Erzeugt den vollständigen Rotationsdienstplan für 2027.
+     *
+     * Der Rotationszyklus beginnt ausdrücklich am Freitag, 01.01.2027.
+     * Die sechs Rotationsplätze werden anhand der aktiven Konten TeamA, TeamB,
+     * TeamC, TeamD, TeamF und teamG aufgelöst. Teamleitungen bleiben außen vor.
+     * Ein bereits vorhandener Dienst im Zieljahr verhindert eine zweite Erzeugung.
+     *
+     * @return array{created:int,employees:array<string,string>,from:string,until:string}
+     */
+    public function generateRotation2027(int $teamId, int $actorUserId): array
+    {
+        $names = ['A' => 'TeamA', 'B' => 'TeamB', 'C' => 'TeamC',
+            'D' => 'TeamD', 'E' => 'TeamF', 'F' => 'teamG'];
+
+        $memberQuery = $this->database->prepare(
+            "SELECT u.id, u.display_name
+             FROM team_memberships tm
+             INNER JOIN users u ON u.id = tm.user_id
+             WHERE tm.team_id = :team_id AND tm.is_active = 1 AND u.is_active = 1
+               AND NOT EXISTS (
+                   SELECT 1 FROM user_roles ur
+                   WHERE ur.team_id = tm.team_id AND ur.user_id = u.id AND ur.role_key = 'team_lead'
+               )
+               AND BINARY u.display_name = BINARY :display_name
+             LIMIT 2"
+        );
+        $members = [];
+        foreach ($names as $slot => $displayName) {
+            $memberQuery->execute(['team_id' => $teamId, 'display_name' => $displayName]);
+            $matches = $memberQuery->fetchAll(PDO::FETCH_ASSOC);
+            if (count($matches) !== 1) {
+                throw new RuntimeException(
+                    'Für Rotationsplatz ' . $slot . ' muss genau ein aktives Mitarbeiterkonto mit dem Namen '
+                    . $displayName . ' vorhanden sein. Bitte Namen und Teamstatus prüfen.'
+                );
+            }
+            $members[$slot] = (int) $matches[0]['id'];
+        }
+
+        $countQuery = $this->database->prepare(
+            'SELECT COUNT(*) FROM shifts
+             WHERE team_id = :team_id AND date_value BETWEEN :from_date AND :until_date'
+        );
+        $countQuery->execute([
+            'team_id' => $teamId,
+            'from_date' => '2027-01-01',
+            'until_date' => '2027-12-31',
+        ]);
+        if ((int) $countQuery->fetchColumn() > 0) {
+            throw new RuntimeException(
+                'Im Jahr 2027 sind bereits Dienste vorhanden. Die Rotation wurde nicht erzeugt, damit keine Einträge überschrieben werden.'
+            );
+        }
+
+        // Jede Zeile beschreibt die sechs Mitarbeiterplätze A–F in einer Rotationswoche.
+        $rotation = [
+            ['ND-WE', 'FD-WE', 'ND', 'FD', 'SD', 'SD-WE'],
+            ['FD-WE', 'ND', 'FD', 'SD', 'SD-WE', 'ND-WE'],
+            ['ND', 'FD', 'SD', 'SD-WE', 'ND-WE', 'FD-WE'],
+            ['FD', 'SD', 'SD-WE', 'ND-WE', 'FD-WE', 'ND'],
+            ['SD', 'SD-WE', 'ND-WE', 'FD-WE', 'ND', 'FD'],
+            ['SD-WE', 'ND-WE', 'FD-WE', 'ND', 'FD', 'SD'],
+        ];
+        $typeNames = [
+            'FD' => 'Frühdienst', 'SD' => 'Spätdienst',
+            'FD-WE' => 'Frühdienst Wochenende', 'SD-WE' => 'Spätdienst Wochenende',
+            'ND' => 'Nachtdienst Bereitschaft', 'ND-WE' => 'Nachtdienst Wochenende Bereitschaft',
+        ];
+        $times = [
+            'FD' => ['06:00:00', '14:00:00'], 'SD' => ['14:00:00', '22:00:00'],
+            'FD-WE' => ['06:00:00', '14:00:00'], 'SD-WE' => ['14:00:00', '22:00:00'],
+            'ND' => ['22:00:00', '06:00:00'], 'ND-WE' => ['22:00:00', '06:00:00'],
+        ];
+
+        $actorQuery = $this->database->prepare('SELECT display_name, email FROM users WHERE id = :id');
+        $actorQuery->execute(['id' => $actorUserId]);
+        $actor = $actorQuery->fetch(PDO::FETCH_ASSOC);
+        if (!$actor) throw new RuntimeException('Die angemeldete Teamleitung wurde nicht gefunden.');
+
+        $insert = $this->database->prepare(
+            'INSERT INTO shifts
+                (team_id, employee_id, employee_user_id, date_value, start_time, end_time,
+                 type_code, type_name, note, created_by)
+             VALUES
+                (:team_id, :employee_id, :employee_user_id, :date_value, :start_time, :end_time,
+                 :type_code, :type_name, :note, :created_by)'
+        );
+
+        $created = 0;
+        $first = new DateTimeImmutable('2027-01-01');
+        $last = new DateTimeImmutable('2027-12-31');
+        $this->database->beginTransaction();
+        try {
+            for ($day = $first; $day <= $last; $day = $day->modify('+1 day')) {
+                // Die sieben Tage jeder Rotationswoche laufen Freitag bis Donnerstag.
+                // So ist der gewünschte Start am 01.01.2027 tatsächlich Woche 1.
+                $daysFromStart = (int) $first->diff($day)->format('%a');
+                $weekIndex = intdiv($daysFromStart, 7) % 6;
+                $weekday = (int) $day->format('N');
+
+                foreach (array_keys($members) as $slotIndex => $slot) {
+                    $code = $rotation[$weekIndex][$slotIndex];
+                    $isScheduledDay = match ($code) {
+                        'FD', 'SD' => $weekday >= 1 && $weekday <= 5,
+                        'FD-WE', 'SD-WE' => $weekday >= 6,
+                        'ND' => $weekday >= 1 && $weekday <= 4,
+                        'ND-WE' => $weekday >= 5,
+                        default => false,
+                    };
+                    if (!$isScheduledDay) continue;
+
+                    [$startTime, $endTime] = $times[$code];
+                    $isStandby = str_starts_with($code, 'ND');
+                    $insert->execute([
+                        'team_id' => $teamId,
+                        'employee_id' => 'user-' . $members[$slot],
+                        'employee_user_id' => $members[$slot],
+                        'date_value' => $day->format('Y-m-d'),
+                        'start_time' => $startTime,
+                        'end_time' => $endTime,
+                        'type_code' => $code,
+                        'type_name' => $typeNames[$code],
+                        'note' => $isStandby ? 'Bereitschaft; tatsächliche Einsätze als Überstunden' : null,
+                        'created_by' => $actorUserId,
+                    ]);
+                    $created++;
+                }
+            }
+
+            $audit = $this->database->prepare(
+                "INSERT INTO audit_events
+                    (team_id, actor_user_id, actor_display_name, actor_email, event_type,
+                     object_type, object_id, metadata_json)
+                 VALUES
+                    (:team_id, :actor_id, :actor_name, :actor_email,
+                     'rotation.generated', 'rotation', '2027', :metadata)"
+            );
+            $audit->execute([
+                'team_id' => $teamId,
+                'actor_id' => $actorUserId,
+                'actor_name' => $actor['display_name'],
+                'actor_email' => $actor['email'],
+                'metadata' => json_encode([
+                    'start' => '2027-01-01', 'end' => '2027-12-31',
+                    'cycle_days' => 42, 'week_anchor' => 'Friday',
+                    'employee_slots' => array_combine(array_keys($names), array_values($names)),
+                    'created_shifts' => $created,
+                    'night_standby_regular_minutes' => 0,
+                ], JSON_THROW_ON_ERROR),
+            ]);
+            $this->database->commit();
+        } catch (\Throwable $exception) {
+            if ($this->database->inTransaction()) $this->database->rollBack();
+            throw $exception;
+        }
+
+        return [
+            'created' => $created,
+            'employees' => array_combine(array_keys($names), array_values($names)),
+            'from' => '2027-01-01',
+            'until' => '2027-12-31',
+        ];
+    }
+
+    /**
      * Übernimmt alte lokale Browserdienste einmalig in die zentrale Datenbank.
      * Bereits vorhandene oder ungültige Einträge werden übersprungen.
      *
