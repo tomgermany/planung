@@ -25,7 +25,7 @@ final class AuthService
     public function findUserByEmail(string $email): ?array
     {
         $statement = $this->database->prepare(
-            'SELECT id, email, password_hash, display_name, is_active
+            'SELECT id, email, password_hash, display_name, is_active, must_change_password
              FROM users
              WHERE email = :email
              LIMIT 1'
@@ -116,6 +116,7 @@ final class AuthService
             'id' => (int) $user['id'],
             'email' => (string) $user['email'],
             'display_name' => (string) $user['display_name'],
+            'must_change_password' => (bool) $user['must_change_password'],
             'teams' => $this->getUserTeams((int) $user['id']),
         ];
     }
@@ -226,7 +227,7 @@ final class AuthService
             if (!is_string($passwordHash)) {
                 throw new \RuntimeException('Das neue Passwort konnte nicht sicher verarbeitet werden.');
             }
-            $sql .= ', password_hash = :password_hash';
+            $sql .= ', password_hash = :password_hash, must_change_password = 0';
             $parameters['password_hash'] = $passwordHash;
             $fields[] = 'password';
         }
