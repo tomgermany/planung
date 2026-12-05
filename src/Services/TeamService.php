@@ -172,15 +172,11 @@ final class TeamService
                 ]);
             }
 
-            $audit = $this->database->prepare(
-                "INSERT INTO audit_events (team_id, actor_user_id, event_type, object_type, object_id)
-                 VALUES (:team_id, :actor_id, 'team_member.created', 'user', :object_id)"
-            );
-            $audit->execute([
-                'team_id' => $teamId,
-                'actor_id' => $actorUserId,
-                'object_id' => (string) $newUserId,
-            ]);
+            $newMember = $this->findMember($teamId, $newUserId);
+            if ($newMember === null) {
+                throw new RuntimeException('Das neue Mitglied konnte für das Audit nicht geladen werden.');
+            }
+            $this->writeMemberAudit($teamId, $actorUserId, $newMember, 'team_member.created');
 
             $this->database->commit();
         } catch (\Throwable $exception) {
