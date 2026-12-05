@@ -154,6 +154,17 @@ final class TeamService
             );
             $membership->execute(['team_id' => $teamId, 'user_id' => $newUserId]);
 
+            // Neue Mitglieder erhalten anhand ihrer ID eine stabile, unterscheidbare Startfarbe.
+            $palette = ['#3971B9', '#26856B', '#9A6B18', '#8055A3', '#B65C32', '#547A34', '#A04468', '#4D697D'];
+            $colorUpdate = $this->database->prepare(
+                'UPDATE team_memberships SET calendar_color = :color WHERE team_id = :team_id AND user_id = :user_id'
+            );
+            $colorUpdate->execute([
+                'color' => $palette[($newUserId - 1) % count($palette)],
+                'team_id' => $teamId,
+                'user_id' => $newUserId,
+            ]);
+
             $role = $this->database->prepare(
                 'INSERT INTO user_roles (user_id, team_id, role_key)
                  VALUES (:user_id, :team_id, :role_key)'
