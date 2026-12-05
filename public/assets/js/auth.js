@@ -1,7 +1,6 @@
 /**
  * Stellt die Verbindung zwischen der Browseroberfläche und der PHP-Anmeldung her.
- * Die eigentlichen Dienstplandaten bleiben in diesem Prototyp synthetische
- * Demodaten im lokalen Browser und werden nicht an das Backend übertragen.
+ * Die Dienstzeiten werden über die geschützte PHP-API teambezogen in MySQL gespeichert.
  */
 
 let csrfToken = '';
