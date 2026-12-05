@@ -60,7 +60,7 @@ Falls das Paket keinen frei konfigurierbaren DocumentRoot erlaubt, kann die Repo
 2. `database/migrations/002_link_shifts_to_users.sql` – ergänzt die Verknüpfung eines Dienstes mit einem echten Benutzerkonto.
 3. `database/migrations/003_team_member_management.sql` – ergänzt Aktivierungsstatus, Passwortwechselpflicht, Kalenderfarben und Audit-Schnappschüsse; erhält Audit-Einträge auch nach Kontolöschung.
 
-Bei einer vollständig neuen Datenbank sind beide Strukturen bereits in `database/schema.sql` enthalten. Die zweite Migration verändert vorhandene Dienste nicht: bisherige Demo-Einträge bleiben zunächst unverknüpft. Neue Dienste werden dagegen einem tatsächlichen Teamkonto zugeordnet. Die dritte Migration ist Voraussetzung für die neue Mitarbeiterverwaltung. Sie vergibt außerdem unterschiedliche Startfarben für bestehende Mitglieder.
+Bei einer vollständig neuen Datenbank sind alle drei Strukturen bereits in `database/schema.sql` enthalten. Die Migrationen dürfen dann nicht zusätzlich ausgeführt werden. Migration 002 verändert vorhandene Dienste nicht: bisherige Demo-Einträge bleiben zunächst unverknüpft. Neue Dienste werden dagegen einem tatsächlichen Teamkonto zugeordnet. Migration 003 ist Voraussetzung für die neue Mitarbeiterverwaltung und vergibt unterschiedliche Startfarben für bestehende Mitglieder.
 
 Manitu stellt phpMyAdmin unter https://phpmyadmin.manitu.de/ bereit.
 
