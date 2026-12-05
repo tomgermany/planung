@@ -1,4 +1,4 @@
-import { createTeamMember, fetchTeamMembers, initializeAuth } from './auth.js';
+import { createTeamMember, fetchTeamMembers, fetchTeamShifts, createTeamShift, deleteTeamShift, initializeAuth } from './auth.js';
 import { calculateDayCoverage, calculateShiftDuration, compareShifts, isValidDateKey, shiftsOverlap, toDateKey, createShiftInterval } from './domain.js';
 
 const STORAGE_KEY = 'dienstplanung-prototyp-v1';
@@ -24,7 +24,8 @@ const EMPLOYEES = [
 const WEEKDAY_LABELS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
 let currentMonth = new Date();
 currentMonth.setDate(1);
-let state = loadState();
+let state = { shifts: [] };
+let activeTeamId = null;
 let monthlyHoursHistory = loadMonthlyHoursHistory();
 
 /**
@@ -718,16 +719,16 @@ function showFormMessage(message, isError = false) {
 }
 
 /**
- * Prüft Formulareingaben und fügt einen neuen Dienst zu den Demodaten hinzu.
+ * Prüft die Eingaben und speichert einen neuen Dienst zentral in der Teamdatenbank.
+ * Die API kontrolliert zusätzlich die Teamleiterrolle und mögliche Überschneidungen.
  * @param {SubmitEvent} event Absendeereignis des Formulars.
- * @returns {void}
+ * @returns {Promise<void>} Wird nach dem Speichern und Aktualisieren des Kalenders abgeschlossen.
  */
-function handleShiftSubmit(event) {
+async function handleShiftSubmit(event) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
     const selectedType = shiftTypes.find((type) => type.code === String(data.get('typeCode')));
     const shift = {
-        id: `demo-${crypto.randomUUID()}`,
         date: String(data.get('date')),
         employeeId: String(data.get('employeeId')),
         typeCode: selectedType?.code ?? '',
@@ -737,7 +738,8 @@ function handleShiftSubmit(event) {
         note: String(data.get('note')).trim()
     };
 
-    if (!isValidDateKey(shift.date) || !EMPLOYEES.some((employee) => employee.id === shift.employeeId)) {
+    if (!activeTeamId || !isValidDateKey(shift.date)
+        || !EMPLOYEES.some((employee) => employee.id === shift.employeeId)) {
         showFormMessage('Bitte ein gültiges Datum und einen Mitarbeiter auswählen.', true);
         return;
     }
@@ -748,7 +750,6 @@ function handleShiftSubmit(event) {
         return;
     }
 
-    // Ein Mitarbeiter darf nicht gleichzeitig in zwei Diensten eingetragen sein.
     const hasOverlap = state.shifts.some((existingShift) =>
         existingShift.employeeId === shift.employeeId && shiftsOverlap(existingShift, shift)
     );
@@ -757,28 +758,42 @@ function handleShiftSubmit(event) {
         return;
     }
 
-    state.shifts.push(shift);
-    saveState();
-    currentMonth = new Date(`${shift.date}T00:00:00`);
-    currentMonth.setDate(1);
-    document.querySelector('#shift-date').value = shift.date;
-    renderApp();
-    showFormMessage('Der Demodienst wurde lokal eingetragen.');
-    document.querySelector('#shift-note').value = '';
+    const submitButton = event.currentTarget.querySelector('button[type="submit"]');
+    submitButton.disabled = true;
+    try {
+        await createTeamShift(activeTeamId, shift);
+        currentMonth = new Date(`${shift.date}T00:00:00`);
+        currentMonth.setDate(1);
+        document.querySelector('#shift-date').value = shift.date;
+        state.shifts = await fetchTeamShifts(activeTeamId, getCurrentMonthKey());
+        renderApp();
+        showFormMessage('Der Dienst wurde zentral gespeichert und ist jetzt auf allen Geräten verfügbar.');
+        document.querySelector('#shift-note').value = '';
+    } catch (error) {
+        showFormMessage(error.message, true);
+    } finally {
+        submitButton.disabled = false;
+    }
 }
 
 /**
- * Entfernt den angeklickten Dienst aus den lokalen Demodaten.
+ * Löscht einen Dienst nach serverseitiger Berechtigungsprüfung aus der Datenbank.
  * @param {MouseEvent} event Klickereignis aus einem Kalendereintrag.
- * @returns {void}
+ * @returns {Promise<void>} Wird nach der Rückmeldung und Aktualisierung abgeschlossen.
  */
-function handleDeleteShift(event) {
+async function handleDeleteShift(event) {
     const button = event.target.closest('[data-delete-id]');
-    if (!button) return;
-    const shiftId = button.dataset.deleteId;
-    state.shifts = state.shifts.filter((shift) => shift.id !== shiftId);
-    saveState();
-    renderApp();
+    if (!button || !activeTeamId) return;
+    button.disabled = true;
+    try {
+        await deleteTeamShift(activeTeamId, button.dataset.deleteId);
+        state.shifts = state.shifts.filter((shift) => String(shift.id) !== button.dataset.deleteId);
+        renderApp();
+        showFormMessage('Der Dienst wurde aus dem gemeinsamen Dienstplan gelöscht.');
+    } catch (error) {
+        showFormMessage(error.message, true);
+        button.disabled = false;
+    }
 }
 
 /**
@@ -786,9 +801,14 @@ function handleDeleteShift(event) {
  * @param {number} offset Monatsverschiebung, beispielsweise -1 oder +1.
  * @returns {void}
  */
-function changeMonth(offset) {
+async function changeMonth(offset) {
     currentMonth = new Date(currentMonth.getFullYear(), currentMonth.getMonth() + offset, 1);
-    renderApp();
+    try {
+        if (activeTeamId) state.shifts = await fetchTeamShifts(activeTeamId, getCurrentMonthKey());
+        renderApp();
+    } catch (error) {
+        showFormMessage(error.message, true);
+    }
 }
 
 /**
@@ -887,7 +907,7 @@ async function handleTeamMemberSubmit(event, teamId) {
  * @param {object} user Angemeldeter Benutzer mit seinen Teamrollen.
  * @returns {void}
  */
-function initializeApplication(user) {
+async function initializeApplication(user) {
     document.querySelector('#shift-form').addEventListener('submit', handleShiftSubmit);
     document.querySelector('#shift-type').addEventListener('change', applySelectedShiftType);
     document.querySelector('#shift-type-form').addEventListener('submit', handleShiftTypeSubmit);
@@ -899,11 +919,15 @@ function initializeApplication(user) {
     document.querySelector('#shift-calendar').addEventListener('click', handleDeleteShift);
     document.querySelector('#previous-month').addEventListener('click', showPreviousMonth);
     document.querySelector('#next-month').addEventListener('click', showNextMonth);
-    document.querySelector('#reset-demo').addEventListener('click', resetDemoData);
+
     document.querySelector('#shift-date').value = toDateKey(new Date());
 
-    // Die Kontenverwaltung wird nur für Benutzer mit Teamleiterrolle eingeblendet.
+    // Für die erste Ausbaustufe wird das erste Team des Kontos als aktiver Dienstplan verwendet.
+    // Teamleitungen dürfen Dienste pflegen; alle Teammitglieder können den Plan lesen.
     const leadTeam = user?.teams?.find((team) => team.roles.includes('team_lead'));
+    const activeTeam = leadTeam ?? user?.teams?.[0] ?? null;
+    activeTeamId = activeTeam ? Number(activeTeam.id) : null;
+    document.querySelector('#shift-entry-panel').hidden = !leadTeam;
     if (leadTeam) {
         document.querySelector('#team-admin-panel').hidden = false;
         document.querySelector('#shift-type-admin-panel').hidden = false;
@@ -914,7 +938,16 @@ function initializeApplication(user) {
         loadTeamMembers(leadTeam.id);
     }
 
-    renderApp();
+    if (!activeTeamId) {
+        showFormMessage('Für dieses Benutzerkonto ist kein aktives Team hinterlegt.', true);
+        return;
+    }
+    try {
+        state.shifts = await fetchTeamShifts(activeTeamId, getCurrentMonthKey());
+        renderApp();
+    } catch (error) {
+        showFormMessage(error.message, true);
+    }
 }
 
 initializeAuth(initializeApplication);
