@@ -7,13 +7,15 @@ use App\Security\CsrfProtection;
 use App\Security\SessionManager;
 use App\Services\AuthService;
 use App\Services\TeamService;
+use App\Services\ShiftService;
 
 require_once dirname(__DIR__, 2) . '/src/Http/JsonResponse.php';
 require_once dirname(__DIR__, 2) . '/src/Config/Database.php';
 require_once dirname(__DIR__, 2) . '/src/Security/SessionManager.php';
 require_once dirname(__DIR__, 2) . '/src/Security/CsrfProtection.php';
 require_once dirname(__DIR__, 2) . '/src/Services/AuthService.php';
-require_once dirname(__DIR__, 2) . '/src/Services/TeamService.php';\nrequire_once dirname(__DIR__, 2) . '/src/Services/ShiftService.php';
+require_once dirname(__DIR__, 2) . '/src/Services/TeamService.php';
+require_once dirname(__DIR__, 2) . '/src/Services/ShiftService.php';
 
 SessionManager::start();
 
