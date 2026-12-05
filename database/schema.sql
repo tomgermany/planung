@@ -6,6 +6,7 @@ CREATE TABLE teams (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
     name VARCHAR(120) NOT NULL,
     is_active TINYINT(1) NOT NULL DEFAULT 1,
+    must_change_password TINYINT(1) NOT NULL DEFAULT 0,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -26,6 +27,7 @@ CREATE TABLE team_memberships (
     team_id BIGINT UNSIGNED NOT NULL,
     user_id BIGINT UNSIGNED NOT NULL,
     is_active TINYINT(1) NOT NULL DEFAULT 1,
+    calendar_color CHAR(7) NOT NULL DEFAULT '#3971B9',
     joined_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (team_id, user_id),
     CONSTRAINT fk_membership_team FOREIGN KEY (team_id) REFERENCES teams (id),
@@ -50,16 +52,19 @@ CREATE TABLE audit_events (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
     team_id BIGINT UNSIGNED NULL,
     actor_user_id BIGINT UNSIGNED NULL,
+    actor_display_name VARCHAR(120) NULL,
+    actor_email VARCHAR(254) NULL,
     event_type VARCHAR(80) NOT NULL,
     object_type VARCHAR(80) NULL,
     object_id VARCHAR(80) NULL,
+    subject_display_name VARCHAR(120) NULL,
+    subject_email VARCHAR(254) NULL,
     occurred_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     metadata_json JSON NULL,
     PRIMARY KEY (id),
     KEY idx_audit_team_time (team_id, occurred_at),
     CONSTRAINT fk_audit_team FOREIGN KEY (team_id) REFERENCES teams (id),
-    CONSTRAINT fk_audit_actor FOREIGN KEY (actor_user_id) REFERENCES users (id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 
 -- Teambezogene Dienstzeiten für den gemeinsamen Dienstplan.
@@ -76,7 +81,7 @@ CREATE TABLE shifts (
     type_code VARCHAR(5) NULL,
     type_name VARCHAR(60) NULL,
     note VARCHAR(80) NULL,
-    created_by BIGINT UNSIGNED NOT NULL,
+    created_by BIGINT UNSIGNED NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     PRIMARY KEY (id),
@@ -85,5 +90,5 @@ CREATE TABLE shifts (
     KEY idx_shifts_user_date (team_id, employee_user_id, date_value),
     CONSTRAINT fk_shifts_employee_user FOREIGN KEY (employee_user_id) REFERENCES users (id),
     CONSTRAINT fk_shifts_team FOREIGN KEY (team_id) REFERENCES teams (id),
-    CONSTRAINT fk_shifts_creator FOREIGN KEY (created_by) REFERENCES users (id)
+    CONSTRAINT fk_shifts_creator FOREIGN KEY (created_by) REFERENCES users (id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
