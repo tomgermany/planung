@@ -281,7 +281,7 @@ final class TeamService
             $update->execute(['color' => strtoupper($color), 'team_id' => $teamId, 'user_id' => $memberId]);
             $this->writeMemberAudit($teamId, $actorUserId, $member, 'team_member.color_changed', ['calendar_color' => strtoupper($color)]);
             $this->database->commit();
-        } catch (\\Throwable $exception) {
+        } catch (\Throwable $exception) {
             if ($this->database->inTransaction()) $this->database->rollBack();
             throw $exception;
         }
