@@ -383,7 +383,7 @@ final class ShiftService
                 'metadata' => json_encode(['assigned' => $assigned, 'skipped' => $skipped], JSON_THROW_ON_ERROR),
             ]);
             $this->database->commit();
-        } catch (\\Throwable $exception) {
+        } catch (\Throwable $exception) {
             if ($this->database->inTransaction()) $this->database->rollBack();
             throw $exception;
         }
