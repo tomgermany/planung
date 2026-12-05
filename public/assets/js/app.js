@@ -1,5 +1,5 @@
-import { createTeamMember, fetchTeamMembers, fetchTeamShifts, createTeamShift, deleteTeamShift, importLegacyTeamShifts, manageTeamMember, assignLegacyTeamShifts, initializeAuth } from './auth.js?v=20261205-5';
-import { calculateDayCoverage, calculateShiftDuration, compareShifts, isValidDateKey, shiftsOverlap, toDateKey, createShiftInterval } from './domain.js?v=20261205-5';
+import { createTeamMember, fetchTeamMembers, fetchTeamShifts, createTeamShift, deleteTeamShift, importLegacyTeamShifts, manageTeamMember, assignLegacyTeamShifts, initializeAuth } from './auth.js?v=20261205-6';
+import { calculateDayCoverage, calculateShiftDuration, compareShifts, isValidDateKey, shiftsOverlap, toDateKey, createShiftInterval } from './domain.js?v=20261205-6';
 
 const STORAGE_KEY = 'dienstplanung-prototyp-v1';
 const SHIFT_TYPES_KEY = 'dienstplanung-schichtarten-v1';
@@ -390,7 +390,12 @@ function renderCalendarShift(shift, date) {
     const isOwnShift = currentUserId !== null && String(shift.employeeId) === String(currentUserId);
     const ownClass = isOwnShift ? ' calendar-shift-own' : '';
     const employeeName = getEmployeeName(shift.employeeId, shift);
-    return `<div class="calendar-shift${ownClass}" style="--employee-color:${escapeHtml(shift.employeeColor || '#3971B9')}"${isOwnShift ? ' aria-label="Dein Dienst"' : ''}>
+    // Die aktuelle Teamfarbe ist maßgeblich; der Wert im Dienstobjekt dient als Fallback.
+    const assignedMember = teamMembers.find((member) => String(member.id) === String(shift.employeeId));
+    const employeeColor = assignedMember?.calendar_color || shift.employeeColor || '#3971B9';
+    // Eigene Dienste behalten unabhängig von der Mitarbeiterfarbe ihre rote Hervorhebung.
+    const displayColor = isOwnShift ? '#c73535' : employeeColor;
+    return `<div class="calendar-shift${ownClass}" style="--employee-color:${escapeHtml(displayColor)};border-left-color:${escapeHtml(displayColor)};background-color:${escapeHtml(displayColor)}1f"${isOwnShift ? ' aria-label="Dein Dienst"' : ''}>
         <div class="calendar-shift-time">${timeLabel(visibleStart)}–${timeLabel(visibleEnd)}${continues ? ' <span class="shift-next-day">Fortsetzung</span>' : ''}</div>
         <div class="calendar-shift-name">${shift.typeCode ? `<strong>${escapeHtml(shift.typeCode)}</strong> · ` : ''}${escapeHtml(employeeName)}${isOwnShift ? ' <strong class="own-shift-label">· Dein Dienst</strong>' : ''}</div>
         ${note}
@@ -941,6 +946,14 @@ async function handleMemberColorChange(event) {
     input.disabled = true;
     try {
         await manageTeamMember(activeTeamId, Number(input.dataset.memberColor), 'set_color', { color: input.value });
+        // Lokale Teamliste und bereits geladene Dienste sofort auf die neue Farbe umstellen.
+        teamMembers = teamMembers.map((member) => String(member.id) === input.dataset.memberColor
+            ? { ...member, calendar_color: input.value }
+            : member);
+        state.shifts = state.shifts.map((shift) => String(shift.employeeId) === input.dataset.memberColor
+            ? { ...shift, employeeColor: input.value }
+            : shift);
+        renderShiftCalendar();
         document.querySelector('#team-member-message').textContent = 'Kalenderfarbe wurde gespeichert.';
         document.querySelector('#team-member-message').classList.remove('error');
     } catch (error) {
