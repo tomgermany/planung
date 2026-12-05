@@ -1,4 +1,4 @@
-import { createTeamMember, fetchTeamMembers, fetchTeamShifts, createTeamShift, deleteTeamShift, importLegacyTeamShifts, manageTeamMember, assignLegacyTeamShifts, initializeAuth } from './auth.js?v=20261205-6';
+import { createTeamMember, fetchTeamMembers, fetchTeamShifts, createTeamShift, deleteTeamShift, manageTeamMember, assignLegacyTeamShifts, initializeAuth } from './auth.js?v=20261205-6';
 import { calculateDayCoverage, calculateShiftDuration, compareShifts, isValidDateKey, shiftsOverlap, toDateKey, createShiftInterval } from './domain.js?v=20261205-6';
 
 const STORAGE_KEY = 'dienstplanung-prototyp-v1';
@@ -1097,28 +1097,8 @@ async function initializeApplication(user) {
         return;
     }
 
-    // Vorhandene lokale Dienste dieses Browsers werden einmalig übernommen.
-    // Eine teambezogene Markierung verhindert wiederholte Importe bei späteren Seitenaufrufen.
-    if (leadTeam) {
-        const importFlag = `dienstplanung-db-import-v1-team-${activeTeamId}`;
-        if (!localStorage.getItem(importFlag)) {
-            try {
-                const legacyRaw = localStorage.getItem(STORAGE_KEY);
-                if (legacyRaw) {
-                    const legacyState = JSON.parse(legacyRaw);
-                    if (Array.isArray(legacyState?.shifts) && legacyState.shifts.length) {
-                        const result = await importLegacyTeamShifts(activeTeamId, legacyState.shifts);
-                        console.info(`Lokale Dienste übernommen: ${result.imported}; übersprungen: ${result.skipped}.`);
-                    }
-                }
-                localStorage.setItem(importFlag, '1');
-            } catch (error) {
-                // Bei einem Fehler bleibt die Markierung aus; der Import kann erneut versucht werden.
-                showFormMessage(`Lokale Dienste konnten noch nicht übernommen werden: ${error.message}`, true);
-                return;
-            }
-        }
-    }
+    // Lokale Browser-Demodienste werden nicht mehr automatisch importiert.
+    // Die zentrale MySQL-Datenbank ist die einzige Quelle für den Dienstplan.
 
     try {
         state.shifts = await fetchTeamShifts(activeTeamId, getCurrentMonthKey());
