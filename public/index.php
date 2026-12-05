@@ -69,8 +69,8 @@ function renderPrototypePage(): void
 <div id="shift-calendar" class="calendar-grid" aria-label="Kalender der geplanten Dienste"></div>
 </section>
 
-<section class="panel shift-entry-panel">
-<div class="panel-heading"><div><h2>Dienst eintragen</h2><p class="muted">Der Eintrag wird nur lokal in diesem Browser gespeichert.</p></div></div>
+<section id="shift-entry-panel" class="panel shift-entry-panel">
+<div class="panel-heading"><div><h2>Dienst eintragen</h2><p class="muted">Der Dienst wird zentral in der Teamdatenbank gespeichert und ist anschließend auf allen Geräten sichtbar.</p></div></div>
 <form id="shift-form" class="shift-form">
 <div class="shift-form-fields">
 <div><label for="shift-date">Diensttag</label><input id="shift-date" name="date" type="date" required></div>
@@ -81,7 +81,7 @@ function renderPrototypePage(): void
 <div class="shift-type-field"><label for="shift-type">Dienstart</label><select id="shift-type" name="typeCode"><option value="">Individuelle Uhrzeit</option></select></div>
 <div><label for="shift-start">Beginn</label><input id="shift-start" name="start" type="time" value="06:00" required></div>
 <div><label for="shift-end">Ende</label><input id="shift-end" name="end" type="time" value="14:00" required></div>
-<div class="note-field"><label for="shift-note">Interne Notiz (Demodaten)</label><input id="shift-note" name="note" type="text" maxlength="80" placeholder="Optional"></div>
+<div class="note-field"><label for="shift-note">Interne Notiz</label><input id="shift-note" name="note" type="text" maxlength="80" placeholder="Optional"></div>
 <div class="submit-field"><button class="button primary full" type="submit">Dienst hinzufügen</button></div>
 </div>
 <p id="form-message" class="form-message" role="status" aria-live="polite"></p>
@@ -146,7 +146,7 @@ function renderPrototypePage(): void
 <p id="team-member-message" class="form-message" role="status" aria-live="polite"></p>
 </form>
 </section>
-<footer class="page-footer"><span>Arbeitsmodell – Dienstübersicht, Eintragen, Löschen und Besetzungsprüfung.</span><button id="reset-demo" class="text-button" type="button">Demodaten zurücksetzen</button></footer>
+<footer class="page-footer"><span>Gemeinsamer Team-Dienstplan mit zentral gespeicherten Dienstzeiten.</span></footer>
 </div>
 </main>
 </body></html>
