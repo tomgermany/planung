@@ -132,7 +132,7 @@ function renderPrototypePage(): void
 </section>
 
 <section id="rotation-admin-panel" class="panel team-admin-panel" hidden>
-<div class="panel-heading"><div><h2>Rotationsplan 2027</h2><p class="muted">Sechs-Wochen-Rotation nach Kalenderwochen (Montag bis Sonntag). Die erste Woche beginnt am 01.01.2027 verkürzt; ab Montag, 04.01.2027, läuft der vollständige Wochenrhythmus. TeamA, TeamB, TeamC, TeamD, TeamF und teamG werden automatisch zugeordnet; die Teamleitung bleibt außerhalb der festen Rotation.</p></div></div>
+<div class="panel-heading"><div><h2>Rotationsplan 2027</h2><p class="muted">Sechs-Wochen-Rotation nach deiner Blockmatrix und ISO-Kalenderwochen (Montag bis Sonntag). Rotationswoche 1 beginnt am Montag, 28.12.2026; im Kalenderjahr werden davon nur der 01.–03.01.2027 erzeugt. Ab Montag, 04.01.2027, läuft der vollständige Wochenrhythmus. TeamA, TeamB, TeamC, TeamD, TeamF und teamG werden automatisch den Plätzen A–F zugeordnet; die Teamleitung bleibt außerhalb der festen Rotation.</p></div></div>
 <p class="muted">ND und ND-WE werden als Bereitschaft mit 22:00–06:00 angezeigt, zählen aber mit 0 regulären Sollstunden. Tatsächliche Einsätze sind separat als Überstunden zu erfassen.</p>
 <button id="generate-rotation-2027" class="button primary" type="button">Rotationsplan 2027 erzeugen</button>
 <p id="rotation-message" class="form-message" role="status" aria-live="polite"></p>
