@@ -200,7 +200,7 @@ final class AuthService
         }
 
         $lookup = $this->database->prepare(
-            'SELECT password_hash FROM users WHERE id = :user_id AND is_active = 1 LIMIT 1'
+            'SELECT password_hash, must_change_password FROM users WHERE id = :user_id AND is_active = 1 LIMIT 1'
         );
         $lookup->execute(['user_id' => $userId]);
         $account = $lookup->fetch();
@@ -211,7 +211,7 @@ final class AuthService
 
         if (is_array($account) && (int) $account['must_change_password'] === 1
             && ($newPassword === null || $newPassword === '')) {
-            throw new \\RuntimeException('Nach dem Zurücksetzen musst du zuerst ein neues persönliches Passwort festlegen.');
+            throw new \RuntimeException('Nach dem Zurücksetzen musst du zuerst ein neues persönliches Passwort festlegen.');
         }
 
         $duplicate = $this->database->prepare(
