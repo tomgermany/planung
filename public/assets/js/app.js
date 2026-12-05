@@ -616,7 +616,7 @@ function formatSignedHours(minutes) {
 }
 
 /**
- * Rendert die Monatsstundenübersicht aller acht synthetischen Demomitarbeiter.
+ * Rendert die Monatsstundenübersicht der aktiven Teamkonten.
  * @returns {void}
  */
 function renderEmployeeHours() {
@@ -629,7 +629,7 @@ function renderEmployeeHours() {
             : 'Keine Dienste';
         const weeklyClass = weeklyOverload ? 'gap weekly-overload' : 'covered';
         return `<tr>
-            <td>${escapeHtml(employee.name)}</td><td>${(employee.monthlyHours * 12 / 52).toLocaleString('de-DE', { maximumFractionDigits: 2 })} h/Woche</td>
+            <td>${escapeHtml(employee.name)}</td><td>${employee.monthlyHours > 0 ? (employee.monthlyHours * 12 / 52).toLocaleString('de-DE', { maximumFractionDigits: 2 }) + ' h/Woche' : 'Nicht hinterlegt'}</td>
             <td>${employee.monthlyHours > 0 ? formatHours(employee.targetMinutes) : 'Nicht hinterlegt'}</td><td>${formatHours(employee.plannedMinutes)}</td>
             <td class="${employee.monthlyHours > 0 ? differenceClass : ''}">${employee.monthlyHours > 0 ? formatSignedHours(employee.differenceMinutes) : '–'}</td>
             <td class="${employee.monthlyHours > 0 ? weeklyClass : ''}"><strong>${formatHours(employee.maximumWeekMinutes)}</strong><small>${escapeHtml(weekLabel)} · ${employee.monthlyHours > 0 ? (weeklyOverload ? `+${formatHours(employee.weeklyDifferenceMinutes)} über Soll` : 'Wochen-Soll eingehalten') : 'Sollstunden noch nicht hinterlegt'}</small></td>
