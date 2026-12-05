@@ -10,8 +10,9 @@ use RuntimeException;
 /**
  * Verwaltet die teambezogenen Dienste dauerhaft in MySQL.
  *
- * In dieser ersten Datenbankstufe bleiben die bisherigen Demo-Mitarbeiterkennungen
- * erhalten. Die spätere Verknüpfung mit echten Benutzerkonten erfolgt separat.
+ * Neue Dienste werden über employee_user_id einem aktiven Benutzerkonto desselben
+ * Teams zugeordnet. Alte Demo-Dienste bleiben bis zu einer bewussten manuellen
+ * Zuordnung unverändert und werden nicht automatisch einem Konto zugeschrieben.
  */
 final class ShiftService
 {
