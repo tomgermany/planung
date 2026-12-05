@@ -59,7 +59,8 @@ Alle Endpunkte liegen unter /api/v1/.
 | POST | /auth/change-password | Eigenes Passwort ändern |
 | GET | /team/members?team_id=... | Teammitglieder (Teamleitung) auflisten |
 | POST | /team/members | Mitarbeiterkonto anlegen (Teamleitung) |
-| GET | /team/shifts?team_id=...&month=YYYY-MM | Gemeinsame Dienstzeiten des Monats abrufen (Teammitglied) |\n| POST | /team/shifts | Dienst speichern (Teamleitung) |\n| POST | /team/shifts/delete | Dienst löschen (Teamleitung) |
+| GET | /team/shifts?team_id=...&month=YYYY-MM | Gemeinsame Dienstzeiten des Monats abrufen (Teammitglied) |\n| POST | /team/shifts | Dienst speichern (Teamleitung) |
+| POST | /team/shifts/import | Vorhandene lokale Dienste einmalig übernehmen (Teamleitung) |\n| POST | /team/shifts/delete | Dienst löschen (Teamleitung) |
 
 Schreibende Anfragen benötigen den Header X-CSRF-Token. Die Sitzung wird serverseitig gehalten; das Cookie ist HttpOnly und SameSite=Strict. Bei HTTPS wird das Secure-Attribut gesetzt.
 
