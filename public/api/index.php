@@ -13,7 +13,7 @@ require_once dirname(__DIR__, 2) . '/src/Config/Database.php';
 require_once dirname(__DIR__, 2) . '/src/Security/SessionManager.php';
 require_once dirname(__DIR__, 2) . '/src/Security/CsrfProtection.php';
 require_once dirname(__DIR__, 2) . '/src/Services/AuthService.php';
-require_once dirname(__DIR__, 2) . '/src/Services/TeamService.php';
+require_once dirname(__DIR__, 2) . '/src/Services/TeamService.php';\nrequire_once dirname(__DIR__, 2) . '/src/Services/ShiftService.php';
 
 SessionManager::start();
 
@@ -221,6 +221,74 @@ function handleApiRequest(): never
         }
 
         JsonResponse::send(['success' => true, 'member' => $member], 201);
+    }
+
+
+    // Teammitglieder mit Mitarbeiterrolle dürfen den gemeinsamen Dienstplan lesen.
+    if ($method === 'GET' && $path === '/api/v1/team/shifts') {
+        $user = requireAuthenticatedUser();
+        $teamId = filter_input(INPUT_GET, 'team_id', FILTER_VALIDATE_INT);
+        $month = isset($_GET['month']) && is_string($_GET['month']) ? $_GET['month'] : '';
+        if (!is_int($teamId) || $teamId < 1) {
+            JsonResponse::error('INVALID_TEAM', 'Die Team-ID ist ungültig.', 400);
+        }
+
+        $teamService = new TeamService(Database::connect());
+        $isEmployee = $teamService->hasRole((int) $user['id'], $teamId, 'employee');
+        $isTeamLead = $teamService->hasRole((int) $user['id'], $teamId, 'team_lead');
+        if (!$isEmployee && !$isTeamLead) {
+            JsonResponse::error('FORBIDDEN', 'Sie gehören nicht zu diesem Team.', 403);
+        }
+
+        $shiftService = new ShiftService(Database::connect());
+        JsonResponse::send([
+            'success' => true,
+            'shifts' => $shiftService->listForMonth($teamId, $month),
+        ]);
+    }
+
+    // Nur Teamleitungen dürfen neue Dienste im gemeinsamen Dienstplan eintragen.
+    if ($method === 'POST' && $path === '/api/v1/team/shifts') {
+        $user = requireAuthenticatedUser();
+        $input = readJsonBody();
+        $teamId = isset($input['team_id']) && is_numeric($input['team_id']) ? (int) $input['team_id'] : 0;
+        if ($teamId < 1) {
+            JsonResponse::error('INVALID_TEAM', 'Die Team-ID ist ungültig.', 400);
+        }
+
+        $teamService = new TeamService(Database::connect());
+        if (!$teamService->hasRole((int) $user['id'], $teamId, 'team_lead')) {
+            JsonResponse::error('FORBIDDEN', 'Nur die Teamleitung darf Dienste eintragen.', 403);
+        }
+
+        try {
+            $shift = (new ShiftService(Database::connect()))->create($teamId, (int) $user['id'], $input);
+        } catch (RuntimeException $exception) {
+            JsonResponse::error('SHIFT_INVALID', $exception->getMessage(), 422);
+        }
+        JsonResponse::send(['success' => true, 'shift' => $shift], 201);
+    }
+
+    // Das Löschen ist ebenfalls auf Teamleitungen und das eigene Team begrenzt.
+    if ($method === 'POST' && $path === '/api/v1/team/shifts/delete') {
+        $user = requireAuthenticatedUser();
+        $input = readJsonBody();
+        $teamId = isset($input['team_id']) && is_numeric($input['team_id']) ? (int) $input['team_id'] : 0;
+        $shiftId = isset($input['shift_id']) && is_numeric($input['shift_id']) ? (int) $input['shift_id'] : 0;
+        if ($teamId < 1 || $shiftId < 1) {
+            JsonResponse::error('INVALID_SHIFT', 'Team- oder Dienst-ID ist ungültig.', 400);
+        }
+
+        $teamService = new TeamService(Database::connect());
+        if (!$teamService->hasRole((int) $user['id'], $teamId, 'team_lead')) {
+            JsonResponse::error('FORBIDDEN', 'Nur die Teamleitung darf Dienste löschen.', 403);
+        }
+
+        $deleted = (new ShiftService(Database::connect()))->delete($teamId, (int) $user['id'], $shiftId);
+        if (!$deleted) {
+            JsonResponse::error('SHIFT_NOT_FOUND', 'Der Dienst wurde nicht gefunden oder bereits gelöscht.', 404);
+        }
+        JsonResponse::send(['success' => true]);
     }
 
     JsonResponse::error('NOT_FOUND', 'Der angeforderte API-Endpunkt wurde nicht gefunden.', 404);
