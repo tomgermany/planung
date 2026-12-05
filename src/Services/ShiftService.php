@@ -229,6 +229,16 @@ final class ShiftService
             throw new RuntimeException('Es können höchstens 100 lokale Dienste auf einmal übernommen werden.');
         }
 
+        $membersQuery = $this->database->prepare(
+            'SELECT u.id FROM team_memberships tm
+             INNER JOIN users u ON u.id = tm.user_id
+             WHERE tm.team_id = :team_id AND tm.is_active = 1 AND u.is_active = 1
+             ORDER BY u.id'
+        );
+        $membersQuery->execute(['team_id' => $teamId]);
+        $activeMemberIds = array_map('intval', $membersQuery->fetchAll(PDO::FETCH_COLUMN));
+        $memberLoad = array_fill_keys($activeMemberIds, 0);
+
         $imported = 0;
         $skipped = 0;
         foreach ($legacyShifts as $legacyShift) {
@@ -236,6 +246,30 @@ final class ShiftService
                 $skipped++;
                 continue;
             }
+
+            // Alte Browser-Demodienste verwenden Bezeichner wie demo-1 statt echter Benutzer-IDs.
+            // Sie werden bei der Übernahme nacheinander den am wenigsten belegten Konten zugeordnet.
+            $legacyEmployeeId = filter_var($legacyShift['employeeId'] ?? null, FILTER_VALIDATE_INT);
+            if (!is_int($legacyEmployeeId) || $legacyEmployeeId < 1) {
+                $assigned = false;
+                asort($memberLoad, SORT_NUMERIC);
+                foreach (array_keys($memberLoad) as $candidateId) {
+                    $candidateShift = $legacyShift;
+                    $candidateShift['employeeId'] = (string) $candidateId;
+                    try {
+                        $this->create($teamId, $actorUserId, $candidateShift);
+                        $memberLoad[$candidateId]++;
+                        $imported++;
+                        $assigned = true;
+                        break;
+                    } catch (RuntimeException) {
+                        // Bei einer Überschneidung wird das nächste aktive Teamkonto versucht.
+                    }
+                }
+                if (!$assigned) $skipped++;
+                continue;
+            }
+
             try {
                 $this->create($teamId, $actorUserId, $legacyShift);
                 $imported++;
