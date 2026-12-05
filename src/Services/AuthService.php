@@ -252,13 +252,23 @@ final class AuthService
                 }
             }
 
+            $identity = $this->database->prepare('SELECT display_name, email FROM users WHERE id = :id');
+            $identity->execute(['id' => $userId]);
+            $snapshot = $identity->fetch() ?: ['display_name' => 'Unbekannt', 'email' => ''];
             $audit = $this->database->prepare(
-                "INSERT INTO audit_events (team_id, actor_user_id, event_type, object_type, object_id, metadata_json)
-                 VALUES (NULL, :actor_id, 'account.profile_updated', 'user', :object_id, :metadata)"
+                "INSERT INTO audit_events
+                    (team_id, actor_user_id, actor_display_name, actor_email, event_type,
+                     object_type, object_id, subject_display_name, subject_email, metadata_json)
+                 VALUES (NULL, :actor_id, :actor_name, :actor_email, 'account.profile_updated',
+                         'user', :object_id, :subject_name, :subject_email, :metadata)"
             );
             $audit->execute([
                 'actor_id' => $userId,
+                'actor_name' => $snapshot['display_name'],
+                'actor_email' => $snapshot['email'],
                 'object_id' => (string) $userId,
+                'subject_name' => $snapshot['display_name'],
+                'subject_email' => $snapshot['email'],
                 'metadata' => json_encode(['changed_fields' => $fields], JSON_THROW_ON_ERROR),
             ]);
             $this->database->commit();
