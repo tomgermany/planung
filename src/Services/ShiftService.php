@@ -215,12 +215,18 @@ final class ShiftService
 
 
     /**
-     * Erzeugt den vollständigen Rotationsdienstplan für 2027.
+     * Erzeugt den Rotationsdienstplan 2027 nach der vom Team vorgegebenen Matrix.
      *
-     * Der Rotationszyklus beginnt ausdrücklich am Freitag, 01.01.2027.
-     * Die sechs Rotationsplätze werden anhand der aktiven Konten TeamA, TeamB,
-     * TeamC, TeamD, TeamF und teamG aufgelöst. Teamleitungen bleiben außen vor.
-     * Ein bereits vorhandener Dienst im Zieljahr verhindert eine zweite Erzeugung.
+     * Die sechs Wochenblöcke laufen in der Reihenfolge N2, FE, N1, FW, SW, SE.
+     * Jede der sechs Mitarbeiterpositionen durchläuft diese Blöcke einmal je
+     * Sechs-Wochen-Zyklus. Die erste Rotationswoche ist die ISO-Kalenderwoche
+     * ab Montag, 28.12.2026; für das Kalenderjahr werden nur die Tage ab
+     * Freitag, 01.01.2027, erzeugt. Ab Montag, 04.01.2027, ist die Woche vollständig.
+     *
+     * N1 umfasst Montag bis Donnerstag, N2 Freitag bis Sonntag. Beide sind
+     * Bereitschaftsdienste (22:00–06:00) und erzeugen keine regulären Sollstunden.
+     * Teamleitungen werden nicht auf die sechs Rotationsplätze verteilt.
+     * Bestehende Dienste im Zieljahr verhindern eine erneute Erzeugung.
      *
      * @return array{created:int,employees:array<string,string>,from:string,until:string}
      */
@@ -269,14 +275,16 @@ final class ShiftService
             );
         }
 
-        // Jede Zeile beschreibt die sechs Mitarbeiterplätze A–F in einer Rotationswoche.
+        // Verbindliche Matrix aus der Teamvorlage: Zeilen = Wochen 1–6, Spalten = A–F.
+        // N1 = Nacht Mo–Do; N2 = Nacht Fr–So. Die Kürzel FD/SD kennzeichnen Früh/Spät.
         $rotation = [
-            ['ND-WE', 'FD-WE', 'ND', 'FD', 'SD', 'SD-WE'],
-            ['FD-WE', 'ND', 'FD', 'SD', 'SD-WE', 'ND-WE'],
-            ['ND', 'FD', 'SD', 'SD-WE', 'ND-WE', 'FD-WE'],
-            ['FD', 'SD', 'SD-WE', 'ND-WE', 'FD-WE', 'ND'],
-            ['SD', 'SD-WE', 'ND-WE', 'FD-WE', 'ND', 'FD'],
-            ['SD-WE', 'ND-WE', 'FD-WE', 'ND', 'FD', 'SD'],
+            //          A        B        C      D     E     F
+            /* Wo 1 */ ['ND-WE', 'FD-WE', 'ND',  'FD', 'SD', 'SD-WE'],
+            /* Wo 2 */ ['FD-WE', 'ND',    'FD',  'SD', 'SD-WE', 'ND-WE'],
+            /* Wo 3 */ ['ND',    'FD',    'SD',  'SD-WE', 'ND-WE', 'FD-WE'],
+            /* Wo 4 */ ['FD',    'SD',    'SD-WE', 'ND-WE', 'FD-WE', 'ND'],
+            /* Wo 5 */ ['SD',    'SD-WE', 'ND-WE', 'FD-WE', 'ND', 'FD'],
+            /* Wo 6 */ ['SD-WE', 'ND-WE', 'FD-WE', 'ND', 'FD', 'SD'],
         ];
         $typeNames = [
             'FD' => 'Frühdienst', 'SD' => 'Spätdienst',
@@ -306,8 +314,8 @@ final class ShiftService
         $created = 0;
         $first = new DateTimeImmutable('2027-01-01');
         $last = new DateTimeImmutable('2027-12-31');
-        // ISO-Kalenderwochen beginnen am Montag. Die Woche mit dem 01.01.2027
-        // ist Rotationswoche 1; sie ist vom 01. bis 03.01. nur teilweise sichtbar.
+        // Der Zyklus ist an ISO-Wochen (Montag bis Sonntag) ausgerichtet.
+        // 01.–03.01.2027 gehören zur verkürzten Rotationswoche 1.
         $firstRotationMonday = new DateTimeImmutable('2026-12-28');
         $this->database->beginTransaction();
         try {
