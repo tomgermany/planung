@@ -11,8 +11,8 @@ use RuntimeException;
  * Verwaltet die teambezogenen Dienste dauerhaft in MySQL.
  *
  * Neue Dienste werden über employee_user_id einem aktiven Benutzerkonto desselben
- * Teams zugeordnet. Alte Demo-Dienste bleiben bis zu einer bewussten manuellen
- * Zuordnung unverändert und werden nicht automatisch einem Konto zugeschrieben.
+ * Teams zugeordnet. Noch nicht verknüpfte Demo-Dienste können beim ersten Login
+ * der Teamleitung automatisch und möglichst gleichmäßig auf aktive Konten verteilt werden.
  */
 final class ShiftService
 {
