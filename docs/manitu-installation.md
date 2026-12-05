@@ -54,6 +54,8 @@ Falls das Paket keinen frei konfigurierbaren DocumentRoot erlaubt, kann die Repo
 3. Das Schema aus database/schema.sql über phpMyAdmin in diese Datenbank importieren.
 4. Keine Zugangsdaten in die SQL-Datei oder ins Git-Repository eintragen.
 
+**Bei einer bereits eingerichteten Datenbank:** Zusätzlich die Datei `database/migrations/001_create_shifts.sql` in phpMyAdmin öffnen und einmalig in der Anwendungsdatenbank ausführen. Sie ergänzt nur die Tabelle `shifts`; bestehende Konten und andere Tabellen bleiben unverändert. Bei einer vollständig neuen Datenbank ist diese Tabelle bereits in `database/schema.sql` enthalten.
+
 Manitu stellt phpMyAdmin unter https://phpmyadmin.manitu.de/ bereit.
 
 ## 5. Lokale Datenbankkonfiguration einrichten
@@ -113,10 +115,11 @@ Das CLI-Skript bin/create-first-team.php bleibt als alternative Möglichkeit fü
 
 Der Manitu-Upload macht aus dem Working Model keine produktive Dienstplananwendung. Insbesondere fehlen weiterhin:
 
-- serverseitige Speicherung und Synchronisierung der Dienstplandaten;
-- vollständige serverseitige Berechtigungsprüfung für alle fachlichen Aktionen;
+- Verknüpfung der bisherigen Demo-Mitarbeiterkennungen mit echten Benutzerkonten;
+- zentrale Speicherung der Dienstart-Vorlagen und monatlichen Sollstunden;
+- vollständige serverseitige Berechtigungsprüfung für alle weiteren fachlichen Aktionen;
 - Rate-Limiting und ein vollständiger Passwort-Reset-Prozess;
-- die vorgesehene clientseitige Verschlüsselung mit tragfähiger Schlüsselverwaltung;
+- die vorgesehene clientseitige Verschlüsselung mit tragfähiger Schlüsselverwaltung (Dienstzeiten werden derzeit serverseitig im Klartext verarbeitet);
 - manipulationsgeschützte und unabhängig gesicherte Audit-Protokolle;
 - ein vollständiger Sicherheits- und Wiederherstellungstest.
 
