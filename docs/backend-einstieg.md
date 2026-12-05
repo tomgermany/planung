@@ -20,11 +20,11 @@ Wenn der Hoster nur das Repository-Hauptverzeichnis als Webroot zulässt, schüt
 
 ## 3. Datenbank
 
-Das Schema liegt in database/schema.sql. Es legt zunächst Teams, Benutzerkonten, Teammitgliedschaften, Rollen und eine erste Audit-Tabelle an.
+Das vollständige Schema liegt in database/schema.sql. Für bereits installierte Datenbanken enthält database/migrations/001_create_shifts.sql die zusätzliche Tabelle für teambezogene Dienstzeiten.
 
 Die Rollen employee und team_lead sind teambezogen. Ein Benutzer kann beide Rollen besitzen und in mehreren Teams unterschiedliche Rollen haben. Es gibt keinen fest eingebauten Einzeladministrator.
 
-Das Schema enthält noch keine fachlichen Dienstplandaten. Diese werden erst ergänzt, wenn das Verschlüsselungsformat und die Schlüsselverwaltung umgesetzt sind.
+Die Tabelle shifts speichert Datum, Beginn, Ende, bisherige Mitarbeiterkennung, Dienstart und optionale Notiz teambezogen. Die Dienstzeiten werden aktuell serverseitig im Klartext verarbeitet; eine clientseitige Verschlüsselung und Schlüsselverwaltung ist weiterhin offen.
 
 ## 4. Serverkonfiguration
 
@@ -58,7 +58,7 @@ Alle Endpunkte liegen unter /api/v1/.
 | POST | /auth/logout | Sitzung beenden |
 | POST | /auth/change-password | Eigenes Passwort ändern |
 | GET | /team/members?team_id=... | Teammitglieder (Teamleitung) auflisten |
-| POST | /team/members | Mitarbeiterkonto anlegen (Teamleitung) |
+| POST | /team/members | Mitarbeiterkonto anlegen (Teamleitung) |\n| GET | /team/shifts?team_id=...&month=YYYY-MM | Gemeinsame Dienstzeiten des Monats abrufen (Teammitglied) |\n| POST | /team/shifts | Dienst speichern (Teamleitung) |\n| POST | /team/shifts/delete | Dienst löschen (Teamleitung) |
 
 Schreibende Anfragen benötigen den Header X-CSRF-Token. Die Sitzung wird serverseitig gehalten; das Cookie ist HttpOnly und SameSite=Strict. Bei HTTPS wird das Secure-Attribut gesetzt.
 
