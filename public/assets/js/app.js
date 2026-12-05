@@ -395,14 +395,17 @@ function renderCalendarShift(shift, date) {
     const continues = interval.start < dayStart;
     const note = shift.note && !continues ? `<span class="calendar-shift-note">${escapeHtml(shift.note)}</span>` : '';
     const isOwnShift = currentUserId !== null && String(shift.employeeId) === String(currentUserId);
-    const ownClass = isOwnShift ? ' calendar-shift-own' : '';
     const employeeName = getEmployeeName(shift.employeeId, shift);
-    // Die aktuelle Teamfarbe ist maßgeblich; der Wert im Dienstobjekt dient als Fallback.
+    // Teamleitungen sehen die Mitarbeiterfarben; Beschäftigte sehen fremde Dienste neutral grau.
     const assignedMember = teamMembers.find((member) => String(member.id) === String(shift.employeeId));
     const employeeColor = assignedMember?.calendar_color || shift.employeeColor || '#3971B9';
-    // Eigene Dienste behalten unabhängig von der Mitarbeiterfarbe ihre rote Hervorhebung.
-    const displayColor = isOwnShift ? '#c73535' : employeeColor;
-    return `<div class="calendar-shift${ownClass}" style="--employee-color:${escapeHtml(displayColor)};border-left-color:${escapeHtml(displayColor)};background-color:${escapeHtml(displayColor)}1f"${isOwnShift ? ' aria-label="Dein Dienst"' : ''}>
+    const shiftClass = isOwnShift
+        ? ' calendar-shift-own'
+        : (canManageShifts ? ' calendar-shift-colored' : ' calendar-shift-neutral');
+    const colorStyle = canManageShifts && !isOwnShift
+        ? ` style="--employee-color:${escapeHtml(employeeColor)}"`
+        : '';
+    return `<div class="calendar-shift${shiftClass}"${colorStyle}${isOwnShift ? ' aria-label="Dein Dienst"' : ''}>
         <div class="calendar-shift-time">${timeLabel(visibleStart)}–${timeLabel(visibleEnd)}${continues ? ' <span class="shift-next-day">Fortsetzung</span>' : ''}</div>
         <div class="calendar-shift-name">${shift.typeCode ? `<strong>${escapeHtml(shift.typeCode)}</strong> · ` : ''}${escapeHtml(employeeName)}${isOwnShift ? ' <strong class="own-shift-label">· Dein Dienst</strong>' : ''}</div>
         ${note}
