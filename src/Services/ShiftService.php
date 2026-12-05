@@ -188,21 +188,10 @@ final class ShiftService
             ]);
             $shiftId = (int) $this->database->lastInsertId();
 
-            $audit = $this->database->prepare(
-                "INSERT INTO audit_events
-                    (team_id, actor_user_id, event_type, object_type, object_id, metadata_json)
-                 VALUES
-                    (:team_id, :actor_id, 'shift.created', 'shift', :object_id, :metadata)"
-            );
-            $audit->execute([
-                'team_id' => $teamId,
-                'actor_id' => $actorUserId,
-                'object_id' => (string) $shiftId,
-                'metadata' => json_encode([
-                    'date' => $date,
-                    'employee_id' => $employeeId,
-                ], JSON_THROW_ON_ERROR),
-            ]);
+            $this->writeShiftAudit($teamId, $actorUserId, 'shift.created', $shiftId, [
+                'date' => $date,
+                'employee_id' => $employeeId,
+            ], $employeeUserId);
             $this->database->commit();
         } catch (\Throwable $exception) {
             if ($this->database->inTransaction()) {
@@ -280,17 +269,7 @@ final class ShiftService
                 return false;
             }
 
-            $audit = $this->database->prepare(
-                "INSERT INTO audit_events
-                    (team_id, actor_user_id, event_type, object_type, object_id)
-                 VALUES
-                    (:team_id, :actor_id, 'shift.deleted', 'shift', :object_id)"
-            );
-            $audit->execute([
-                'team_id' => $teamId,
-                'actor_id' => $actorUserId,
-                'object_id' => (string) $shiftId,
-            ]);
+            $this->writeShiftAudit($teamId, $actorUserId, 'shift.deleted', $shiftId);
             $this->database->commit();
             return true;
         } catch (\Throwable $exception) {
@@ -410,6 +389,49 @@ final class ShiftService
         }
 
         return ['assigned' => $assigned, 'skipped' => $skipped];
+    }
+
+
+    /** Schreibt ein Audit-Ereignis mit unveränderlichen Personen-Schnappschüssen. */
+    private function writeShiftAudit(
+        int $teamId,
+        int $actorUserId,
+        string $eventType,
+        int $shiftId,
+        array $metadata = [],
+        ?int $subjectUserId = null
+    ): void {
+        $actorQuery = $this->database->prepare('SELECT display_name, email FROM users WHERE id = :id');
+        $actorQuery->execute(['id' => $actorUserId]);
+        $actor = $actorQuery->fetch() ?: ['display_name' => 'Unbekannt', 'email' => ''];
+
+        $subject = ['display_name' => null, 'email' => null];
+        if ($subjectUserId !== null) {
+            $subjectQuery = $this->database->prepare('SELECT display_name, email FROM users WHERE id = :id');
+            $subjectQuery->execute(['id' => $subjectUserId]);
+            $subject = $subjectQuery->fetch() ?: $subject;
+        }
+
+        $audit = $this->database->prepare(
+            'INSERT INTO audit_events
+                (team_id, actor_user_id, actor_display_name, actor_email, event_type,
+                 object_type, object_id, subject_display_name, subject_email, metadata_json)
+             VALUES
+                (:team_id, :actor_id, :actor_name, :actor_email, :event_type,
+                 :object_type, :object_id, :subject_name, :subject_email, :metadata)'
+        );
+        $audit->execute([
+            'team_id' => $teamId,
+            'actor_id' => $actorUserId,
+            'actor_name' => $actor['display_name'],
+            'actor_email' => $actor['email'],
+            'event_type' => $eventType,
+            'object_type' => 'shift',
+            'object_id' => (string) $shiftId,
+            'subject_name' => $subject['display_name'],
+            'subject_email' => $subject['email'],
+            'metadata' => $metadata ? json_encode($metadata, JSON_THROW_ON_ERROR) : null,
+        ]);
     }
 
 }
