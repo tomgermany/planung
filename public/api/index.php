@@ -372,6 +372,26 @@ function handleApiRequest(): never
         JsonResponse::send(['success' => true] + $result);
     }
 
+
+    // Ordnet vorhandene Demo-Dienste einmalig den aktiven Konten dieses Teams zu.
+    if ($method === 'POST' && $path === '/api/v1/team/shifts/assign-legacy') {
+        $user = requireAuthenticatedUser();
+        $input = readJsonBody();
+        $teamId = isset($input['team_id']) && is_numeric($input['team_id']) ? (int) $input['team_id'] : 0;
+        if ($teamId < 1) JsonResponse::error('INVALID_TEAM', 'Die Team-ID ist ungültig.', 400);
+        $database = Database::connect();
+        $teamService = new TeamService($database);
+        if (!$teamService->hasRole((int) $user['id'], $teamId, 'team_lead')) {
+            JsonResponse::error('FORBIDDEN', 'Nur die Teamleitung darf Demo-Dienste zuordnen.', 403);
+        }
+        try {
+            $result = (new ShiftService($database))->assignLegacyShifts($teamId, (int) $user['id']);
+        } catch (RuntimeException $exception) {
+            JsonResponse::error('LEGACY_ASSIGNMENT_FAILED', $exception->getMessage(), 422);
+        }
+        JsonResponse::send(['success' => true] + $result);
+    }
+
     // Das Löschen ist ebenfalls auf Teamleitungen und das eigene Team begrenzt.
     if ($method === 'POST' && $path === '/api/v1/team/shifts/delete') {
         $user = requireAuthenticatedUser();
