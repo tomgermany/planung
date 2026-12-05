@@ -273,11 +273,18 @@ final class TeamService
         if (!preg_match('/^#[0-9A-Fa-f]{6}$/', $color)) {
             throw new RuntimeException('Bitte eine gültige sechsstellige HTML-Farbe auswählen.');
         }
-        $update = $this->database->prepare(
-            'UPDATE team_memberships SET calendar_color = :color WHERE team_id = :team_id AND user_id = :user_id'
-        );
-        $update->execute(['color' => strtoupper($color), 'team_id' => $teamId, 'user_id' => $memberId]);
-        $this->writeMemberAudit($teamId, $actorUserId, $member, 'team_member.color_changed', ['calendar_color' => strtoupper($color)]);
+        $this->database->beginTransaction();
+        try {
+            $update = $this->database->prepare(
+                'UPDATE team_memberships SET calendar_color = :color WHERE team_id = :team_id AND user_id = :user_id'
+            );
+            $update->execute(['color' => strtoupper($color), 'team_id' => $teamId, 'user_id' => $memberId]);
+            $this->writeMemberAudit($teamId, $actorUserId, $member, 'team_member.color_changed', ['calendar_color' => strtoupper($color)]);
+            $this->database->commit();
+        } catch (\\Throwable $exception) {
+            if ($this->database->inTransaction()) $this->database->rollBack();
+            throw $exception;
+        }
     }
 
     /**
