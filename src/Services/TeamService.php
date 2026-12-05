@@ -139,8 +139,8 @@ final class TeamService
 
         try {
             $userStatement = $this->database->prepare(
-                'INSERT INTO users (email, password_hash, display_name)
-                 VALUES (:email, :password_hash, :display_name)'
+                'INSERT INTO users (email, password_hash, display_name, must_change_password)
+                 VALUES (:email, :password_hash, :display_name, 1)'
             );
             $userStatement->execute([
                 'email' => $email,
