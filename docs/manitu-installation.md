@@ -117,11 +117,12 @@ Das CLI-Skript bin/create-first-team.php bleibt als alternative Möglichkeit fü
 4. Lege bei Bedarf ein Testkonto an und prüfe dessen Passwortänderung.
 5. Verwende zunächst ausschließlich Testkonten und synthetische Dienstplandaten.
 
+Die Mitarbeiterverwaltung unterstützt Aktivieren/Deaktivieren, Passwort-Reset mit erzwungener Änderung beim nächsten Login, individuelle Kalenderfarben und endgültiges Löschen. Bereits vorhandene, noch nicht zugeordnete Demo-Dienste werden beim ersten Login der Teamleitung nach der Migration einmalig und möglichst gleichmäßig auf aktive Konten verteilt. Bei einer endgültigen Kontolöschung bleiben Audit-Einträge mit den gespeicherten Personen-Schnappschüssen erhalten.
+
 ## 8. Wichtige Grenzen dieses Stands
 
 Der Manitu-Upload macht aus dem Working Model keine produktive Dienstplananwendung. Insbesondere fehlen weiterhin:
 
-- zentrale Speicherung der Dienstart-Vorlagen und monatlichen Sollstunden;
 - zentrale Speicherung der Dienstart-Vorlagen und monatlichen Sollstunden;
 - vollständige serverseitige Berechtigungsprüfung für alle weiteren fachlichen Aktionen;
 - Rate-Limiting und ein sicherer, automatisierter Passwort-Reset-Versand;
