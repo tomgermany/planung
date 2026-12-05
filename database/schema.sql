@@ -1,6 +1,6 @@
 -- MySQL 8.0+ / kompatibles MariaDB
--- Dieses Schema enthält zunächst nur Konto- und Berechtigungsdaten.
--- Fachliche Dienstplandaten werden erst nach Umsetzung der Verschlüsselung ergänzt.
+-- Das Schema enthält Konten, Teammitgliedschaften, Audit-Ereignisse und teambezogene Dienstzeiten.
+-- Dienstzeiten werden derzeit serverseitig verarbeitet; clientseitige Verschlüsselung ist noch offen.
 
 CREATE TABLE teams (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
@@ -46,8 +46,8 @@ CREATE TABLE user_roles (
         ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Audit-Ereignisse werden später erweitert und zusätzlich unabhängig gesichert.
--- In dieser frühen Stufe keine fachlichen Klartexte oder Geheimnisse protokollieren.
+-- Audit-Ereignisse enthalten Identitäts-Schnappschüsse, damit sie Kontolöschungen überstehen.
+-- Eine unabhängige, manipulationsgeschützte Sicherung ist noch separat umzusetzen.
 CREATE TABLE audit_events (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
     team_id BIGINT UNSIGNED NULL,
