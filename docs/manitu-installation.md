@@ -58,8 +58,9 @@ Falls das Paket keinen frei konfigurierbaren DocumentRoot erlaubt, kann die Repo
 
 1. `database/migrations/001_create_shifts.sql` – ergänzt die Tabelle `shifts`.
 2. `database/migrations/002_link_shifts_to_users.sql` – ergänzt die Verknüpfung eines Dienstes mit einem echten Benutzerkonto.
+3. `database/migrations/003_team_member_management.sql` – ergänzt Aktivierungsstatus, Passwortwechselpflicht, Kalenderfarben und Audit-Schnappschüsse; erhält Audit-Einträge auch nach Kontolöschung.
 
-Bei einer vollständig neuen Datenbank sind beide Strukturen bereits in `database/schema.sql` enthalten. Die zweite Migration verändert vorhandene Dienste nicht: bisherige Demo-Einträge bleiben zunächst unverknüpft. Neue Dienste werden dagegen einem tatsächlichen Teamkonto zugeordnet.
+Bei einer vollständig neuen Datenbank sind beide Strukturen bereits in `database/schema.sql` enthalten. Die zweite Migration verändert vorhandene Dienste nicht: bisherige Demo-Einträge bleiben zunächst unverknüpft. Neue Dienste werden dagegen einem tatsächlichen Teamkonto zugeordnet. Die dritte Migration ist Voraussetzung für die neue Mitarbeiterverwaltung. Sie vergibt außerdem unterschiedliche Startfarben für bestehende Mitglieder.
 
 Manitu stellt phpMyAdmin unter https://phpmyadmin.manitu.de/ bereit.
 
@@ -120,10 +121,10 @@ Das CLI-Skript bin/create-first-team.php bleibt als alternative Möglichkeit fü
 
 Der Manitu-Upload macht aus dem Working Model keine produktive Dienstplananwendung. Insbesondere fehlen weiterhin:
 
-- manuelle Zuordnung bereits vorhandener Demo-Dienste zu den tatsächlichen Mitarbeiterkonten;
+- zentrale Speicherung der Dienstart-Vorlagen und monatlichen Sollstunden;
 - zentrale Speicherung der Dienstart-Vorlagen und monatlichen Sollstunden;
 - vollständige serverseitige Berechtigungsprüfung für alle weiteren fachlichen Aktionen;
-- Rate-Limiting und ein vollständiger Passwort-Reset-Prozess;
+- Rate-Limiting und ein sicherer, automatisierter Passwort-Reset-Versand;
 - die vorgesehene clientseitige Verschlüsselung mit tragfähiger Schlüsselverwaltung (Dienstzeiten werden derzeit serverseitig im Klartext verarbeitet);
 - manipulationsgeschützte und unabhängig gesicherte Audit-Protokolle;
 - ein vollständiger Sicherheits- und Wiederherstellungstest.
