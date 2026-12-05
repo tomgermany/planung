@@ -26,6 +26,7 @@ let currentMonth = new Date();
 currentMonth.setDate(1);
 let state = { shifts: [] };
 let activeTeamId = null;
+let canManageShifts = false;
 let monthlyHoursHistory = loadMonthlyHoursHistory();
 
 /**
@@ -385,7 +386,7 @@ function renderCalendarShift(shift, date) {
         <div class="calendar-shift-time">${timeLabel(visibleStart)}–${timeLabel(visibleEnd)}${continues ? ' <span class="shift-next-day">Fortsetzung</span>' : ''}</div>
         <div class="calendar-shift-name">${shift.typeCode ? `<strong>${escapeHtml(shift.typeCode)}</strong> · ` : ''}${escapeHtml(getEmployeeName(shift.employeeId))}</div>
         ${note}
-        <button class="calendar-delete" type="button" data-delete-id="${escapeHtml(shift.id)}" aria-label="Dienst von ${escapeHtml(getEmployeeName(shift.employeeId))} löschen">Löschen</button>
+        ${canManageShifts ? `<button class="calendar-delete" type="button" data-delete-id="${escapeHtml(shift.id)}" aria-label="Dienst von ${escapeHtml(getEmployeeName(shift.employeeId))} löschen">Löschen</button>` : ''}
         <span class="calendar-shift-duration">${formatHours(duration)}</span>
     </div>`;
 }
@@ -927,6 +928,7 @@ async function initializeApplication(user) {
     const leadTeam = user?.teams?.find((team) => team.roles.includes('team_lead'));
     const activeTeam = leadTeam ?? user?.teams?.[0] ?? null;
     activeTeamId = activeTeam ? Number(activeTeam.id) : null;
+    canManageShifts = Boolean(leadTeam);
     document.querySelector('#shift-entry-panel').hidden = !leadTeam;
     if (leadTeam) {
         document.querySelector('#team-admin-panel').hidden = false;
