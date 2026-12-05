@@ -1,6 +1,6 @@
 -- Verknüpft neue Dienste mit echten Benutzerkonten.
--- Bestehende Demo-Dienste bleiben unverändert und behalten employee_user_id = NULL.
--- Die Zuordnung alter Demo-Einträge muss später bewusst durch die Teamleitung erfolgen.
+-- Bestehende Demo-Dienste bleiben zunächst unverändert und behalten employee_user_id = NULL.
+-- Die Anwendung ordnet sie nach Migration 003 beim ersten Login der Teamleitung automatisch zu.
 
 ALTER TABLE shifts
     ADD COLUMN employee_user_id BIGINT UNSIGNED NULL AFTER employee_id,
