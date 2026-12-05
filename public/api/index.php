@@ -48,7 +48,7 @@ function readJsonBody(): array
  *
  * @return array<string, mixed> Angemeldete Benutzerinformationen.
  */
-function requireAuthenticatedUser(): array
+function requireAuthenticatedUser(bool $allowPasswordChange = false): array
 {
     $user = $_SESSION['user'] ?? null;
     if (!is_array($user) || !isset($user['id'])) {
@@ -60,9 +60,18 @@ function requireAuthenticatedUser(): array
     $database = Database::connect();
     $activeCheck = $database->prepare('SELECT is_active FROM users WHERE id = :id LIMIT 1');
     $activeCheck->execute(['id' => (int) $user['id']]);
-    if ((int) $activeCheck->fetchColumn() !== 1) {
+    $activeStatus = $activeCheck->fetchColumn();
+    if ((int) $activeStatus !== 1) {
         SessionManager::destroy();
         JsonResponse::error('ACCOUNT_DISABLED', 'Dieses Benutzerkonto wurde deaktiviert.', 401);
+    }
+
+    if (!$allowPasswordChange) {
+        $passwordCheck = $database->prepare('SELECT must_change_password FROM users WHERE id = :id LIMIT 1');
+        $passwordCheck->execute(['id' => (int) $user['id']]);
+        if ((int) $passwordCheck->fetchColumn() === 1) {
+            JsonResponse::error('PASSWORD_CHANGE_REQUIRED', 'Bitte lege zuerst ein neues persönliches Passwort fest.', 403);
+        }
     }
 
     return $user;
@@ -116,19 +125,22 @@ function handleApiRequest(): never
     }
 
     if ($method === 'GET' && $path === '/api/v1/auth/me') {
-        $user = requireAuthenticatedUser();
+        $user = requireAuthenticatedUser(true);
+        $passwordCheck = Database::connect()->prepare('SELECT must_change_password FROM users WHERE id = :id');
+        $passwordCheck->execute(['id' => (int) $user['id']]);
+        $user['must_change_password'] = (bool) $passwordCheck->fetchColumn();
         JsonResponse::send(['success' => true, 'user' => $user]);
     }
 
     if ($method === 'POST' && $path === '/api/v1/auth/logout') {
-        requireAuthenticatedUser();
+        requireAuthenticatedUser(true);
         SessionManager::destroy();
         JsonResponse::send(['success' => true]);
     }
 
 
     if ($method === 'POST' && $path === '/api/v1/auth/update-profile') {
-        $user = requireAuthenticatedUser();
+        $user = requireAuthenticatedUser(true);
         $input = readJsonBody();
         $currentPassword = isset($input['current_password']) && is_string($input['current_password'])
             ? $input['current_password'] : '';
@@ -154,6 +166,9 @@ function handleApiRequest(): never
         // Die Sitzung erhält die neuen Kontodaten; ein Passwortwechsel erneuert zusätzlich die Sitzungskennung.
         $_SESSION['user']['email'] = $profile['email'];
         $_SESSION['user']['display_name'] = $profile['display_name'];
+        if ($newPassword !== null && $newPassword !== '') {
+            $_SESSION['user']['must_change_password'] = false;
+        }
         SessionManager::regenerate();
         $csrfToken = CsrfProtection::rotateToken();
         JsonResponse::send(['success' => true, 'user' => $_SESSION['user'], 'csrf_token' => $csrfToken]);
