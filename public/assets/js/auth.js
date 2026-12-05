@@ -327,3 +327,18 @@ export async function deleteTeamShift(teamId, shiftId) {
         body: { team_id: teamId, shift_id: shiftId }
     });
 }
+
+
+/**
+ * Übernimmt bisherige lokale Browserdienste einmalig in die zentrale Teamdatenbank.
+ *
+ * @param {number} teamId ID des Teams.
+ * @param {Array<object>} shifts Bisher lokal gespeicherte Dienste.
+ * @returns {Promise<{imported:number,skipped:number}>} Importstatistik.
+ */
+export async function importLegacyTeamShifts(teamId, shifts) {
+    return apiRequest('team/shifts/import', {
+        method: 'POST',
+        body: { team_id: teamId, shifts }
+    });
+}
