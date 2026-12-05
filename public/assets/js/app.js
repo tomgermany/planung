@@ -1,5 +1,5 @@
-import { createTeamMember, fetchTeamMembers, fetchTeamShifts, createTeamShift, deleteTeamShift, importLegacyTeamShifts, initializeAuth } from './auth.js?v=20261205-2';
-import { calculateDayCoverage, calculateShiftDuration, compareShifts, isValidDateKey, shiftsOverlap, toDateKey, createShiftInterval } from './domain.js?v=20261205-2';
+import { createTeamMember, fetchTeamMembers, fetchTeamShifts, createTeamShift, deleteTeamShift, importLegacyTeamShifts, manageTeamMember, assignLegacyTeamShifts, initializeAuth } from './auth.js?v=20261205-3';
+import { calculateDayCoverage, calculateShiftDuration, compareShifts, isValidDateKey, shiftsOverlap, toDateKey, createShiftInterval } from './domain.js?v=20261205-3';
 
 const STORAGE_KEY = 'dienstplanung-prototyp-v1';
 const SHIFT_TYPES_KEY = 'dienstplanung-schichtarten-v1';
@@ -390,7 +390,7 @@ function renderCalendarShift(shift, date) {
     const isOwnShift = currentUserId !== null && String(shift.employeeId) === String(currentUserId);
     const ownClass = isOwnShift ? ' calendar-shift-own' : '';
     const employeeName = getEmployeeName(shift.employeeId, shift);
-    return `<div class="calendar-shift${ownClass}"${isOwnShift ? ' aria-label="Dein Dienst"' : ''}>
+    return `<div class="calendar-shift${ownClass}" style="--employee-color:${escapeHtml(shift.employeeColor || '#3971B9')}"${isOwnShift ? ' aria-label="Dein Dienst"' : ''}>
         <div class="calendar-shift-time">${timeLabel(visibleStart)}–${timeLabel(visibleEnd)}${continues ? ' <span class="shift-next-day">Fortsetzung</span>' : ''}</div>
         <div class="calendar-shift-name">${shift.typeCode ? `<strong>${escapeHtml(shift.typeCode)}</strong> · ` : ''}${escapeHtml(employeeName)}${isOwnShift ? ' <strong class="own-shift-label">· Dein Dienst</strong>' : ''}</div>
         ${note}
@@ -872,10 +872,86 @@ function renderShiftEmployeeOptions() {
 function renderTeamMembers(members) {
     document.querySelector('#team-members-body').innerHTML = members.map((member) => {
         const roles = member.roles.map((role) => role === 'team_lead' ? 'Teamleitung' : 'Mitarbeiter').join(', ');
-        return `<tr><td>${escapeHtml(member.display_name)}</td><td>${escapeHtml(member.email)}</td>
-            <td>${escapeHtml(roles)}</td><td>${member.is_active ? 'Aktiv' : 'Deaktiviert'}</td></tr>`;
+        const activeAction = member.is_active ? 'deactivate' : 'activate';
+        const activeLabel = member.is_active ? 'Deaktivieren' : 'Aktivieren';
+        return `<tr>
+            <td>${escapeHtml(member.display_name)}</td>
+            <td>${escapeHtml(member.email)}</td>
+            <td>${escapeHtml(roles)}</td>
+            <td>${member.is_active ? 'Aktiv' : 'Deaktiviert'}</td>
+            <td class="member-actions">
+                <input type="color" value="${escapeHtml(member.calendar_color || '#3971B9')}"
+                    data-member-color="${member.id}" aria-label="Kalenderfarbe für ${escapeHtml(member.display_name)}">
+                <button class="button secondary small" type="button" data-member-action="${activeAction}" data-member-id="${member.id}">${activeLabel}</button>
+                <button class="button secondary small" type="button" data-member-action="reset_password" data-member-id="${member.id}">Passwort</button>
+                <button class="button danger small" type="button" data-member-action="delete" data-member-id="${member.id}">Löschen</button>
+            </td>
+        </tr>`;
     }).join('');
 }
+
+
+/**
+ * Verarbeitet Aktivieren, Deaktivieren, Passwort-Reset und endgültiges Löschen.
+ * Kritische Aktionen werden vor dem API-Aufruf ausdrücklich bestätigt.
+ */
+async function handleTeamMemberAdminClick(event) {
+    const button = event.target.closest('[data-member-action]');
+    if (!button || !activeTeamId) return;
+    const memberId = Number(button.dataset.memberId);
+    const action = button.dataset.memberAction;
+    let extra = {};
+
+    if (action === 'delete') {
+        if (!window.confirm('Dieses Konto und alle zugeordneten Dienste werden endgültig gelöscht. Audit-Einträge bleiben erhalten. Fortfahren?')) return;
+    } else if (action === 'deactivate') {
+        if (!window.confirm('Die Anmeldung dieses Mitarbeiters wird gesperrt. Bestehende Dienste bleiben erhalten. Fortfahren?')) return;
+    } else if (action === 'reset_password') {
+        const temporaryPassword = window.prompt('Temporäres Passwort (mindestens 14 Zeichen). Der Mitarbeiter muss es beim nächsten Login ändern:');
+        if (temporaryPassword === null) return;
+        if (temporaryPassword.length < 14 || temporaryPassword.length > 1024) {
+            document.querySelector('#team-member-message').textContent = 'Das temporäre Passwort muss mindestens 14 Zeichen lang sein.';
+            document.querySelector('#team-member-message').classList.add('error');
+            return;
+        }
+        extra = { temporary_password: temporaryPassword };
+    }
+
+    button.disabled = true;
+    try {
+        await manageTeamMember(activeTeamId, memberId, action, extra);
+        document.querySelector('#team-member-message').textContent =
+            action === 'delete' ? 'Mitarbeiterkonto und zugehörige Dienste wurden gelöscht. Audit-Einträge bleiben erhalten.'
+                : action === 'reset_password' ? 'Passwort wurde zurückgesetzt. Beim nächsten Login muss ein neues Passwort festgelegt werden.'
+                    : action === 'deactivate' ? 'Mitarbeiter wurde deaktiviert.' : 'Mitarbeiter wurde aktiviert.';
+        document.querySelector('#team-member-message').classList.remove('error');
+        await loadTeamMembers(activeTeamId);
+    } catch (error) {
+        const message = document.querySelector('#team-member-message');
+        message.textContent = error.message;
+        message.classList.add('error');
+        button.disabled = false;
+    }
+}
+
+/** Speichert eine geänderte Kalenderfarbe zentral für das Team. */
+async function handleMemberColorChange(event) {
+    const input = event.target.closest('[data-member-color]');
+    if (!input || !activeTeamId) return;
+    input.disabled = true;
+    try {
+        await manageTeamMember(activeTeamId, Number(input.dataset.memberColor), 'set_color', { color: input.value });
+        document.querySelector('#team-member-message').textContent = 'Kalenderfarbe wurde gespeichert.';
+        document.querySelector('#team-member-message').classList.remove('error');
+    } catch (error) {
+        const message = document.querySelector('#team-member-message');
+        message.textContent = error.message;
+        message.classList.add('error');
+    } finally {
+        input.disabled = false;
+    }
+}
+
 
 /**
  * Lädt die Teammitglieder vom Backend und zeigt Fehler in der Verwaltungsansicht.
@@ -978,10 +1054,23 @@ async function initializeApplication(user) {
         document.querySelector('#team-admin-panel').hidden = false;
         document.querySelector('#shift-type-admin-panel').hidden = false;
         document.querySelector('#employee-hours-admin-panel').hidden = false;
+        document.querySelector('#team-members-body').addEventListener('click', handleTeamMemberAdminClick);
+        document.querySelector('#team-members-body').addEventListener('change', handleMemberColorChange);
         document.querySelector('#team-member-form').addEventListener('submit', (event) => {
             handleTeamMemberSubmit(event, leadTeam.id);
         });
         await loadTeamMembers(leadTeam.id);
+        // Bereits vorhandene Demo-Dienste werden genau einmal auf aktive Konten verteilt.
+        const assignmentFlag = `dienstplanung-legacy-assigned-v1-team-${leadTeam.id}`;
+        if (!localStorage.getItem(assignmentFlag)) {
+            const assignment = await assignLegacyTeamShifts(leadTeam.id);
+            localStorage.setItem(assignmentFlag, '1');
+            if (assignment.assigned || assignment.skipped) {
+                document.querySelector('#team-member-message').textContent =
+                    `Demo-Dienste zugeordnet: ${assignment.assigned}; nicht zuordenbar: ${assignment.skipped}.`;
+            }
+            await loadTeamMembers(leadTeam.id);
+        }
     }
 
     if (!activeTeamId) {
