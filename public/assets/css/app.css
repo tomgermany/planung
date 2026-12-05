@@ -37,3 +37,10 @@ form{display:flex;flex-direction:column}label{font-size:.84rem;font-weight:650;m
 /* Verwaltung der zeitlich gültigen monatlichen Sollstunden */
 #monthly-hours-form{max-width:560px}
 #monthly-hours-history-body td{white-space:normal}
+
+
+/* Eigene Dienste des angemeldeten Mitarbeiters werden im Kalender rot hervorgehoben. */
+.calendar-shift-own{border-left-color:#c73535;background:#fff0f0;box-shadow:inset 0 0 0 1px rgba(199,53,53,.12)}
+.calendar-shift-own .calendar-shift-time{color:#a32222}
+.calendar-shift-own .calendar-shift-name{color:#742323}
+.calendar-shift-own .own-shift-label{color:#a32222;font-size:.66rem}
