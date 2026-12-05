@@ -63,11 +63,13 @@ CREATE TABLE audit_events (
 
 
 -- Teambezogene Dienstzeiten für den gemeinsamen Dienstplan.
--- Die Mitarbeiterkennungen bleiben in dieser ersten Stufe die bisherigen Demo-Schlüssel.
+-- Neue Dienste werden über employee_user_id echten Benutzerkonten zugeordnet.
+-- employee_id bleibt als Legacy-Feld für bereits vorhandene Demodienste erhalten.
 CREATE TABLE shifts (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
     team_id BIGINT UNSIGNED NOT NULL,
     employee_id VARCHAR(40) NOT NULL,
+    employee_user_id BIGINT UNSIGNED NULL,
     date_value DATE NOT NULL,
     start_time TIME NOT NULL,
     end_time TIME NOT NULL,
@@ -80,6 +82,8 @@ CREATE TABLE shifts (
     PRIMARY KEY (id),
     KEY idx_shifts_team_date (team_id, date_value, start_time),
     KEY idx_shifts_employee_date (team_id, employee_id, date_value),
+    KEY idx_shifts_user_date (team_id, employee_user_id, date_value),
+    CONSTRAINT fk_shifts_employee_user FOREIGN KEY (employee_user_id) REFERENCES users (id),
     CONSTRAINT fk_shifts_team FOREIGN KEY (team_id) REFERENCES teams (id),
     CONSTRAINT fk_shifts_creator FOREIGN KEY (created_by) REFERENCES users (id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
