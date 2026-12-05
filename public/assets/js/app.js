@@ -1,5 +1,5 @@
-import { createTeamMember, fetchTeamMembers, fetchTeamShifts, createTeamShift, deleteTeamShift, importLegacyTeamShifts, initializeAuth } from './auth.js';
-import { calculateDayCoverage, calculateShiftDuration, compareShifts, isValidDateKey, shiftsOverlap, toDateKey, createShiftInterval } from './domain.js';
+import { createTeamMember, fetchTeamMembers, fetchTeamShifts, createTeamShift, deleteTeamShift, importLegacyTeamShifts, initializeAuth } from './auth.js?v=20261205-1';
+import { calculateDayCoverage, calculateShiftDuration, compareShifts, isValidDateKey, shiftsOverlap, toDateKey, createShiftInterval } from './domain.js?v=20261205-1';
 
 const STORAGE_KEY = 'dienstplanung-prototyp-v1';
 const SHIFT_TYPES_KEY = 'dienstplanung-schichtarten-v1';
