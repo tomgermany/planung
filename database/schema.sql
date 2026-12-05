@@ -63,8 +63,8 @@ CREATE TABLE audit_events (
     metadata_json JSON NULL,
     PRIMARY KEY (id),
     KEY idx_audit_team_time (team_id, occurred_at),
-    CONSTRAINT fk_audit_team FOREIGN KEY (team_id) REFERENCES teams (id),
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    CONSTRAINT fk_audit_team FOREIGN KEY (team_id) REFERENCES teams (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 
 -- Teambezogene Dienstzeiten für den gemeinsamen Dienstplan.
