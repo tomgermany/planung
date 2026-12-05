@@ -32,7 +32,7 @@ Enthalten sind:
 - Monatsstundenübersicht je Mitarbeiter mit Wochenarbeitszeit und Soll-Richtwert;
 - automatisierte JavaScript-Tests und PHP-/JavaScript-Syntaxprüfungen in GitHub Actions.
 
-**Wichtig:** Die Konten und Rollen werden in MySQL gespeichert. Die Dienstplandaten der Demo bleiben dagegen synthetische Beispieldaten in localStorage des jeweiligen Browsers. Sie werden noch nicht zwischen Benutzern synchronisiert und sind nicht clientseitig verschlüsselt. Das Working Model ist daher ausdrücklich nicht für echte Mitarbeiter- oder Dienstplandaten freigegeben.
+**Wichtig:** Konten, Rollen und Dienstzeiten werden teambezogen in MySQL gespeichert. Die bisherigen Demo-Mitarbeiterkennungen, Dienstart-Vorlagen und monatlichen Sollstunden-Einstellungen sind in dieser Ausbaustufe noch nicht mit den echten Mitarbeiterkonten bzw. einer zentralen Datenhaltung verknüpft. Die Dienstzeiten werden serverseitig verarbeitet und sind noch nicht clientseitig verschlüsselt. Das Working Model ist daher ausdrücklich nicht für echte Mitarbeiter- oder Dienstplandaten freigegeben.
 
 Der Sollwert in der Demo ist ein rechnerischer Richtwert auf Basis von Wochenstunden × 52 / 12. Feiertage, individuelle Vertragsregeln, Urlaub und arbeitsrechtliche Sonderfälle werden noch nicht berücksichtigt.
 
