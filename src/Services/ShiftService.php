@@ -39,10 +39,11 @@ final class ShiftService
 
         $statement = $this->database->prepare(
             'SELECT s.id, s.date_value, s.employee_id, s.employee_user_id,
-                    u.display_name AS employee_name,
+                    u.display_name AS employee_name, tm.calendar_color AS employee_color,
                     s.start_time, s.end_time, s.type_code, s.type_name, s.note
              FROM shifts s
              LEFT JOIN users u ON u.id = s.employee_user_id
+             LEFT JOIN team_memberships tm ON tm.user_id = s.employee_user_id AND tm.team_id = s.team_id
              WHERE s.team_id = :team_id
                AND s.date_value BETWEEN :from_date AND :until_date
              ORDER BY s.date_value, s.start_time, s.id'
@@ -62,6 +63,7 @@ final class ShiftService
             'employeeName' => $row['employee_name'] !== null
                 ? (string) $row['employee_name']
                 : '',
+            'employeeColor' => $row['employee_color'] !== null ? (string) $row['employee_color'] : '#3971B9',
             'start' => substr((string) $row['start_time'], 0, 5),
             'end' => substr((string) $row['end_time'], 0, 5),
             'typeCode' => (string) ($row['type_code'] ?? ''),
@@ -298,4 +300,116 @@ final class ShiftService
             throw $exception;
         }
     }
+
+    /**
+     * Ordnet bisherige Demo-Dienste gleichmäßig aktiven Teamkonten zu.
+     * Die Zuordnung wird nur für Einträge ohne employee_user_id vorgenommen.
+     *
+     * @return array{assigned:int,skipped:int} Anzahl zugeordneter und nicht zuordenbarer Dienste.
+     */
+    public function assignLegacyShifts(int $teamId, int $actorUserId): array
+    {
+        $membersQuery = $this->database->prepare(
+            'SELECT u.id FROM team_memberships tm
+             INNER JOIN users u ON u.id = tm.user_id
+             WHERE tm.team_id = :team_id AND tm.is_active = 1 AND u.is_active = 1
+             ORDER BY u.id'
+        );
+        $membersQuery->execute(['team_id' => $teamId]);
+        $members = array_map('intval', $membersQuery->fetchAll(PDO::FETCH_COLUMN));
+        if (!$members) throw new RuntimeException('Es gibt keine aktiven Mitarbeiter für die Zuordnung.');
+
+        $legacyQuery = $this->database->prepare(
+            'SELECT id, date_value, start_time, end_time
+             FROM shifts
+             WHERE team_id = :team_id AND employee_user_id IS NULL
+             ORDER BY date_value, start_time, id'
+        );
+        $legacyQuery->execute(['team_id' => $teamId]);
+        $legacyShifts = $legacyQuery->fetchAll();
+
+        $assigned = 0;
+        $skipped = 0;
+        $load = array_fill_keys($members, 0);
+        $this->database->beginTransaction();
+        try {
+            $update = $this->database->prepare(
+                'UPDATE shifts SET employee_user_id = :user_id, employee_id = :legacy_id
+                 WHERE id = :shift_id AND team_id = :team_id AND employee_user_id IS NULL'
+            );
+            foreach ($legacyShifts as $shift) {
+                // Bevorzugt wird jeweils das Konto mit der bisher geringsten Anzahl an Demo-Diensten.
+                asort($load, SORT_NUMERIC);
+                $chosen = null;
+                foreach (array_keys($load) as $candidate) {
+                    $overlap = $this->database->prepare(
+                        'SELECT id FROM shifts
+                         WHERE team_id = :team_id AND employee_user_id = :user_id
+                           AND date_value BETWEEN :from_date AND :to_date'
+                    );
+                    $date = (string) $shift['date_value'];
+                    $overlap->execute([
+                        'team_id' => $teamId,
+                        'user_id' => $candidate,
+                        'from_date' => (new DateTimeImmutable($date))->modify('-1 day')->format('Y-m-d'),
+                        'to_date' => (new DateTimeImmutable($date))->modify('+1 day')->format('Y-m-d'),
+                    ]);
+                    $conflict = false;
+                    $newStart = new DateTimeImmutable($date . ' ' . $shift['start_time']);
+                    $newEnd = new DateTimeImmutable($date . ' ' . $shift['end_time']);
+                    if ($newEnd <= $newStart) $newEnd = $newEnd->modify('+1 day');
+                    foreach ($overlap->fetchAll() as $existing) {
+                        $existingQuery = $this->database->prepare(
+                            'SELECT date_value, start_time, end_time FROM shifts WHERE id = :id'
+                        );
+                        $existingQuery->execute(['id' => $existing['id']]);
+                        $row = $existingQuery->fetch();
+                        if (!$row) continue;
+                        $oldStart = new DateTimeImmutable($row['date_value'] . ' ' . $row['start_time']);
+                        $oldEnd = new DateTimeImmutable($row['date_value'] . ' ' . $row['end_time']);
+                        if ($oldEnd <= $oldStart) $oldEnd = $oldEnd->modify('+1 day');
+                        if ($newStart < $oldEnd && $newEnd > $oldStart) { $conflict = true; break; }
+                    }
+                    if (!$conflict) { $chosen = (int) $candidate; break; }
+                }
+                if ($chosen === null) { $skipped++; continue; }
+                $update->execute([
+                    'user_id' => $chosen,
+                    'legacy_id' => 'user-' . $chosen,
+                    'shift_id' => (int) $shift['id'],
+                    'team_id' => $teamId,
+                ]);
+                if ($update->rowCount() === 1) {
+                    $assigned++;
+                    $load[$chosen]++;
+                } else {
+                    $skipped++;
+                }
+            }
+
+            $actorQuery = $this->database->prepare('SELECT display_name, email FROM users WHERE id = :id');
+            $actorQuery->execute(['id' => $actorUserId]);
+            $actor = $actorQuery->fetch() ?: ['display_name' => 'Unbekannt', 'email' => ''];
+            $audit = $this->database->prepare(
+                "INSERT INTO audit_events
+                    (team_id, actor_user_id, actor_display_name, actor_email, event_type, object_type, metadata_json)
+                 VALUES
+                    (:team_id, :actor_id, :actor_name, :actor_email, 'team_member.legacy_shifts_assigned', 'shift', :metadata)"
+            );
+            $audit->execute([
+                'team_id' => $teamId,
+                'actor_id' => $actorUserId,
+                'actor_name' => $actor['display_name'],
+                'actor_email' => $actor['email'],
+                'metadata' => json_encode(['assigned' => $assigned, 'skipped' => $skipped], JSON_THROW_ON_ERROR),
+            ]);
+            $this->database->commit();
+        } catch (\\Throwable $exception) {
+            if ($this->database->inTransaction()) $this->database->rollBack();
+            throw $exception;
+        }
+
+        return ['assigned' => $assigned, 'skipped' => $skipped];
+    }
+
 }
