@@ -1578,8 +1578,6 @@ function handleCalendarPrint(event) {
     document.body.classList.add('printing-calendar');
     window.addEventListener('afterprint', cleanup, { once: true });
     window.print();
-    // Fallback für Browser, die afterprint nicht zuverlässig auslösen.
-    window.setTimeout(cleanup, 60000);
 }
 
 /**
