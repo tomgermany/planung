@@ -26,8 +26,8 @@ function renderPrototypePage(): void
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="Interaktiver Prototyp einer teamweiten Dienstplanung">
 <title>Dienstplanung – Arbeitsmodell</title>
-<link rel="stylesheet" href="/assets/css/app.css?v=20261206-14">
-<script type="module" src="/assets/js/app.js?v=20261206-14"></script>
+<link rel="stylesheet" href="/assets/css/app.css?v=20261206-15">
+<script type="module" src="/assets/js/app.js?v=20261206-15"></script>
 </head>
 <body class="dashboard-page">
 <header class="topbar"><strong>Dienstplanung</strong><div class="topbar-account"><span id="current-user"></span><button id="password-toggle" class="button secondary" type="button" hidden>Kontoeinstellungen</button><a id="management-link" class="button secondary" href="/verwaltung.php" hidden>Verwaltung</a><a id="own-schedule-link" class="button secondary" href="/?view=own" hidden>Eigener Dienstplan</a><a id="team-lead-view-link" class="button secondary" href="/" hidden>Zur Teamleitungsansicht</a><button id="logout-button" class="button secondary" type="button" hidden>Abmelden</button></div></header>
@@ -65,7 +65,7 @@ function renderPrototypePage(): void
 </section>
 
 <section class="panel calendar-panel">
-<div class="panel-heading calendar-panel-heading"><div><h2>Geplante Dienste</h2><p id="calendar-description" class="muted">Monatskalender mit Diensten, Mitarbeitern und Uhrzeiten. Nachtdienste sind am Starttag eingetragen.</p></div><div class="plan-status-area"><span id="draft-status" class="status-pill" data-status="entwurf">Entwurf</span><div id="plan-status-admin" class="plan-status-admin" hidden><label for="plan-status-select">Monatsstatus ändern</label><select id="plan-status-select"><option value="entwurf">Entwurf</option><option value="bearbeitung">Bearbeitung</option><option value="fertig">Fertig</option></select><button id="plan-status-save" class="button primary small" type="button">Status übernehmen</button><p id="plan-status-message" class="form-message" role="status" aria-live="polite"></p></div></div><button class="button secondary small calendar-print-button" type="button" data-print-calendar="shift-calendar">Drucken</button></div>
+<div class="panel-heading calendar-panel-heading"><div><h2>Geplante Dienste</h2><p id="calendar-description" class="muted">Monatskalender mit Diensten, Mitarbeitern und Uhrzeiten. Nachtdienste sind am Starttag eingetragen.</p></div><div class="plan-status-area"><span id="draft-status" class="status-pill" data-status="entwurf">Entwurf</span><div id="plan-status-admin" class="plan-status-admin" hidden><label for="plan-status-select">Monatsstatus ändern</label><select id="plan-status-select"><option value="entwurf">Entwurf</option><option value="bearbeitung">Bearbeitung</option><option value="fertig">Fertig</option></select><button id="plan-status-save" class="button primary small" type="button">Status übernehmen</button><p id="plan-status-message" class="form-message" role="status" aria-live="polite"></p></div></div><button class="button secondary small calendar-print-button" type="button" data-print-calendar="shift-calendar">Drucken</button><button id="ical-export-button" class="button secondary small calendar-ical-button" type="button">iCal exportieren</button></div>
 <div id="shift-calendar" class="calendar-grid" aria-label="Kalender der geplanten Dienste"></div>
 </section>
 
