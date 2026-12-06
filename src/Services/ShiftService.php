@@ -21,6 +21,50 @@ final class ShiftService
     }
 
     /**
+     * Ein bereits fertiger Monat wird bei einer nachträglichen Dienständerung
+     * automatisch auf Bearbeitung zurückgesetzt und der Wechsel protokolliert.
+     */
+    private function resetFinishedMonthAfterChange(int $teamId, int $actorUserId, string $date): void
+    {
+        $month = substr($date, 0, 7);
+        $reset = $this->database->prepare(
+            "UPDATE monthly_plan_statuses
+             SET status = 'bearbeitung', updated_by = :actor_id
+             WHERE team_id = :team_id AND month_key = :month_key AND status = 'fertig'"
+        );
+        $reset->execute(['actor_id' => $actorUserId, 'team_id' => $teamId, 'month_key' => $month]);
+        if ($reset->rowCount() !== 1) {
+            return;
+        }
+
+        $actorQuery = $this->database->prepare(
+            'SELECT display_name, email FROM users WHERE id = :id LIMIT 1'
+        );
+        $actorQuery->execute(['id' => $actorUserId]);
+        $actor = $actorQuery->fetch(PDO::FETCH_ASSOC);
+        $audit = $this->database->prepare(
+            "INSERT INTO audit_events
+                (team_id, actor_user_id, actor_display_name, actor_email, event_type,
+                 object_type, object_id, metadata_json)
+             VALUES
+                (:team_id, :actor_id, :actor_name, :actor_email, 'month_plan.status_changed',
+                 'month_plan', :month_key, :metadata)"
+        );
+        $audit->execute([
+            'team_id' => $teamId,
+            'actor_id' => $actorUserId,
+            'actor_name' => $actor['display_name'] ?? 'Unbekannt',
+            'actor_email' => $actor['email'] ?? '',
+            'month_key' => $month,
+            'metadata' => json_encode([
+                'from' => 'fertig',
+                'to' => 'bearbeitung',
+                'reason' => 'shift_changed_after_completion',
+            ], JSON_THROW_ON_ERROR),
+        ]);
+    }
+
+    /**
      * Lädt alle Dienste eines Monats sowie den Vortag für über Mitternacht laufende Dienste.
      *
      * @param int $teamId Team-ID.
@@ -192,6 +236,7 @@ final class ShiftService
                 'date' => $date,
                 'employee_id' => $employeeId,
             ], $employeeUserId);
+            $this->resetFinishedMonthAfterChange($teamId, $actorUserId, $date);
             $this->database->commit();
         } catch (\Throwable $exception) {
             if ($this->database->inTransaction()) {
@@ -469,6 +514,11 @@ final class ShiftService
     {
         $this->database->beginTransaction();
         try {
+            $dateQuery = $this->database->prepare(
+                'SELECT date_value FROM shifts WHERE id = :id AND team_id = :team_id LIMIT 1'
+            );
+            $dateQuery->execute(['id' => $shiftId, 'team_id' => $teamId]);
+            $shiftDate = $dateQuery->fetchColumn();
             $delete = $this->database->prepare(
                 'DELETE FROM shifts WHERE id = :id AND team_id = :team_id'
             );
@@ -479,6 +529,9 @@ final class ShiftService
             }
 
             $this->writeShiftAudit($teamId, $actorUserId, 'shift.deleted', $shiftId);
+            if (is_string($shiftDate)) {
+                $this->resetFinishedMonthAfterChange($teamId, $actorUserId, $shiftDate);
+            }
             $this->database->commit();
             return true;
         } catch (\Throwable $exception) {
