@@ -97,8 +97,8 @@ function renderPrototypePage(): void
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="Interaktiver Prototyp einer teamweiten Dienstplanung">
 <title>Verwaltung – Dienstplanung</title>
-<link rel="stylesheet" href="/assets/css/app.css?v=20261206-10">
-<script type="module" src="/assets/js/app.js?v=20261206-10"></script>
+<link rel="stylesheet" href="/assets/css/app.css?v=20261206-11">
+<script type="module" src="/assets/js/app.js?v=20261206-11"></script>
 </head>
 <body class="admin-page">
 <header class="topbar"><strong>Dienstplanung</strong><div class="topbar-account"><span id="current-user"></span><button id="password-toggle" class="button secondary" type="button" hidden>Kontoeinstellungen</button><a id="dashboard-link" class="button secondary" href="/" hidden>Zur Dienstplanübersicht</a><button id="logout-button" class="button secondary" type="button" hidden>Abmelden</button></div></header>
@@ -153,6 +153,14 @@ function renderPrototypePage(): void
 <p id="free-requests-message" class="form-message" role="status" aria-live="polite"></p>
 </section>
 
+<section id="employee-shift-swaps-panel" class="panel shift-swap-panel" hidden>
+<div class="panel-heading"><div><h2>Deine Tauschangebote</h2><p class="muted">Eingehende Angebote kannst du annehmen oder ablehnen. Deine bisherigen Entscheidungen bleiben hier sichtbar.</p></div></div>
+<div class="table-wrap"><table><thead><tr><th>Angeboten von</th><th>Sein Dienst</th><th>Dein Dienst</th><th>Dein Gegendienst</th><th>Status</th><th>Aktionen</th></tr></thead><tbody id="employee-shift-swaps-body"></tbody></table></div>
+</section>
+<section id="team-shift-swaps-panel" class="panel shift-swap-panel" hidden>
+<div class="panel-heading"><div><h2>Angenommene Tausche – Umsetzung ausstehend</h2><p class="muted">Beide Mitarbeiter haben zugestimmt. Mit einem Klick werden die beiden Dienste im Dienstplan getauscht; eine Genehmigung durch die Teamleitung ist nicht erforderlich.</p></div></div>
+<div class="table-wrap"><table><thead><tr><th>Mitarbeiter A</th><th>Sein Dienst</th><th>Mitarbeiter B</th><th>Sein Dienst</th><th>Status</th><th>Aktion</th></tr></thead><tbody id="team-shift-swaps-body"></tbody></table></div>
+</section>
 <section id="shift-entry-panel" class="panel shift-entry-panel">
 <div class="panel-heading"><div><h2>Dienst eintragen</h2><p class="muted">Der Dienst wird zentral in der Teamdatenbank gespeichert und ist anschließend auf allen Geräten sichtbar.</p></div></div>
 <form id="shift-form" class="shift-form">
