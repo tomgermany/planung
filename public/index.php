@@ -26,8 +26,8 @@ function renderPrototypePage(): void
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="Interaktiver Prototyp einer teamweiten Dienstplanung">
 <title>Dienstplanung – Arbeitsmodell</title>
-<link rel="stylesheet" href="/assets/css/app.css?v=20261206-5">
-<script type="module" src="/assets/js/app.js?v=20261206-7"></script>
+<link rel="stylesheet" href="/assets/css/app.css?v=20261206-8">
+<script type="module" src="/assets/js/app.js?v=20261206-8"></script>
 </head>
 <body class="dashboard-page">
 <header class="topbar"><strong>Dienstplanung</strong><div class="topbar-account"><span id="current-user"></span><button id="password-toggle" class="button secondary" type="button" hidden>Kontoeinstellungen</button><a id="management-link" class="button secondary" href="/verwaltung.php" hidden>Verwaltung</a><button id="logout-button" class="button secondary" type="button" hidden>Abmelden</button></div></header>
@@ -75,6 +75,10 @@ function renderPrototypePage(): void
 <p id="free-requests-message" class="form-message" role="status" aria-live="polite"></p>
 </section>
 
+<section id="rejected-free-requests-panel" class="panel rejected-free-requests-panel" hidden>
+<div class="panel-heading"><div><h2>Deine abgelehnten Frei-Anträge</h2><p class="muted">Abgelehnte Anträge bleiben hier nachvollziehbar. Der betreffende Dienst bleibt im Kalender; du kannst erneut einen Antrag stellen.</p></div></div>
+<div class="table-wrap"><table><thead><tr><th>Diensttag</th><th>Uhrzeit</th><th>Dienstart</th><th>Entscheidung</th><th>Entschieden am</th></tr></thead><tbody id="rejected-free-requests-body"></tbody></table></div>
+</section>
 <section id="shift-entry-panel" class="panel shift-entry-panel">
 <div class="panel-heading"><div><h2>Dienst eintragen</h2><p class="muted">Der Dienst wird zentral in der Teamdatenbank gespeichert und ist anschließend auf allen Geräten sichtbar.</p></div></div>
 <form id="shift-form" class="shift-form">
