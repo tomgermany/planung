@@ -433,6 +433,38 @@ export async function decideFreeRequest(teamId, requestId, decision) {
     return payload.decision;
 }
 
+/** Lädt persönliche Tauschangebote bzw. die offene Umsetzungsliste der Teamleitung. */
+export async function fetchShiftSwaps(teamId) {
+    return apiRequest(`team/shift-swaps?team_id=${encodeURIComponent(teamId)}`);
+}
+
+/** Bietet einen eigenen Dienst zum Tausch gegen einen konkreten Dienst eines Kollegen an. */
+export async function createShiftSwap(teamId, offeredShiftId, recipientShiftId) {
+    const payload = await apiRequest('team/shift-swaps', {
+        method: 'POST',
+        body: { team_id: teamId, offered_shift_id: offeredShiftId, recipient_shift_id: recipientShiftId }
+    });
+    return payload.offer;
+}
+
+/** Empfänger nimmt ein Tauschangebot an oder lehnt es ab. */
+export async function respondShiftSwap(teamId, offerId, decision) {
+    const payload = await apiRequest('team/shift-swaps/respond', {
+        method: 'POST',
+        body: { team_id: teamId, offer_id: offerId, decision }
+    });
+    return payload.offer;
+}
+
+/** Teamleitung übernimmt einen von beiden Beschäftigten angenommenen Tausch in den Dienstplan. */
+export async function applyShiftSwap(teamId, offerId) {
+    const payload = await apiRequest('team/shift-swaps/apply', {
+        method: 'POST',
+        body: { team_id: teamId, offer_id: offerId }
+    });
+    return payload.offer;
+}
+
 /** Lädt den Freigabestatus eines einzelnen Teammonats. */
 export async function fetchMonthPlanStatus(teamId, month) {
     const payload = await apiRequest(
