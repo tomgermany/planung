@@ -40,6 +40,7 @@ let state = { shifts: [] };
 let activeTeamId = null;
 let canManageShifts = false;
 let canRequestShiftSwap = false;
+let isOwnScheduleView = false;
 let currentUserId = null;
 let teamMembers = [];
 let monthlyHoursHistory = loadMonthlyHoursHistory();
@@ -422,10 +423,10 @@ function renderCalendarShift(shift, date) {
     const colorClass = ` calendar-shift-color-${colorIndex >= 0 ? colorIndex + 1 : 1}`;
     const shiftClass = isOwnShift
         ? ' calendar-shift-own'
-        : (canManageShifts ? ` calendar-shift-colored${colorClass}` : ' calendar-shift-neutral');
+        : (canManageShifts && !isOwnScheduleView ? ` calendar-shift-colored${colorClass}` : ' calendar-shift-neutral');
     const alreadyRequested = requestedFreeShiftIds.has(String(shift.id));
     const lastRejection = rejectedFreeRequests.find((request) => String(request.shiftId) === String(shift.id));
-    const freeAction = isOwnShift && !canManageShifts
+    const freeAction = isOwnShift && (!canManageShifts || isOwnScheduleView)
         ? (alreadyRequested
             ? '<span class="free-request-submitted">Frei beantragt</span>'
             : `${lastRejection ? '<span class="free-request-rejected">Frei abgelehnt</span>' : ''}
@@ -437,7 +438,7 @@ function renderCalendarShift(shift, date) {
         ? '<button class="shift-swap-button" type="button" data-swap-offer-id="' + escapeHtml(shift.id) + '">Tausch anbieten</button>'
         : '';
     // Offene Frei-Anträge werden direkt am betroffenen Dienst im Teamleitungskalender markiert.
-    const hasOpenFreeRequest = canManageShifts && shift.date === date && openFreeRequests.some(
+    const hasOpenFreeRequest = canManageShifts && !isOwnScheduleView && shift.date === date && openFreeRequests.some(
         (request) => String(request.shiftId) === String(shift.id)
     );
     const requestMarker = hasOpenFreeRequest
@@ -450,7 +451,7 @@ function renderCalendarShift(shift, date) {
         ${note}
         ${freeAction}
         ${swapAction}
-        ${canManageShifts ? `<button class="calendar-delete" type="button" data-delete-id="${escapeHtml(shift.id)}" aria-label="Dienst von ${escapeHtml(getEmployeeName(shift.employeeId))} löschen">Löschen</button>` : ''}
+        ${canManageShifts && !isOwnScheduleView ? `<button class="calendar-delete" type="button" data-delete-id="${escapeHtml(shift.id)}" aria-label="Dienst von ${escapeHtml(getEmployeeName(shift.employeeId))} löschen">Löschen</button>` : ''}
         ${!['ND', 'ND-WE'].includes(shift.typeCode) ? `<span class="calendar-shift-duration">${formatHours(duration)}</span>` : ''}
     </div>`;
 }
@@ -1596,6 +1597,10 @@ async function initializeApplication(user) {
 
     document.querySelector('#shift-date').value = toDateKey(new Date());
 
+    // Teamleitungen können zwischen ihrer Verwaltungsansicht und der normalen Mitarbeiteransicht wechseln.
+    isOwnScheduleView = new URLSearchParams(window.location.search).get('view') === 'own';
+    document.body.classList.toggle('employee-view', isOwnScheduleView);
+
     // Für die erste Ausbaustufe wird das erste Team des Kontos als aktiver Dienstplan verwendet.
     // Teamleitungen dürfen Dienste pflegen; alle Teammitglieder können den Plan lesen.
     currentUserId = user?.id !== undefined && user?.id !== null ? String(user.id) : null;
@@ -1606,21 +1611,26 @@ async function initializeApplication(user) {
     canRequestShiftSwap = Boolean(activeTeam?.roles?.includes('employee'));
     // Der Verwaltungslink ist ausschließlich für Teamleitungen sichtbar.
     const managementLink = document.querySelector('#management-link');
-    if (managementLink) managementLink.hidden = !leadTeam;
+    if (managementLink) managementLink.hidden = !leadTeam || isOwnScheduleView;
+    const ownScheduleLink = document.querySelector('#own-schedule-link');
+    if (ownScheduleLink) ownScheduleLink.hidden = !leadTeam || isOwnScheduleView;
+    const teamLeadViewLink = document.querySelector('#team-lead-view-link');
+    if (teamLeadViewLink) teamLeadViewLink.hidden = !leadTeam || !isOwnScheduleView;
     // Auf der Verwaltungsseite führt der Rückweg immer zur Dienstplanübersicht.
     const dashboardLink = document.querySelector('#dashboard-link');
     if (dashboardLink) dashboardLink.hidden = false;
     // Der direkte Aufruf der Verwaltungsseite durch Mitarbeiter zeigt keinen Verwaltungsinhalt.
     const adminAccessDenied = document.querySelector('#admin-access-denied');
     if (adminAccessDenied && !leadTeam) adminAccessDenied.hidden = false;
-    document.querySelector('#shift-entry-panel').hidden = !leadTeam;
-    document.querySelector('#calendar-description').textContent =
-        'Monatsübersicht des gemeinsamen Team-Dienstplans. Eigene Dienste sind rot hervorgehoben.';
+    document.querySelector('#shift-entry-panel').hidden = !leadTeam || isOwnScheduleView;
+    document.querySelector('#calendar-description').textContent = isOwnScheduleView
+        ? 'Dein persönlicher Dienstplan. Eigene Dienste sind rot hervorgehoben; die übrigen Dienste werden neutral angezeigt.'
+        : 'Monatsübersicht des gemeinsamen Team-Dienstplans. Eigene Dienste sind rot hervorgehoben.';
 
     // Mitarbeiter erhalten eine bewusst reduzierte, reine Dienstplanansicht.
     // Kennzahlen, Besetzungsanalyse und interne Stunden-/Verwaltungsbereiche
     // bleiben Teamleitungen vorbehalten.
-    if (!leadTeam) {
+    if (!leadTeam || isOwnScheduleView) {
         document.querySelector('#summary-grid').hidden = true;
         document.querySelector('#management-heading-note').hidden = true;
         document.querySelector('#coverage-panel').hidden = true;
@@ -1630,11 +1640,11 @@ async function initializeApplication(user) {
     }
 
     if (leadTeam) {
-        document.querySelector('#plan-status-admin').hidden = false;
-        document.querySelector('#team-admin-panel').hidden = false;
-        document.querySelector('#shift-type-admin-panel').hidden = false;
-        document.querySelector('#employee-hours-admin-panel').hidden = false;
-        document.querySelector('#rotation-admin-panel').hidden = false;
+        document.querySelector('#plan-status-admin').hidden = isOwnScheduleView;
+        document.querySelector('#team-admin-panel').hidden = isOwnScheduleView;
+        document.querySelector('#shift-type-admin-panel').hidden = isOwnScheduleView;
+        document.querySelector('#employee-hours-admin-panel').hidden = isOwnScheduleView;
+        document.querySelector('#rotation-admin-panel').hidden = isOwnScheduleView;
         document.querySelector('#team-members-body').addEventListener('click', handleTeamMemberAdminClick);
         document.querySelector('#team-members-body').addEventListener('change', handleMemberColorChange);
         document.querySelector('#team-member-form').addEventListener('submit', (event) => {
