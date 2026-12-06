@@ -58,7 +58,19 @@ final class TeamService
     public function listMembers(int $teamId): array
     {
         $statement = $this->database->prepare(
-            "SELECT u.id, u.email, u.display_name, u.is_active, tm.calendar_color,
+            "SELECT u.id, u.email, u.display_name, u.is_active,
+                    CASE WHEN tm.calendar_color IS NULL OR UPPER(tm.calendar_color) = '#3971B9'
+                         THEN CASE MOD(u.id, 8)
+                         WHEN 0 THEN '#3971B9'
+                         WHEN 1 THEN '#26856B'
+                         WHEN 2 THEN '#9A6B18'
+                         WHEN 3 THEN '#8055A3'
+                         WHEN 4 THEN '#B65C32'
+                         WHEN 5 THEN '#547A34'
+                         WHEN 6 THEN '#A04468'
+                         ELSE '#4D697D'
+                     END
+                         ELSE tm.calendar_color END AS calendar_color,
                     GROUP_CONCAT(ur.role_key ORDER BY ur.role_key SEPARATOR ',') AS roles
              FROM team_memberships tm
              INNER JOIN users u ON u.id = tm.user_id
