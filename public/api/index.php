@@ -8,6 +8,7 @@ use App\Security\SessionManager;
 use App\Services\AuthService;
 use App\Services\TeamService;
 use App\Services\ShiftService;
+use App\Services\MonthPlanService;
 
 require_once dirname(__DIR__, 2) . '/src/Http/JsonResponse.php';
 require_once dirname(__DIR__, 2) . '/src/Config/Database.php';
@@ -16,6 +17,7 @@ require_once dirname(__DIR__, 2) . '/src/Security/CsrfProtection.php';
 require_once dirname(__DIR__, 2) . '/src/Services/AuthService.php';
 require_once dirname(__DIR__, 2) . '/src/Services/TeamService.php';
 require_once dirname(__DIR__, 2) . '/src/Services/ShiftService.php';
+require_once dirname(__DIR__, 2) . '/src/Services/MonthPlanService.php';
 
 SessionManager::start();
 
@@ -297,6 +299,52 @@ function handleApiRequest(): never
         }
 
         JsonResponse::send(['success' => true]);
+    }
+
+    // Monatsstatus: Teammitglieder dürfen ihn lesen, ändern darf ihn nur die Teamleitung.
+    if ($method === 'GET' && $path === '/api/v1/team/plan-status') {
+        $user = requireAuthenticatedUser();
+        $teamId = filter_input(INPUT_GET, 'team_id', FILTER_VALIDATE_INT);
+        $month = isset($_GET['month']) && is_string($_GET['month']) ? $_GET['month'] : '';
+        if (!is_int($teamId) || $teamId < 1) {
+            JsonResponse::error('INVALID_TEAM', 'Die Team-ID ist ungültig.', 400);
+        }
+        $teamService = new TeamService(Database::connect());
+        $isEmployee = $teamService->hasRole((int) $user['id'], $teamId, 'employee');
+        $isTeamLead = $teamService->hasRole((int) $user['id'], $teamId, 'team_lead');
+        if (!$isEmployee && !$isTeamLead) {
+            JsonResponse::error('FORBIDDEN', 'Sie gehören nicht zu diesem Team.', 403);
+        }
+        try {
+            $status = (new MonthPlanService(Database::connect()))->getStatus($teamId, $month);
+        } catch (RuntimeException $exception) {
+            JsonResponse::error('INVALID_MONTH', $exception->getMessage(), 400);
+        }
+        JsonResponse::send(['success' => true, 'plan_status' => $status]);
+    }
+
+    if ($method === 'POST' && $path === '/api/v1/team/plan-status') {
+        $user = requireAuthenticatedUser();
+        $input = readJsonBody();
+        $teamId = isset($input['team_id']) && is_numeric($input['team_id']) ? (int) $input['team_id'] : 0;
+        $month = is_string($input['month'] ?? null) ? $input['month'] : '';
+        $statusValue = is_string($input['status'] ?? null) ? $input['status'] : '';
+        if ($teamId < 1) {
+            JsonResponse::error('INVALID_TEAM', 'Die Team-ID ist ungültig.', 400);
+        }
+        $database = Database::connect();
+        $teamService = new TeamService($database);
+        if (!$teamService->hasRole((int) $user['id'], $teamId, 'team_lead')) {
+            JsonResponse::error('FORBIDDEN', 'Nur die Teamleitung darf den Planstatus ändern.', 403);
+        }
+        try {
+            $status = (new MonthPlanService($database))->setStatus(
+                $teamId, (int) $user['id'], $month, $statusValue
+            );
+        } catch (RuntimeException $exception) {
+            JsonResponse::error('PLAN_STATUS_INVALID', $exception->getMessage(), 422);
+        }
+        JsonResponse::send(['success' => true, 'plan_status' => $status]);
     }
 
     // Teammitglieder mit Mitarbeiterrolle dürfen den gemeinsamen Dienstplan lesen.
