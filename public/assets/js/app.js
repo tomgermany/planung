@@ -389,7 +389,7 @@ function escapeIcalText(value) {
         .replaceAll('\\', '\\\\')
         .replaceAll(';', '\\;')
         .replaceAll(',', '\\,')
-        .replaceAll(/\\r?\\n/g, '\\\\n');
+        .replaceAll(/\r?\n/g, '\\n');
 }
 
 /**
@@ -415,7 +415,7 @@ function foldIcalLine(line) {
         }
     }
     parts.push(current);
-    return parts.join('\\r\\n');
+    return parts.join('\r\n');
 }
 
 /**
@@ -457,9 +457,9 @@ function exportCurrentMonthIcal() {
     }
 
     const now = new Date();
-    const stamp = now.toISOString().replaceAll('-', '').replaceAll(':', '').replace(/\\.\\d{3}Z$/, 'Z');
+    const stamp = now.toISOString().replaceAll('-', '').replaceAll(':', '').replace(/\.\d{3}Z$/, 'Z');
     const events = shifts.map((shift) => {
-        const start = new Date(`${shift.date}T${shift.start}:00`);
+        const start = new Date(\`${shift.date}T${shift.start}:00\`);
         const end = new Date(start);
         const [endHour, endMinute] = shift.end.split(':').map(Number);
         end.setHours(endHour, endMinute, 0, 0);
@@ -469,20 +469,20 @@ function exportCurrentMonthIcal() {
         const typeLabel = [shift.typeCode, shift.typeName].filter(Boolean).join(' – ');
         const summary = [typeLabel || 'Dienst', employeeName].filter(Boolean).join(' · ');
         const description = [
-            `Mitarbeiter: ${employeeName}`,
-            typeLabel ? `Dienstart: ${typeLabel}` : '',
-            `Uhrzeit: ${shift.start}–${shift.end}`,
-            shift.note ? `Hinweis: ${shift.note}` : ''
+            \`Mitarbeiter: ${employeeName}\`,
+            typeLabel ? \`Dienstart: ${typeLabel}\` : '',
+            \`Uhrzeit: ${shift.start}–${shift.end}\`,
+            shift.note ? \`Hinweis: ${shift.note}\` : ''
         ].filter(Boolean).join('\\n');
 
         return [
             'BEGIN:VEVENT',
-            `UID:shift-${escapeIcalText(shift.id)}-team-${activeTeamId}@dienstplanung`,
-            `DTSTAMP:${stamp}`,
-            `DTSTART;TZID=Europe/Berlin:${toIcalDate(start)}T${shift.start.replace(':', '')}00`,
-            `DTEND;TZID=Europe/Berlin:${toIcalDate(end)}T${String(end.getHours()).padStart(2, '0')}${String(end.getMinutes()).padStart(2, '0')}00`,
-            `SUMMARY:${escapeIcalText(summary)}`,
-            `DESCRIPTION:${escapeIcalText(description)}`,
+            \`UID:shift-${escapeIcalText(shift.id)}-team-${activeTeamId}@dienstplanung\`,
+            \`DTSTAMP:${stamp}\`,
+            \`DTSTART;TZID=Europe/Berlin:${toIcalDate(start)}T${shift.start.replace(':', '')}00\`,
+            \`DTEND;TZID=Europe/Berlin:${toIcalDate(end)}T${String(end.getHours()).padStart(2, '0')}${String(end.getMinutes()).padStart(2, '0')}00\`,
+            \`SUMMARY:${escapeIcalText(summary)}\`,
+            \`DESCRIPTION:${escapeIcalText(description)}\`,
             'END:VEVENT'
         ].join('\\r\\n');
     });
@@ -520,7 +520,7 @@ function exportCurrentMonthIcal() {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `dienstplan-${personalOnly ? 'persoenlich-' : 'team-'}${getCurrentMonthKey()}.ics`;
+    link.download = \`dienstplan-${personalOnly ? 'persoenlich-' : 'team-'}${getCurrentMonthKey()}\`.concat('.ics');
     document.body.appendChild(link);
     link.click();
     link.remove();
