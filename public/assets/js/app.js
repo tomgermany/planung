@@ -1,4 +1,4 @@
-import { createTeamMember, fetchTeamMembers, fetchTeamShifts, createTeamShift, deleteTeamShift, manageTeamMember, generateTeamRotation2027, initializeAuth } from './auth.js?v=20261205-8';
+import { createTeamMember, fetchTeamMembers, fetchTeamShifts, createTeamShift, deleteTeamShift, manageTeamMember, generateTeamRotation2027, fetchMonthPlanStatus, updateMonthPlanStatus, initializeAuth } from './auth.js?v=20261206-1';
 import { calculateDayCoverage, calculateShiftDuration, compareShifts, isValidDateKey, shiftsOverlap, toDateKey, createShiftInterval } from './domain.js?v=20261205-8';
 
 const STORAGE_KEY = 'dienstplanung-prototyp-v1';
@@ -32,6 +32,7 @@ let canManageShifts = false;
 let currentUserId = null;
 let teamMembers = [];
 let monthlyHoursHistory = loadMonthlyHoursHistory();
+let monthPlanStatus = 'entwurf';
 
 /**
  * Erstellt erfundene Beispieldienste für den ersten Aufruf.
@@ -727,6 +728,7 @@ function renderSummary() {
  * @returns {void}
  */
 function renderApp() {
+    renderMonthPlanStatus();
     renderSummary();
     renderShiftCalendar();
     renderCoverageCalendar();
@@ -793,6 +795,7 @@ async function handleShiftSubmit(event) {
         currentMonth.setDate(1);
         document.querySelector('#shift-date').value = shift.date;
         state.shifts = await fetchTeamShifts(activeTeamId, getCurrentMonthKey());
+        await loadMonthPlanStatus();
         renderApp();
         showFormMessage('Der Dienst wurde zentral gespeichert und ist jetzt auf allen Geräten verfügbar.');
         document.querySelector('#shift-note').value = '';
@@ -815,6 +818,7 @@ async function handleDeleteShift(event) {
     try {
         await deleteTeamShift(activeTeamId, button.dataset.deleteId);
         state.shifts = state.shifts.filter((shift) => String(shift.id) !== button.dataset.deleteId);
+        await loadMonthPlanStatus();
         renderApp();
         showFormMessage('Der Dienst wurde aus dem gemeinsamen Dienstplan gelöscht.');
     } catch (error) {
@@ -831,7 +835,10 @@ async function handleDeleteShift(event) {
 async function changeMonth(offset) {
     currentMonth = new Date(currentMonth.getFullYear(), currentMonth.getMonth() + offset, 1);
     try {
-        if (activeTeamId) state.shifts = await fetchTeamShifts(activeTeamId, getCurrentMonthKey());
+        if (activeTeamId) {
+            state.shifts = await fetchTeamShifts(activeTeamId, getCurrentMonthKey());
+            await loadMonthPlanStatus();
+        }
         renderApp();
     } catch (error) {
         showFormMessage(error.message, true);
@@ -1063,6 +1070,7 @@ async function handleGenerateRotation2027() {
         const result = await generateTeamRotation2027(activeTeamId);
         currentMonth = new Date(2027, 0, 1);
         state.shifts = await fetchTeamShifts(activeTeamId, getCurrentMonthKey());
+        await loadMonthPlanStatus();
         renderApp();
         message.textContent =
             `Rotation gespeichert: ${result.created} Dienste für 2027. Januar 2027 wird jetzt im Kalender angezeigt. ` +
@@ -1093,6 +1101,7 @@ async function initializeApplication(user) {
     document.querySelector('#previous-month').addEventListener('click', showPreviousMonth);
     document.querySelector('#next-month').addEventListener('click', showNextMonth);
     document.querySelector('#generate-rotation-2027').addEventListener('click', handleGenerateRotation2027);
+    document.querySelector('#plan-status-save').addEventListener('click', handleMonthPlanStatusSave);
 
     document.querySelector('#shift-date').value = toDateKey(new Date());
 
@@ -1115,12 +1124,12 @@ async function initializeApplication(user) {
         document.querySelector('#management-heading-note').hidden = true;
         document.querySelector('#coverage-panel').hidden = true;
         document.querySelector('#employee-hours-panel').hidden = true;
-        document.querySelector('#draft-status').hidden = true;
         document.querySelector('#calendar-description').textContent =
             'Gemeinsamer Team-Dienstplan. Deine eigenen Dienste sind rot hervorgehoben.';
     }
 
     if (leadTeam) {
+        document.querySelector('#plan-status-admin').hidden = false;
         document.querySelector('#team-admin-panel').hidden = false;
         document.querySelector('#shift-type-admin-panel').hidden = false;
         document.querySelector('#employee-hours-admin-panel').hidden = false;
