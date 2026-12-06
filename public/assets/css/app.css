@@ -100,3 +100,34 @@ form{display:flex;flex-direction:column}label{font-size:.84rem;font-weight:650;m
     .plan-status-admin { justify-content:flex-start; }
     .plan-status-admin .form-message { text-align:left; }
 }
+
+
+/* Die Verwaltungsbereiche sind aus der Teamleitungs-Hauptseite ausgelagert. */
+body.dashboard-page #employee-hours-panel,
+body.dashboard-page #employee-hours-admin-panel,
+body.dashboard-page #shift-type-admin-panel,
+body.dashboard-page #rotation-admin-panel,
+body.dashboard-page #team-admin-panel {
+    display: none !important;
+}
+
+/* Auf der separaten Verwaltungsseite stehen nur die Verwaltungsbereiche im Vordergrund. */
+body.admin-page #page-heading,
+body.admin-page #summary-grid,
+body.admin-page .calendar-panel,
+body.admin-page #shift-entry-panel,
+body.admin-page #coverage-panel {
+    display: none !important;
+}
+body.admin-page #employee-hours-panel {
+    margin-top: 0;
+}
+#admin-access-denied {
+    max-width: 720px;
+    margin: 24px auto;
+}
+.topbar-account a.button {
+    display: inline-flex;
+    align-items: center;
+    text-decoration: none;
+}
