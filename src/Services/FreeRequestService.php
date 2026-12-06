@@ -109,6 +109,38 @@ final class FreeRequestService
     }
 
     /**
+     * Liefert alle abgelehnten Anträge des angemeldeten Mitarbeiters als Verlauf.
+     * updated_at enthält den Zeitpunkt der letzten Statusentscheidung.
+     *
+     * @return list<array<string,mixed>>
+     */
+    public function listRejectedForEmployee(int $teamId, int $employeeUserId): array
+    {
+        $query = $this->database->prepare(
+            "SELECT id, shift_id, shift_date, start_time, end_time, type_code, type_name,
+                    created_at, updated_at
+             FROM free_requests
+             WHERE team_id = :team_id
+               AND employee_user_id = :employee_id
+               AND status = 'abgelehnt'
+             ORDER BY updated_at DESC, id DESC"
+        );
+        $query->execute(['team_id' => $teamId, 'employee_id' => $employeeUserId]);
+
+        return array_map(static fn(array $row): array => [
+            'id' => (string) $row['id'],
+            'shiftId' => (string) $row['shift_id'],
+            'date' => (string) $row['shift_date'],
+            'start' => substr((string) $row['start_time'], 0, 5),
+            'end' => substr((string) $row['end_time'], 0, 5),
+            'typeCode' => (string) ($row['type_code'] ?? ''),
+            'typeName' => (string) ($row['type_name'] ?? ''),
+            'requestedAt' => (string) $row['created_at'],
+            'decidedAt' => (string) $row['updated_at'],
+        ], $query->fetchAll(PDO::FETCH_ASSOC));
+    }
+
+    /**
      * Entscheidet einen offenen Frei-Antrag atomar.
      *
      * Bei Genehmigung wird der konkrete Dienst entfernt und der betroffene
