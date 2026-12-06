@@ -399,12 +399,21 @@ function renderCalendarShift(shift, date) {
     const employeeName = getEmployeeName(shift.employeeId, shift);
     // Teamleitungen sehen die Mitarbeiterfarben; Beschäftigte sehen fremde Dienste neutral grau.
     const assignedMember = teamMembers.find((member) => String(member.id) === String(shift.employeeId));
-    const employeeColor = assignedMember?.calendar_color || shift.employeeColor || '#3971B9';
+    const rawEmployeeColor = assignedMember?.calendar_color || shift.employeeColor || '#3971B9';
+    // Nur einen gültigen sechsstelligen Farbwert als CSS-Wert übernehmen.
+    const employeeColor = /^#[0-9A-Fa-f]{6}$/.test(rawEmployeeColor) ? rawEmployeeColor : '#3971B9';
+    const colorChannels = [
+        Number.parseInt(employeeColor.slice(1, 3), 16),
+        Number.parseInt(employeeColor.slice(3, 5), 16),
+        Number.parseInt(employeeColor.slice(5, 7), 16)
+    ];
+    const employeeColorRgb = colorChannels.join(', ');
     const shiftClass = isOwnShift
         ? ' calendar-shift-own'
         : (canManageShifts ? ' calendar-shift-colored' : ' calendar-shift-neutral');
+    // Inline-Farben haben Vorrang vor der blauen Standardgestaltung des Kalendereintrags.
     const colorStyle = canManageShifts && !isOwnShift
-        ? ` style="--employee-color:${escapeHtml(employeeColor)}"`
+        ? ` style="--employee-color:${employeeColor};border-left-color:${employeeColor};background-color:rgba(${employeeColorRgb},0.12)"`
         : '';
     return `<div class="calendar-shift${shiftClass}"${colorStyle}${isOwnShift ? ' aria-label="Dein Dienst"' : ''}>
         <div class="calendar-shift-time">${timeLabel(visibleStart)}–${timeLabel(visibleEnd)}${continues ? ' <span class="shift-next-day">Fortsetzung</span>' : ''}</div>
