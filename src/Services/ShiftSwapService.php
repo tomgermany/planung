@@ -16,7 +16,7 @@ final class ShiftSwapService
     public function __construct(private readonly PDO $database) {}
 
     /** Erstellt ein Tausch-Angebot für zwei konkrete Dienste. */
-    public function create(int $teamId, int $actorUserId, int $recipientShiftId, int $offeredShiftId): array
+    public function create(int $teamId, int $actorUserId, int $offeredShiftId, int $recipientShiftId): array
     {
         if ($recipientShiftId < 1 || $offeredShiftId < 1 || $recipientShiftId === $offeredShiftId) {
             throw new RuntimeException('Bitte zwei unterschiedliche Dienste auswählen.');
