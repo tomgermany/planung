@@ -29,8 +29,8 @@ function renderPrototypePage(): void
 <link rel="stylesheet" href="/assets/css/app.css?v=20261206-3">
 <script type="module" src="/assets/js/app.js?v=20261206-3"></script>
 </head>
-<body>
-<header class="topbar"><strong>Dienstplanung</strong><div class="topbar-account"><span id="current-user"></span><button id="password-toggle" class="button secondary" type="button" hidden>Kontoeinstellungen</button><button id="logout-button" class="button secondary" type="button" hidden>Abmelden</button></div></header>
+<body class="dashboard-page">
+<header class="topbar"><strong>Dienstplanung</strong><div class="topbar-account"><span id="current-user"></span><button id="password-toggle" class="button secondary" type="button" hidden>Kontoeinstellungen</button><a id="management-link" class="button secondary" href="/verwaltung.php" hidden>Verwaltung</a><button id="logout-button" class="button secondary" type="button" hidden>Abmelden</button></div></header>
 <main class="page-shell">
 <section id="login-view" class="login-panel panel" hidden>
 <h1>Anmeldung</h1>
