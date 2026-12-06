@@ -723,6 +723,54 @@ function renderSummary() {
     }).format(currentMonth);
 }
 
+const PLAN_STATUS_LABELS = {
+    entwurf: 'Entwurf',
+    bearbeitung: 'Bearbeitung',
+    fertig: 'Fertig'
+};
+
+/** Zeigt den aktuellen Monatsstatus an und synchronisiert die Teamleiter-Auswahl. */
+function renderMonthPlanStatus() {
+    const badge = document.querySelector('#draft-status');
+    if (badge) {
+        badge.textContent = PLAN_STATUS_LABELS[monthPlanStatus] ?? 'Entwurf';
+        badge.dataset.status = monthPlanStatus;
+    }
+    const select = document.querySelector('#plan-status-select');
+    if (select) select.value = monthPlanStatus;
+}
+
+/** Lädt den Status des aktuell ausgewählten Monats aus der zentralen Datenbank. */
+async function loadMonthPlanStatus() {
+    if (!activeTeamId) return;
+    const result = await fetchMonthPlanStatus(activeTeamId, getCurrentMonthKey());
+    monthPlanStatus = result.status;
+    renderMonthPlanStatus();
+}
+
+/** Speichert einen Statuswechsel für den ausgewählten Monat. */
+async function handleMonthPlanStatusSave() {
+    if (!activeTeamId || !canManageShifts) return;
+    const select = document.querySelector('#plan-status-select');
+    const button = document.querySelector('#plan-status-save');
+    const message = document.querySelector('#plan-status-message');
+    button.disabled = true;
+    message.textContent = 'Status wird gespeichert …';
+    message.classList.remove('error');
+    try {
+        const result = await updateMonthPlanStatus(activeTeamId, getCurrentMonthKey(), select.value);
+        monthPlanStatus = result.status;
+        renderMonthPlanStatus();
+        message.textContent = `Status für ${getCurrentMonthKey()} auf „${PLAN_STATUS_LABELS[monthPlanStatus]}“ gesetzt.`;
+    } catch (error) {
+        message.textContent = error.message;
+        message.classList.add('error');
+        select.value = monthPlanStatus;
+    } finally {
+        button.disabled = false;
+    }
+}
+
 /**
  * Rendert alle Bereiche neu, die vom ausgewählten Monat oder den Demodiensten abhängen.
  * @returns {void}
