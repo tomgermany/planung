@@ -107,4 +107,181 @@ final class FreeRequestService
         $q->execute(['team_id'=>$teamId,'employee_id'=>$employeeUserId]);
         return array_map('strval',$q->fetchAll(PDO::FETCH_COLUMN));
     }
+
+    /**
+     * Entscheidet einen offenen Frei-Antrag atomar.
+     *
+     * Bei Genehmigung wird der konkrete Dienst entfernt und der betroffene
+     * Monatsplan auf "bearbeitung" gesetzt. Bei Ablehnung bleibt der Dienst bestehen.
+     * Entscheidung, Dienständerung und Statuswechsel werden gemeinsam protokolliert.
+     *
+     * @return array{id:string,status:string,month:string,shift_deleted:bool}
+     */
+    public function decide(int $teamId, int $actorUserId, int $requestId, string $decision): array
+    {
+        if ($requestId < 1 || !in_array($decision, ['genehmigt', 'abgelehnt'], true)) {
+            throw new RuntimeException('Bitte eine gültige Entscheidung auswählen.');
+        }
+
+        $this->database->beginTransaction();
+        try {
+            // Der Antrag wird gesperrt, damit zwei Teamleitungen ihn nicht gleichzeitig entscheiden.
+            $requestQuery = $this->database->prepare(
+                'SELECT id, shift_id, employee_display_name, employee_email, shift_date,
+                        start_time, end_time, type_code, status
+                 FROM free_requests
+                 WHERE id = :request_id AND team_id = :team_id
+                 LIMIT 1 FOR UPDATE'
+            );
+            $requestQuery->execute(['request_id' => $requestId, 'team_id' => $teamId]);
+            $request = $requestQuery->fetch(PDO::FETCH_ASSOC);
+            if (!$request) {
+                throw new RuntimeException('Der Frei-Antrag wurde nicht gefunden.');
+            }
+            if ($request['status'] !== 'offen') {
+                throw new RuntimeException('Dieser Antrag wurde bereits bearbeitet.');
+            }
+
+            $month = substr((string) $request['shift_date'], 0, 7);
+            $shiftDeleted = false;
+
+            if ($decision === 'genehmigt') {
+                // Nur wenn der ursprüngliche Dienst noch existiert, darf der Antrag genehmigt werden.
+                $shiftQuery = $this->database->prepare(
+                    'SELECT id FROM shifts
+                     WHERE id = :shift_id AND team_id = :team_id
+                     LIMIT 1 FOR UPDATE'
+                );
+                $shiftQuery->execute([
+                    'shift_id' => (int) $request['shift_id'],
+                    'team_id' => $teamId,
+                ]);
+                if ($shiftQuery->fetchColumn() === false) {
+                    throw new RuntimeException('Der zugehörige Dienst ist nicht mehr im Dienstplan vorhanden. Der Antrag kann daher nicht genehmigt werden.');
+                }
+
+                $deleteShift = $this->database->prepare(
+                    'DELETE FROM shifts WHERE id = :shift_id AND team_id = :team_id'
+                );
+                $deleteShift->execute([
+                    'shift_id' => (int) $request['shift_id'],
+                    'team_id' => $teamId,
+                ]);
+                $shiftDeleted = $deleteShift->rowCount() === 1;
+
+                // Der Monat wird auch dann auf Bearbeitung gesetzt, wenn er zuvor Entwurf war.
+                $monthStatusQuery = $this->database->prepare(
+                    'SELECT status FROM monthly_plan_statuses
+                     WHERE team_id = :team_id AND month_key = :month_key
+                     LIMIT 1 FOR UPDATE'
+                );
+                $monthStatusQuery->execute(['team_id' => $teamId, 'month_key' => $month]);
+                $previousMonthStatus = $monthStatusQuery->fetchColumn();
+                $previousMonthStatus = $previousMonthStatus === false ? 'entwurf' : (string) $previousMonthStatus;
+
+                $saveMonthStatus = $this->database->prepare(
+                    "INSERT INTO monthly_plan_statuses (team_id, month_key, status, updated_by)
+                     VALUES (:team_id, :month_key, 'bearbeitung', :actor_id)
+                     ON DUPLICATE KEY UPDATE status = 'bearbeitung', updated_by = VALUES(updated_by)"
+                );
+                $saveMonthStatus->execute([
+                    'team_id' => $teamId,
+                    'month_key' => $month,
+                    'actor_id' => $actorUserId,
+                ]);
+            } else {
+                $previousMonthStatus = null;
+            }
+
+            // Der Antrag erhält den endgültigen Status.
+            $updateRequest = $this->database->prepare(
+                'UPDATE free_requests SET status = :status
+                 WHERE id = :request_id AND team_id = :team_id AND status = \'offen\''
+            );
+            $updateRequest->execute([
+                'status' => $decision,
+                'request_id' => $requestId,
+                'team_id' => $teamId,
+            ]);
+            if ($updateRequest->rowCount() !== 1) {
+                throw new RuntimeException('Der Antrag wurde zwischenzeitlich bereits bearbeitet. Bitte die Liste neu laden.');
+            }
+
+            // Die Identität der entscheidenden Teamleitung wird im Audit-Schnappschuss festgehalten.
+            $actorQuery = $this->database->prepare(
+                'SELECT display_name, email FROM users WHERE id = :id LIMIT 1'
+            );
+            $actorQuery->execute(['id' => $actorUserId]);
+            $actor = $actorQuery->fetch(PDO::FETCH_ASSOC);
+            if (!$actor) {
+                throw new RuntimeException('Die angemeldete Teamleitung wurde nicht gefunden.');
+            }
+
+            $audit = $this->database->prepare(
+                'INSERT INTO audit_events
+                    (team_id, actor_user_id, actor_display_name, actor_email, event_type,
+                     object_type, object_id, subject_display_name, subject_email, metadata_json)
+                 VALUES
+                    (:team_id, :actor_id, :actor_name, :actor_email, :event_type,
+                     \'free_request\', :object_id, :subject_name, :subject_email, :metadata)'
+            );
+            $audit->execute([
+                'team_id' => $teamId,
+                'actor_id' => $actorUserId,
+                'actor_name' => $actor['display_name'],
+                'actor_email' => $actor['email'],
+                'event_type' => $decision === 'genehmigt' ? 'free_request.approved' : 'free_request.rejected',
+                'object_id' => (string) $requestId,
+                'subject_name' => $request['employee_display_name'],
+                'subject_email' => $request['employee_email'],
+                'metadata' => json_encode([
+                    'shift_id' => (int) $request['shift_id'],
+                    'date' => (string) $request['shift_date'],
+                    'month' => $month,
+                    'start' => substr((string) $request['start_time'], 0, 5),
+                    'end' => substr((string) $request['end_time'], 0, 5),
+                    'decision' => $decision,
+                    'shift_deleted' => $shiftDeleted,
+                ], JSON_THROW_ON_ERROR),
+            ]);
+
+            if ($decision === 'genehmigt' && $previousMonthStatus !== 'bearbeitung') {
+                $monthAudit = $this->database->prepare(
+                    "INSERT INTO audit_events
+                        (team_id, actor_user_id, actor_display_name, actor_email, event_type,
+                         object_type, object_id, metadata_json)
+                     VALUES
+                        (:team_id, :actor_id, :actor_name, :actor_email, 'month_plan.status_changed',
+                         'month_plan', :month_key, :metadata)"
+                );
+                $monthAudit->execute([
+                    'team_id' => $teamId,
+                    'actor_id' => $actorUserId,
+                    'actor_name' => $actor['display_name'],
+                    'actor_email' => $actor['email'],
+                    'month_key' => $month,
+                    'metadata' => json_encode([
+                        'from' => $previousMonthStatus,
+                        'to' => 'bearbeitung',
+                        'reason' => 'free_request_approved',
+                        'free_request_id' => $requestId,
+                    ], JSON_THROW_ON_ERROR),
+                ]);
+            }
+
+            $this->database->commit();
+            return [
+                'id' => (string) $requestId,
+                'status' => $decision,
+                'month' => $month,
+                'shift_deleted' => $shiftDeleted,
+            ];
+        } catch (\\Throwable $exception) {
+            if ($this->database->inTransaction()) {
+                $this->database->rollBack();
+            }
+            throw $exception;
+        }
+    }
+
 }
