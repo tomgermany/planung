@@ -39,6 +39,7 @@ currentMonth.setDate(1);
 let state = { shifts: [] };
 let activeTeamId = null;
 let canManageShifts = false;
+let canRequestShiftSwap = false;
 let currentUserId = null;
 let teamMembers = [];
 let monthlyHoursHistory = loadMonthlyHoursHistory();
@@ -432,7 +433,7 @@ function renderCalendarShift(shift, date) {
         : '';
     // Beschäftigte können zusätzlich jeden eigenen Dienst einem konkreten Dienst
     // eines Kollegen zum Tausch anbieten.
-    const swapAction = isOwnShift && !canManageShifts
+    const swapAction = isOwnShift && canRequestShiftSwap
         ? '<button class="shift-swap-button" type="button" data-swap-offer-id="' + escapeHtml(shift.id) + '">Tausch anbieten</button>'
         : '';
     // Offene Frei-Anträge werden direkt am betroffenen Dienst im Teamleitungskalender markiert.
@@ -1603,6 +1604,7 @@ async function initializeApplication(user) {
     const activeTeam = leadTeam ?? user?.teams?.[0] ?? null;
     activeTeamId = activeTeam ? Number(activeTeam.id) : null;
     canManageShifts = Boolean(leadTeam);
+    canRequestShiftSwap = Boolean(activeTeam?.roles?.includes('employee'));
     // Der Verwaltungslink ist ausschließlich für Teamleitungen sichtbar.
     const managementLink = document.querySelector('#management-link');
     if (managementLink) managementLink.hidden = !leadTeam;
