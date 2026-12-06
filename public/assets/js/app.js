@@ -912,18 +912,35 @@ async function handleShiftSubmit(event) {
 
     const submitButton = event.currentTarget.querySelector('button[type="submit"]');
     submitButton.disabled = true;
+    let savedShift = null;
     try {
-        await createTeamShift(activeTeamId, shift);
-        currentMonth = new Date(`${shift.date}T00:00:00`);
-        currentMonth.setDate(1);
+        // Erst speichern und den Zielmonat vollständig nachladen. Der aktuell sichtbare
+        // Kalender bleibt unverändert, falls die anschließende Aktualisierung fehlschlägt.
+        savedShift = await createTeamShift(activeTeamId, shift);
+        const targetMonth = new Date(`${shift.date}T00:00:00`);
+        targetMonth.setDate(1);
+        const targetMonthKey = `${targetMonth.getFullYear()}-${String(targetMonth.getMonth() + 1).padStart(2, '0')}`;
+        const refreshedShifts = await fetchTeamShifts(activeTeamId, targetMonthKey);
+
+        // Sicherstellen, dass der gerade gespeicherte Dienst auch in der Lesesicht erscheint.
+        const savedShiftIsVisible = refreshedShifts.some((item) => String(item.id) === String(savedShift.id));
+        if (!savedShiftIsVisible) {
+            throw new Error('Der Dienst wurde gespeichert, konnte aber beim erneuten Laden nicht im Kalender gefunden werden. Die bisherige Ansicht bleibt geöffnet.');
+        }
+
+        currentMonth = targetMonth;
         document.querySelector('#shift-date').value = shift.date;
-        state.shifts = await fetchTeamShifts(activeTeamId, getCurrentMonthKey());
+        state.shifts = refreshedShifts;
         await loadMonthPlanStatus();
         renderApp();
         showFormMessage('Der Dienst wurde zentral gespeichert und ist jetzt auf allen Geräten verfügbar.');
         document.querySelector('#shift-note').value = '';
     } catch (error) {
-        showFormMessage(error.message, true);
+        // Ein erfolgreicher Schreibvorgang darf bei einem Lesefehler nicht den Kalender leeren.
+        const message = savedShift
+            ? `Der Dienst wurde gespeichert. Die Kalenderansicht konnte jedoch nicht aktualisiert werden: ${error.message}`
+            : error.message;
+        showFormMessage(message, true);
     } finally {
         submitButton.disabled = false;
     }
