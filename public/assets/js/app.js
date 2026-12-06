@@ -1,4 +1,4 @@
-import { createTeamMember, fetchTeamMembers, fetchTeamShifts, createTeamShift, deleteTeamShift, manageTeamMember, generateTeamRotation2027, fetchMonthPlanStatus, updateMonthPlanStatus, fetchFreeRequests, createFreeRequest, decideFreeRequest, initializeAuth } from './auth.js?v=20261206-3';
+import { createTeamMember, fetchTeamMembers, fetchTeamShifts, createTeamShift, deleteTeamShift, manageTeamMember, generateTeamRotation2027, fetchMonthPlanStatus, updateMonthPlanStatus, fetchFreeRequests, createFreeRequest, decideFreeRequest, fetchShiftSwaps, createShiftSwap, respondShiftSwap, applyShiftSwap, initializeAuth } from './auth.js?v=20261206-3';
 import { calculateDayCoverage, calculateShiftDuration, compareShifts, isValidDateKey, shiftsOverlap, toDateKey, createShiftInterval } from './domain.js?v=20261205-8';
 
 const STORAGE_KEY = 'dienstplanung-prototyp-v1';
@@ -46,6 +46,8 @@ let monthPlanStatus = 'entwurf';
 let openFreeRequests = [];
 let requestedFreeShiftIds = new Set();
 let rejectedFreeRequests = [];
+let employeeSwapOffers = [];
+let teamSwapOffers = [];
 
 /**
  * Erstellt erfundene Beispieldienste für den ersten Aufruf.
@@ -427,6 +429,11 @@ function renderCalendarShift(shift, date) {
             ? '<span class="free-request-submitted">Frei beantragt</span>'
             : `${lastRejection ? '<span class="free-request-rejected">Frei abgelehnt</span>' : ''}
                 <button class="free-request-button" type="button" data-free-request-id="${escapeHtml(shift.id)}">${lastRejection ? 'Erneut Antrag Frei' : 'Antrag Frei'}</button>`)
+        : '';
+    // Beschäftigte können zusätzlich jeden eigenen Dienst einem konkreten Dienst
+    // eines Kollegen zum Tausch anbieten.
+    const swapAction = isOwnShift && !canManageShifts
+        ? '<button class="shift-swap-button" type="button" data-swap-offer-id="' + escapeHtml(shift.id) + '">Tausch anbieten</button>'
         : '';
     // Offene Frei-Anträge werden direkt am betroffenen Dienst im Teamleitungskalender markiert.
     const hasOpenFreeRequest = canManageShifts && shift.date === date && openFreeRequests.some(
@@ -979,6 +986,150 @@ async function loadFreeRequests(teamId) {
     renderFreeRequestList();
     renderRejectedFreeRequestHistory();
     renderShiftCalendar();
+    await loadShiftSwaps(teamId);
+}
+
+/** Lädt Tauschangebote des angemeldeten Mitarbeiters oder angenommene Tausche für die Teamleitung. */
+async function loadShiftSwaps(teamId) {
+    const result = await fetchShiftSwaps(teamId);
+    employeeSwapOffers = Array.isArray(result.offers) ? result.offers : [];
+    teamSwapOffers = Array.isArray(result.team_offers) ? result.team_offers : [];
+    renderEmployeeShiftSwaps();
+    renderTeamShiftSwaps();
+}
+
+/** Formatiert ein gespeichertes Tauschdienst-Snapshot kompakt für Listen. */
+function formatSwapShift(shift) {
+    const [year, month, day] = shift.date.split('-').map(Number);
+    const date = new Intl.DateTimeFormat('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' })
+        .format(new Date(year, month - 1, day));
+    return `${date} · ${shift.start}–${shift.end}${shift.typeCode ? ' · ' + shift.typeCode : ''}`;
+}
+
+/** Zeigt eingehende Angebote und den eigenen Tauschverlauf für Beschäftigte. */
+function renderEmployeeShiftSwaps() {
+    const section = document.querySelector('#employee-shift-swaps-panel');
+    const body = document.querySelector('#employee-shift-swaps-body');
+    if (!section || !body) return;
+    section.hidden = canManageShifts || employeeSwapOffers.length === 0;
+    if (canManageShifts) return;
+    body.innerHTML = employeeSwapOffers.map((offer) => {
+        const incoming = offer.incoming && offer.status === 'offen';
+        const status = offer.status === 'offen' ? (offer.incoming ? 'Antwort ausstehend' : 'Wartet auf Kollegen')
+            : offer.status === 'angenommen' ? 'Angenommen – Umsetzung ausstehend'
+            : offer.status === 'abgelehnt' ? 'Abgelehnt' : 'Im Dienstplan umgesetzt';
+        return `<tr><td>${escapeHtml(offer.senderName)}</td><td>${escapeHtml(formatSwapShift(offer.offered))}</td>
+            <td>${escapeHtml(offer.recipientName)}</td><td>${escapeHtml(formatSwapShift(offer.requested))}</td>
+            <td>${escapeHtml(status)}</td><td class="request-actions">${incoming
+                ? `<button class="button primary small" type="button" data-swap-response="angenommen" data-swap-id="${escapeHtml(offer.id)}">Annehmen</button>
+                   <button class="button secondary small" type="button" data-swap-response="abgelehnt" data-swap-id="${escapeHtml(offer.id)}">Ablehnen</button>`
+                : '—'}</td></tr>`;
+    }).join('');
+}
+
+/** Zeigt angenommene Tausche, die von der Teamleitung noch in den Plan übernommen werden müssen. */
+function renderTeamShiftSwaps() {
+    const section = document.querySelector('#team-shift-swaps-panel');
+    const body = document.querySelector('#team-shift-swaps-body');
+    if (!section || !body) return;
+    section.hidden = !canManageShifts;
+    if (!canManageShifts) return;
+    body.innerHTML = teamSwapOffers.length ? teamSwapOffers.map((offer) => `
+        <tr><td>${escapeHtml(offer.senderName)}</td><td>${escapeHtml(formatSwapShift({date:offer.offeredDate,start:offer.offeredStart,end:offer.offeredEnd,typeCode:offer.offeredType}))}</td>
+        <td>${escapeHtml(offer.recipientName)}</td><td>${escapeHtml(formatSwapShift({date:offer.recipientDate,start:offer.recipientStart,end:offer.recipientEnd,typeCode:offer.recipientType}))}</td>
+        <td><strong>Angenommen</strong></td><td><button class="button primary small" type="button" data-swap-apply-id="${escapeHtml(offer.id)}">In Dienstplan übernehmen</button></td></tr>
+    `).join('') : '<tr><td colspan="6">Derzeit liegen keine angenommenen Tauschangebote vor.</td></tr>';
+}
+
+/** Öffnet die Auswahl eines Gegendienstes für den ausgewählten eigenen Dienst. */
+function handleShiftSwapOpen(event) {
+    const button = event.target.closest('[data-swap-offer-id]');
+    if (!button) return false;
+    const ownShift = state.shifts.find((shift) => String(shift.id) === button.dataset.swapOfferId);
+    if (!ownShift) return true;
+    const options = state.shifts.filter((shift) => String(shift.employeeId) !== String(currentUserId));
+    const select = document.querySelector('#swap-recipient-shift');
+    if (!select) return true;
+    select.innerHTML = '<option value="">Gegendienst auswählen</option>' + options.map((shift) =>
+        `<option value="${escapeHtml(shift.id)}">${escapeHtml(getEmployeeName(shift.employeeId, shift))} · ${escapeHtml(formatSwapShift({date:shift.date,start:shift.start,end:shift.end,typeCode:shift.typeCode}))}</option>`
+    ).join('');
+    select.disabled = options.length === 0;
+    document.querySelector('#shift-swap-summary').textContent =
+        `Dein Dienst: ${formatSwapShift({date:ownShift.date,start:ownShift.start,end:ownShift.end,typeCode:ownShift.typeCode})}`;
+    const dialog = document.querySelector('#shift-swap-dialog');
+    dialog.dataset.offeredShiftId = String(ownShift.id);
+    document.querySelector('#shift-swap-message').textContent = options.length
+        ? 'Wähle den Dienst eines Kollegen, den du im Gegenzug übernehmen möchtest.'
+        : 'Im aktuell angezeigten Monat sind keine Dienste anderer Mitarbeiter verfügbar.';
+    document.querySelector('#shift-swap-message').classList.remove('error');
+    document.querySelector('#shift-swap-submit').disabled = options.length === 0;
+    dialog.showModal();
+    return true;
+}
+
+/** Übermittelt das Tauschangebot an den Mitarbeiter des ausgewählten Gegendienstes. */
+async function handleShiftSwapSubmit(event) {
+    event.preventDefault();
+    const dialog = document.querySelector('#shift-swap-dialog');
+    const ownId = dialog.dataset.offeredShiftId;
+    const otherId = document.querySelector('#swap-recipient-shift').value;
+    const message = document.querySelector('#shift-swap-message');
+    const button = document.querySelector('#shift-swap-submit');
+    if (!activeTeamId || !ownId || !otherId) return;
+    button.disabled = true;
+    try {
+        await createShiftSwap(activeTeamId, ownId, otherId);
+        await loadShiftSwaps(activeTeamId);
+        message.textContent = 'Das Tauschangebot wurde an den betreffenden Kollegen übermittelt.';
+        document.querySelector('#shift-swap-close').textContent = 'Schließen';
+        button.hidden = true;
+    } catch (error) {
+        message.textContent = error.message;
+        message.classList.add('error');
+    } finally {
+        button.disabled = false;
+    }
+}
+
+/** Nimmt ein eingehendes Tauschangebot an oder lehnt es mit nachvollziehbarem Verlauf ab. */
+async function handleShiftSwapResponse(event) {
+    const button = event.target.closest('[data-swap-response]');
+    if (!button || !activeTeamId) return;
+    const offer = employeeSwapOffers.find((item) => String(item.id) === button.dataset.swapId);
+    if (!offer) return;
+    const decision = button.dataset.swapResponse;
+    const question = decision === 'angenommen'
+        ? 'Möchtest du den angebotenen Diensttausch annehmen? Die Teamleitung setzt ihn anschließend im Dienstplan um.'
+        : 'Möchtest du dieses Tauschangebot ablehnen? Die Ablehnung bleibt für beide Beteiligten dokumentiert.';
+    if (!window.confirm(question)) return;
+    button.disabled = true;
+    try {
+        await respondShiftSwap(activeTeamId, offer.id, decision);
+        await loadShiftSwaps(activeTeamId);
+    } catch (error) {
+        window.alert(error.message);
+        button.disabled = false;
+    }
+}
+
+/** Übernimmt einen von beiden Mitarbeitern angenommenen Tausch nach erneuter Konfliktprüfung. */
+async function handleShiftSwapApply(event) {
+    const button = event.target.closest('[data-swap-apply-id]');
+    if (!button || !activeTeamId || !canManageShifts) return;
+    const offer = teamSwapOffers.find((item) => String(item.id) === button.dataset.swapApplyId);
+    if (!offer) return;
+    if (!window.confirm(`Den angenommenen Tausch zwischen ${offer.senderName} und ${offer.recipientName} jetzt in den Dienstplan übernehmen?`)) return;
+    button.disabled = true;
+    try {
+        await applyShiftSwap(activeTeamId, offer.id);
+        state.shifts = await fetchTeamShifts(activeTeamId, getCurrentMonthKey());
+        await loadMonthPlanStatus();
+        await loadFreeRequests(activeTeamId);
+        renderApp();
+    } catch (error) {
+        window.alert(error.message);
+        button.disabled = false;
+    }
 }
 
 /** Zeigt dem Mitarbeiter alle abgelehnten Anträge mit dem Zeitpunkt der Entscheidung. */
@@ -1374,8 +1525,22 @@ async function initializeApplication(user) {
     renderShiftTypeAdmin();
     document.querySelector('#shift-calendar').addEventListener('click', (event) => {
         if (handleFreeRequestOpen(event)) return;
+        if (handleShiftSwapOpen(event)) return;
         handleDeleteShift(event);
     });
+    const swapForm = document.querySelector('#shift-swap-form');
+    if (swapForm) swapForm.addEventListener('submit', handleShiftSwapSubmit);
+    const swapClose = document.querySelector('#shift-swap-close');
+    if (swapClose) swapClose.addEventListener('click', () => {
+        document.querySelector('#shift-swap-dialog').close();
+        swapForm.reset();
+        document.querySelector('#shift-swap-submit').hidden = false;
+        swapClose.textContent = 'Abbrechen';
+    });
+    const employeeSwapsBody = document.querySelector('#employee-shift-swaps-body');
+    if (employeeSwapsBody) employeeSwapsBody.addEventListener('click', handleShiftSwapResponse);
+    const teamSwapsBody = document.querySelector('#team-shift-swaps-body');
+    if (teamSwapsBody) teamSwapsBody.addEventListener('click', handleShiftSwapApply);
     // Entscheidungsaktionen der Teamleitung werden delegiert, damit Tabellenzeilen neu gerendert werden können.
     const freeRequestsBody = document.querySelector('#free-requests-body');
     if (freeRequestsBody) {
