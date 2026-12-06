@@ -380,6 +380,154 @@ function handleShiftTypeAdminClick(event) {
 }
 
 /**
+ * Maskiert Text nach den iCalendar-Regeln für Textwerte.
+ * @param {string} value Ungeprüfter Text.
+ * @returns {string} Sicherer iCalendar-Text.
+ */
+function escapeIcalText(value) {
+    return String(value ?? '')
+        .replaceAll('\\\\', '\\\\\\\\')
+        .replaceAll(';', '\\\\;')
+        .replaceAll(',', '\\\\,')
+        .replaceAll(/\\r?\\n/g, '\\\\n');
+}
+
+/**
+ * Bricht iCalendar-Zeilen auf maximal 75 UTF-8-Oktette um.
+ * Fortsetzungszeilen beginnen normgerecht mit einem Leerzeichen.
+ * @param {string} line Ungefaltete iCalendar-Zeile.
+ * @returns {string} Gefaltete Zeile.
+ */
+function foldIcalLine(line) {
+    const encoder = new TextEncoder();
+    const parts = [];
+    let current = '';
+    let bytes = 0;
+    for (const character of line) {
+        const length = encoder.encode(character).length;
+        if (bytes + length > 75 && current) {
+            parts.push(current);
+            current = ' ' + character;
+            bytes = 1 + length;
+        } else {
+            current += character;
+            bytes += length;
+        }
+    }
+    parts.push(current);
+    return parts.join('\\r\\n');
+}
+
+/**
+ * Liefert ein Datum als YYYYMMDD für iCalendar.
+ * @param {Date} date Datum.
+ * @returns {string} Kompaktes Kalenderdatum.
+ */
+function toIcalDate(date) {
+    return date.getFullYear().toString().padStart(4, '0')
+        + String(date.getMonth() + 1).padStart(2, '0')
+        + String(date.getDate()).padStart(2, '0');
+}
+
+/**
+ * Erstellt aus den Diensten des angezeigten Monats eine iCalendar-Datei.
+ * Teamleitungen exportieren alle Dienste; Beschäftigte exportieren nur eigene Dienste.
+ * Nachtdienste werden als ein Termin mit Ende am Folgetag ausgegeben.
+ * @returns {void}
+ */
+function exportCurrentMonthIcal() {
+    if (!activeTeamId) return;
+
+    const year = currentMonth.getFullYear();
+    const monthIndex = currentMonth.getMonth();
+    const monthStart = new Date(year, monthIndex, 1, 0, 0, 0);
+    const monthEnd = new Date(year, monthIndex + 1, 1, 0, 0, 0);
+    const personalOnly = !canManageShifts || isOwnScheduleView;
+
+    // Ein Nachtdienst vom Vormonat wird berücksichtigt, wenn er in den angezeigten Monat hineinragt.
+    const shifts = state.shifts.filter((shift) => {
+        if (personalOnly && String(shift.employeeId) !== String(currentUserId)) return false;
+        const interval = createShiftInterval(shift);
+        return interval.start < monthEnd && interval.end > monthStart;
+    }).sort(compareShifts);
+
+    if (!shifts.length) {
+        window.alert('Für den angezeigten Monat gibt es keine passenden Dienste zum Exportieren.');
+        return;
+    }
+
+    const now = new Date();
+    const stamp = now.toISOString().replaceAll('-', '').replaceAll(':', '').replace(/\\.\\d{3}Z$/, 'Z');
+    const events = shifts.map((shift) => {
+        const start = new Date(`${shift.date}T${shift.start}:00`);
+        const end = new Date(start);
+        const [endHour, endMinute] = shift.end.split(':').map(Number);
+        end.setHours(endHour, endMinute, 0, 0);
+        if (end <= start) end.setDate(end.getDate() + 1);
+
+        const employeeName = getEmployeeName(shift.employeeId, shift);
+        const typeLabel = [shift.typeCode, shift.typeName].filter(Boolean).join(' – ');
+        const summary = [typeLabel || 'Dienst', employeeName].filter(Boolean).join(' · ');
+        const description = [
+            `Mitarbeiter: ${employeeName}`,
+            typeLabel ? `Dienstart: ${typeLabel}` : '',
+            `Uhrzeit: ${shift.start}–${shift.end}`,
+            shift.note ? `Hinweis: ${shift.note}` : ''
+        ].filter(Boolean).join('\\n');
+
+        return [
+            'BEGIN:VEVENT',
+            `UID:shift-${escapeIcalText(shift.id)}-team-${activeTeamId}@dienstplanung`,
+            `DTSTAMP:${stamp}`,
+            `DTSTART;TZID=Europe/Berlin:${toIcalDate(start)}T${shift.start.replace(':', '')}00`,
+            `DTEND;TZID=Europe/Berlin:${toIcalDate(end)}T${String(end.getHours()).padStart(2, '0')}${String(end.getMinutes()).padStart(2, '0')}00`,
+            `SUMMARY:${escapeIcalText(summary)}`,
+            `DESCRIPTION:${escapeIcalText(description)}`,
+            'END:VEVENT'
+        ].join('\\r\\n');
+    });
+
+    // Die Zeitzonenregeln sorgen dafür, dass Termine auch bei Sommer-/Winterzeitwechsel korrekt bleiben.
+    const calendar = [
+        'BEGIN:VCALENDAR',
+        'VERSION:2.0',
+        'PRODID:-//Dienstplanung//Teamkalender//DE',
+        'CALSCALE:GREGORIAN',
+        'METHOD:PUBLISH',
+        'BEGIN:VTIMEZONE',
+        'TZID:Europe/Berlin',
+        'X-LIC-LOCATION:Europe/Berlin',
+        'BEGIN:DAYLIGHT',
+        'TZOFFSETFROM:+0100',
+        'TZOFFSETTO:+0200',
+        'TZNAME:CEST',
+        'DTSTART:19700329T020000',
+        'RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU',
+        'END:DAYLIGHT',
+        'BEGIN:STANDARD',
+        'TZOFFSETFROM:+0200',
+        'TZOFFSETTO:+0100',
+        'TZNAME:CET',
+        'DTSTART:19701025T030000',
+        'RRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU',
+        'END:STANDARD',
+        'END:VTIMEZONE',
+        ...events,
+        'END:VCALENDAR'
+    ].map(foldIcalLine).join('\\r\\n') + '\\r\\n';
+
+    const blob = new Blob([calendar], { type: 'text/calendar;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `dienstplan-${personalOnly ? 'persoenlich-' : 'team-'}${getCurrentMonthKey()}.ics`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/**
  * Rendert die Wochentagsköpfe und Tageszellen eines Monatskalenders.
  * @param {string} contentClass Zusätzliche Klasse für den Inhalt der Tageszellen.
  * @param {Function} renderCell Callback zur Darstellung eines Kalendertages.
@@ -1586,6 +1734,7 @@ function handleCalendarPrint(event) {
  * @returns {void}
  */
 async function initializeApplication(user) {
+    document.querySelector('#ical-export-button').addEventListener('click', exportCurrentMonthIcal);
     document.querySelectorAll('[data-print-calendar]').forEach((button) => {
         button.addEventListener('click', handleCalendarPrint);
     });
