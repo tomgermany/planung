@@ -439,3 +439,19 @@ body.dashboard-page.employee-view .calendar-delete {
         print-color-adjust: exact;
     }
 }
+
+
+/* Aktionen für den Monatskalender und den persönlichen iCalendar-Export */
+.calendar-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+@media(max-width:760px) {
+    .calendar-actions {
+        width: 100%;
+        justify-content: flex-start;
+    }
+}
