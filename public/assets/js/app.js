@@ -1200,6 +1200,7 @@ async function initializeApplication(user) {
 
     try {
         state.shifts = await fetchTeamShifts(activeTeamId, getCurrentMonthKey());
+        await loadMonthPlanStatus();
         renderApp();
     } catch (error) {
         showFormMessage(error.message, true);
