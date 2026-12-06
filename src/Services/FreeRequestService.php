@@ -39,6 +39,18 @@ final class FreeRequestService
                 throw new RuntimeException('Für diesen Dienst liegt bereits ein offener Frei-Antrag vor.');
             }
 
+            // Ein Dienst darf nicht gleichzeitig in einem offenen oder angenommenen Tausch gebunden sein.
+            $swapCheck = $this->database->prepare(
+                "SELECT id FROM shift_swap_offers
+                 WHERE team_id = :team_id AND status IN ('offen','angenommen')
+                   AND (offered_shift_id = :offered_id OR recipient_shift_id = :recipient_id)
+                 LIMIT 1"
+            );
+            $swapCheck->execute(['team_id' => $teamId, 'offered_id' => $shiftId, 'recipient_id' => $shiftId]);
+            if ($swapCheck->fetchColumn() !== false) {
+                throw new RuntimeException('Für diesen Dienst besteht bereits ein offenes Tauschangebot.');
+            }
+
             $insert = $this->database->prepare(
                 "INSERT INTO free_requests
                  (team_id,shift_id,employee_user_id,employee_display_name,employee_email,
