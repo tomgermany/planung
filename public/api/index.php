@@ -385,7 +385,7 @@ function handleApiRequest(): never
         $service = new ShiftSwapService($database);
         JsonResponse::send([
             'success' => true,
-            'offers' => $isLead ? [] : $service->listForEmployee($teamId, (int)$user['id']),
+            'offers' => $isEmployee ? $service->listForEmployee($teamId, (int)$user['id']) : [],
             'team_offers' => $isLead ? $service->listForTeamLead($teamId) : [],
         ]);
     }
