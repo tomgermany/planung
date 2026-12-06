@@ -97,8 +97,8 @@ function renderPrototypePage(): void
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="Interaktiver Prototyp einer teamweiten Dienstplanung">
 <title>Verwaltung – Dienstplanung</title>
-<link rel="stylesheet" href="/assets/css/app.css?v=20261206-9">
-<script type="module" src="/assets/js/app.js?v=20261206-9"></script>
+<link rel="stylesheet" href="/assets/css/app.css?v=20261206-10">
+<script type="module" src="/assets/js/app.js?v=20261206-10"></script>
 </head>
 <body class="admin-page">
 <header class="topbar"><strong>Dienstplanung</strong><div class="topbar-account"><span id="current-user"></span><button id="password-toggle" class="button secondary" type="button" hidden>Kontoeinstellungen</button><a id="dashboard-link" class="button secondary" href="/" hidden>Zur Dienstplanübersicht</a><button id="logout-button" class="button secondary" type="button" hidden>Abmelden</button></div></header>
@@ -144,7 +144,7 @@ function renderPrototypePage(): void
 
 <section id="open-services-panel" class="panel open-services-panel" hidden>
 <div class="panel-heading"><div><h2>Noch offene Dienste</h2><p class="muted">Alle Zeiträume, in denen im ausgewählten Monat noch keine Besetzung vorhanden ist.</p></div></div>
-<div class="table-wrap"><table><thead><tr><th>Datum</th><th>Offener Zeitraum</th><th>Fehlende Zeit</th></tr></thead><tbody id="open-services-body"><tr><td colspan="3">Offene Dienste werden ermittelt …</td></tr></tbody></table></div>
+<div id="open-services-calendar" class="calendar-grid open-services-calendar" aria-label="Kalender der noch offenen Dienste"></div>
 </section>
 
 <section id="free-requests-panel" class="panel free-requests-panel" hidden>
