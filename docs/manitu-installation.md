@@ -1,8 +1,8 @@
 # Installation bei manitu (Shared Hosting)
 
-**Ziel:** Das Working Model auf einem manitu-Webhosting-Paket betreiben, ohne Node.js auf dem Server.
-
-**Status:** Installationsanleitung für den Entwicklungsstand. Die Anwendung ist weiterhin nicht für echte Mitarbeiter- oder Dienstplandaten freigegeben.
+**Ziel:** Den Entwicklungsstand im Branch `working-model-manitu` auf einem manitu-Webhosting-Paket betreiben, ohne Node.js auf dem Server.  
+**Stand:** 06.12.2026  
+**Wichtig:** Die Anwendung ist weiterhin ein Entwicklungsprototyp und nicht für echte Mitarbeiter- oder Dienstplandaten freigegeben.
 
 ## 1. Voraussetzungen
 
@@ -10,13 +10,13 @@
 - eigene Datenbank und eigener Datenbankbenutzer;
 - HTTPS für die Subdomain;
 - SFTP/FTP-Zugang zum Webspace;
-- PHP-FPM mit PDO-MySQL und Argon2id.
+- PHP mit PDO-MySQL und Argon2id.
 
 SSH ist für die hier beschriebene Ersteinrichtung nicht erforderlich. Der erste Teamleiter wird über die geschützte PHP-Installationsseite angelegt.
 
 ## 2. Branch herunterladen
 
-Für diese Variante den Branch working-model-manitu verwenden:
+Für diese Variante den Branch `working-model-manitu` verwenden:
 
 https://github.com/tomgermany/planung/archive/refs/heads/working-model-manitu.zip
 
@@ -24,11 +24,11 @@ ZIP lokal entpacken und den Inhalt per SFTP/FTP auf den Webspace übertragen. Di
 
 ## 3. Webroot festlegen
 
-**Empfohlen:** Im manitu-Kundenmenü den DocumentRoot/VHost auf das Verzeichnis planung/public setzen.
+**Empfohlen:** Im manitu-Kundenmenü den DocumentRoot/VHost auf das Verzeichnis `planung/public` setzen.
 
-Beispielhafte Struktur; der tatsächliche Pfad hängt von der Domain-Konfiguration ab:
+Beispielhafte Struktur:
 
-~~~text
+```text
 planung/
 ├── config.local.php          # Datenbankzugang und Installationsschlüssel, nicht öffentlich
 ├── config.local.example.php  # Vorlage ohne echte Zugangsdaten
@@ -38,42 +38,41 @@ planung/
 ├── docs/
 └── public/                    # DocumentRoot der Domain
     ├── index.php
-    ├── setup.php              # geschützte einmalige Ersteinrichtung
+    ├── verwaltung.php
+    ├── setup.php
     ├── api/
     └── assets/
-~~~
+```
 
-Damit liegen Datenbankkonfiguration, Quellcode, SQL-Schema und CLI-Skripte außerhalb des öffentlich erreichbaren Verzeichnisses.
+Damit liegen Datenbankkonfiguration, Quellcode, SQL-Schema und interne Skripte außerhalb des öffentlich erreichbaren Verzeichnisses.
 
 Falls das Paket keinen frei konfigurierbaren DocumentRoot erlaubt, kann die Repository-Wurzel nur als Ausweichlösung verwendet werden: Die mitgelieferte Apache-Konfiguration sperrt interne Verzeichnisse und die lokale Konfigurationsdatei. Diese Variante muss nach dem Upload ausdrücklich geprüft werden. Ein frei erreichbares Projektverzeichnis ohne funktionierende Apache-Regeln ist nicht akzeptabel.
 
 ## 4. Datenbank anlegen und Schema importieren
 
 1. Im manitu-Kundenmenü eine eigene MySQL-Datenbank und einen eigenen Datenbankbenutzer anlegen.
-2. Hostname, Datenbankname, Benutzername und Passwort aus dem Kundenmenü notieren.
-3. Das Schema aus database/schema.sql über phpMyAdmin in diese Datenbank importieren.
+2. Hostname, Datenbankname, Benutzername und Passwort notieren.
+3. Das vollständige Schema aus `database/schema.sql` über phpMyAdmin in diese Datenbank importieren.
 4. Keine Zugangsdaten in die SQL-Datei oder ins Git-Repository eintragen.
 
-**Bei einer bereits eingerichteten Datenbank:** Die Migrationen in dieser Reihenfolge jeweils einmalig in phpMyAdmin ausführen:
+**Bei einer bereits eingerichteten Datenbank:** Die Migrationen in dieser Reihenfolge jeweils einmalig ausführen, sofern sie noch nicht angewendet wurden:
 
-1. `database/migrations/001_create_shifts.sql` – ergänzt die Tabelle `shifts`.
-2. `database/migrations/002_link_shifts_to_users.sql` – ergänzt die Verknüpfung eines Dienstes mit einem echten Benutzerkonto.
-3. `database/migrations/003_team_member_management.sql` – ergänzt Aktivierungsstatus, Passwortwechselpflicht, Kalenderfarben und Audit-Schnappschüsse; erhält Audit-Einträge auch nach Kontolöschung.
-4. `database/migrations/004_create_free_requests.sql` – ergänzt die zentrale Speicherung offener Frei-Anträge einschließlich Mitarbeiter- und Dienst-Schnappschuss.
-5. `database/migrations/005_create_monthly_plan_statuses.sql` – ergänzt den Status je Teammonat (Entwurf, Bearbeitung, Fertig); wird auch benötigt, damit eine genehmigte Frei-Anfrage den betroffenen Monat automatisch auf Bearbeitung setzen kann.
-6. `database/migrations/006_create_shift_swap_offers.sql` – ergänzt die zentrale Speicherung von Tauschangeboten und deren Status.
+1. `database/migrations/001_create_shifts.sql` – Tabelle für zentrale Dienstzeiten.
+2. `database/migrations/002_link_shifts_to_users.sql` – Verknüpfung von Diensten mit echten Benutzerkonten.
+3. `database/migrations/003_team_member_management.sql` – Aktivierungsstatus, Passwortwechselpflicht, Kalenderfarben und Audit-Identitätsschnappschüsse.
+4. `database/migrations/004_create_free_requests.sql` – zentrale Frei-Anträge und Status.
+5. `database/migrations/005_create_monthly_plan_statuses.sql` – Monatsstatus je Team (Entwurf, Bearbeitung, Fertig).
+6. `database/migrations/006_create_shift_swap_offers.sql` – Tauschangebote, Zustimmung und Umsetzung.
 
-Bei einer vollständig neuen Datenbank sind alle sechs Strukturen bereits in `database/schema.sql` enthalten. Die Migrationen dürfen dann nicht zusätzlich ausgeführt werden. Migration 002 verändert vorhandene Dienste nicht: bisherige Demo-Einträge bleiben zunächst unverknüpft. Neue Dienste werden dagegen einem tatsächlichen Teamkonto zugeordnet. Migration 003 ist Voraussetzung für die neue Mitarbeiterverwaltung und vergibt unterschiedliche Startfarben für bestehende Mitglieder. Migration 004 ist Voraussetzung für die Beantragung von Frei und die teamweite Liste offener Anträge. Migration 005 kann bei bereits vorhandener Tabelle gefahrlos ausgeführt werden, da sie `CREATE TABLE IF NOT EXISTS` verwendet. Migration 006 ist Voraussetzung für den Diensttausch.
+Bei einer vollständig neuen Datenbank sind diese Strukturen bereits in `database/schema.sql` enthalten. Die Einzelmigrationen dürfen dann nicht zusätzlich ausgeführt werden. Migrationen nicht blind wiederholen und nicht das vollständige Schema über eine bestehende Datenbank importieren.
 
 Manitu stellt phpMyAdmin unter https://phpmyadmin.manitu.de/ bereit.
 
 ## 5. Lokale Datenbankkonfiguration einrichten
 
-Im Projektverzeichnis neben src/ und public/ die Datei config.local.php anlegen. Dazu config.local.example.php kopieren und die vier Datenbankwerte durch die Angaben aus dem Kundenmenü ersetzen.
+Im Projektverzeichnis neben `src/` und `public/` die Datei `config.local.php` anlegen. Dazu `config.local.example.php` kopieren und die vier Datenbankwerte ersetzen.
 
-Ergänze in derselben Datei einen zufälligen Installationsschlüssel:
-
-~~~php
+```php
 <?php
 declare(strict_types=1);
 
@@ -84,65 +83,97 @@ return [
         'user' => 'DATENBANKBENUTZER',
         'password' => 'EIGENES_DATENBANKPASSWORT',
     ],
-    'installer_key' => 'HIER_EINEN_ZUFAELLIGEN_SCHLUESSEL_MIT_MINDESTENS_64_ZEICHEN_EINTRAGEN',
+    'installer_key' => 'ZUFALLSWERT_MIT_MINDESTENS_64_ZEICHEN',
 ];
-~~~
+```
 
-Erzeuge den Installationsschlüssel mit einem Passwortmanager als zufälligen Wert mit mindestens 64 Zeichen. Verwende dafür kein selbst gewähltes Passwort. Der Schlüssel ist ein zusätzliches Geheimnis und darf nicht in GitHub oder in dieses Chatfenster kopiert werden.
+Erzeuge den Installationsschlüssel mit einem Passwortmanager als zufälligen Wert mit mindestens 64 Zeichen. Verwende dafür kein selbst gewähltes Passwort. Der Schlüssel darf nicht in GitHub oder in Chatnachrichten kopiert werden.
 
-Die Datei muss außerhalb von public/ liegen und darf nicht in Git hochgeladen werden. Wenn SSH verfügbar ist, die Dateirechte auf den Eigentümer beschränken (zum Beispiel chmod 600 config.local.php). Die PHP-Anwendung läuft bei manitu unter PHP-FPM mit dem jeweiligen Benutzerkontext.
+Die Datei muss außerhalb von `public/` liegen und darf nicht in Git hochgeladen werden. Wenn SSH verfügbar ist, Dateirechte auf den Eigentümer beschränken (zum Beispiel `chmod 600 config.local.php`).
 
-Die Anwendung kann alternativ weiterhin über die Umgebungsvariablen APP_DB_HOST, APP_DB_NAME, APP_DB_USER und APP_DB_PASSWORD konfiguriert werden. Die lokale Datei ist für Shared Hosting vorgesehen, bei dem solche Variablen nicht komfortabel für PHP-FPM gesetzt werden können.
+Alternativ unterstützt die Anwendung die Umgebungsvariablen `APP_DB_HOST`, `APP_DB_NAME`, `APP_DB_USER` und `APP_DB_PASSWORD` (optional `APP_DB_PORT`). Umgebungsvariablen haben Vorrang vor den Werten der lokalen Datei.
 
 ## 6. Erstes Teamleiterkonto über den Browser anlegen
 
-Die Datei public/setup.php ist Bestandteil des Repositorys. Sie ist nur für die einmalige Ersteinrichtung gedacht und setzt voraus, dass die lokale config.local.php außerhalb des Webroots liegt.
-
-1. Rufe https://planung.MeinName.eu/setup.php auf.
+1. Rufe `https://DEINE-DOMAIN/setup.php` auf.
 2. Die Seite prüft die Datenbankverbindung und die Argon2id-Unterstützung der tatsächlich verwendeten PHP-FPM-Umgebung.
-3. Trage den Installationsschlüssel aus config.local.php ein.
-4. Trage Namen, E-Mail-Adresse und Teamnamen ein.
+3. Trage den Installationsschlüssel aus `config.local.php` ein.
+4. Trage Anzeigename, E-Mail-Adresse und Teamnamen ein.
 5. Lege ein persönliches Passwort mit mindestens 14 Zeichen fest und bestätige es.
-6. Starte die Einrichtung. Team, Benutzerkonto, Mitgliedschaft und beide Rollen (employee und team_lead) werden in einer Datenbanktransaktion angelegt.
-7. Nach Erfolg entferne die Zeile installer_key vollständig aus config.local.php. Die Datei anschließend speichern.
+6. Starte die Einrichtung. Team, Benutzer, Mitgliedschaft und die Rollen `employee` und `team_lead` werden in einer Datenbanktransaktion angelegt.
+7. Nach Erfolg entferne den Eintrag `installer_key` vollständig aus `config.local.php` und speichere die Datei.
 
 Die Installationsseite akzeptiert ausschließlich HTTPS, prüft ein sitzungsgebundenes CSRF-Token und vergleicht den Installationsschlüssel mit konstanter Laufzeit. Ein MySQL-Advisory-Lock verhindert parallele Erstinstallationen. Wenn bereits ein Benutzerkonto oder ein Team vorhanden ist, wird der Vorgang verweigert. Es gibt keinen unsicheren Passwort-Hash-Fallback.
 
-Die Installationsseite wird nicht automatisch gelöscht, bleibt aber nach erfolgreicher Einrichtung gesperrt. Durch das Entfernen des Installationsschlüssels aus config.local.php wird eine erneute Freigabe zusätzlich verhindert. Die Datei setup.php kann danach auf dem Webspace verbleiben, da sie ohne gültigen Schlüssel und bei vorhandenem Benutzerkonto keine weitere Einrichtung zulässt.
+Das CLI-Skript `bin/create-first-team.php` bleibt als Alternative für Server mit SSH-/CLI-Zugang erhalten; es ist für die Browserinstallation nicht erforderlich.
 
-Das CLI-Skript bin/create-first-team.php bleibt als alternative Möglichkeit für Server mit SSH-/CLI-Zugang erhalten. Es ist nicht erforderlich, wenn die browserbasierte Einrichtung verwendet wird.
+## 7. Erster Aufruf und Funktionstest
 
-## 7. Erster Aufruf
+1. Domain per HTTPS öffnen.
+2. Mit dem soeben angelegten Teamleiterkonto anmelden.
+3. Verwaltungsseite öffnen und ein Testkonto anlegen.
+4. Mit dem Testkonto anmelden und den erzwungenen Passwortwechsel prüfen.
+5. Einen Testdienst eintragen und kontrollieren, ob er nach erneutem Laden erscheint.
+6. Frei-Antrag und Diensttausch mit zwei Testkonten durchspielen.
+7. Druckfunktion und iCal-Export mit einem Testmonat prüfen.
 
-1. Rufe die Domain per HTTPS auf.
-2. Melde dich mit der soeben angelegten E-Mail-Adresse und dem persönlichen Passwort an.
-3. Prüfe, ob die Teamverwaltung erreichbar ist.
-4. Lege bei Bedarf ein Testkonto an und prüfe dessen Passwortänderung.
-5. Verwende zunächst ausschließlich Testkonten und synthetische Dienstplandaten.
+Nur synthetische Testdaten verwenden.
 
-Die Mitarbeiterverwaltung unterstützt Aktivieren/Deaktivieren, Passwort-Reset mit erzwungener Änderung beim nächsten Login, individuelle Kalenderfarben und endgültiges Löschen. Bereits vorhandene, noch nicht zugeordnete Demo-Dienste werden beim ersten Login der Teamleitung nach der Migration einmalig und möglichst gleichmäßig auf aktive Konten verteilt. Bei einer endgültigen Kontolöschung bleiben Audit-Einträge mit den gespeicherten Personen-Schnappschüssen erhalten.
+## 8. Aktuelle Funktionen und Datenhaltung
 
-## 8. Frei-Anträge
+- Dienstzeiten werden zentral in MySQL gespeichert und sind auf angemeldeten Geräten teamweit verfügbar.
+- Monatsstatus wird je Team und Monat in MySQL gespeichert.
+- Frei-Anträge und Tauschangebote werden zentral gespeichert und protokolliert.
+- Teamkonten, Rollen, Aktivierungsstatus und Kalenderfarben liegen in MySQL.
+- Die Teamleitung kann Konten anlegen, deaktivieren, reaktivieren, temporäre Passwörter setzen und löschen.
+- Die Teamleitung kann den Rotationsplan 2027 für die fest hinterlegten sechs Konten erzeugen. Die Funktion bricht ab, wenn für 2027 bereits Dienste vorhanden sind.
+- Kalender können gedruckt und als iCalendar-Datei exportiert werden.
 
-Mitarbeiter können im eigenen Dienstplan bei einem eigenen Dienst über „Antrag Frei“ einen Antrag stellen. Der Antrag wird zentral gespeichert und erscheint bei der Teamleitung in einer Liste über alle Monate. Ein offener Antrag verändert den Dienstplan noch nicht. Die Teamleitung kann genehmigen oder ablehnen. Bei Genehmigung wird der Dienst gelöscht und der betroffene Monat auf „Bearbeitung“ gesetzt. Bei Ablehnung bleibt der Dienst bestehen; der Mitarbeiter sieht die Ablehnung im Kalender und in einer eigenen Antragsübersicht einschließlich Entscheidungszeitpunkt. Ein abgelehnter Antrag kann erneut gestellt werden. Frühere Ablehnungen bleiben als Historie erhalten; gleichzeitig kann je Dienst nur ein offener Antrag bestehen.
+**Noch nicht zentral gespeichert:** Dienstart-Vorlagen und die Historie monatlicher Sollstunden werden derzeit im Browser-Speicher verwaltet. Sie sind nicht automatisch zwischen Geräten synchronisiert.
 
-Bei einer bestehenden Datenbank muss dafür einmalig Migration 004 ausgeführt werden. Für die Entscheidungsanzeige wird der bereits vorhandene Zeitstempel `updated_at` verwendet; eine weitere Datenbankmigration ist nicht erforderlich.
+## 9. Frei-Anträge
 
-## 9. Diensttausch
+Mitarbeiter können im eigenen Dienstplan bei einem eigenen Dienst über **Antrag Frei** einen Antrag stellen. Der Antrag wird zentral gespeichert und erscheint bei der Teamleitung in einer Liste über alle Monate. Ein offener Antrag verändert den Dienstplan noch nicht.
 
-Mitarbeiter können einen eigenen Dienst auswählen und ihn einem konkreten Dienst eines Kollegen zum Tausch anbieten. Der Kollege sieht das Angebot in seiner persönlichen Tauschübersicht und kann annehmen oder ablehnen. Bei Ablehnung bleibt der Vorgang in der Historie beider Beteiligten sichtbar. Bei Annahme wird der Tausch der Teamleitung als Hinweis innerhalb der Anwendung angezeigt. Die Hinweise werden bei geöffneter Sitzung etwa alle 30 Sekunden aktualisiert; E-Mail- oder Push-Benachrichtigungen sind in diesem Stand nicht enthalten. Erst wenn die Teamleitung auf „In Dienstplan übernehmen“ klickt, werden beide Dienste in einer Datenbanktransaktion den jeweils anderen Mitarbeitern zugeordnet. Vor Annahme und Umsetzung prüft das Backend erneut, ob beide Dienste unverändert vorhanden sind und ob durch den Tausch zeitliche Überschneidungen entstehen. Die Teamleitung genehmigt den Tausch nicht, sondern dokumentiert nur dessen administrative Umsetzung.
+Die Teamleitung kann genehmigen oder ablehnen:
+- Bei Genehmigung wird der Dienst entfernt und der betroffene Monat auf **Bearbeitung** gesetzt.
+- Bei Ablehnung bleibt der Dienst bestehen. Der Mitarbeiter sieht die Ablehnung in Kalender und Historie einschließlich Entscheidungszeitpunkt.
+- Ein abgelehnter Antrag kann erneut gestellt werden; frühere Ablehnungen bleiben sichtbar.
 
-Bei einer bestehenden Datenbank muss dafür einmalig Migration 006 ausgeführt werden. Neue Datenbanken enthalten die Tabelle bereits in `database/schema.sql`.
+Bei bestehenden Datenbanken ist Migration 004 Voraussetzung.
 
-## 10. Wichtige Grenzen dieses Stands
+## 10. Diensttausch
 
-Der Manitu-Upload macht aus dem Working Model keine produktive Dienstplananwendung. Insbesondere fehlen weiterhin:
+Mitarbeiter A kann einen eigenen Dienst gegen einen konkreten Dienst von Mitarbeiter B anbieten. B nimmt an oder lehnt ab. Bei Ablehnung bleibt der Vorgang in der Historie sichtbar. Bei Annahme erscheint der Tausch für die Teamleitung zur administrativen Umsetzung.
 
-- zentrale Speicherung der Dienstart-Vorlagen und monatlichen Sollstunden;
-- vollständige serverseitige Berechtigungsprüfung für alle weiteren fachlichen Aktionen;
-- Rate-Limiting und ein sicherer, automatisierter Passwort-Reset-Versand;
-- die vorgesehene clientseitige Verschlüsselung mit tragfähiger Schlüsselverwaltung (Dienstzeiten werden derzeit serverseitig im Klartext verarbeitet);
+Die Teamleitung genehmigt den Tausch nicht, sondern übernimmt ihn nach beidseitiger Zustimmung mit einem Klick in den Dienstplan. Vor der Umsetzung prüft das Backend die betroffenen Dienste und zeitliche Überschneidungen erneut. Die betroffenen Monatsstatus werden auf **Bearbeitung** gesetzt und die Umsetzung wird protokolliert.
+
+Hinweise werden bei geöffneter Anwendung etwa alle 30 Sekunden aktualisiert. E-Mail- oder Push-Benachrichtigungen sind nicht enthalten. Bei bestehenden Datenbanken ist Migration 006 Voraussetzung.
+
+## 11. Updates
+
+Bei einem Update:
+1. Branch und Commit kontrollieren.
+2. Datenbank sichern.
+3. Änderungen und Migrationshinweise lesen.
+4. Nur die erforderlichen neuen Migrationen ausführen.
+5. Geänderte Dateien hochladen; `config.local.php` nicht überschreiben.
+6. Bei Änderungen an JavaScript/CSS die aktuellen Cache-Versionen aus den PHP-Einstiegsseiten mit hochladen.
+7. Anmeldung, Mitarbeiteransicht, Teamleitungsansicht und die geänderte Funktion testen.
+
+Eine Liste der aktuellen Migrationsdateien und Wartungshinweise steht in [admin.md](admin.md).
+
+## 12. Grenzen und Sicherheitsstatus
+
+Das Working Model ist nicht produktionsreif. Insbesondere fehlen weiterhin:
+
+- clientseitige Verschlüsselung und eine tragfähige Schlüsselverwaltung; Dienstzeiten werden serverseitig im Klartext verarbeitet;
+- vollständige serverseitige Rollen- und Objektberechtigungsprüfung für alle fachlichen Aktionen;
+- Rate-Limiting und Schutz gegen automatisierte Anmeldeversuche;
+- sicherer automatisierter Passwort-Reset-Versand;
 - manipulationsgeschützte und unabhängig gesicherte Audit-Protokolle;
-- ein vollständiger Sicherheits- und Wiederherstellungstest.
+- automatisierte Backups und getestete Wiederherstellung;
+- zentrale Speicherung von Dienstart-Vorlagen und monatlicher Sollstunden-Historie;
+- vollständige arbeitszeitrechtliche Prüfungen.
 
-Bis diese Punkte umgesetzt und geprüft sind, keine echten Beschäftigten-, Abwesenheits- oder Dienstplandaten eintragen.
+HTTPS, Argon2id, CSRF-Schutz und zentrale Speicherung allein stellen keine Produktivfreigabe dar. Bis zur unabhängigen Sicherheitsprüfung keine echten Beschäftigten-, Abwesenheits- oder Dienstplandaten eintragen.
