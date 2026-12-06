@@ -97,8 +97,8 @@ function renderPrototypePage(): void
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="Interaktiver Prototyp einer teamweiten Dienstplanung">
 <title>Verwaltung – Dienstplanung</title>
-<link rel="stylesheet" href="/assets/css/app.css?v=20261206-8">
-<script type="module" src="/assets/js/app.js?v=20261206-8"></script>
+<link rel="stylesheet" href="/assets/css/app.css?v=20261206-9">
+<script type="module" src="/assets/js/app.js?v=20261206-9"></script>
 </head>
 <body class="admin-page">
 <header class="topbar"><strong>Dienstplanung</strong><div class="topbar-account"><span id="current-user"></span><button id="password-toggle" class="button secondary" type="button" hidden>Kontoeinstellungen</button><a id="dashboard-link" class="button secondary" href="/" hidden>Zur Dienstplanübersicht</a><button id="logout-button" class="button secondary" type="button" hidden>Abmelden</button></div></header>
@@ -140,6 +140,11 @@ function renderPrototypePage(): void
 <section class="panel calendar-panel">
 <div class="panel-heading"><div><h2>Geplante Dienste</h2><p id="calendar-description" class="muted">Monatskalender mit Diensten, Mitarbeitern und Uhrzeiten. Nachtdienste sind am Starttag eingetragen.</p></div><div class="plan-status-area"><span id="draft-status" class="status-pill" data-status="entwurf">Entwurf</span><div id="plan-status-admin" class="plan-status-admin" hidden><label for="plan-status-select">Monatsstatus ändern</label><select id="plan-status-select"><option value="entwurf">Entwurf</option><option value="bearbeitung">Bearbeitung</option><option value="fertig">Fertig</option></select><button id="plan-status-save" class="button primary small" type="button">Status übernehmen</button><p id="plan-status-message" class="form-message" role="status" aria-live="polite"></p></div></div></div>
 <div id="shift-calendar" class="calendar-grid" aria-label="Kalender der geplanten Dienste"></div>
+</section>
+
+<section id="open-services-panel" class="panel open-services-panel" hidden>
+<div class="panel-heading"><div><h2>Noch offene Dienste</h2><p class="muted">Alle Zeiträume, in denen im ausgewählten Monat noch keine Besetzung vorhanden ist.</p></div></div>
+<div class="table-wrap"><table><thead><tr><th>Datum</th><th>Offener Zeitraum</th><th>Fehlende Zeit</th></tr></thead><tbody id="open-services-body"><tr><td colspan="3">Offene Dienste werden ermittelt …</td></tr></tbody></table></div>
 </section>
 
 <section id="free-requests-panel" class="panel free-requests-panel" hidden>
