@@ -82,7 +82,7 @@ final class ShiftService
         $until = $firstDay->modify('last day of this month')->format('Y-m-d');
 
         $statement = $this->database->prepare(
-            'SELECT s.id, s.date_value, s.employee_id, s.employee_user_id,
+            "SELECT s.id, s.date_value, s.employee_id, s.employee_user_id,
                     u.display_name AS employee_name,
                     CASE WHEN tm.calendar_color IS NULL OR UPPER(tm.calendar_color) = '#3971B9'
                          THEN CASE MOD(u.id, 8)
@@ -102,7 +102,7 @@ final class ShiftService
              LEFT JOIN team_memberships tm ON tm.user_id = s.employee_user_id AND tm.team_id = s.team_id
              WHERE s.team_id = :team_id
                AND s.date_value BETWEEN :from_date AND :until_date
-             ORDER BY s.date_value, s.start_time, s.id'
+             ORDER BY s.date_value, s.start_time, s.id"
         );
         $statement->execute([
             'team_id' => $teamId,
