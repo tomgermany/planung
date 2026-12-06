@@ -245,3 +245,32 @@ body.admin-page #employee-hours-panel {
 .shift-swap-panel td, .shift-swap-panel th { vertical-align: middle; }
 #shift-swap-form label { display: block; margin: 12px 0 6px; }
 #shift-swap-form select { width: 100%; }
+
+
+/* Die Teamleitung kann den eigenen Dienstplan in der normalen Mitarbeiteransicht öffnen. */
+body.dashboard-page.employee-view #summary-grid,
+body.dashboard-page.employee-view #open-services-panel,
+body.dashboard-page.employee-view #shift-entry-panel,
+body.dashboard-page.employee-view #coverage-panel,
+body.dashboard-page.employee-view #employee-hours-panel,
+body.dashboard-page.employee-view #free-requests-panel,
+body.dashboard-page.employee-view #team-shift-swaps-panel,
+body.dashboard-page.employee-view #employee-hours-admin-panel,
+body.dashboard-page.employee-view #shift-type-admin-panel,
+body.dashboard-page.employee-view #rotation-admin-panel,
+body.dashboard-page.employee-view #team-admin-panel,
+body.dashboard-page.employee-view #plan-status-admin {
+    display: none !important;
+}
+body.dashboard-page.employee-view #management-heading-note {
+    display: none !important;
+}
+body.dashboard-page.employee-view .calendar-shift-delete,
+body.dashboard-page.employee-view .calendar-delete {
+    display: none !important;
+}
+.topbar-account a.button {
+    display: inline-flex;
+    align-items: center;
+    text-decoration: none;
+}
