@@ -1,4 +1,4 @@
-import { createTeamMember, fetchTeamMembers, fetchTeamShifts, createTeamShift, deleteTeamShift, manageTeamMember, generateTeamRotation2027, fetchMonthPlanStatus, updateMonthPlanStatus, fetchFreeRequests, createFreeRequest, initializeAuth } from './auth.js?v=20261206-2';
+import { createTeamMember, fetchTeamMembers, fetchTeamShifts, createTeamShift, deleteTeamShift, manageTeamMember, generateTeamRotation2027, fetchMonthPlanStatus, updateMonthPlanStatus, fetchFreeRequests, createFreeRequest, decideFreeRequest, initializeAuth } from './auth.js?v=20261206-3';
 import { calculateDayCoverage, calculateShiftDuration, compareShifts, isValidDateKey, shiftsOverlap, toDateKey, createShiftInterval } from './domain.js?v=20261205-8';
 
 const STORAGE_KEY = 'dienstplanung-prototyp-v1';
@@ -932,7 +932,7 @@ async function loadFreeRequests(teamId) {
     renderShiftCalendar();
 }
 
-/** Zeigt der Teamleitung offene Anträge über alle Monate hinweg in einer gemeinsamen Liste. */
+/** Zeigt offene Frei-Anträge aller Monate mit direkten Entscheidungsaktionen an. */
 function renderFreeRequestList() {
     const section = document.querySelector('#free-requests-panel');
     const body = document.querySelector('#free-requests-body');
@@ -947,8 +947,61 @@ function renderFreeRequestList() {
             .format(new Date(year, month - 1, day));
         return `<tr><td>${escapeHtml(request.employeeName)}</td><td>${escapeHtml(monthLabel)}</td>
             <td>${escapeHtml(dateLabel)}</td><td>${escapeHtml(request.start)}–${escapeHtml(request.end)}</td>
-            <td>${escapeHtml(request.typeCode || request.typeName || 'Dienst')}</td><td>Offen</td></tr>`;
-    }).join('') : '<tr><td colspan="6">Derzeit liegen keine offenen Frei-Anträge vor.</td></tr>';
+            <td>${escapeHtml(request.typeCode || request.typeName || 'Dienst')}</td><td>Offen</td>
+            <td class="request-actions">
+                <button class="button primary small" type="button" data-free-request-action="genehmigt" data-request-id="${escapeHtml(request.id)}">Genehmigen</button>
+                <button class="button secondary small" type="button" data-free-request-action="abgelehnt" data-request-id="${escapeHtml(request.id)}">Ablehnen</button>
+            </td></tr>`;
+    }).join('') : '<tr><td colspan="7">Derzeit liegen keine offenen Frei-Anträge vor.</td></tr>';
+}
+
+/** Verarbeitet Genehmigung oder Ablehnung und aktualisiert bei Genehmigung den betroffenen Monat. */
+async function handleFreeRequestDecision(event) {
+    const button = event.target.closest('[data-free-request-action]');
+    if (!button || !activeTeamId || !canManageShifts) return;
+
+    const requestId = button.dataset.requestId;
+    const decision = button.dataset.freeRequestAction;
+    const request = openFreeRequests.find((item) => String(item.id) === String(requestId));
+    if (!request || !['genehmigt', 'abgelehnt'].includes(decision)) return;
+
+    const verb = decision === 'genehmigt' ? 'genehmigen' : 'ablehnen';
+    const prompt = decision === 'genehmigt'
+        ? `Den Frei-Antrag von ${request.employeeName} für den ${request.date} (${request.start}–${request.end}) genehmigen? Der Dienst wird gelöscht und der Monat auf „Bearbeitung“ gesetzt.`
+        : `Den Frei-Antrag von ${request.employeeName} für den ${request.date} (${request.start}–${request.end}) ablehnen? Der Dienst bleibt im Dienstplan.`;
+    if (!window.confirm(prompt)) return;
+
+    button.disabled = true;
+    const message = document.querySelector('#free-requests-message');
+    if (message) {
+        message.textContent = `Antrag wird ${verb} …`;
+        message.classList.remove('error');
+    }
+
+    try {
+        const result = await decideFreeRequest(activeTeamId, requestId, decision);
+
+        // Nach einer Genehmigung wird direkt der betroffene Monat angezeigt.
+        if (decision === 'genehmigt') {
+            currentMonth = new Date(`${result.month}-01T00:00:00`);
+            state.shifts = await fetchTeamShifts(activeTeamId, getCurrentMonthKey());
+            await loadMonthPlanStatus();
+            renderApp();
+        }
+
+        await loadFreeRequests(activeTeamId);
+        if (message) {
+            message.textContent = decision === 'genehmigt'
+                ? `Antrag genehmigt. Der Dienst wurde entfernt; ${result.month} steht jetzt auf „Bearbeitung“.`
+                : 'Antrag abgelehnt. Der Dienst bleibt unverändert im Dienstplan.';
+        }
+    } catch (error) {
+        if (message) {
+            message.textContent = error.message;
+            message.classList.add('error');
+        }
+        button.disabled = false;
+    }
 }
 
 /**
@@ -1247,6 +1300,11 @@ async function initializeApplication(user) {
         if (handleFreeRequestOpen(event)) return;
         handleDeleteShift(event);
     });
+    // Entscheidungsaktionen der Teamleitung werden delegiert, damit Tabellenzeilen neu gerendert werden können.
+    const freeRequestsBody = document.querySelector('#free-requests-body');
+    if (freeRequestsBody) {
+        freeRequestsBody.addEventListener('click', handleFreeRequestDecision);
+    }
     // Die Verwaltungsseite kann ohne Mitarbeiter-Antragsdialog geladen werden.
     // Eventhandler daher nur registrieren, wenn die jeweilige Dialogkomponente vorhanden ist.
     const freeRequestForm = document.querySelector('#free-request-form');
