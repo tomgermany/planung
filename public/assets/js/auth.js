@@ -409,3 +409,21 @@ export async function generateTeamRotation2027(teamId) {
         body: { team_id: teamId }
     });
 }
+
+
+/** Lädt den Freigabestatus eines einzelnen Teammonats. */
+export async function fetchMonthPlanStatus(teamId, month) {
+    const payload = await apiRequest(
+        `team/plan-status?team_id=${encodeURIComponent(teamId)}&month=${encodeURIComponent(month)}`
+    );
+    return payload.plan_status;
+}
+
+/** Setzt den Freigabestatus eines Teammonats (Teamleitung). */
+export async function updateMonthPlanStatus(teamId, month, status) {
+    const payload = await apiRequest('team/plan-status', {
+        method: 'POST',
+        body: { team_id: teamId, month, status }
+    });
+    return payload.plan_status;
+}
