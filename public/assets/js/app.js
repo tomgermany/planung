@@ -1071,6 +1071,7 @@ function populateSwapRecipientOptions(shifts) {
     ).join('');
     select.disabled = options.length === 0;
     document.querySelector('#shift-swap-submit').disabled = options.length === 0;
+    document.querySelector('#shift-swap-message').classList.remove('error');
     document.querySelector('#shift-swap-message').textContent = options.length
         ? 'Wähle den Dienst eines Kollegen, den du im Gegenzug übernehmen möchtest.'
         : 'In diesem Monat sind keine Dienste anderer Mitarbeiter verfügbar.';
