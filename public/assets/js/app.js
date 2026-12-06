@@ -1555,11 +1555,42 @@ async function handleGenerateRotation2027() {
 }
 
 /**
+ * Druckt genau den ausgewählten Monatskalender ohne Navigation und übrige Dashboard-Bereiche.
+ * Der Browser bietet anschließend auch das Speichern als PDF an.
+ * @param {MouseEvent} event Klick auf die Druckschaltfläche.
+ * @returns {void}
+ */
+function handleCalendarPrint(event) {
+    const button = event.currentTarget;
+    const targetId = button.dataset.printCalendar;
+    const target = targetId ? document.getElementById(targetId) : null;
+    if (!target || !target.closest('section')) return;
+
+    const cleanup = () => {
+        document.body.classList.remove('printing-calendar');
+        delete document.body.dataset.printTarget;
+        delete document.body.dataset.printTitle;
+    };
+
+    // Der Monatsname wird als Drucküberschrift oberhalb des Kalenders ausgegeben.
+    document.body.dataset.printTarget = targetId;
+    document.body.dataset.printTitle = document.querySelector('#month-heading')?.textContent?.trim() || 'Dienstplan';
+    document.body.classList.add('printing-calendar');
+    window.addEventListener('afterprint', cleanup, { once: true });
+    window.print();
+    // Fallback für Browser, die afterprint nicht zuverlässig auslösen.
+    window.setTimeout(cleanup, 60000);
+}
+
+/**
  * Registriert alle Ereignisbehandler und rendert den initialen Zustand.
  * @param {object} user Angemeldeter Benutzer mit seinen Teamrollen.
  * @returns {void}
  */
 async function initializeApplication(user) {
+    document.querySelectorAll('[data-print-calendar]').forEach((button) => {
+        button.addEventListener('click', handleCalendarPrint);
+    });
     document.querySelector('#shift-form').addEventListener('submit', handleShiftSubmit);
     document.querySelector('#shift-type').addEventListener('change', applySelectedShiftType);
     document.querySelector('#shift-type-form').addEventListener('submit', handleShiftTypeSubmit);
