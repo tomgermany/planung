@@ -1172,6 +1172,15 @@ async function initializeApplication(user) {
     const activeTeam = leadTeam ?? user?.teams?.[0] ?? null;
     activeTeamId = activeTeam ? Number(activeTeam.id) : null;
     canManageShifts = Boolean(leadTeam);
+    // Der Verwaltungslink ist ausschließlich für Teamleitungen sichtbar.
+    const managementLink = document.querySelector('#management-link');
+    if (managementLink) managementLink.hidden = !leadTeam;
+    // Auf der Verwaltungsseite führt der Rückweg immer zur Dienstplanübersicht.
+    const dashboardLink = document.querySelector('#dashboard-link');
+    if (dashboardLink) dashboardLink.hidden = false;
+    // Der direkte Aufruf der Verwaltungsseite durch Mitarbeiter zeigt keinen Verwaltungsinhalt.
+    const adminAccessDenied = document.querySelector('#admin-access-denied');
+    if (adminAccessDenied && !leadTeam) adminAccessDenied.hidden = false;
     document.querySelector('#shift-entry-panel').hidden = !leadTeam;
     document.querySelector('#calendar-description').textContent =
         'Monatsübersicht des gemeinsamen Team-Dienstplans. Eigene Dienste sind rot hervorgehoben.';
