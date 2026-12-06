@@ -97,8 +97,8 @@ function renderPrototypePage(): void
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="Interaktiver Prototyp einer teamweiten Dienstplanung">
 <title>Verwaltung – Dienstplanung</title>
-<link rel="stylesheet" href="/assets/css/app.css?v=20261206-4">
-<script type="module" src="/assets/js/app.js?v=20261206-4"></script>
+<link rel="stylesheet" href="/assets/css/app.css?v=20261206-6">
+<script type="module" src="/assets/js/app.js?v=20261206-6"></script>
 </head>
 <body class="admin-page">
 <header class="topbar"><strong>Dienstplanung</strong><div class="topbar-account"><span id="current-user"></span><button id="password-toggle" class="button secondary" type="button" hidden>Kontoeinstellungen</button><a id="dashboard-link" class="button secondary" href="/" hidden>Zur Dienstplanübersicht</a><button id="logout-button" class="button secondary" type="button" hidden>Abmelden</button></div></header>
@@ -140,6 +140,11 @@ function renderPrototypePage(): void
 <section class="panel calendar-panel">
 <div class="panel-heading"><div><h2>Geplante Dienste</h2><p id="calendar-description" class="muted">Monatskalender mit Diensten, Mitarbeitern und Uhrzeiten. Nachtdienste sind am Starttag eingetragen.</p></div><div class="plan-status-area"><span id="draft-status" class="status-pill" data-status="entwurf">Entwurf</span><div id="plan-status-admin" class="plan-status-admin" hidden><label for="plan-status-select">Monatsstatus ändern</label><select id="plan-status-select"><option value="entwurf">Entwurf</option><option value="bearbeitung">Bearbeitung</option><option value="fertig">Fertig</option></select><button id="plan-status-save" class="button primary small" type="button">Status übernehmen</button><p id="plan-status-message" class="form-message" role="status" aria-live="polite"></p></div></div></div>
 <div id="shift-calendar" class="calendar-grid" aria-label="Kalender der geplanten Dienste"></div>
+</section>
+
+<section id="free-requests-panel" class="panel free-requests-panel" hidden>
+<div class="panel-heading"><div><h2>Offene Anträge auf Frei</h2><p class="muted">Offene Anträge aus allen Monaten. Genehmigung und Dienstplanänderung folgen im nächsten Ausbauschritt.</p></div></div>
+<div class="table-wrap"><table><thead><tr><th>Mitarbeiter</th><th>Monat</th><th>Betroffener Dienst</th><th>Uhrzeit</th><th>Dienstart</th><th>Status</th></tr></thead><tbody id="free-requests-body"><tr><td colspan="6">Anträge werden geladen …</td></tr></tbody></table></div>
 </section>
 
 <section id="shift-entry-panel" class="panel shift-entry-panel">
@@ -224,6 +229,14 @@ function renderPrototypePage(): void
 <p id="team-member-message" class="form-message" role="status" aria-live="polite"></p>
 </form>
 </section>
+<dialog id="free-request-dialog" class="free-request-dialog" aria-labelledby="free-request-title">
+<form id="free-request-form">
+<h2 id="free-request-title">Antrag Frei</h2>
+<p id="free-request-summary" class="free-request-summary"></p>
+<p id="free-request-dialog-message" class="form-message" role="status" aria-live="polite">Der Dienst bleibt bis zur Entscheidung unverändert.</p>
+<div class="dialog-actions"><button id="free-request-close" class="button secondary" type="button">Abbrechen</button><button id="free-request-submit" class="button primary" type="submit">Antrag absenden</button></div>
+</form>
+</dialog>
 <footer class="page-footer"><span>Gemeinsamer Team-Dienstplan mit zentral gespeicherten Dienstzeiten.</span></footer>
 </div>
 </main>

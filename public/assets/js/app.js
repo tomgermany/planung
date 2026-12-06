@@ -1247,14 +1247,20 @@ async function initializeApplication(user) {
         if (handleFreeRequestOpen(event)) return;
         handleDeleteShift(event);
     });
-    document.querySelector('#free-request-form').addEventListener('submit', handleFreeRequestSubmit);
-    document.querySelector('#free-request-close').addEventListener('click', () => {
-        const dialog = document.querySelector('#free-request-dialog');
-        dialog.close();
-        document.querySelector('#free-request-form').reset();
-        document.querySelector('#free-request-submit').hidden = false;
-        document.querySelector('#free-request-close').textContent = 'Abbrechen';
-    });
+    // Die Verwaltungsseite kann ohne Mitarbeiter-Antragsdialog geladen werden.
+    // Eventhandler daher nur registrieren, wenn die jeweilige Dialogkomponente vorhanden ist.
+    const freeRequestForm = document.querySelector('#free-request-form');
+    const freeRequestClose = document.querySelector('#free-request-close');
+    if (freeRequestForm && freeRequestClose) {
+        freeRequestForm.addEventListener('submit', handleFreeRequestSubmit);
+        freeRequestClose.addEventListener('click', () => {
+            const dialog = document.querySelector('#free-request-dialog');
+            dialog.close();
+            freeRequestForm.reset();
+            document.querySelector('#free-request-submit').hidden = false;
+            freeRequestClose.textContent = 'Abbrechen';
+        });
+    }
     document.querySelector('#previous-month').addEventListener('click', showPreviousMonth);
     document.querySelector('#next-month').addEventListener('click', showNextMonth);
     document.querySelector('#generate-rotation-2027').addEventListener('click', handleGenerateRotation2027);
