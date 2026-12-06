@@ -85,11 +85,11 @@ function renderPrototypePage(): void
 <div class="table-wrap"><table><thead><tr><th>Diensttag</th><th>Uhrzeit</th><th>Dienstart</th><th>Entscheidung</th><th>Entschieden am</th></tr></thead><tbody id="rejected-free-requests-body"></tbody></table></div>
 </section>
 <section id="employee-shift-swaps-panel" class="panel shift-swap-panel" hidden>
-<div class="panel-heading"><div><h2>Deine Tauschangebote</h2><p class="muted">Eingehende Angebote kannst du annehmen oder ablehnen. Deine bisherigen Entscheidungen bleiben hier sichtbar.</p></div></div>
+<div class="panel-heading"><div><h2>Deine Tauschangebote</h2><p class="muted">Eingehende Angebote kannst du annehmen oder ablehnen. Neue Hinweise werden während der Anmeldung automatisch etwa alle 30 Sekunden geladen; frühere Entscheidungen bleiben sichtbar.</p></div></div>
 <div class="table-wrap"><table><thead><tr><th>Angeboten von</th><th>Angebotener Dienst</th><th>Tauschpartner</th><th>Gegendienst</th><th>Status</th><th>Aktionen</th></tr></thead><tbody id="employee-shift-swaps-body"></tbody></table></div>
 </section>
 <section id="team-shift-swaps-panel" class="panel shift-swap-panel" hidden>
-<div class="panel-heading"><div><h2>Angenommene Tausche – Umsetzung ausstehend</h2><p class="muted">Beide Mitarbeiter haben zugestimmt. Mit einem Klick werden die beiden Dienste im Dienstplan getauscht; eine Genehmigung durch die Teamleitung ist nicht erforderlich.</p></div></div>
+<div class="panel-heading"><div><h2>Angenommene Tausche – Umsetzung ausstehend</h2><p class="muted">Beide Mitarbeiter haben zugestimmt. Neue angenommene Tausche erscheinen hier automatisch (Aktualisierung etwa alle 30 Sekunden). Mit einem Klick werden die Dienste im Dienstplan getauscht; eine Genehmigung ist nicht erforderlich.</p></div></div>
 <div class="table-wrap"><table><thead><tr><th>Anbietender Mitarbeiter</th><th>Bisheriger Dienst</th><th>Tauschpartner</th><th>Bisheriger Dienst</th><th>Status</th><th>Aktion</th></tr></thead><tbody id="team-shift-swaps-body"></tbody></table></div>
 </section>
 <section id="shift-entry-panel" class="panel shift-entry-panel">
