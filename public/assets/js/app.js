@@ -576,26 +576,31 @@ function renderCoverageCalendar() {
  */
 function renderOpenServicesOverview() {
     const section = document.querySelector('#open-services-panel');
-    const body = document.querySelector('#open-services-body');
-    if (!section || !body) return;
+    const calendar = document.querySelector('#open-services-calendar');
+    if (!section || !calendar) return;
 
-    const openPeriods = calculateMonthCoverage().flatMap((day) =>
-        day.gaps.map((gap) => ({ date: day.date, start: gap.start, end: gap.end }))
+    const coverageByDate = new Map(
+        calculateMonthCoverage().map((day) => [day.date, day])
     );
 
     section.hidden = !canManageShifts;
     if (!canManageShifts) return;
 
-    body.innerHTML = openPeriods.length ? openPeriods.map((period) => {
-        const [year, month, day] = period.date.split('-').map(Number);
-        const dateLabel = new Intl.DateTimeFormat('de-DE', {
-            weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric'
-        }).format(new Date(year, month - 1, day));
-        const minutes = period.end - period.start;
-        return `<tr><td>${escapeHtml(dateLabel)}</td>
-            <td>${formatMinuteTime(period.start)}–${formatMinuteTime(period.end)}</td>
-            <td><strong class="coverage-gap-hours">${formatHours(minutes)}</strong></td></tr>`;
-    }).join('') : '<tr><td colspan="3">Im ausgewählten Monat bestehen keine Besetzungslücken.</td></tr>';
+    // Der kleine Kalender zeigt nur die tatsächlich offenen Zeiträume.
+    calendar.innerHTML = renderCalendar((cell) => {
+        const result = coverageByDate.get(cell.date);
+        const hasGap = Boolean(result && result.gaps.length);
+        const details = hasGap
+            ? result.gaps.map((gap) =>
+                `<span class="open-services-gap">${formatMinuteTime(gap.start)}–${formatMinuteTime(gap.end)}</span>`
+              ).join('')
+            : '';
+
+        return `<div class="calendar-day open-services-day ${hasGap ? 'has-gap' : 'is-covered'}">
+            <div class="calendar-day-heading"><span class="calendar-day-number">${cell.day}</span></div>
+            <div class="open-services-day-detail">${details || (result ? '<span class="open-services-none">—</span>' : '')}</div>
+        </div>`;
+    });
 }
 
 /**
