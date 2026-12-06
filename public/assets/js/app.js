@@ -1048,13 +1048,11 @@ function handleShiftSwapOpen(event) {
     if (!button) return false;
     const ownShift = state.shifts.find((shift) => String(shift.id) === button.dataset.swapOfferId);
     if (!ownShift) return true;
-    const options = state.shifts.filter((shift) => String(shift.employeeId) !== String(currentUserId));
     const select = document.querySelector('#swap-recipient-shift');
-    if (!select) return true;
-    select.innerHTML = '<option value="">Gegendienst auswählen</option>' + options.map((shift) =>
-        `<option value="${escapeHtml(shift.id)}">${escapeHtml(getEmployeeName(shift.employeeId, shift))} · ${escapeHtml(formatSwapShift({date:shift.date,start:shift.start,end:shift.end,typeCode:shift.typeCode}))}</option>`
-    ).join('');
-    select.disabled = options.length === 0;
+    const monthInput = document.querySelector('#swap-recipient-month');
+    if (!select || !monthInput) return true;
+    monthInput.value = getCurrentMonthKey();
+    populateSwapRecipientOptions(state.shifts);
     document.querySelector('#shift-swap-summary').textContent =
         `Dein Dienst: ${formatSwapShift({date:ownShift.date,start:ownShift.start,end:ownShift.end,typeCode:ownShift.typeCode})}`;
     const dialog = document.querySelector('#shift-swap-dialog');
@@ -1066,6 +1064,37 @@ function handleShiftSwapOpen(event) {
     document.querySelector('#shift-swap-submit').disabled = options.length === 0;
     dialog.showModal();
     return true;
+}
+
+/** Baut die Gegendienst-Auswahl aus den Diensten des gewählten Monats auf. */
+function populateSwapRecipientOptions(shifts) {
+    const select = document.querySelector('#swap-recipient-shift');
+    const options = shifts.filter((shift) => String(shift.employeeId) !== String(currentUserId));
+    select.innerHTML = '<option value="">Gegendienst auswählen</option>' + options.map((shift) =>
+        `<option value="${escapeHtml(shift.id)}">${escapeHtml(getEmployeeName(shift.employeeId, shift))} · ${escapeHtml(formatSwapShift({date:shift.date,start:shift.start,end:shift.end,typeCode:shift.typeCode}))}</option>`
+    ).join('');
+    select.disabled = options.length === 0;
+    document.querySelector('#shift-swap-submit').disabled = options.length === 0;
+    document.querySelector('#shift-swap-message').textContent = options.length
+        ? 'Wähle den Dienst eines Kollegen, den du im Gegenzug übernehmen möchtest.'
+        : 'In diesem Monat sind keine Dienste anderer Mitarbeiter verfügbar.';
+}
+
+/** Lädt die Dienste des im Tauschangebotsdialog gewählten Monats nach. */
+async function handleSwapRecipientMonthChange() {
+    const month = document.querySelector('#swap-recipient-month').value;
+    if (!month) return;
+    const message = document.querySelector('#shift-swap-message');
+    message.textContent = 'Dienste werden geladen …';
+    try {
+        const shifts = month === getCurrentMonthKey()
+            ? state.shifts
+            : await fetchTeamShifts(activeTeamId, month);
+        populateSwapRecipientOptions(shifts);
+    } catch (error) {
+        message.textContent = error.message;
+        message.classList.add('error');
+    }
 }
 
 /** Übermittelt das Tauschangebot an den Mitarbeiter des ausgewählten Gegendienstes. */
@@ -1531,6 +1560,8 @@ async function initializeApplication(user) {
     });
     const swapForm = document.querySelector('#shift-swap-form');
     if (swapForm) swapForm.addEventListener('submit', handleShiftSwapSubmit);
+    const swapRecipientMonth = document.querySelector('#swap-recipient-month');
+    if (swapRecipientMonth) swapRecipientMonth.addEventListener('change', handleSwapRecipientMonthChange);
     const swapClose = document.querySelector('#shift-swap-close');
     if (swapClose) swapClose.addEventListener('click', () => {
         document.querySelector('#shift-swap-dialog').close();
