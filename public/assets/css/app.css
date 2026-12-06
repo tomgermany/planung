@@ -274,3 +274,168 @@ body.dashboard-page.employee-view .calendar-delete {
     align-items: center;
     text-decoration: none;
 }
+
+
+/* Druckfunktion: Es wird jeweils ausschließlich der ausgewählte Monatskalender ausgegeben. */
+.calendar-panel-heading {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 14px;
+}
+.calendar-print-button {
+    flex: 0 0 auto;
+    white-space: nowrap;
+}
+@media print {
+    @page {
+        size: landscape;
+        margin: 8mm;
+    }
+
+    body.printing-calendar {
+        background: #fff !important;
+        color: #172033 !important;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+    }
+
+    body.printing-calendar::before {
+        content: attr(data-print-title);
+        display: block;
+        margin: 0 0 5mm;
+        font-size: 16pt;
+        font-weight: 700;
+    }
+
+    body.printing-calendar .topbar,
+    body.printing-calendar #login-view,
+    body.printing-calendar #page-heading,
+    body.printing-calendar #summary-grid,
+    body.printing-calendar .page-footer {
+        display: none !important;
+    }
+
+    body.printing-calendar .page-shell {
+        width: 100% !important;
+        max-width: none !important;
+        margin: 0 !important;
+    }
+
+    body.printing-calendar #app-content {
+        display: block !important;
+    }
+
+    body.printing-calendar #app-content > section {
+        display: none !important;
+    }
+
+    body.printing-calendar[data-print-target="shift-calendar"] #app-content > .calendar-panel,
+    body.printing-calendar[data-print-target="open-services-calendar"] #app-content > #open-services-panel,
+    body.printing-calendar[data-print-target="coverage-calendar"] #app-content > #coverage-panel {
+        display: block !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        border: 0 !important;
+        border-radius: 0 !important;
+        box-shadow: none !important;
+        break-inside: avoid;
+    }
+
+    body.printing-calendar .calendar-panel-heading {
+        margin: 0 0 3mm !important;
+        align-items: center;
+    }
+
+    body.printing-calendar .calendar-panel-heading h2 {
+        font-size: 12pt;
+    }
+
+    body.printing-calendar .calendar-panel-heading p {
+        margin-top: 1mm;
+        font-size: 8pt;
+    }
+
+    body.printing-calendar .calendar-print-button,
+    body.printing-calendar #plan-status-admin,
+    body.printing-calendar .calendar-delete,
+    body.printing-calendar .free-request-button,
+    body.printing-calendar .shift-swap-button {
+        display: none !important;
+    }
+
+    body.printing-calendar .calendar-grid {
+        width: 100%;
+        overflow: visible;
+        border-radius: 0;
+        break-inside: avoid;
+    }
+
+    body.printing-calendar .calendar-weekday {
+        padding: 2mm 1mm;
+        font-size: 8pt;
+        background: #edf0f4 !important;
+        color: #27344a !important;
+    }
+
+    body.printing-calendar .calendar-day {
+        min-width: 0;
+        min-height: 23mm;
+        height: auto;
+        padding: 1.5mm;
+        background: #fff;
+    }
+
+    body.printing-calendar .calendar-day-number {
+        font-size: 8pt;
+    }
+
+    body.printing-calendar .calendar-day-content {
+        gap: 1mm;
+    }
+
+    body.printing-calendar .calendar-shift {
+        padding: 1mm;
+        font-size: 7pt;
+        line-height: 1.2;
+        break-inside: avoid;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+    }
+
+    body.printing-calendar .calendar-shift-time,
+    body.printing-calendar .calendar-shift-name,
+    body.printing-calendar .calendar-shift-note,
+    body.printing-calendar .calendar-shift-duration {
+        font-size: 7pt;
+    }
+
+    body.printing-calendar .calendar-open-request {
+        padding: 0.5mm 1mm;
+        font-size: 6.5pt;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+    }
+
+    body.printing-calendar .coverage-day {
+        min-height: 19mm;
+    }
+
+    body.printing-calendar .coverage-day-detail,
+    body.printing-calendar .open-services-day-detail {
+        gap: 1mm;
+        font-size: 7pt;
+    }
+
+    body.printing-calendar .open-services-day {
+        min-height: 16mm;
+    }
+
+    body.printing-calendar .coverage-day.has-gap,
+    body.printing-calendar .open-services-day.has-gap {
+        background: #fff0f0 !important;
+        box-shadow: inset 0 0 0 1px #c94343;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+    }
+}
