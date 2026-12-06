@@ -53,19 +53,30 @@ form{display:flex;flex-direction:column}label{font-size:.84rem;font-weight:650;m
 }
 .calendar-shift-neutral .calendar-shift-time { color: #435064; }
 
-/* Teamleitungen erkennen die Dienste anhand der individuell vergebenen Mitarbeiterfarben. */
-.calendar-shift-colored {
-    border-left-color: var(--employee-color, #3971B9);
-    background: color-mix(in srgb, var(--employee-color, #3971B9) 12%, white);
-}
-.calendar-shift-colored .calendar-shift-time { color: var(--employee-color, #244b7d); }
+/* Teamleitungsfarben sind als feste CSS-Klassen umgesetzt (CSP-konform, ohne Inline-Styles). */
+.calendar-shift-colored.calendar-shift-color-1 { border-left-color:#3971B9; background:#edf3fb; }
+.calendar-shift-colored.calendar-shift-color-1 .calendar-shift-time { color:#244b7d; }
+.calendar-shift-colored.calendar-shift-color-2 { border-left-color:#26856B; background:#eaf5f1; }
+.calendar-shift-colored.calendar-shift-color-2 .calendar-shift-time { color:#1b6652; }
+.calendar-shift-colored.calendar-shift-color-3 { border-left-color:#9A6B18; background:#f7f0df; }
+.calendar-shift-colored.calendar-shift-color-3 .calendar-shift-time { color:#79520f; }
+.calendar-shift-colored.calendar-shift-color-4 { border-left-color:#8055A3; background:#f3edf8; }
+.calendar-shift-colored.calendar-shift-color-4 .calendar-shift-time { color:#684184; }
+.calendar-shift-colored.calendar-shift-color-5 { border-left-color:#B65C32; background:#f9eee8; }
+.calendar-shift-colored.calendar-shift-color-5 .calendar-shift-time { color:#914522; }
+.calendar-shift-colored.calendar-shift-color-6 { border-left-color:#547A34; background:#eff4e9; }
+.calendar-shift-colored.calendar-shift-color-6 .calendar-shift-time { color:#405f27; }
+.calendar-shift-colored.calendar-shift-color-7 { border-left-color:#A04468; background:#f8edf1; }
+.calendar-shift-colored.calendar-shift-color-7 .calendar-shift-time { color:#813653; }
+.calendar-shift-colored.calendar-shift-color-8 { border-left-color:#4D697D; background:#edf2f4; }
+.calendar-shift-colored.calendar-shift-color-8 .calendar-shift-time { color:#3a5365; }
 
 /* Eigene Dienste sind unabhängig von der Rolle immer rot markiert. */
 .calendar-shift-own { border-left-color: #c73535; background: #fff0f0; }
 .calendar-shift-own .calendar-shift-time { color: #a32222; }
 .calendar-shift-own .calendar-shift-name { color: #742323; }
 .member-actions { display:flex; align-items:center; gap:6px; flex-wrap:wrap; white-space:normal; }
-.member-actions input[type="color"] { width:42px; min-width:42px; height:34px; min-height:34px; padding:2px; }
+.member-actions select[data-member-color] { width:112px; min-width:112px; min-height:34px; padding:5px 7px; }
 .button.small { min-height:32px; padding:5px 8px; font-size:.72rem; }
 .button.danger { color:#8d2424; border-color:#d8a4a4; }
 @media(max-width:760px){.member-actions{min-width:190px}.member-actions .button{font-size:.65rem}}
