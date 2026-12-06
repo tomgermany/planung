@@ -1,5 +1,7 @@
 -- MySQL 8.0+ / kompatibles MariaDB
--- Das Schema enthält Konten, Teammitgliedschaften, Audit-Ereignisse und teambezogene Dienstzeiten.
+-- Vollständiges Datenbankschema für eine NEUE, leere Datenbank.
+-- Dieses Skript legt die Tabellen in ihrem aktuellen endgültigen Stand an.
+-- Für bestehende Datenbanken ist es nicht als Upgrade-Skript gedacht.
 -- Dienstzeiten werden derzeit serverseitig verarbeitet; clientseitige Verschlüsselung ist noch offen.
 
 CREATE TABLE teams (
@@ -94,7 +96,6 @@ CREATE TABLE shifts (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 
--- Monatsbezogener Status des gemeinsamen Dienstplans.
 -- Monatsbezogener Freigabestatus des Dienstplans.
 -- Fehlende Zeilen werden in der Anwendung als "entwurf" behandelt.
 CREATE TABLE IF NOT EXISTS monthly_plan_statuses (

@@ -1,17 +1,9 @@
--- Einmalige Bereinigung der bisherigen synthetischen Testdaten.
--- Ausführung: phpMyAdmin in der Datenbank der Dienstplan-App.
+-- TEST-/ENTWICKLUNGSSKRIPT – NICHT für produktive Datenbanken verwenden!
+-- Löscht sämtliche Dienste und Audit-Ereignisse aller Teams.
+-- Benutzerkonten, Teams, Teammitgliedschaften, Rollen und Kalenderfarben bleiben erhalten.
 --
--- Entfernt:
---   - sämtliche gespeicherten Dienste aller Teams
---   - sämtliche Audit-Ereignisse aller Teams
---
--- Erhalten bleiben:
---   - Teams
---   - Benutzerkonten und Passworthashes
---   - Teammitgliedschaften und Rollen
---   - Kalenderfarben und Kontoeinstellungen
---
--- Vorher bei Bedarf ein Datenbank-Backup erstellen.
+-- Vor der Ausführung unbedingt prüfen, dass die richtige TEST-Datenbank ausgewählt ist.
+-- Optional vorher ein Datenbank-Backup erstellen.
 -- Die Löschung ist nach COMMIT nicht rückgängig zu machen.
 
 START TRANSACTION;

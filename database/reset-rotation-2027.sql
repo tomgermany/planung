@@ -1,9 +1,11 @@
--- Einmalige Bereinigung des fehlerhaften Rotationslaufs 2027.
--- ACHTUNG: Entfernt ALLE Dienste vom 01.01.2027 bis einschließlich 31.12.2027
+-- TEST-/ENTWICKLUNGSSKRIPT – NICHT für produktive Datenbanken verwenden!
+-- Löscht sämtliche Dienste vom 01.01.2027 bis einschließlich 31.12.2027
 -- aus der Tabelle shifts (über alle Teams). Benutzerkonten, Teamzuordnungen,
 -- Farben und Audit-Einträge bleiben erhalten.
 --
--- Vor dem Löschen wird die Anzahl der betroffenen Dienste angezeigt.
+-- Vor der Ausführung unbedingt prüfen, dass die richtige TEST-Datenbank ausgewählt ist.
+-- Die Anzahl der betroffenen Dienste wird vor dem Löschen angezeigt.
+-- Optional vorher ein Datenbank-Backup erstellen.
 
 SELECT team_id, COUNT(*) AS dienste_2027
 FROM shifts
