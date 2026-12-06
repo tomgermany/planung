@@ -55,15 +55,13 @@ final class ShiftSwapService
             $duplicate=$this->database->prepare(
                 "SELECT id FROM shift_swap_offers
                  WHERE team_id=:team_id AND status IN ('offen','angenommen')
-                   AND (offered_shift_id IN (:own_a,:other_a) OR recipient_shift_id IN (:own_b,:other_b)
-                     OR offered_shift_id IN (:other_c,:own_c) OR recipient_shift_id IN (:other_d,:own_d))
+                   AND (offered_shift_id IN (:first_id,:second_id)
+                     OR recipient_shift_id IN (:third_id,:fourth_id))
                  LIMIT 1"
             );
             $duplicate->execute([
-                'team_id'=>$teamId,'own_a'=>$offeredShiftId,'other_a'=>$recipientShiftId,
-                'own_b'=>$offeredShiftId,'other_b'=>$recipientShiftId,
-                'other_c'=>$offeredShiftId,'own_c'=>$recipientShiftId,
-                'other_d'=>$offeredShiftId,'own_d'=>$recipientShiftId,
+                'team_id'=>$teamId,'first_id'=>$offeredShiftId,'second_id'=>$recipientShiftId,
+                'third_id'=>$offeredShiftId,'fourth_id'=>$recipientShiftId,
             ]);
             if ($duplicate->fetchColumn()!==false) throw new RuntimeException('Für einen der beiden Dienste besteht bereits ein offenes Tausch-Angebot.');
 
