@@ -59,8 +59,9 @@ Falls das Paket keinen frei konfigurierbaren DocumentRoot erlaubt, kann die Repo
 1. `database/migrations/001_create_shifts.sql` – ergänzt die Tabelle `shifts`.
 2. `database/migrations/002_link_shifts_to_users.sql` – ergänzt die Verknüpfung eines Dienstes mit einem echten Benutzerkonto.
 3. `database/migrations/003_team_member_management.sql` – ergänzt Aktivierungsstatus, Passwortwechselpflicht, Kalenderfarben und Audit-Schnappschüsse; erhält Audit-Einträge auch nach Kontolöschung.
+4. `database/migrations/004_create_free_requests.sql` – ergänzt die zentrale Speicherung offener Frei-Anträge einschließlich Mitarbeiter- und Dienst-Schnappschuss.
 
-Bei einer vollständig neuen Datenbank sind alle drei Strukturen bereits in `database/schema.sql` enthalten. Die Migrationen dürfen dann nicht zusätzlich ausgeführt werden. Migration 002 verändert vorhandene Dienste nicht: bisherige Demo-Einträge bleiben zunächst unverknüpft. Neue Dienste werden dagegen einem tatsächlichen Teamkonto zugeordnet. Migration 003 ist Voraussetzung für die neue Mitarbeiterverwaltung und vergibt unterschiedliche Startfarben für bestehende Mitglieder.
+Bei einer vollständig neuen Datenbank sind alle vier Strukturen bereits in `database/schema.sql` enthalten. Die Migrationen dürfen dann nicht zusätzlich ausgeführt werden. Migration 002 verändert vorhandene Dienste nicht: bisherige Demo-Einträge bleiben zunächst unverknüpft. Neue Dienste werden dagegen einem tatsächlichen Teamkonto zugeordnet. Migration 003 ist Voraussetzung für die neue Mitarbeiterverwaltung und vergibt unterschiedliche Startfarben für bestehende Mitglieder. Migration 004 ist Voraussetzung für die Beantragung von Frei und die teamweite Liste offener Anträge.
 
 Manitu stellt phpMyAdmin unter https://phpmyadmin.manitu.de/ bereit.
 
@@ -119,7 +120,13 @@ Das CLI-Skript bin/create-first-team.php bleibt als alternative Möglichkeit fü
 
 Die Mitarbeiterverwaltung unterstützt Aktivieren/Deaktivieren, Passwort-Reset mit erzwungener Änderung beim nächsten Login, individuelle Kalenderfarben und endgültiges Löschen. Bereits vorhandene, noch nicht zugeordnete Demo-Dienste werden beim ersten Login der Teamleitung nach der Migration einmalig und möglichst gleichmäßig auf aktive Konten verteilt. Bei einer endgültigen Kontolöschung bleiben Audit-Einträge mit den gespeicherten Personen-Schnappschüssen erhalten.
 
-## 8. Wichtige Grenzen dieses Stands
+## 8. Frei-Anträge (erste Ausbaustufe)
+
+Mitarbeiter können im eigenen Dienstplan bei einem rot markierten Dienst über „Antrag Frei“ einen Antrag stellen. Der Antrag wird zentral gespeichert und erscheint bei der Teamleitung in einer Liste über alle Monate. Ein offener Antrag verändert den Dienstplan noch nicht; der Dienst bleibt bis zu einer späteren Entscheidung unverändert. Die Genehmigungsfunktion einschließlich Umstellung des Monats auf „Bearbeitung“ und Entfernung des Dienstes ist ein nachfolgender Entwicklungsschritt.
+
+Bei einer bestehenden Datenbank muss dafür einmalig Migration 004 ausgeführt werden. Bei einer neuen Datenbank ist die Tabelle bereits im Gesamtschema enthalten.
+
+## 9. Wichtige Grenzen dieses Stands
 
 Der Manitu-Upload macht aus dem Working Model keine produktive Dienstplananwendung. Insbesondere fehlen weiterhin:
 
