@@ -265,7 +265,7 @@ final class ShiftSwapService
         $a=$this->database->prepare('INSERT INTO audit_events
             (team_id,actor_user_id,actor_display_name,actor_email,event_type,object_type,object_id,
              subject_display_name,subject_email,metadata_json)
-            VALUES(:team_id,:actor_id,:actor_name,:actor_email,:event,'shift_swap',:object_id,:subject_name,:subject_email,:metadata)');
+            VALUES(:team_id,:actor_id,:actor_name,:actor_email,:event,\'shift_swap\',:object_id,:subject_name,:subject_email,:metadata)');
         $a->execute([
             'team_id'=>$teamId,'actor_id'=>$actorId,'actor_name'=>$actor['display_name'],'actor_email'=>$actor['email'],
             'event'=>$event,'object_id'=>(string)$offerId,'subject_name'=>$subject['display_name'],
