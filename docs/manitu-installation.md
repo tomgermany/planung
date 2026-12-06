@@ -121,11 +121,11 @@ Das CLI-Skript bin/create-first-team.php bleibt als alternative Möglichkeit fü
 
 Die Mitarbeiterverwaltung unterstützt Aktivieren/Deaktivieren, Passwort-Reset mit erzwungener Änderung beim nächsten Login, individuelle Kalenderfarben und endgültiges Löschen. Bereits vorhandene, noch nicht zugeordnete Demo-Dienste werden beim ersten Login der Teamleitung nach der Migration einmalig und möglichst gleichmäßig auf aktive Konten verteilt. Bei einer endgültigen Kontolöschung bleiben Audit-Einträge mit den gespeicherten Personen-Schnappschüssen erhalten.
 
-## 8. Frei-Anträge (erste Ausbaustufe)
+## 8. Frei-Anträge
 
-Mitarbeiter können im eigenen Dienstplan bei einem rot markierten Dienst über „Antrag Frei“ einen Antrag stellen. Der Antrag wird zentral gespeichert und erscheint bei der Teamleitung in einer Liste über alle Monate. Ein offener Antrag verändert den Dienstplan noch nicht; der Dienst bleibt bis zu einer späteren Entscheidung unverändert. Die Genehmigungsfunktion einschließlich Umstellung des Monats auf „Bearbeitung“ und Entfernung des Dienstes ist ein nachfolgender Entwicklungsschritt.
+Mitarbeiter können im eigenen Dienstplan bei einem eigenen Dienst über „Antrag Frei“ einen Antrag stellen. Der Antrag wird zentral gespeichert und erscheint bei der Teamleitung in einer Liste über alle Monate. Ein offener Antrag verändert den Dienstplan noch nicht. Die Teamleitung kann genehmigen oder ablehnen. Bei Genehmigung wird der Dienst gelöscht und der betroffene Monat auf „Bearbeitung“ gesetzt. Bei Ablehnung bleibt der Dienst bestehen; der Mitarbeiter sieht die Ablehnung im Kalender und in einer eigenen Antragsübersicht einschließlich Entscheidungszeitpunkt. Ein abgelehnter Antrag kann erneut gestellt werden. Frühere Ablehnungen bleiben als Historie erhalten; gleichzeitig kann je Dienst nur ein offener Antrag bestehen.
 
-Bei einer bestehenden Datenbank muss dafür einmalig Migration 004 ausgeführt werden. Bei einer neuen Datenbank ist die Tabelle bereits im Gesamtschema enthalten.
+Bei einer bestehenden Datenbank muss dafür einmalig Migration 004 ausgeführt werden. Für die Entscheidungsanzeige wird der bereits vorhandene Zeitstempel `updated_at` verwendet; eine weitere Datenbankmigration ist nicht erforderlich.
 
 ## 9. Wichtige Grenzen dieses Stands
 
