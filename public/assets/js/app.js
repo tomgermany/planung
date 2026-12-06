@@ -1033,7 +1033,7 @@ function renderTeamShiftSwaps() {
     const section = document.querySelector('#team-shift-swaps-panel');
     const body = document.querySelector('#team-shift-swaps-body');
     if (!section || !body) return;
-    section.hidden = !canManageShifts;
+    section.hidden = !canManageShifts || teamSwapOffers.length === 0;
     if (!canManageShifts) return;
     body.innerHTML = teamSwapOffers.length ? teamSwapOffers.map((offer) => `
         <tr><td>${escapeHtml(offer.senderName)}</td><td>${escapeHtml(formatSwapShift({date:offer.offeredDate,start:offer.offeredStart,end:offer.offeredEnd,typeCode:offer.offeredType}))}</td>
