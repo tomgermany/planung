@@ -1632,4 +1632,14 @@ async function initializeApplication(user) {
     }
 }
 
+// Neue Tauschangebote und angenommene Umsetzungen werden während einer geöffneten Sitzung
+// regelmäßig nachgeladen, damit Hinweise auch ohne Seitenwechsel erscheinen.
+window.setInterval(() => {
+    if (activeTeamId) {
+        loadShiftSwaps(activeTeamId).catch((error) => {
+            console.warn('Tauschangebote konnten nicht aktualisiert werden.', error);
+        });
+    }
+}, 30000);
+
 initializeAuth(initializeApplication);
