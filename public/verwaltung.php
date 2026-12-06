@@ -43,6 +43,7 @@ function renderPrototypePage(): void
 </form>
 </section>
 <div id="app-content" hidden>
+<section id="admin-page-heading" class="page-heading"><div><p class="eyebrow">Teamleitung</p><h1>Verwaltung</h1><p class="muted">Einstellungen und administrative Funktionen für den gemeinsamen Dienstplan.</p></div></section>
 <section id="admin-access-denied" class="panel" hidden><h1>Kein Zugriff</h1><p>Die Verwaltungsseite ist ausschließlich für Teamleitungen vorgesehen.</p><a class="button secondary" href="/">Zur Dienstplanübersicht</a></section>
 <section id="password-panel" class="panel password-panel" hidden>
 <h2>Eigene Kontoeinstellungen</h2>
