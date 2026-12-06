@@ -424,6 +424,15 @@ export async function createFreeRequest(teamId, shiftId) {
     });
 }
 
+/** Entscheidet einen offenen Frei-Antrag über die Teamleiter-API. */
+export async function decideFreeRequest(teamId, requestId, decision) {
+    const payload = await apiRequest('team/free-requests/decision', {
+        method: 'POST',
+        body: { team_id: teamId, request_id: requestId, decision }
+    });
+    return payload.decision;
+}
+
 /** Lädt den Freigabestatus eines einzelnen Teammonats. */
 export async function fetchMonthPlanStatus(teamId, month) {
     const payload = await apiRequest(
