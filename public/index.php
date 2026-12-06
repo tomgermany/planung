@@ -178,6 +178,7 @@ function renderPrototypePage(): void
 <form id="shift-swap-form">
 <h2 id="shift-swap-title">Dienst zum Tausch anbieten</h2>
 <p id="shift-swap-summary" class="free-request-summary"></p>
+<label for="swap-recipient-month">Monat des Gegendienstes</label><input id="swap-recipient-month" type="month" required>
 <label for="swap-recipient-shift">Gegendienst des Kollegen auswählen</label>
 <select id="swap-recipient-shift" required><option value="">Gegendienst auswählen</option></select>
 <p id="shift-swap-message" class="form-message" role="status" aria-live="polite"></p>
