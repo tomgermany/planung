@@ -10,6 +10,7 @@ use App\Services\TeamService;
 use App\Services\ShiftService;
 use App\Services\MonthPlanService;
 use App\Services\FreeRequestService;
+use App\Services\ShiftSwapService;
 
 require_once dirname(__DIR__, 2) . '/src/Http/JsonResponse.php';
 require_once dirname(__DIR__, 2) . '/src/Config/Database.php';
@@ -19,7 +20,8 @@ require_once dirname(__DIR__, 2) . '/src/Services/AuthService.php';
 require_once dirname(__DIR__, 2) . '/src/Services/TeamService.php';
 require_once dirname(__DIR__, 2) . '/src/Services/ShiftService.php';
 require_once dirname(__DIR__, 2) . '/src/Services/MonthPlanService.php';
-require_once dirname(__DIR__, 2) . '/src/Services/FreeRequestService.php';\nrequire_once dirname(__DIR__, 2) . '/src/Services/ShiftSwapService.php';
+require_once dirname(__DIR__, 2) . '/src/Services/FreeRequestService.php';
+require_once dirname(__DIR__, 2) . '/src/Services/ShiftSwapService.php';
 
 SessionManager::start();
 
