@@ -26,8 +26,8 @@ function renderPrototypePage(): void
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="Interaktiver Prototyp einer teamweiten Dienstplanung">
 <title>Dienstplanung – Arbeitsmodell</title>
-<link rel="stylesheet" href="/assets/css/app.css?v=20261206-10">
-<script type="module" src="/assets/js/app.js?v=20261206-10"></script>
+<link rel="stylesheet" href="/assets/css/app.css?v=20261206-11">
+<script type="module" src="/assets/js/app.js?v=20261206-11"></script>
 </head>
 <body class="dashboard-page">
 <header class="topbar"><strong>Dienstplanung</strong><div class="topbar-account"><span id="current-user"></span><button id="password-toggle" class="button secondary" type="button" hidden>Kontoeinstellungen</button><a id="management-link" class="button secondary" href="/verwaltung.php" hidden>Verwaltung</a><button id="logout-button" class="button secondary" type="button" hidden>Abmelden</button></div></header>
@@ -83,6 +83,14 @@ function renderPrototypePage(): void
 <section id="rejected-free-requests-panel" class="panel rejected-free-requests-panel" hidden>
 <div class="panel-heading"><div><h2>Deine abgelehnten Frei-Anträge</h2><p class="muted">Abgelehnte Anträge bleiben hier nachvollziehbar. Der betreffende Dienst bleibt im Kalender; du kannst erneut einen Antrag stellen.</p></div></div>
 <div class="table-wrap"><table><thead><tr><th>Diensttag</th><th>Uhrzeit</th><th>Dienstart</th><th>Entscheidung</th><th>Entschieden am</th></tr></thead><tbody id="rejected-free-requests-body"></tbody></table></div>
+</section>
+<section id="employee-shift-swaps-panel" class="panel shift-swap-panel" hidden>
+<div class="panel-heading"><div><h2>Deine Tauschangebote</h2><p class="muted">Eingehende Angebote kannst du annehmen oder ablehnen. Deine bisherigen Entscheidungen bleiben hier sichtbar.</p></div></div>
+<div class="table-wrap"><table><thead><tr><th>Angeboten von</th><th>Sein Dienst</th><th>Dein Dienst</th><th>Dein Gegendienst</th><th>Status</th><th>Aktionen</th></tr></thead><tbody id="employee-shift-swaps-body"></tbody></table></div>
+</section>
+<section id="team-shift-swaps-panel" class="panel shift-swap-panel" hidden>
+<div class="panel-heading"><div><h2>Angenommene Tausche – Umsetzung ausstehend</h2><p class="muted">Beide Mitarbeiter haben zugestimmt. Mit einem Klick werden die beiden Dienste im Dienstplan getauscht; eine Genehmigung durch die Teamleitung ist nicht erforderlich.</p></div></div>
+<div class="table-wrap"><table><thead><tr><th>Mitarbeiter A</th><th>Sein Dienst</th><th>Mitarbeiter B</th><th>Sein Dienst</th><th>Status</th><th>Aktion</th></tr></thead><tbody id="team-shift-swaps-body"></tbody></table></div>
 </section>
 <section id="shift-entry-panel" class="panel shift-entry-panel">
 <div class="panel-heading"><div><h2>Dienst eintragen</h2><p class="muted">Der Dienst wird zentral in der Teamdatenbank gespeichert und ist anschließend auf allen Geräten sichtbar.</p></div></div>
@@ -166,6 +174,16 @@ function renderPrototypePage(): void
 <p id="team-member-message" class="form-message" role="status" aria-live="polite"></p>
 </form>
 </section>
+<dialog id="shift-swap-dialog" class="free-request-dialog" aria-labelledby="shift-swap-title">
+<form id="shift-swap-form">
+<h2 id="shift-swap-title">Dienst zum Tausch anbieten</h2>
+<p id="shift-swap-summary" class="free-request-summary"></p>
+<label for="swap-recipient-shift">Gegendienst des Kollegen auswählen</label>
+<select id="swap-recipient-shift" required><option value="">Gegendienst auswählen</option></select>
+<p id="shift-swap-message" class="form-message" role="status" aria-live="polite"></p>
+<div class="dialog-actions"><button id="shift-swap-close" class="button secondary" type="button">Abbrechen</button><button id="shift-swap-submit" class="button primary" type="submit">Tauschangebot senden</button></div>
+</form>
+</dialog>
 <dialog id="free-request-dialog" class="free-request-dialog" aria-labelledby="free-request-title">
 <form id="free-request-form">
 <h2 id="free-request-title">Antrag Frei</h2>
