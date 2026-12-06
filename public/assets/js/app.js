@@ -1013,8 +1013,7 @@ function renderEmployeeShiftSwaps() {
     const section = document.querySelector('#employee-shift-swaps-panel');
     const body = document.querySelector('#employee-shift-swaps-body');
     if (!section || !body) return;
-    section.hidden = canManageShifts || employeeSwapOffers.length === 0;
-    if (canManageShifts) return;
+    section.hidden = employeeSwapOffers.length === 0;
     body.innerHTML = employeeSwapOffers.map((offer) => {
         const incoming = offer.incoming && offer.status === 'offen';
         const status = offer.status === 'offen' ? (offer.incoming ? 'Antwort ausstehend' : 'Wartet auf Kollegen')
