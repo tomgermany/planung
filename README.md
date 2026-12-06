@@ -1,6 +1,6 @@
 # Dienstplanung
 
-Webanwendung zur teamweiten Dienstplanung mit späterer Unterstützung für Android und iOS.
+Responsive Webanwendung zur teamweiten Dienstplanung mit PHP-Backend, MySQL-Datenbank und JavaScript-Oberfläche. Eine spätere Android- und iOS-App ist vorgesehen; aktuell wird die Webanwendung weiterentwickelt.
 
 ## Technische Grundlage
 
@@ -8,53 +8,62 @@ Webanwendung zur teamweiten Dienstplanung mit späterer Unterstützung für Andr
 - PHP 8.2 oder neuer als Backend
 - MySQL 8.0 oder kompatibles MariaDB
 - REST-API über HTTPS
-- Web Crypto API als vorgesehene Grundlage für die spätere clientseitige Verschlüsselung
 - Kein Node.js auf dem Webserver erforderlich
+- Projektvariante für Manitu Shared Hosting im Branch `working-model-manitu`
 
-## Aktueller Stand: Working Model
+## Aktueller Funktionsumfang
 
-Der Branch working-model enthält einen lauffähigen Entwicklungsprototyp mit PHP-Anmeldung und MySQL-Kontenverwaltung. Der Branch working-model-manitu ergänzt eine für manitu Shared Hosting geeignete lokale Datenbankkonfiguration, eine geschützte browserbasierte Ersteinrichtung und eine Installationsanleitung.
+Im Branch `working-model-manitu` sind unter anderem umgesetzt:
 
-Enthalten sind:
-- Anmelde- und Abmeldeoberfläche mit serverseitiger PHP-Sitzung;
-- Passwortspeicherung mit Argon2id sowie eigene Passwortänderung;
-- CSRF-Schutz für schreibende API-Anfragen;
-- Teams, Mitgliedschaften und mehrere teambezogene Rollen;
-- geschützte einmalige Ersteinrichtung des ersten Teams und Teamleiterkontos ohne SSH;
-- Teamleiteroberfläche zum Anlegen weiterer Mitarbeiterkonten;
-- Vergabe der zusätzlichen Teamleiterrolle an mehrere Personen;
-- responsive Dienstplan-Demo mit acht synthetischen Mitarbeitern und kalenderbasierter Monatsansicht;
-- Monatsnavigation sowie Dienste direkt im Kalender eintragen/löschen;
-- separate kalenderbasierte Besetzungsprüfung mit rot markierten Fehlzeiten;
-- Nachtdienste über Mitternacht;
-- Verhinderung zeitlicher Überschneidungen derselben Person;
-- minutengenaue Prüfung der täglichen Mindestbesetzung;
-- Monatsstundenübersicht je Mitarbeiter mit Wochenarbeitszeit und Soll-Richtwert;
-- automatisierte JavaScript-Tests und PHP-/JavaScript-Syntaxprüfungen in GitHub Actions.
+- Anmeldung, Abmeldung und Kontoeinstellungen;
+- Passwortspeicherung mit Argon2id sowie erzwungener Passwortwechsel nach Initial- oder Reset-Passwort;
+- Teams, Mitgliedschaften und mehrere Teamleitungen;
+- zentrale Speicherung der Dienstzeiten in MySQL;
+- Monatskalender mit Dienstarten, individuellen Uhrzeiten und Nachtdiensten über Mitternacht;
+- persönliche Mitarbeiteransicht und separate, serverseitig geschützte Verwaltungsseite;
+- Teammitgliedverwaltung einschließlich Aktivierung, Deaktivierung, Passwort-Reset, Kalenderfarben und Löschung;
+- Monatsstatus je Team (Entwurf, Bearbeitung, Fertig);
+- minutengenaue Besetzungsprüfung und Kalender der offenen Zeiträume;
+- Frei-Anträge mit Genehmigung/Ablehnung und sichtbarer Ablehnungshistorie;
+- Diensttausch zwischen zwei Mitarbeitern: Angebot, Annahme/Ablehnung und administrative Umsetzung durch Teamleitung;
+- definierte Sechs-Wochen-Rotation für 2027;
+- Druckansicht der angezeigten Kalender;
+- iCalendar-Export (`.ics`) des aktuell ausgewählten Monats;
+- automatisierte Prüfungen über GitHub Actions.
 
-**Wichtig:** Konten, Rollen und Dienstzeiten werden teambezogen in MySQL gespeichert. Die bisherigen Demo-Mitarbeiterkennungen, Dienstart-Vorlagen und monatlichen Sollstunden-Einstellungen sind in dieser Ausbaustufe noch nicht mit den echten Mitarbeiterkonten bzw. einer zentralen Datenhaltung verknüpft. Die Dienstzeiten werden serverseitig verarbeitet und sind noch nicht clientseitig verschlüsselt. Das Working Model ist daher ausdrücklich nicht für echte Mitarbeiter- oder Dienstplandaten freigegeben.
+## Wichtige Einschränkungen
 
-Der Sollwert in der Demo ist ein rechnerischer Richtwert auf Basis von Wochenstunden × 52 / 12. Feiertage, individuelle Vertragsregeln, Urlaub und arbeitsrechtliche Sonderfälle werden noch nicht berücksichtigt.
+Der Funktionsumfang ist noch nicht produktionsreif. Insbesondere:
 
-## Einrichtung
+- Dienstzeiten werden derzeit serverseitig verarbeitet und in MySQL im Klartext gespeichert; clientseitige Ende-zu-Ende-Verschlüsselung ist nicht implementiert.
+- Vollständige serverseitige Rollen- und Objektberechtigungen für sämtliche fachlichen API-Aktionen müssen noch geprüft und vervollständigt werden.
+- Dienstart-Vorlagen und monatliche Sollstunden-Historie liegen derzeit im lokalen Browser-Speicher und sind nicht teamweit synchronisiert.
+- Es gibt kein integriertes Arbeitszeitkonto und keine Erfassung tatsächlicher Einsätze während Nachtbereitschaften.
+- Urlaub, Fortbildung und Blocktage sind noch nicht umgesetzt.
+- Audit-Ereignisse sind nicht manipulationsgeschützt und nicht unabhängig gesichert.
+- Rate-Limiting, automatisierter Passwort-Reset-Versand sowie E-Mail-/Push-Benachrichtigungen fehlen.
+- Eine native Android-/iOS-App ist noch nicht vorhanden.
 
-Die Voraussetzungen, Datenbanktabellen, Konfigurationswege und Schritte zum einmaligen Anlegen des ersten Teamleiterkontos stehen in der Dokumentation zum PHP-Backend.
-
-Für die Installation auf manitu siehe docs/manitu-installation.md. Das Webroot soll auf public/ zeigen. Der Hoster muss PHP mit PDO-MySQL und Argon2id bereitstellen. Für die browserbasierte Ersteinrichtung ist kein SSH-/CLI-Zugang erforderlich.
-
-## Entwicklungsgrundsätze
-
-- main bleibt stabil; neue Arbeiten erfolgen in Branches und Pull Requests.
-- Jede selbst entwickelte Funktion erhält einen ausführlichen deutschen Kommentar.
-- Fachliche Berechnungen liegen getrennt von der Darstellung und werden automatisiert getestet.
-- Keine selbst entwickelten kryptografischen Verfahren.
-- Serverseitige Berechtigungsprüfung ist verpflichtend; die Oberfläche allein ist keine Zugriffskontrolle.
-- Ausschließlich synthetische Testdaten, bis Verschlüsselung und Sicherheitskonzept umgesetzt und unabhängig geprüft sind.
+Bis zur Umsetzung und unabhängigen Prüfung der Sicherheits- und Betriebsanforderungen ausschließlich synthetische Testdaten verwenden. Die erfolgreiche Anmeldung oder zentrale Speicherung ist keine Produktivfreigabe.
 
 ## Dokumentation
 
-- Fachliches Anforderungskonzept: docs/anforderungskonzept.md
-- Sicherheitsarchitektur: docs/sicherheitsarchitektur.md
-- Technische Architektur: docs/technische-architektur.md
-- PHP-Backend und API-Einstieg: docs/backend-einstieg.md
-- Installation bei manitu: docs/manitu-installation.md
+Die Dokumentation liegt im Ordner [docs/](docs/README.md).
+
+- [Benutzerhandbuch](docs/benutzer.md) – Mitarbeiterfunktionen
+- [Teamleitungshandbuch](docs/teamleitung.md) – Dienstplanung und Teamverwaltung
+- [Administrationshandbuch](docs/admin.md) – Installation, Updates, Datenbank und Sicherheit
+- [Manitu-Installationsanleitung](docs/manitu-installation.md)
+- [Rotationsplan 2027](docs/ROTATIONSPLAN-2027.md)
+- [Fachliches Anforderungskonzept](docs/anforderungskonzept.md)
+- [Technische Architektur](docs/technische-architektur.md)
+- [Sicherheitsarchitektur](docs/sicherheitsarchitektur.md)
+- [PHP-Backend und API](docs/backend-einstieg.md)
+
+## Entwicklung
+
+- Neue Arbeiten erfolgen auf Feature-Branches; `main` bleibt unangetastet, solange keine ausdrückliche Freigabe erfolgt.
+- PHP- und JavaScript-Funktionen erhalten aussagekräftige deutsche Kommentare.
+- Serverseitige Berechtigungsprüfung ist verpflichtend; die Oberfläche allein ist keine Zugriffskontrolle.
+- Keine selbst entwickelten kryptografischen Verfahren.
+- Keine echten Mitarbeiter- oder Dienstplandaten vor einer formellen Produktivfreigabe.
