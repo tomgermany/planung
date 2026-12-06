@@ -142,3 +142,20 @@ body.admin-page #employee-hours-panel {
 .dialog-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}
 .free-requests-panel{margin-top:16px}
 @media(max-width:520px){.free-request-dialog{padding:16px}.dialog-actions{flex-direction:column-reverse}.dialog-actions .button{width:100%}}
+
+
+/* Abgelehnte Frei-Anträge bleiben für Mitarbeiter deutlich erkennbar. */
+.free-request-rejected {
+    display: inline-block;
+    color: #a12626;
+    background: #fde8e8;
+    border: 1px solid #efb4b4;
+    border-radius: 0.35rem;
+    padding: 0.18rem 0.45rem;
+    font-size: 0.82rem;
+    font-weight: 700;
+}
+
+.rejected-free-requests-panel {
+    border-left: 4px solid #b43b3b;
+}
