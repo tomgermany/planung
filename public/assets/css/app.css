@@ -222,3 +222,26 @@ body.admin-page #employee-hours-panel {
     .open-services-day { min-height: 52px; padding: 3px; }
     .open-services-day-detail { font-size: .55rem; }
 }
+
+
+/* Mitarbeiter-Diensttausch */
+.shift-swap-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin: 4px 4px 2px 0;
+    padding: 4px 8px;
+    border: 1px solid #8a9db2;
+    border-radius: 6px;
+    background: #f3f6f9;
+    color: #26394d;
+    font: inherit;
+    font-size: 0.78rem;
+    cursor: pointer;
+}
+.shift-swap-button:hover { background: #e6edf4; }
+.shift-swap-panel { margin-top: 16px; }
+.shift-swap-panel .table-wrap { overflow-x: auto; }
+.shift-swap-panel td, .shift-swap-panel th { vertical-align: middle; }
+#shift-swap-form label { display: block; margin: 12px 0 6px; }
+#shift-swap-form select { width: 100%; }
