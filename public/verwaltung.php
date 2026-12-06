@@ -155,11 +155,11 @@ function renderPrototypePage(): void
 
 <section id="employee-shift-swaps-panel" class="panel shift-swap-panel" hidden>
 <div class="panel-heading"><div><h2>Deine Tauschangebote</h2><p class="muted">Eingehende Angebote kannst du annehmen oder ablehnen. Deine bisherigen Entscheidungen bleiben hier sichtbar.</p></div></div>
-<div class="table-wrap"><table><thead><tr><th>Angeboten von</th><th>Sein Dienst</th><th>Dein Dienst</th><th>Dein Gegendienst</th><th>Status</th><th>Aktionen</th></tr></thead><tbody id="employee-shift-swaps-body"></tbody></table></div>
+<div class="table-wrap"><table><thead><tr><th>Angeboten von</th><th>Angebotener Dienst</th><th>Tauschpartner</th><th>Gegendienst</th><th>Status</th><th>Aktionen</th></tr></thead><tbody id="employee-shift-swaps-body"></tbody></table></div>
 </section>
 <section id="team-shift-swaps-panel" class="panel shift-swap-panel" hidden>
 <div class="panel-heading"><div><h2>Angenommene Tausche – Umsetzung ausstehend</h2><p class="muted">Beide Mitarbeiter haben zugestimmt. Mit einem Klick werden die beiden Dienste im Dienstplan getauscht; eine Genehmigung durch die Teamleitung ist nicht erforderlich.</p></div></div>
-<div class="table-wrap"><table><thead><tr><th>Mitarbeiter A</th><th>Sein Dienst</th><th>Mitarbeiter B</th><th>Sein Dienst</th><th>Status</th><th>Aktion</th></tr></thead><tbody id="team-shift-swaps-body"></tbody></table></div>
+<div class="table-wrap"><table><thead><tr><th>Anbietender Mitarbeiter</th><th>Bisheriger Dienst</th><th>Tauschpartner</th><th>Bisheriger Dienst</th><th>Status</th><th>Aktion</th></tr></thead><tbody id="team-shift-swaps-body"></tbody></table></div>
 </section>
 <section id="shift-entry-panel" class="panel shift-entry-panel">
 <div class="panel-heading"><div><h2>Dienst eintragen</h2><p class="muted">Der Dienst wird zentral in der Teamdatenbank gespeichert und ist anschließend auf allen Geräten sichtbar.</p></div></div>
