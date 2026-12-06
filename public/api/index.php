@@ -19,7 +19,7 @@ require_once dirname(__DIR__, 2) . '/src/Services/AuthService.php';
 require_once dirname(__DIR__, 2) . '/src/Services/TeamService.php';
 require_once dirname(__DIR__, 2) . '/src/Services/ShiftService.php';
 require_once dirname(__DIR__, 2) . '/src/Services/MonthPlanService.php';
-require_once dirname(__DIR__, 2) . '/src/Services/FreeRequestService.php';
+require_once dirname(__DIR__, 2) . '/src/Services/FreeRequestService.php';\nrequire_once dirname(__DIR__, 2) . '/src/Services/ShiftSwapService.php';
 
 SessionManager::start();
 
@@ -368,6 +368,80 @@ function handleApiRequest(): never
         }
 
         JsonResponse::send(['success' => true, 'decision' => $result]);
+    }
+
+    // Tauschangebote: Empfänger reagieren selbst; die Teamleitung setzt angenommene Tausche nur um.
+    if ($method === 'GET' && $path === '/api/v1/team/shift-swaps') {
+        $user = requireAuthenticatedUser();
+        $teamId = filter_input(INPUT_GET, 'team_id', FILTER_VALIDATE_INT);
+        if (!is_int($teamId) || $teamId < 1) JsonResponse::error('INVALID_TEAM', 'Die Team-ID ist ungültig.', 400);
+        $database = Database::connect();
+        $roles = new TeamService($database);
+        $isLead = $roles->hasRole((int)$user['id'], $teamId, 'team_lead');
+        $isEmployee = $roles->hasRole((int)$user['id'], $teamId, 'employee');
+        if (!$isLead && !$isEmployee) JsonResponse::error('FORBIDDEN', 'Sie gehören nicht zu diesem Team.', 403);
+        $service = new ShiftSwapService($database);
+        JsonResponse::send([
+            'success' => true,
+            'offers' => $isLead ? [] : $service->listForEmployee($teamId, (int)$user['id']),
+            'team_offers' => $isLead ? $service->listForTeamLead($teamId) : [],
+        ]);
+    }
+
+    if ($method === 'POST' && $path === '/api/v1/team/shift-swaps') {
+        $user = requireAuthenticatedUser();
+        $input = readJsonBody();
+        $teamId = isset($input['team_id']) && is_numeric($input['team_id']) ? (int)$input['team_id'] : 0;
+        $offeredShiftId = isset($input['offered_shift_id']) && is_numeric($input['offered_shift_id']) ? (int)$input['offered_shift_id'] : 0;
+        $recipientShiftId = isset($input['recipient_shift_id']) && is_numeric($input['recipient_shift_id']) ? (int)$input['recipient_shift_id'] : 0;
+        if ($teamId < 1 || $offeredShiftId < 1 || $recipientShiftId < 1) JsonResponse::error('INVALID_REQUEST', 'Bitte beide Dienste auswählen.', 400);
+        $database = Database::connect();
+        if (!(new TeamService($database))->hasRole((int)$user['id'], $teamId, 'employee')) {
+            JsonResponse::error('FORBIDDEN', 'Nur Teammitglieder können Tauschangebote erstellen.', 403);
+        }
+        try {
+            $offer = (new ShiftSwapService($database))->create($teamId, (int)$user['id'], $offeredShiftId, $recipientShiftId);
+        } catch (RuntimeException $exception) {
+            JsonResponse::error('SHIFT_SWAP_INVALID', $exception->getMessage(), 422);
+        }
+        JsonResponse::send(['success' => true, 'offer' => $offer], 201);
+    }
+
+    if ($method === 'POST' && $path === '/api/v1/team/shift-swaps/respond') {
+        $user = requireAuthenticatedUser();
+        $input = readJsonBody();
+        $teamId = isset($input['team_id']) && is_numeric($input['team_id']) ? (int)$input['team_id'] : 0;
+        $offerId = isset($input['offer_id']) && is_numeric($input['offer_id']) ? (int)$input['offer_id'] : 0;
+        $decision = is_string($input['decision'] ?? null) ? $input['decision'] : '';
+        if ($teamId < 1 || $offerId < 1) JsonResponse::error('INVALID_REQUEST', 'Team- oder Angebots-ID ist ungültig.', 400);
+        $database = Database::connect();
+        if (!(new TeamService($database))->hasRole((int)$user['id'], $teamId, 'employee')) {
+            JsonResponse::error('FORBIDDEN', 'Nur Teammitglieder können auf Tauschangebote reagieren.', 403);
+        }
+        try {
+            $result = (new ShiftSwapService($database))->respond($teamId, (int)$user['id'], $offerId, $decision);
+        } catch (RuntimeException $exception) {
+            JsonResponse::error('SHIFT_SWAP_RESPONSE_FAILED', $exception->getMessage(), 422);
+        }
+        JsonResponse::send(['success' => true, 'offer' => $result]);
+    }
+
+    if ($method === 'POST' && $path === '/api/v1/team/shift-swaps/apply') {
+        $user = requireAuthenticatedUser();
+        $input = readJsonBody();
+        $teamId = isset($input['team_id']) && is_numeric($input['team_id']) ? (int)$input['team_id'] : 0;
+        $offerId = isset($input['offer_id']) && is_numeric($input['offer_id']) ? (int)$input['offer_id'] : 0;
+        if ($teamId < 1 || $offerId < 1) JsonResponse::error('INVALID_REQUEST', 'Team- oder Angebots-ID ist ungültig.', 400);
+        $database = Database::connect();
+        if (!(new TeamService($database))->hasRole((int)$user['id'], $teamId, 'team_lead')) {
+            JsonResponse::error('FORBIDDEN', 'Nur die Teamleitung darf angenommene Tausche umsetzen.', 403);
+        }
+        try {
+            $result = (new ShiftSwapService($database))->apply($teamId, (int)$user['id'], $offerId);
+        } catch (RuntimeException $exception) {
+            JsonResponse::error('SHIFT_SWAP_APPLY_FAILED', $exception->getMessage(), 422);
+        }
+        JsonResponse::send(['success' => true, 'offer' => $result]);
     }
 
     // Monatsstatus: Teammitglieder dürfen ihn lesen, ändern darf ihn nur die Teamleitung.
