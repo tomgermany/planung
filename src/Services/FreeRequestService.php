@@ -276,7 +276,7 @@ final class FreeRequestService
                 'month' => $month,
                 'shift_deleted' => $shiftDeleted,
             ];
-        } catch (\\Throwable $exception) {
+        } catch (\Throwable $exception) {
             if ($this->database->inTransaction()) {
                 $this->database->rollBack();
             }
