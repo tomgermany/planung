@@ -9,6 +9,7 @@ use App\Services\AuthService;
 use App\Services\TeamService;
 use App\Services\ShiftService;
 use App\Services\MonthPlanService;
+use App\Services\FreeRequestService;
 
 require_once dirname(__DIR__, 2) . '/src/Http/JsonResponse.php';
 require_once dirname(__DIR__, 2) . '/src/Config/Database.php';
@@ -18,6 +19,7 @@ require_once dirname(__DIR__, 2) . '/src/Services/AuthService.php';
 require_once dirname(__DIR__, 2) . '/src/Services/TeamService.php';
 require_once dirname(__DIR__, 2) . '/src/Services/ShiftService.php';
 require_once dirname(__DIR__, 2) . '/src/Services/MonthPlanService.php';
+require_once dirname(__DIR__, 2) . '/src/Services/FreeRequestService.php';
 
 SessionManager::start();
 
@@ -299,6 +301,42 @@ function handleApiRequest(): never
         }
 
         JsonResponse::send(['success' => true]);
+    }
+
+    // Mitarbeiter stellen Frei-Anträge zu eigenen Diensten; Teamleitungen lesen die offene Liste.
+    if ($method === 'GET' && $path === '/api/v1/team/free-requests') {
+        $user = requireAuthenticatedUser();
+        $teamId = filter_input(INPUT_GET, 'team_id', FILTER_VALIDATE_INT);
+        if (!is_int($teamId) || $teamId < 1) JsonResponse::error('INVALID_TEAM', 'Die Team-ID ist ungültig.', 400);
+        $database = Database::connect();
+        $roles = new TeamService($database);
+        $isLead = $roles->hasRole((int)$user['id'],$teamId,'team_lead');
+        $isEmployee = $roles->hasRole((int)$user['id'],$teamId,'employee');
+        if (!$isLead && !$isEmployee) JsonResponse::error('FORBIDDEN','Sie gehören nicht zu diesem Team.',403);
+        $requests = new FreeRequestService($database);
+        JsonResponse::send([
+            'success'=>true,
+            'requests'=>$isLead ? $requests->listOpenForTeam($teamId) : [],
+            'requested_shift_ids'=>$isLead ? [] : $requests->listOpenShiftIdsForEmployee($teamId,(int)$user['id']),
+        ]);
+    }
+
+    if ($method === 'POST' && $path === '/api/v1/team/free-requests') {
+        $user = requireAuthenticatedUser();
+        $input = readJsonBody();
+        $teamId = isset($input['team_id']) && is_numeric($input['team_id']) ? (int)$input['team_id'] : 0;
+        $shiftId = isset($input['shift_id']) && is_numeric($input['shift_id']) ? (int)$input['shift_id'] : 0;
+        if ($teamId < 1 || $shiftId < 1) JsonResponse::error('INVALID_REQUEST','Team- oder Dienst-ID ist ungültig.',400);
+        $database = Database::connect();
+        if (!(new TeamService($database))->hasRole((int)$user['id'],$teamId,'employee')) {
+            JsonResponse::error('FORBIDDEN','Nur Teammitglieder mit Mitarbeiterrolle können Frei beantragen.',403);
+        }
+        try {
+            $request = (new FreeRequestService($database))->create($teamId,(int)$user['id'],$shiftId);
+        } catch (RuntimeException $exception) {
+            JsonResponse::error('FREE_REQUEST_INVALID',$exception->getMessage(),422);
+        }
+        JsonResponse::send(['success'=>true,'request'=>$request],201);
     }
 
     // Monatsstatus: Teammitglieder dürfen ihn lesen, ändern darf ihn nur die Teamleitung.

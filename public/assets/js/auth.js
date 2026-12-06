@@ -411,6 +411,19 @@ export async function generateTeamRotation2027(teamId) {
 }
 
 
+/** Lädt die offenen Frei-Anträge der Teamleitung oder eigene Anträge des Mitarbeiters. */
+export async function fetchFreeRequests(teamId) {
+    return apiRequest(`team/free-requests?team_id=${encodeURIComponent(teamId)}`);
+}
+
+/** Stellt einen Frei-Antrag für einen eigenen Dienst. */
+export async function createFreeRequest(teamId, shiftId) {
+    return apiRequest('team/free-requests', {
+        method: 'POST',
+        body: { team_id: teamId, shift_id: shiftId }
+    });
+}
+
 /** Lädt den Freigabestatus eines einzelnen Teammonats. */
 export async function fetchMonthPlanStatus(teamId, month) {
     const payload = await apiRequest(

@@ -1,4 +1,4 @@
-import { createTeamMember, fetchTeamMembers, fetchTeamShifts, createTeamShift, deleteTeamShift, manageTeamMember, generateTeamRotation2027, fetchMonthPlanStatus, updateMonthPlanStatus, initializeAuth } from './auth.js?v=20261206-1';
+import { createTeamMember, fetchTeamMembers, fetchTeamShifts, createTeamShift, deleteTeamShift, manageTeamMember, generateTeamRotation2027, fetchMonthPlanStatus, updateMonthPlanStatus, fetchFreeRequests, createFreeRequest, initializeAuth } from './auth.js?v=20261206-2';
 import { calculateDayCoverage, calculateShiftDuration, compareShifts, isValidDateKey, shiftsOverlap, toDateKey, createShiftInterval } from './domain.js?v=20261205-8';
 
 const STORAGE_KEY = 'dienstplanung-prototyp-v1';
@@ -43,6 +43,8 @@ let currentUserId = null;
 let teamMembers = [];
 let monthlyHoursHistory = loadMonthlyHoursHistory();
 let monthPlanStatus = 'entwurf';
+let openFreeRequests = [];
+let requestedFreeShiftIds = new Set();
 
 /**
  * Erstellt erfundene Beispieldienste für den ersten Aufruf.
@@ -417,10 +419,16 @@ function renderCalendarShift(shift, date) {
     const shiftClass = isOwnShift
         ? ' calendar-shift-own'
         : (canManageShifts ? ` calendar-shift-colored${colorClass}` : ' calendar-shift-neutral');
+    const alreadyRequested = requestedFreeShiftIds.has(String(shift.id));
+    const freeAction = isOwnShift && !canManageShifts
+        ? (alreadyRequested ? '<span class="free-request-submitted">Frei beantragt</span>'
+            : `<button class="free-request-button" type="button" data-free-request-id="${escapeHtml(shift.id)}">Antrag Frei</button>`)
+        : '';
     return `<div class="calendar-shift${shiftClass}"${isOwnShift ? ' aria-label="Dein Dienst"' : ''}>
         <div class="calendar-shift-time">${timeLabel(visibleStart)}–${timeLabel(visibleEnd)}${continues ? ' <span class="shift-next-day">Fortsetzung</span>' : ''}</div>
         <div class="calendar-shift-name">${shift.typeCode ? `<strong>${escapeHtml(shift.typeCode)}</strong> · ` : ''}${escapeHtml(employeeName)}${isOwnShift ? ' <strong class="own-shift-label">· Dein Dienst</strong>' : ''}</div>
         ${note}
+        ${freeAction}
         ${canManageShifts ? `<button class="calendar-delete" type="button" data-delete-id="${escapeHtml(shift.id)}" aria-label="Dienst von ${escapeHtml(getEmployeeName(shift.employeeId))} löschen">Löschen</button>` : ''}
         <span class="calendar-shift-duration">${['ND', 'ND-WE'].includes(shift.typeCode) ? 'Bereitschaft · 0 Sollstunden' : formatHours(duration)}</span>
     </div>`;
@@ -865,6 +873,84 @@ async function handleShiftSubmit(event) {
     }
 }
 
+
+/** Öffnet den Frei-Antragsdialog für den angeklickten eigenen Dienst. */
+function handleFreeRequestOpen(event) {
+    const button = event.target.closest('[data-free-request-id]');
+    if (!button) return false;
+    const shift = state.shifts.find((item) => String(item.id) === button.dataset.freeRequestId);
+    if (!shift) return true;
+    const [year, month, day] = shift.date.split('-').map(Number);
+    const dateLabel = new Intl.DateTimeFormat('de-DE', {
+        weekday: 'long', day: '2-digit', month: 'long', year: 'numeric'
+    }).format(new Date(year, month - 1, day));
+    document.querySelector('#free-request-summary').textContent =
+        `${dateLabel} · ${shift.start}–${shift.end}${shift.typeCode ? ' · ' + shift.typeCode : ''}`;
+    const dialog = document.querySelector('#free-request-dialog');
+    dialog.dataset.shiftId = String(shift.id);
+    document.querySelector('#free-request-dialog-message').textContent =
+        'Der Antrag wird an die Teamleitung übermittelt. Bis zur Entscheidung bleibt der Dienst unverändert.';
+    document.querySelector('#free-request-dialog-message').classList.remove('error');
+    document.querySelector('#free-request-submit').hidden = false;
+    document.querySelector('#free-request-close').textContent = 'Abbrechen';
+    dialog.showModal();
+    return true;
+}
+
+/** Übermittelt den Frei-Antrag und markiert den Dienst anschließend im Kalender. */
+async function handleFreeRequestSubmit(event) {
+    event.preventDefault();
+    const dialog = document.querySelector('#free-request-dialog');
+    const shiftId = dialog.dataset.shiftId;
+    const submit = document.querySelector('#free-request-submit');
+    const message = document.querySelector('#free-request-dialog-message');
+    if (!activeTeamId || !shiftId) return;
+    submit.disabled = true;
+    message.textContent = 'Antrag wird übermittelt …';
+    message.classList.remove('error');
+    try {
+        await createFreeRequest(activeTeamId, shiftId);
+        requestedFreeShiftIds.add(String(shiftId));
+        renderShiftCalendar();
+        message.textContent = 'Dein Frei-Antrag wurde an die Teamleitung übermittelt. Der Dienst bleibt bis zu einer Entscheidung unverändert.';
+        submit.hidden = true;
+        document.querySelector('#free-request-close').textContent = 'Schließen';
+    } catch (error) {
+        message.textContent = error.message;
+        message.classList.add('error');
+    } finally {
+        submit.disabled = false;
+    }
+}
+
+/** Lädt teamweit offene Anträge für die Teamleitung bzw. eigene Anträge für Mitarbeiter. */
+async function loadFreeRequests(teamId) {
+    const result = await fetchFreeRequests(teamId);
+    openFreeRequests = Array.isArray(result.requests) ? result.requests : [];
+    requestedFreeShiftIds = new Set((result.requested_shift_ids || []).map(String));
+    renderFreeRequestList();
+    renderShiftCalendar();
+}
+
+/** Zeigt der Teamleitung offene Anträge über alle Monate hinweg in einer gemeinsamen Liste. */
+function renderFreeRequestList() {
+    const section = document.querySelector('#free-requests-panel');
+    const body = document.querySelector('#free-requests-body');
+    if (!section || !body) return;
+    section.hidden = !canManageShifts;
+    if (!canManageShifts) return;
+    body.innerHTML = openFreeRequests.length ? openFreeRequests.map((request) => {
+        const [year, month, day] = request.date.split('-').map(Number);
+        const monthLabel = new Intl.DateTimeFormat('de-DE', { month: 'long', year: 'numeric' })
+            .format(new Date(year, month - 1, 1));
+        const dateLabel = new Intl.DateTimeFormat('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' })
+            .format(new Date(year, month - 1, day));
+        return `<tr><td>${escapeHtml(request.employeeName)}</td><td>${escapeHtml(monthLabel)}</td>
+            <td>${escapeHtml(dateLabel)}</td><td>${escapeHtml(request.start)}–${escapeHtml(request.end)}</td>
+            <td>${escapeHtml(request.typeCode || request.typeName || 'Dienst')}</td><td>Offen</td></tr>`;
+    }).join('') : '<tr><td colspan="6">Derzeit liegen keine offenen Frei-Anträge vor.</td></tr>';
+}
+
 /**
  * Löscht einen Dienst nach serverseitiger Berechtigungsprüfung aus der Datenbank.
  * @param {MouseEvent} event Klickereignis aus einem Kalendereintrag.
@@ -1157,7 +1243,18 @@ async function initializeApplication(user) {
     document.querySelector('#shift-types-body').addEventListener('click', handleShiftTypeAdminClick);
     renderShiftTypeOptions();
     renderShiftTypeAdmin();
-    document.querySelector('#shift-calendar').addEventListener('click', handleDeleteShift);
+    document.querySelector('#shift-calendar').addEventListener('click', (event) => {
+        if (handleFreeRequestOpen(event)) return;
+        handleDeleteShift(event);
+    });
+    document.querySelector('#free-request-form').addEventListener('submit', handleFreeRequestSubmit);
+    document.querySelector('#free-request-close').addEventListener('click', () => {
+        const dialog = document.querySelector('#free-request-dialog');
+        dialog.close();
+        document.querySelector('#free-request-form').reset();
+        document.querySelector('#free-request-submit').hidden = false;
+        document.querySelector('#free-request-close').textContent = 'Abbrechen';
+    });
     document.querySelector('#previous-month').addEventListener('click', showPreviousMonth);
     document.querySelector('#next-month').addEventListener('click', showNextMonth);
     document.querySelector('#generate-rotation-2027').addEventListener('click', handleGenerateRotation2027);
@@ -1222,6 +1319,7 @@ async function initializeApplication(user) {
     try {
         state.shifts = await fetchTeamShifts(activeTeamId, getCurrentMonthKey());
         await loadMonthPlanStatus();
+        await loadFreeRequests(activeTeamId);
         renderApp();
     } catch (error) {
         showFormMessage(error.message, true);
