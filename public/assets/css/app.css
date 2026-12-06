@@ -73,3 +73,19 @@ form{display:flex;flex-direction:column}label{font-size:.84rem;font-weight:650;m
 
 /* Während eines erzwungenen Passwortwechsels bleibt nur das Passwortformular sichtbar. */
 #app-content.password-reset-only > :not(#password-panel) { display:none !important; }
+
+
+/* Monatsbezogener Status des Dienstplans */
+.plan-status-area { display:flex; flex-direction:column; align-items:flex-end; gap:8px; min-width:190px; }
+.plan-status-admin { display:flex; align-items:center; gap:7px; flex-wrap:wrap; justify-content:flex-end; }
+.plan-status-admin label { margin:0; font-size:.75rem; }
+.plan-status-admin select { width:auto; min-width:130px; min-height:34px; padding:5px 8px; }
+.plan-status-admin .form-message { flex-basis:100%; text-align:right; margin:0; }
+.status-pill[data-status="entwurf"] { color:#775a13; background:#fff2c6; }
+.status-pill[data-status="bearbeitung"] { color:#24518a; background:#e5efff; }
+.status-pill[data-status="fertig"] { color:#24613c; background:#e3f4e8; }
+@media(max-width:760px) {
+    .plan-status-area { align-items:flex-start; min-width:0; width:100%; }
+    .plan-status-admin { justify-content:flex-start; }
+    .plan-status-admin .form-message { text-align:left; }
+}
