@@ -1,0 +1,119 @@
+<?php
+declare(strict_types=1);
+
+namespace App\Services;
+
+use PDO;
+use RuntimeException;
+
+/**
+ * Verwaltet den Freigabestatus eines Dienstplans unabhängig für jeden Teammonat.
+ */
+final class MonthPlanService
+{
+    private const ALLOWED_STATUSES = ['entwurf', 'bearbeitung', 'fertig'];
+
+    public function __construct(private readonly PDO $database)
+    {
+    }
+
+    /**
+     * Liefert den Status eines Monats. Nicht gespeicherte Monate beginnen als Entwurf.
+     *
+     * @return array{month:string,status:string,updated_at:?string}
+     */
+    public function getStatus(int $teamId, string $month): array
+    {
+        $this->validateMonth($month);
+        $query = $this->database->prepare(
+            'SELECT status, updated_at FROM monthly_plan_statuses
+             WHERE team_id = :team_id AND month_key = :month_key LIMIT 1'
+        );
+        $query->execute(['team_id' => $teamId, 'month_key' => $month]);
+        $row = $query->fetch(PDO::FETCH_ASSOC);
+
+        return [
+            'month' => $month,
+            'status' => $row ? (string) $row['status'] : 'entwurf',
+            'updated_at' => $row ? (string) $row['updated_at'] : null,
+        ];
+    }
+
+    /**
+     * Setzt den Monatsstatus und protokolliert tatsächliche Statuswechsel.
+     *
+     * @return array{month:string,status:string,updated_at:?string}
+     */
+    public function setStatus(int $teamId, int $actorUserId, string $month, string $status): array
+    {
+        $this->validateMonth($month);
+        if (!in_array($status, self::ALLOWED_STATUSES, true)) {
+            throw new RuntimeException('Der gewählte Planstatus ist ungültig.');
+        }
+
+        $this->database->beginTransaction();
+        try {
+            $current = $this->getStatus($teamId, $month);
+            if ($current['status'] !== $status) {
+                $actorQuery = $this->database->prepare(
+                    'SELECT display_name, email FROM users WHERE id = :id LIMIT 1'
+                );
+                $actorQuery->execute(['id' => $actorUserId]);
+                $actor = $actorQuery->fetch(PDO::FETCH_ASSOC);
+                if (!$actor) {
+                    throw new RuntimeException('Die angemeldete Teamleitung wurde nicht gefunden.');
+                }
+
+                $save = $this->database->prepare(
+                    'INSERT INTO monthly_plan_statuses (team_id, month_key, status, updated_by)
+                     VALUES (:team_id, :month_key, :status, :updated_by)
+                     ON DUPLICATE KEY UPDATE status = VALUES(status), updated_by = VALUES(updated_by)'
+                );
+                $save->execute([
+                    'team_id' => $teamId,
+                    'month_key' => $month,
+                    'status' => $status,
+                    'updated_by' => $actorUserId,
+                ]);
+
+                $audit = $this->database->prepare(
+                    "INSERT INTO audit_events
+                        (team_id, actor_user_id, actor_display_name, actor_email, event_type,
+                         object_type, object_id, metadata_json)
+                     VALUES
+                        (:team_id, :actor_id, :actor_name, :actor_email, 'month_plan.status_changed',
+                         'month_plan', :month_key, :metadata)"
+                );
+                $audit->execute([
+                    'team_id' => $teamId,
+                    'actor_id' => $actorUserId,
+                    'actor_name' => $actor['display_name'],
+                    'actor_email' => $actor['email'],
+                    'month_key' => $month,
+                    'metadata' => json_encode([
+                        'from' => $current['status'],
+                        'to' => $status,
+                    ], JSON_THROW_ON_ERROR),
+                ]);
+            }
+            $this->database->commit();
+        } catch (\Throwable $exception) {
+            if ($this->database->inTransaction()) {
+                $this->database->rollBack();
+            }
+            throw $exception;
+        }
+
+        return $this->getStatus($teamId, $month);
+    }
+
+    /**
+     * Prüft das Format YYYY-MM, damit Statuswerte nicht versehentlich falsch zugeordnet werden.
+     */
+    private function validateMonth(string $month): void
+    {
+        if (!preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $month)) {
+            throw new RuntimeException('Der ausgewählte Monat ist ungültig.');
+        }
+    }
+}
