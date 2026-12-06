@@ -159,3 +159,25 @@ body.admin-page #employee-hours-panel {
 .rejected-free-requests-panel {
     border-left: 4px solid #b43b3b;
 }
+
+
+/* Offener Frei-Antrag direkt am betroffenen Dienst im Teamleitungskalender. */
+.calendar-open-request {
+    display: inline-flex;
+    align-items: center;
+    width: fit-content;
+    margin-top: 3px;
+    padding: 2px 7px;
+    border: 1px solid #9a6b18;
+    border-radius: 999px;
+    background: #fff3d6;
+    color: #704b0b;
+    font-size: 0.72rem;
+    font-weight: 700;
+    line-height: 1.35;
+}
+
+/* Zusätzliche tabellarische Übersicht der noch unbesetzten Zeiträume. */
+.open-services-panel .coverage-gap-hours {
+    color: #a32626;
+}
