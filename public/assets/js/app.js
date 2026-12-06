@@ -429,7 +429,7 @@ function renderCalendarShift(shift, date) {
                 <button class="free-request-button" type="button" data-free-request-id="${escapeHtml(shift.id)}">${lastRejection ? 'Erneut Antrag Frei' : 'Antrag Frei'}</button>`)
         : '';
     // Offene Frei-Anträge werden direkt am betroffenen Dienst im Teamleitungskalender markiert.
-    const hasOpenFreeRequest = canManageShifts && openFreeRequests.some(
+    const hasOpenFreeRequest = canManageShifts && shift.date === date && openFreeRequests.some(
         (request) => String(request.shiftId) === String(shift.id)
     );
     const requestMarker = hasOpenFreeRequest
