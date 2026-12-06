@@ -61,8 +61,9 @@ Falls das Paket keinen frei konfigurierbaren DocumentRoot erlaubt, kann die Repo
 3. `database/migrations/003_team_member_management.sql` – ergänzt Aktivierungsstatus, Passwortwechselpflicht, Kalenderfarben und Audit-Schnappschüsse; erhält Audit-Einträge auch nach Kontolöschung.
 4. `database/migrations/004_create_free_requests.sql` – ergänzt die zentrale Speicherung offener Frei-Anträge einschließlich Mitarbeiter- und Dienst-Schnappschuss.
 5. `database/migrations/005_create_monthly_plan_statuses.sql` – ergänzt den Status je Teammonat (Entwurf, Bearbeitung, Fertig); wird auch benötigt, damit eine genehmigte Frei-Anfrage den betroffenen Monat automatisch auf Bearbeitung setzen kann.
+6. `database/migrations/006_create_shift_swap_offers.sql` – ergänzt die zentrale Speicherung von Tauschangeboten und deren Status.
 
-Bei einer vollständig neuen Datenbank sind alle fünf Strukturen bereits in `database/schema.sql` enthalten. Die Migrationen dürfen dann nicht zusätzlich ausgeführt werden. Migration 002 verändert vorhandene Dienste nicht: bisherige Demo-Einträge bleiben zunächst unverknüpft. Neue Dienste werden dagegen einem tatsächlichen Teamkonto zugeordnet. Migration 003 ist Voraussetzung für die neue Mitarbeiterverwaltung und vergibt unterschiedliche Startfarben für bestehende Mitglieder. Migration 004 ist Voraussetzung für die Beantragung von Frei und die teamweite Liste offener Anträge. Migration 005 kann bei bereits vorhandener Tabelle gefahrlos ausgeführt werden, da sie `CREATE TABLE IF NOT EXISTS` verwendet.
+Bei einer vollständig neuen Datenbank sind alle fünf Strukturen bereits in `database/schema.sql` enthalten. Die Migrationen dürfen dann nicht zusätzlich ausgeführt werden. Migration 002 verändert vorhandene Dienste nicht: bisherige Demo-Einträge bleiben zunächst unverknüpft. Neue Dienste werden dagegen einem tatsächlichen Teamkonto zugeordnet. Migration 003 ist Voraussetzung für die neue Mitarbeiterverwaltung und vergibt unterschiedliche Startfarben für bestehende Mitglieder. Migration 004 ist Voraussetzung für die Beantragung von Frei und die teamweite Liste offener Anträge. Migration 005 kann bei bereits vorhandener Tabelle gefahrlos ausgeführt werden, da sie `CREATE TABLE IF NOT EXISTS` verwendet. Migration 006 ist Voraussetzung für den Diensttausch.
 
 Manitu stellt phpMyAdmin unter https://phpmyadmin.manitu.de/ bereit.
 
@@ -127,7 +128,13 @@ Mitarbeiter können im eigenen Dienstplan bei einem eigenen Dienst über „Antr
 
 Bei einer bestehenden Datenbank muss dafür einmalig Migration 004 ausgeführt werden. Für die Entscheidungsanzeige wird der bereits vorhandene Zeitstempel `updated_at` verwendet; eine weitere Datenbankmigration ist nicht erforderlich.
 
-## 9. Wichtige Grenzen dieses Stands
+## 9. Diensttausch
+
+Mitarbeiter können einen eigenen Dienst auswählen und ihn einem konkreten Dienst eines Kollegen zum Tausch anbieten. Der Kollege sieht das Angebot in seiner persönlichen Tauschübersicht und kann annehmen oder ablehnen. Bei Ablehnung bleibt der Vorgang in der Historie beider Beteiligten sichtbar. Bei Annahme wird der Tausch der Teamleitung als Hinweis angezeigt. Erst wenn die Teamleitung auf „In Dienstplan übernehmen“ klickt, werden beide Dienste in einer Datenbanktransaktion den jeweils anderen Mitarbeitern zugeordnet. Vor Annahme und Umsetzung prüft das Backend erneut, ob beide Dienste unverändert vorhanden sind und ob durch den Tausch zeitliche Überschneidungen entstehen. Die Teamleitung genehmigt den Tausch nicht, sondern dokumentiert nur dessen administrative Umsetzung.
+
+Bei einer bestehenden Datenbank muss dafür einmalig Migration 006 ausgeführt werden. Neue Datenbanken enthalten die Tabelle bereits in `database/schema.sql`.
+
+## 10. Wichtige Grenzen dieses Stands
 
 Der Manitu-Upload macht aus dem Working Model keine produktive Dienstplananwendung. Insbesondere fehlen weiterhin:
 
