@@ -1,0 +1,119 @@
+# PHP-Backend und API-Einstieg
+
+**Status:** Entwicklungsgrundlage, keine Produktivfreigabe.  
+**Stand:** 06.12.2026
+
+## 1. Voraussetzungen
+
+- PHP 8.2 oder neuer;
+- PDO und PDO-MySQL;
+- MySQL 8.0 oder kompatibles MariaDB;
+- HTTPS;
+- Argon2id-Unterstützung für Passwort-Hashing.
+
+Der Webserver benötigt kein Node.js. JavaScript-Dateien werden als ES-Module statisch ausgeliefert.
+
+## 2. Öffentliche und interne Dateien
+
+Das bevorzugte Webroot ist ausschließlich `public/`. Die Ordner `src/`, `database/`, `bin/`, `docs/` und `tests/` müssen außerhalb des öffentlich erreichbaren Verzeichnisses liegen.
+
+Die Teamleitungs-Verwaltungsseite `public/verwaltung.php` prüft die angemeldete Sitzung, den aktiven Kontostatus, einen erzwungenen Passwortwechsel und die aktive Teamleiterrolle serverseitig. Bei fehlender Berechtigung antwortet sie mit HTTP 403; bei nicht möglicher Prüfung wird der Zugriff geschlossen (HTTP 503).
+
+## 3. Datenbank und Migrationen
+
+Das vollständige Schema liegt in `database/schema.sql`. Für bestehende Installationen liegen die Migrationen 001 bis 006 in `database/migrations/`.
+
+| Migration | Inhalt |
+|---|---|
+| 001 | Zentrale Diensttabelle |
+| 002 | Verknüpfung der Dienste mit Benutzerkonten |
+| 003 | Teammitgliedverwaltung, Aktivierungsstatus, Passwortwechselpflicht, Kalenderfarben und Audit-Schnappschüsse |
+| 004 | Frei-Anträge |
+| 005 | Monatsstatus je Team |
+| 006 | Diensttausch |
+
+Konten, Rollen, Mitgliedschaften, Dienstzeiten, Frei-Anträge, Tauschangebote, Monatsstatus und Audit-Ereignisse werden zentral in MySQL geführt.
+
+Dienstart-Vorlagen und die Historie monatlicher Sollstunden werden im aktuellen Frontend weiterhin im Browser-Speicher gehalten. Sie sind nicht teamweit synchronisiert. Die Rotation 2027 verwendet eine serverseitige feste Matrix und echte Benutzerkonten.
+
+Dienstzeiten werden aktuell serverseitig im Klartext verarbeitet. Clientseitige Verschlüsselung und Schlüsselverwaltung sind noch nicht implementiert.
+
+## 4. Serverkonfiguration
+
+Die Datenbankverbindung unterstützt:
+1. Umgebungsvariablen `APP_DB_HOST`, `APP_DB_NAME`, `APP_DB_USER`, `APP_DB_PASSWORD` und optional `APP_DB_PORT`;
+2. lokale Datei `config.local.php` im Projektverzeichnis oberhalb des empfohlenen Webroots `public/`.
+
+Die lokale Datei muss ein PHP-Array mit einem Abschnitt `database` zurückgeben. Eine Vorlage liegt in `config.local.example.php`. Die echte Datei wird durch `.gitignore` ausgeschlossen und darf nicht öffentlich erreichbar sein.
+
+## 5. Erstes Teamleiterkonto
+
+Für Shared Hosting ohne SSH steht `public/setup.php` als geschützte browserbasierte Ersteinrichtung zur Verfügung. Die lokale `config.local.php` muss dafür außerhalb von `public/` liegen und zusätzlich einen zufälligen `installer_key` mit mindestens 64 Zeichen enthalten.
+
+Die Installationsseite prüft HTTPS, CSRF-Token, Installationsschlüssel und Argon2id in der tatsächlichen PHP-FPM-Umgebung. Sie legt Team, Benutzerkonto, Mitgliedschaft und Rollen `employee` sowie `team_lead` transaktional an. Nach erfolgreicher Einrichtung ist `installer_key` aus `config.local.php` zu entfernen.
+
+Das Passwort muss mindestens 14 Zeichen lang sein. Es wird mit Argon2id gespeichert.
+
+## 6. Aktuelle API-Endpunkte
+
+Alle API-Routen liegen unter `/api/v1/`.
+
+| Methode | Endpunkt | Zweck / Zugriff |
+|---|---|---|
+| GET | `/auth/csrf` | CSRF-Token für die Sitzung |
+| POST | `/auth/login` | Anmeldung |
+| GET | `/auth/me` | Aktuelle Benutzeridentität und Rollen |
+| POST | `/auth/logout` | Abmeldung |
+| POST | `/auth/update-profile` | Eigenen Namen, E-Mail und optional Passwort ändern |
+| POST | `/auth/change-password` | Eigenes Passwort ändern |
+| GET | `/team/members?team_id=...` | Teammitglieder für Teamleitung |
+| POST | `/team/members` | Teammitglied anlegen |
+| POST | `/team/members/manage` | Aktivieren, deaktivieren, Passwort-Reset, Farbe setzen, löschen |
+| GET | `/team/shifts?team_id=...&month=YYYY-MM` | Dienste des Monats abrufen |
+| POST | `/team/shifts` | Dienst anlegen |
+| POST | `/team/shifts/delete` | Dienst löschen |
+| POST | `/team/rotation/generate-2027` | Rotationsplan 2027 erzeugen |
+| GET | `/team/plan-status?team_id=...&month=YYYY-MM` | Monatsstatus abrufen |
+| POST | `/team/plan-status` | Monatsstatus ändern |
+| GET | `/team/free-requests?team_id=...` | Offene Anträge für Teamleitung bzw. eigene Antragsstatus |
+| POST | `/team/free-requests` | Frei-Antrag für eigenen Dienst erstellen |
+| POST | `/team/free-requests/decision` | Frei-Antrag genehmigen oder ablehnen |
+| GET | `/team/shift-swaps?team_id=...` | Eigene Tauschangebote und offene Umsetzungen abrufen |
+| POST | `/team/shift-swaps` | Tauschangebot erstellen |
+| POST | `/team/shift-swaps/respond` | Angebot annehmen oder ablehnen |
+| POST | `/team/shift-swaps/apply` | Bestätigten Tausch administrativ umsetzen |
+
+Schreibende Anfragen benötigen den Header `X-CSRF-Token`. Sitzungen werden serverseitig gehalten. Die konkreten Rollen- und Objektprüfungen müssen vor Produktivfreigabe für sämtliche Routen vollständig überprüft werden.
+
+## 7. Fachliche Services
+
+- `AuthService`: Anmeldung, Passwortwechsel und Kontoeinstellungen.
+- `TeamService`: Teamrollen, Mitgliedskonten, Aktivierung, Passwort-Reset, Kalenderfarben und Kontolöschung.
+- `ShiftService`: zentrale Dienstabfrage, Anlage/Löschung, Überschneidungsprüfung und Rotationsgenerierung.
+- `FreeRequestService`: Frei-Anträge, Entscheidungen und abgelehnte Anträge.
+- `ShiftSwapService`: Tauschangebote, Zustimmung/Ablehnung und transaktionale Umsetzung.
+
+Die Dienste verwenden Datenbanktransaktionen für zusammengehörige Änderungen. Audit-Ereignisse werden in derselben Anwendungsdatenbank gespeichert.
+
+## 8. Browserfunktionen ohne API-/Datenbankpersistenz
+
+Folgende Funktionen werden im aktuellen Stand lokal im Browser verwaltet:
+- Dienstart-Vorlagen;
+- monatliche Sollstunden-Historie.
+
+Diese Daten werden nicht zwischen Geräten synchronisiert und sind nicht als verbindliche zentrale Stammdaten zu verwenden.
+
+Druck und iCal-Export werden clientseitig ausgeführt. Der iCal-Export erzeugt eine Momentaufnahme des aktuell geladenen Monats und keine Live-Abonnementadresse.
+
+## 9. Noch offene Sicherheitsarbeiten
+
+Vor einer Produktivfreigabe sind mindestens erforderlich:
+- Rate-Limiting und Schutz gegen automatisierte Anmeldeversuche;
+- vollständige serverseitige Rollen- und Objektberechtigungsprüfung aller fachlichen API-Endpunkte;
+- clientseitige Verschlüsselung und sichere Schlüsselverwaltung;
+- unabhängige und manipulationsgeschützte Audit-Sicherung;
+- sicherer Passwort-Reset- und Benachrichtigungsprozess;
+- vollständige Tests für Rollen, Objektzugriffe und parallele Änderungen;
+- Backup- und Wiederherstellungskonzept;
+- unabhängiger Sicherheitsreview.
+

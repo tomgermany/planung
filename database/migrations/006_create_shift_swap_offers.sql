@@ -1,0 +1,33 @@
+-- Zentrale Ablage für Tauschangebote zwischen zwei konkreten Diensten.
+-- Status: offen -> angenommen/abgelehnt; angenommen -> umgesetzt durch Teamleitung.
+CREATE TABLE shift_swap_offers (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    team_id BIGINT UNSIGNED NOT NULL,
+    offered_by_user_id BIGINT UNSIGNED NULL,
+    recipient_user_id BIGINT UNSIGNED NULL,
+    offered_shift_id BIGINT UNSIGNED NOT NULL,
+    recipient_shift_id BIGINT UNSIGNED NOT NULL,
+    offered_employee_name VARCHAR(120) NOT NULL,
+    recipient_employee_name VARCHAR(120) NOT NULL,
+    offered_date DATE NOT NULL,
+    offered_start TIME NOT NULL,
+    offered_end TIME NOT NULL,
+    offered_type_code VARCHAR(5) NULL,
+    recipient_date DATE NOT NULL,
+    recipient_start TIME NOT NULL,
+    recipient_end TIME NOT NULL,
+    recipient_type_code VARCHAR(5) NULL,
+    status VARCHAR(20) NOT NULL DEFAULT 'offen',
+    applied_by BIGINT UNSIGNED NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    KEY idx_shift_swap_recipient (team_id,recipient_user_id,status),
+    KEY idx_shift_swap_sender (team_id,offered_by_user_id,status),
+    KEY idx_shift_swap_team_status (team_id,status,created_at),
+    CONSTRAINT chk_shift_swap_status CHECK (status IN ('offen','angenommen','abgelehnt','umgesetzt')),
+    CONSTRAINT fk_shift_swap_team FOREIGN KEY (team_id) REFERENCES teams(id) ON DELETE CASCADE,
+    CONSTRAINT fk_shift_swap_sender FOREIGN KEY (offered_by_user_id) REFERENCES users(id) ON DELETE SET NULL,
+    CONSTRAINT fk_shift_swap_recipient FOREIGN KEY (recipient_user_id) REFERENCES users(id) ON DELETE SET NULL,
+    CONSTRAINT fk_shift_swap_applied_by FOREIGN KEY (applied_by) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

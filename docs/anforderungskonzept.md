@@ -1,0 +1,148 @@
+# Anforderungskonzept – Dienstplanung
+
+**Status:** Fachlicher Anforderungskatalog mit Umsetzungsabgleich  
+**Stand:** 06.12.2026  
+**Ziel:** Gemeinsame Grundlage für Fachkonzept, Architektur und weitere Entwicklung
+
+## 1. Ziel und Gegenstand
+
+Entwickelt wird eine Webanwendung zur Planung, Veröffentlichung und Verwaltung des Dienstplans eines Teams. Die Webanwendung wird zuerst entwickelt. Eine spätere Smartphone-App für Android und iOS soll dieselbe API und Datenbasis verwenden.
+
+Dieses Dokument unterscheidet zwischen fachlichen Zielanforderungen und dem aktuell tatsächlich implementierten Stand. Eine beschriebene Zielanforderung ist nicht automatisch bereits umgesetzt.
+
+## 2. Grundlegende Rahmenbedingungen
+
+- Dienstbetrieb an sieben Wochentagen einschließlich Wochenenden und Feiertagen.
+- Abdeckung von 24 Stunden täglich.
+- Mindestbesetzung von mindestens einer Person.
+- Flexible Einteilung weiterer Mitarbeiter.
+- Unterschiedliche vertragliche Arbeitszeitumfänge.
+- Vorausplanung mehrerer Monate.
+- Schichtvorlagen mit individuell änderbaren Zeiten.
+
+**Aktuell umgesetzt:** Monatskalender, zentrale Speicherung von Diensten, Nachtdienste über Mitternacht und minutengenaue Besetzungsprüfung. Eine vollständige arbeitszeitrechtliche Prüfung, Feiertagslogik und verbindliche Veröffentlichung sind noch nicht abgeschlossen.
+
+## 3. Benutzerrollen und Berechtigungen
+
+### 3.1 Mitarbeiter
+
+Zielanforderungen:
+- veröffentlichte Dienstpläne einsehen;
+- eigene Dienste und Monatsübersichten einsehen;
+- Frei-Anträge stellen;
+- Schichttausche vorschlagen und bestätigen;
+- Status eigener Anträge und Tausche verfolgen.
+
+**Aktuell umgesetzt:** Anmeldung, Kontoeinstellungen, persönlicher Kalender, Frei-Anträge und Diensttausch. Urlaub, Fortbildung, Blocktage und allgemeine Änderungsanträge sind noch nicht umgesetzt.
+
+### 3.2 Teamleitung
+
+Mehrere Personen können die Rolle `team_lead` besitzen. Jede Teamleitung nutzt ein eigenes Konto.
+
+**Aktuell umgesetzt:** Teammitglieder verwalten, Dienste eintragen/löschen, Kalenderfarben pflegen, Monatsstatus setzen, Frei-Anträge entscheiden, beidseitig bestätigte Tausche umsetzen und die festgelegte Rotation 2027 erzeugen.
+
+### 3.3 Technische Administration
+
+Es gibt derzeit keine separate globale Superadmin-Rolle in der Anwendung. Die technische Administration von Webspace und Datenbank ist von den Teamrollen getrennt.
+
+## 4. Schichtmodelle und Dienstplanung
+
+Schichtvorlagen enthalten Kürzel, Bezeichnung, Beginn und Ende. Die Uhrzeiten eines konkreten Dienstes können nach Auswahl einer Vorlage angepasst werden.
+
+**Aktuell umgesetzt:** FD, SD, FD-WE, SD-WE, ND und ND-WE als Standardwerte. Dienstart-Vorlagen werden im Browser-Speicher gehalten und sind nicht zentral synchronisiert. Neue und geänderte Dienstzeiten werden dagegen zentral in MySQL gespeichert.
+
+Dienste über Mitternacht werden im Kalender auf Start- und Folgetag dargestellt. Die Stundenberechnung berücksichtigt Monatsgrenzen.
+
+## 5. Besetzung und Arbeitszeit
+
+Die Mindestbesetzung beträgt mindestens eine Person. Die Anwendung zeigt fehlende Zeiträume in einer kalenderbasierten Besetzungsprüfung.
+
+**Aktuell umgesetzt:** Minutengenaue Lückenprüfung und Kalenderdarstellung der offenen Zeiträume. Die Prüfung ersetzt keine arbeitszeitrechtliche Bewertung und berücksichtigt nicht alle gesetzlichen, tariflichen, Pausen-, Ruhezeit- und Feiertagsregeln.
+
+Eine Monatsstundenübersicht und eine Wochenprüfung sind vorhanden. Die Historie monatlicher Sollstunden ist derzeit browserlokal gespeichert und noch nicht zuverlässig mit zentralen Mitarbeiterkonten verknüpft. Sie darf nicht als verbindliche Arbeitszeitabrechnung verwendet werden. Ein externes Arbeitszeitkonto ist nicht integriert.
+
+## 6. Monatsstatus und Veröffentlichung
+
+Der Monatsstatus wird je Team und Kalendermonat getrennt geführt:
+- Entwurf;
+- Bearbeitung;
+- Fertig.
+
+**Aktuell umgesetzt:** Speicherung des Monatsstatus in MySQL und Änderung durch die Teamleitung. Genehmigte Frei-Anträge und umgesetzte Tausche setzen betroffene Monate automatisch auf Bearbeitung.
+
+Der Status ist eine organisatorische Kennzeichnung. Eine vollständige Veröffentlichungshistorie, elektronische Freigabe oder rechtlich verbindliche Zustellung ist damit nicht verbunden.
+
+## 7. Frei-Anträge
+
+**Aktuell umgesetzt:** Mitarbeiter beantragen Frei für einen eigenen Dienst. Der Dienst bleibt bis zur Entscheidung bestehen. Die Teamleitung genehmigt oder lehnt ab. Bei Genehmigung wird der Dienst entfernt und der Monat auf Bearbeitung gesetzt; bei Ablehnung bleibt der Dienst bestehen. Abgelehnte Anträge bleiben für den Mitarbeiter sichtbar und können erneut beantragt werden, ohne die Historie zu löschen.
+
+## 8. Schichttausch
+
+Der fachlich vereinbarte Ablauf lautet:
+1. Mitarbeiter A bietet einen eigenen Dienst gegen einen konkreten Dienst von Mitarbeiter B an.
+2. B nimmt an oder lehnt ab.
+3. Bei Ablehnung bleibt die Historie erhalten.
+4. Bei Annahme erhält die Teamleitung einen Hinweis.
+5. Die Teamleitung übernimmt den bestätigten Tausch administrativ in den Dienstplan.
+
+**Aktuell umgesetzt:** Dieser Ablauf ist einschließlich erneuter Konfliktprüfung und transaktionaler Umsetzung serverseitig implementiert. Die Teamleitung genehmigt den Tausch nicht, sondern führt die Vereinbarung beider Mitarbeiter aus.
+
+## 9. Abwesenheiten und Blocktage
+
+Urlaub, Fortbildung, sonstige Abwesenheiten und persönliche Blocktage sind fachliche Zielanforderungen, aber im aktuellen Funktionsstand noch nicht implementiert.
+
+Blocktage sollen nicht mit genehmigtem Urlaub gleichgesetzt werden. Anzahl, Vorlaufzeit und Änderungsregeln müssen fachlich noch festgelegt werden.
+
+## 10. Benachrichtigungen
+
+**Aktuell umgesetzt:** Tausch- und Antragsinformationen werden in der Anwendung angezeigt. Tauschübersichten aktualisieren sich bei geöffneter Anwendung ungefähr alle 30 Sekunden.
+
+Nicht umgesetzt sind automatische E-Mail- und Push-Benachrichtigungen sowie ein unabhängiger Benachrichtigungskanal für administrative Zugriffe.
+
+## 11. Audit und Nachvollziehbarkeit
+
+Die Anwendung speichert Audit-Ereignisse zu wesentlichen Aktionen, darunter Dienste, Mitarbeiterverwaltung, Frei-Anträge, Tauschvorgänge und Rotation. Identitäts-Schnappschüsse ermöglichen eine Zuordnung auch nach Kontolöschung.
+
+**Einschränkung:** Die Audit-Tabelle ist nicht manipulationsgeschützt und nicht unabhängig gesichert. Sie ist derzeit kein revisionssicherer Nachweis.
+
+## 12. Sicherheit und Datenschutz
+
+HTTPS, Argon2id-Passwort-Hashing, Sitzungsverwaltung, CSRF-Schutz und serverseitige Prüfungen für einzelne Verwaltungsfunktionen sind implementiert.
+
+**Noch nicht umgesetzt bzw. nicht vollständig abgenommen:**
+- clientseitige Verschlüsselung und Schlüsselverwaltung;
+- Schutz davor, dass der Hosting-Anbieter Klartext erhält;
+- vollständige serverseitige Rollen- und Objektberechtigungsprüfung sämtlicher API-Aktionen;
+- Rate-Limiting;
+- unabhängige Audit-Sicherung;
+- sichere administrative Wiederherstellung und unabhängige Benachrichtigung;
+- vollständiger Sicherheitsreview.
+
+Dienstzeiten werden derzeit serverseitig im Klartext verarbeitet und in MySQL gespeichert. Daher dürfen bis zur Umsetzung und Prüfung der Sicherheitsarchitektur keine echten sensiblen Mitarbeiter- oder Dienstplandaten verwendet werden.
+
+## 13. Plattform und technische Leitlinien
+
+- Zuerst responsive Webanwendung.
+- PHP-Backend und MySQL auf dem Manitu-Hosting.
+- JavaScript-Frontend ohne Node.js-Laufzeit auf dem Webserver.
+- Spätere Apps sollen dieselbe zentrale API verwenden.
+- Serverseitige Berechtigungsprüfung ist verpflichtend.
+- Keine selbst entwickelten kryptografischen Verfahren.
+- Automatisierte Tests und nachvollziehbare Änderungen.
+
+## 14. Noch offene fachliche und technische Entscheidungen
+
+1. Regeln für Pausen, Ruhezeiten, maximale Arbeitszeiten und Feiertage.
+2. Verbindliche Monatsstundenberechnung bei Teilzeit, Eintritt/Austritt und Abwesenheiten.
+3. Anzahl und Vorlaufzeit persönlicher Blocktage.
+4. Genehmigungs- und Abbildungsregeln für Urlaub und Fortbildung.
+5. Vollständige Veröffentlichung und Benachrichtigung.
+6. Externes Arbeitszeitkonto und Erfassung tatsächlicher Nachtbereitschaftseinsätze.
+7. Verschlüsselungs- und Wiederherstellungsmodell.
+8. Unabhängige Audit-Sicherung und Benachrichtigung.
+9. Aufbewahrungsfristen und Löschung.
+10. Native Android- und iOS-App.
+
+---
+
+**Leitprinzip:** Die fachlichen Regeln und Berechtigungen müssen zentral und nachvollziehbar umgesetzt werden. Die Weboberfläche und spätere Apps sind unterschiedliche Zugänge zu derselben Anwendung. Der aktuelle Entwicklungsstand ist keine Produktivfreigabe.

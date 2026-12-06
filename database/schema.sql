@@ -1,0 +1,171 @@
+-- MySQL 8.0+ / kompatibles MariaDB
+-- Das Schema enthält Konten, Teammitgliedschaften, Audit-Ereignisse und teambezogene Dienstzeiten.
+-- Dienstzeiten werden derzeit serverseitig verarbeitet; clientseitige Verschlüsselung ist noch offen.
+
+CREATE TABLE teams (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    name VARCHAR(120) NOT NULL,
+    is_active TINYINT(1) NOT NULL DEFAULT 1,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE users (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    email VARCHAR(254) NOT NULL,
+    password_hash VARCHAR(255) NOT NULL,
+    display_name VARCHAR(120) NOT NULL,
+    is_active TINYINT(1) NOT NULL DEFAULT 1,
+    must_change_password TINYINT(1) NOT NULL DEFAULT 0,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    UNIQUE KEY uq_users_email (email)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE team_memberships (
+    team_id BIGINT UNSIGNED NOT NULL,
+    user_id BIGINT UNSIGNED NOT NULL,
+    is_active TINYINT(1) NOT NULL DEFAULT 1,
+    calendar_color CHAR(7) NOT NULL DEFAULT '#3971B9',
+    joined_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (team_id, user_id),
+    CONSTRAINT fk_membership_team FOREIGN KEY (team_id) REFERENCES teams (id),
+    CONSTRAINT fk_membership_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE user_roles (
+    user_id BIGINT UNSIGNED NOT NULL,
+    team_id BIGINT UNSIGNED NOT NULL,
+    role_key VARCHAR(40) NOT NULL,
+    assigned_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (user_id, team_id, role_key),
+    CONSTRAINT chk_user_roles_role CHECK (role_key IN ('employee', 'team_lead')),
+    CONSTRAINT fk_role_membership FOREIGN KEY (team_id, user_id)
+        REFERENCES team_memberships (team_id, user_id)
+        ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Audit-Ereignisse enthalten Identitäts-Schnappschüsse, damit sie Kontolöschungen überstehen.
+-- Eine unabhängige, manipulationsgeschützte Sicherung ist noch separat umzusetzen.
+CREATE TABLE audit_events (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    team_id BIGINT UNSIGNED NULL,
+    actor_user_id BIGINT UNSIGNED NULL,
+    actor_display_name VARCHAR(120) NULL,
+    actor_email VARCHAR(254) NULL,
+    event_type VARCHAR(80) NOT NULL,
+    object_type VARCHAR(80) NULL,
+    object_id VARCHAR(80) NULL,
+    subject_display_name VARCHAR(120) NULL,
+    subject_email VARCHAR(254) NULL,
+    occurred_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    metadata_json JSON NULL,
+    PRIMARY KEY (id),
+    KEY idx_audit_team_time (team_id, occurred_at),
+    CONSTRAINT fk_audit_team FOREIGN KEY (team_id) REFERENCES teams (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+
+-- Teambezogene Dienstzeiten für den gemeinsamen Dienstplan.
+-- Neue Dienste werden über employee_user_id echten Benutzerkonten zugeordnet.
+-- employee_id bleibt als Legacy-Feld für bereits vorhandene Demodienste erhalten.
+CREATE TABLE shifts (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    team_id BIGINT UNSIGNED NOT NULL,
+    employee_id VARCHAR(40) NOT NULL,
+    employee_user_id BIGINT UNSIGNED NULL,
+    date_value DATE NOT NULL,
+    start_time TIME NOT NULL,
+    end_time TIME NOT NULL,
+    type_code VARCHAR(5) NULL,
+    type_name VARCHAR(60) NULL,
+    note VARCHAR(80) NULL,
+    created_by BIGINT UNSIGNED NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    KEY idx_shifts_team_date (team_id, date_value, start_time),
+    KEY idx_shifts_employee_date (team_id, employee_id, date_value),
+    KEY idx_shifts_user_date (team_id, employee_user_id, date_value),
+    CONSTRAINT fk_shifts_employee_user FOREIGN KEY (employee_user_id) REFERENCES users (id),
+    CONSTRAINT fk_shifts_team FOREIGN KEY (team_id) REFERENCES teams (id),
+    CONSTRAINT fk_shifts_creator FOREIGN KEY (created_by) REFERENCES users (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+
+-- Monatsbezogener Status des gemeinsamen Dienstplans.
+-- Monatsbezogener Freigabestatus des Dienstplans.
+-- Fehlende Zeilen werden in der Anwendung als "entwurf" behandelt.
+CREATE TABLE IF NOT EXISTS monthly_plan_statuses (
+    team_id BIGINT UNSIGNED NOT NULL,
+    month_key CHAR(7) NOT NULL,
+    status VARCHAR(20) NOT NULL DEFAULT 'entwurf',
+    updated_by BIGINT UNSIGNED NULL,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (team_id, month_key),
+    KEY idx_monthly_plan_status_updated_by (updated_by),
+    CONSTRAINT chk_monthly_plan_status_value CHECK (status IN ('entwurf', 'bearbeitung', 'fertig')),
+    CONSTRAINT fk_monthly_plan_status_team FOREIGN KEY (team_id) REFERENCES teams (id) ON DELETE CASCADE,
+    CONSTRAINT fk_monthly_plan_status_user FOREIGN KEY (updated_by) REFERENCES users (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+
+-- Offene Frei-Anträge zu konkreten Diensten; Dienstangaben werden als Snapshot gespeichert.
+CREATE TABLE free_requests (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    team_id BIGINT UNSIGNED NOT NULL,
+    shift_id BIGINT UNSIGNED NOT NULL,
+    employee_user_id BIGINT UNSIGNED NULL,
+    employee_display_name VARCHAR(120) NOT NULL,
+    employee_email VARCHAR(254) NOT NULL,
+    shift_date DATE NOT NULL,
+    start_time TIME NOT NULL,
+    end_time TIME NOT NULL,
+    type_code VARCHAR(5) NULL,
+    type_name VARCHAR(60) NULL,
+    status VARCHAR(20) NOT NULL DEFAULT 'offen',
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    KEY idx_free_requests_team_status_date (team_id,status,shift_date),
+    KEY idx_free_requests_employee_status (team_id,employee_user_id,status),
+    CONSTRAINT chk_free_requests_status CHECK (status IN ('offen','genehmigt','abgelehnt')),
+    CONSTRAINT fk_free_requests_team FOREIGN KEY (team_id) REFERENCES teams(id) ON DELETE CASCADE,
+    CONSTRAINT fk_free_requests_employee FOREIGN KEY (employee_user_id) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+
+-- Zentrale Ablage für Tauschangebote zwischen zwei konkreten Diensten.
+-- Status: offen -> angenommen/abgelehnt; angenommen -> umgesetzt durch Teamleitung.
+CREATE TABLE shift_swap_offers (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    team_id BIGINT UNSIGNED NOT NULL,
+    offered_by_user_id BIGINT UNSIGNED NULL,
+    recipient_user_id BIGINT UNSIGNED NULL,
+    offered_shift_id BIGINT UNSIGNED NOT NULL,
+    recipient_shift_id BIGINT UNSIGNED NOT NULL,
+    offered_employee_name VARCHAR(120) NOT NULL,
+    recipient_employee_name VARCHAR(120) NOT NULL,
+    offered_date DATE NOT NULL,
+    offered_start TIME NOT NULL,
+    offered_end TIME NOT NULL,
+    offered_type_code VARCHAR(5) NULL,
+    recipient_date DATE NOT NULL,
+    recipient_start TIME NOT NULL,
+    recipient_end TIME NOT NULL,
+    recipient_type_code VARCHAR(5) NULL,
+    status VARCHAR(20) NOT NULL DEFAULT 'offen',
+    applied_by BIGINT UNSIGNED NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    KEY idx_shift_swap_recipient (team_id,recipient_user_id,status),
+    KEY idx_shift_swap_sender (team_id,offered_by_user_id,status),
+    KEY idx_shift_swap_team_status (team_id,status,created_at),
+    CONSTRAINT chk_shift_swap_status CHECK (status IN ('offen','angenommen','abgelehnt','umgesetzt')),
+    CONSTRAINT fk_shift_swap_team FOREIGN KEY (team_id) REFERENCES teams(id) ON DELETE CASCADE,
+    CONSTRAINT fk_shift_swap_sender FOREIGN KEY (offered_by_user_id) REFERENCES users(id) ON DELETE SET NULL,
+    CONSTRAINT fk_shift_swap_recipient FOREIGN KEY (recipient_user_id) REFERENCES users(id) ON DELETE SET NULL,
+    CONSTRAINT fk_shift_swap_applied_by FOREIGN KEY (applied_by) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

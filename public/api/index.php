@@ -1,0 +1,640 @@
+<?php
+declare(strict_types=1);
+
+use App\Config\Database;
+use App\Http\JsonResponse;
+use App\Security\CsrfProtection;
+use App\Security\SessionManager;
+use App\Services\AuthService;
+use App\Services\TeamService;
+use App\Services\ShiftService;
+use App\Services\MonthPlanService;
+use App\Services\FreeRequestService;
+use App\Services\ShiftSwapService;
+
+require_once dirname(__DIR__, 2) . '/src/Http/JsonResponse.php';
+require_once dirname(__DIR__, 2) . '/src/Config/Database.php';
+require_once dirname(__DIR__, 2) . '/src/Security/SessionManager.php';
+require_once dirname(__DIR__, 2) . '/src/Security/CsrfProtection.php';
+require_once dirname(__DIR__, 2) . '/src/Services/AuthService.php';
+require_once dirname(__DIR__, 2) . '/src/Services/TeamService.php';
+require_once dirname(__DIR__, 2) . '/src/Services/ShiftService.php';
+require_once dirname(__DIR__, 2) . '/src/Services/MonthPlanService.php';
+require_once dirname(__DIR__, 2) . '/src/Services/FreeRequestService.php';
+require_once dirname(__DIR__, 2) . '/src/Services/ShiftSwapService.php';
+
+SessionManager::start();
+
+header('Cache-Control: no-store, private');
+header('X-Content-Type-Options: nosniff');
+header('Referrer-Policy: same-origin');
+
+/**
+ * Liest den JSON-Anfragekörper und liefert nur ein Objekt als Eingabe zurück.
+ *
+ * @return array<string, mixed> Dekodierte JSON-Eingaben.
+ */
+function readJsonBody(): array
+{
+    $rawBody = file_get_contents('php://input');
+    if ($rawBody === false || $rawBody === '') {
+        return [];
+    }
+
+    $decoded = json_decode($rawBody, true);
+    if (!is_array($decoded)) {
+        JsonResponse::error('INVALID_JSON', 'Die Anfrage enthält kein gültiges JSON-Objekt.', 400);
+    }
+
+    return $decoded;
+}
+
+/**
+ * Prüft, ob eine gültige Benutzeridentität in der Sitzung hinterlegt ist.
+ *
+ * @return array<string, mixed> Angemeldete Benutzerinformationen.
+ */
+function requireAuthenticatedUser(bool $allowPasswordChange = false): array
+{
+    $user = $_SESSION['user'] ?? null;
+    if (!is_array($user) || !isset($user['id'])) {
+        JsonResponse::error('AUTH_REQUIRED', 'Bitte melden Sie sich erneut an.', 401);
+    }
+
+    // Deaktivierte Konten dürfen auch mit einer noch offenen Browsersitzung
+    // keine weiteren API-Aktionen ausführen.
+    $database = Database::connect();
+    $activeCheck = $database->prepare('SELECT is_active FROM users WHERE id = :id LIMIT 1');
+    $activeCheck->execute(['id' => (int) $user['id']]);
+    $activeStatus = $activeCheck->fetchColumn();
+    if ((int) $activeStatus !== 1) {
+        SessionManager::destroy();
+        JsonResponse::error('ACCOUNT_DISABLED', 'Dieses Benutzerkonto wurde deaktiviert.', 401);
+    }
+
+    if (!$allowPasswordChange) {
+        $passwordCheck = $database->prepare('SELECT must_change_password FROM users WHERE id = :id LIMIT 1');
+        $passwordCheck->execute(['id' => (int) $user['id']]);
+        if ((int) $passwordCheck->fetchColumn() === 1) {
+            JsonResponse::error('PASSWORD_CHANGE_REQUIRED', 'Bitte lege zuerst ein neues persönliches Passwort fest.', 403);
+        }
+    }
+
+    return $user;
+}
+
+/**
+ * Ermittelt Methode und API-Pfad und verarbeitet die unterstützten Auth-Endpunkte.
+ *
+ * @return never
+ */
+function handleApiRequest(): never
+{
+    $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
+    $path = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
+    $path = is_string($path) ? rtrim($path, '/') : '';
+
+    if ($method === 'GET' && $path === '/api/v1/auth/csrf') {
+        JsonResponse::send(['success' => true, 'csrf_token' => CsrfProtection::getToken()]);
+    }
+
+    if ($method === 'POST') {
+        CsrfProtection::verifyRequest();
+    }
+
+    if ($method === 'POST' && $path === '/api/v1/auth/login') {
+        $input = readJsonBody();
+        $email = isset($input['email']) && is_string($input['email']) ? trim($input['email']) : '';
+        $password = isset($input['password']) && is_string($input['password']) ? $input['password'] : '';
+
+        if ($email === '' || $password === '' || strlen($email) > 254 || strlen($password) > 1024) {
+            JsonResponse::error('LOGIN_FAILED', 'E-Mail-Adresse oder Passwort ist nicht korrekt.', 401);
+        }
+
+        $auth = new AuthService(Database::connect());
+        $user = $auth->authenticate($email, $password);
+
+        if ($user === null) {
+            JsonResponse::error('LOGIN_FAILED', 'E-Mail-Adresse oder Passwort ist nicht korrekt.', 401);
+        }
+
+        // Nach erfolgreicher Anmeldung wird die bisherige Sitzungskennung verworfen.
+        SessionManager::regenerate();
+        $_SESSION['user'] = $user;
+        $csrfToken = CsrfProtection::rotateToken();
+
+        JsonResponse::send([
+            'success' => true,
+            'user' => $user,
+            'csrf_token' => $csrfToken,
+        ]);
+    }
+
+    if ($method === 'GET' && $path === '/api/v1/auth/me') {
+        $user = requireAuthenticatedUser(true);
+        $passwordCheck = Database::connect()->prepare('SELECT must_change_password FROM users WHERE id = :id');
+        $passwordCheck->execute(['id' => (int) $user['id']]);
+        $user['must_change_password'] = (bool) $passwordCheck->fetchColumn();
+        JsonResponse::send(['success' => true, 'user' => $user]);
+    }
+
+    if ($method === 'POST' && $path === '/api/v1/auth/logout') {
+        requireAuthenticatedUser(true);
+        SessionManager::destroy();
+        JsonResponse::send(['success' => true]);
+    }
+
+
+    if ($method === 'POST' && $path === '/api/v1/auth/update-profile') {
+        $user = requireAuthenticatedUser(true);
+        $input = readJsonBody();
+        $currentPassword = isset($input['current_password']) && is_string($input['current_password'])
+            ? $input['current_password'] : '';
+        $email = isset($input['email']) && is_string($input['email']) ? $input['email'] : '';
+        $displayName = isset($input['display_name']) && is_string($input['display_name'])
+            ? $input['display_name'] : '';
+        $newPassword = isset($input['new_password']) && is_string($input['new_password'])
+            ? $input['new_password'] : null;
+
+        $auth = new AuthService(Database::connect());
+        try {
+            $profile = $auth->updateProfile(
+                (int) $user['id'],
+                $currentPassword,
+                $email,
+                $displayName,
+                $newPassword
+            );
+        } catch (RuntimeException $exception) {
+            JsonResponse::error('PROFILE_UPDATE_FAILED', $exception->getMessage(), 422);
+        }
+
+        // Die Sitzung erhält die neuen Kontodaten; ein Passwortwechsel erneuert zusätzlich die Sitzungskennung.
+        $_SESSION['user']['email'] = $profile['email'];
+        $_SESSION['user']['display_name'] = $profile['display_name'];
+        if ($newPassword !== null && $newPassword !== '') {
+            $_SESSION['user']['must_change_password'] = false;
+        }
+        SessionManager::regenerate();
+        $csrfToken = CsrfProtection::rotateToken();
+        JsonResponse::send(['success' => true, 'user' => $_SESSION['user'], 'csrf_token' => $csrfToken]);
+    }
+
+    if ($method === 'POST' && $path === '/api/v1/auth/change-password') {
+        $user = requireAuthenticatedUser();
+        $input = readJsonBody();
+        $currentPassword = isset($input['current_password']) && is_string($input['current_password'])
+            ? $input['current_password'] : '';
+        $newPassword = isset($input['new_password']) && is_string($input['new_password'])
+            ? $input['new_password'] : '';
+
+        $auth = new AuthService(Database::connect());
+        try {
+            $changed = $auth->changePassword((int) $user['id'], $currentPassword, $newPassword);
+        } catch (RuntimeException $exception) {
+            JsonResponse::error('PASSWORD_POLICY', $exception->getMessage(), 422);
+        }
+
+        if (!$changed) {
+            JsonResponse::error('PASSWORD_INVALID', 'Das bisherige Passwort ist nicht korrekt.', 400);
+        }
+
+        SessionManager::regenerate();
+        $csrfToken = CsrfProtection::rotateToken();
+        JsonResponse::send(['success' => true, 'csrf_token' => $csrfToken]);
+    }
+
+    if ($method === 'GET' && $path === '/api/v1/team/members') {
+        $user = requireAuthenticatedUser();
+        $teamId = filter_input(INPUT_GET, 'team_id', FILTER_VALIDATE_INT);
+        if (!is_int($teamId) || $teamId < 1) {
+            JsonResponse::error('INVALID_TEAM', 'Die Team-ID ist ungültig.', 400);
+        }
+
+        $teamService = new TeamService(Database::connect());
+        if (!$teamService->hasRole((int) $user['id'], $teamId, 'team_lead')) {
+            JsonResponse::error('FORBIDDEN', 'Für diese Aktion ist eine Teamleiterrolle erforderlich.', 403);
+        }
+
+        JsonResponse::send([
+            'success' => true,
+            'members' => $teamService->listMembers($teamId),
+        ]);
+    }
+
+    if ($method === 'POST' && $path === '/api/v1/team/members') {
+        $user = requireAuthenticatedUser();
+        $input = readJsonBody();
+        $teamId = isset($input['team_id']) && is_numeric($input['team_id']) ? (int) $input['team_id'] : 0;
+        if ($teamId < 1) {
+            JsonResponse::error('INVALID_TEAM', 'Die Team-ID ist ungültig.', 400);
+        }
+
+        $teamService = new TeamService(Database::connect());
+        if (!$teamService->hasRole((int) $user['id'], $teamId, 'team_lead')) {
+            JsonResponse::error('FORBIDDEN', 'Für diese Aktion ist eine Teamleiterrolle erforderlich.', 403);
+        }
+
+        $email = isset($input['email']) && is_string($input['email']) ? $input['email'] : '';
+        $displayName = isset($input['display_name']) && is_string($input['display_name']) ? $input['display_name'] : '';
+        $password = isset($input['initial_password']) && is_string($input['initial_password']) ? $input['initial_password'] : '';
+        $alsoTeamLead = ($input['also_team_lead'] ?? false) === true;
+
+        try {
+            $member = $teamService->createMember(
+                $teamId,
+                (int) $user['id'],
+                $email,
+                $displayName,
+                $password,
+                $alsoTeamLead
+            );
+        } catch (RuntimeException $exception) {
+            JsonResponse::error('VALIDATION_ERROR', $exception->getMessage(), 422);
+        }
+
+        JsonResponse::send(['success' => true, 'member' => $member], 201);
+    }
+
+
+
+    // Administrative Aktionen an bestehenden Teamkonten.
+    if ($method === 'POST' && $path === '/api/v1/team/members/manage') {
+        $user = requireAuthenticatedUser();
+        $input = readJsonBody();
+        $teamId = isset($input['team_id']) && is_numeric($input['team_id']) ? (int) $input['team_id'] : 0;
+        $memberId = isset($input['member_id']) && is_numeric($input['member_id']) ? (int) $input['member_id'] : 0;
+        $action = isset($input['action']) && is_string($input['action']) ? $input['action'] : '';
+        if ($teamId < 1 || $memberId < 1) {
+            JsonResponse::error('INVALID_MEMBER', 'Team- oder Mitarbeiter-ID ist ungültig.', 400);
+        }
+
+        $database = Database::connect();
+        $teamService = new TeamService($database);
+        if (!$teamService->hasRole((int) $user['id'], $teamId, 'team_lead')) {
+            JsonResponse::error('FORBIDDEN', 'Für diese Aktion ist eine Teamleiterrolle erforderlich.', 403);
+        }
+
+        try {
+            switch ($action) {
+                case 'activate':
+                    $teamService->setMemberActive($teamId, (int) $user['id'], $memberId, true);
+                    break;
+                case 'deactivate':
+                    $teamService->setMemberActive($teamId, (int) $user['id'], $memberId, false);
+                    break;
+                case 'reset_password':
+                    $temporaryPassword = isset($input['temporary_password']) && is_string($input['temporary_password'])
+                        ? $input['temporary_password'] : '';
+                    $teamService->resetMemberPassword($teamId, (int) $user['id'], $memberId, $temporaryPassword);
+                    break;
+                case 'set_color':
+                    $color = isset($input['color']) && is_string($input['color']) ? $input['color'] : '';
+                    $teamService->setMemberColor($teamId, (int) $user['id'], $memberId, $color);
+                    break;
+                case 'delete':
+                    $teamService->deleteMember($teamId, (int) $user['id'], $memberId);
+                    break;
+                default:
+                    JsonResponse::error('INVALID_ACTION', 'Diese Mitarbeiteraktion ist nicht bekannt.', 400);
+            }
+        } catch (RuntimeException $exception) {
+            JsonResponse::error('MEMBER_ACTION_FAILED', $exception->getMessage(), 422);
+        }
+
+        JsonResponse::send(['success' => true]);
+    }
+
+    // Mitarbeiter stellen Frei-Anträge zu eigenen Diensten; Teamleitungen lesen die offene Liste.
+    if ($method === 'GET' && $path === '/api/v1/team/free-requests') {
+        $user = requireAuthenticatedUser();
+        $teamId = filter_input(INPUT_GET, 'team_id', FILTER_VALIDATE_INT);
+        if (!is_int($teamId) || $teamId < 1) JsonResponse::error('INVALID_TEAM', 'Die Team-ID ist ungültig.', 400);
+        $database = Database::connect();
+        $roles = new TeamService($database);
+        $isLead = $roles->hasRole((int)$user['id'],$teamId,'team_lead');
+        $isEmployee = $roles->hasRole((int)$user['id'],$teamId,'employee');
+        if (!$isLead && !$isEmployee) JsonResponse::error('FORBIDDEN','Sie gehören nicht zu diesem Team.',403);
+        $requests = new FreeRequestService($database);
+        JsonResponse::send([
+            'success'=>true,
+            'requests'=>$isLead ? $requests->listOpenForTeam($teamId) : [],
+            'requested_shift_ids'=>$isLead ? [] : $requests->listOpenShiftIdsForEmployee($teamId,(int)$user['id']),
+            'rejected_requests'=>$isLead ? [] : $requests->listRejectedForEmployee($teamId,(int)$user['id']),
+        ]);
+    }
+
+    if ($method === 'POST' && $path === '/api/v1/team/free-requests') {
+        $user = requireAuthenticatedUser();
+        $input = readJsonBody();
+        $teamId = isset($input['team_id']) && is_numeric($input['team_id']) ? (int)$input['team_id'] : 0;
+        $shiftId = isset($input['shift_id']) && is_numeric($input['shift_id']) ? (int)$input['shift_id'] : 0;
+        if ($teamId < 1 || $shiftId < 1) JsonResponse::error('INVALID_REQUEST','Team- oder Dienst-ID ist ungültig.',400);
+        $database = Database::connect();
+        if (!(new TeamService($database))->hasRole((int)$user['id'],$teamId,'employee')) {
+            JsonResponse::error('FORBIDDEN','Nur Teammitglieder mit Mitarbeiterrolle können Frei beantragen.',403);
+        }
+        try {
+            $request = (new FreeRequestService($database))->create($teamId,(int)$user['id'],$shiftId);
+        } catch (RuntimeException $exception) {
+            JsonResponse::error('FREE_REQUEST_INVALID',$exception->getMessage(),422);
+        }
+        JsonResponse::send(['success'=>true,'request'=>$request],201);
+    }
+
+    // Nur Teamleitungen dürfen Frei-Anträge genehmigen oder ablehnen.
+    if ($method === 'POST' && $path === '/api/v1/team/free-requests/decision') {
+        $user = requireAuthenticatedUser();
+        $input = readJsonBody();
+        $teamId = isset($input['team_id']) && is_numeric($input['team_id']) ? (int) $input['team_id'] : 0;
+        $requestId = isset($input['request_id']) && is_numeric($input['request_id']) ? (int) $input['request_id'] : 0;
+        $decision = is_string($input['decision'] ?? null) ? $input['decision'] : '';
+        if ($teamId < 1 || $requestId < 1) {
+            JsonResponse::error('INVALID_REQUEST', 'Team- oder Antrags-ID ist ungültig.', 400);
+        }
+
+        $database = Database::connect();
+        if (!(new TeamService($database))->hasRole((int) $user['id'], $teamId, 'team_lead')) {
+            JsonResponse::error('FORBIDDEN', 'Nur die Teamleitung darf Frei-Anträge entscheiden.', 403);
+        }
+
+        try {
+            $result = (new FreeRequestService($database))->decide(
+                $teamId,
+                (int) $user['id'],
+                $requestId,
+                $decision
+            );
+        } catch (RuntimeException $exception) {
+            JsonResponse::error('FREE_REQUEST_DECISION_FAILED', $exception->getMessage(), 422);
+        }
+
+        JsonResponse::send(['success' => true, 'decision' => $result]);
+    }
+
+    // Tauschangebote: Empfänger reagieren selbst; die Teamleitung setzt angenommene Tausche nur um.
+    if ($method === 'GET' && $path === '/api/v1/team/shift-swaps') {
+        $user = requireAuthenticatedUser();
+        $teamId = filter_input(INPUT_GET, 'team_id', FILTER_VALIDATE_INT);
+        if (!is_int($teamId) || $teamId < 1) JsonResponse::error('INVALID_TEAM', 'Die Team-ID ist ungültig.', 400);
+        $database = Database::connect();
+        $roles = new TeamService($database);
+        $isLead = $roles->hasRole((int)$user['id'], $teamId, 'team_lead');
+        $isEmployee = $roles->hasRole((int)$user['id'], $teamId, 'employee');
+        if (!$isLead && !$isEmployee) JsonResponse::error('FORBIDDEN', 'Sie gehören nicht zu diesem Team.', 403);
+        $service = new ShiftSwapService($database);
+        JsonResponse::send([
+            'success' => true,
+            'offers' => $isEmployee ? $service->listForEmployee($teamId, (int)$user['id']) : [],
+            'team_offers' => $isLead ? $service->listForTeamLead($teamId) : [],
+        ]);
+    }
+
+    if ($method === 'POST' && $path === '/api/v1/team/shift-swaps') {
+        $user = requireAuthenticatedUser();
+        $input = readJsonBody();
+        $teamId = isset($input['team_id']) && is_numeric($input['team_id']) ? (int)$input['team_id'] : 0;
+        $offeredShiftId = isset($input['offered_shift_id']) && is_numeric($input['offered_shift_id']) ? (int)$input['offered_shift_id'] : 0;
+        $recipientShiftId = isset($input['recipient_shift_id']) && is_numeric($input['recipient_shift_id']) ? (int)$input['recipient_shift_id'] : 0;
+        if ($teamId < 1 || $offeredShiftId < 1 || $recipientShiftId < 1) JsonResponse::error('INVALID_REQUEST', 'Bitte beide Dienste auswählen.', 400);
+        $database = Database::connect();
+        if (!(new TeamService($database))->hasRole((int)$user['id'], $teamId, 'employee')) {
+            JsonResponse::error('FORBIDDEN', 'Nur Teammitglieder können Tauschangebote erstellen.', 403);
+        }
+        try {
+            $offer = (new ShiftSwapService($database))->create($teamId, (int)$user['id'], $offeredShiftId, $recipientShiftId);
+        } catch (RuntimeException $exception) {
+            JsonResponse::error('SHIFT_SWAP_INVALID', $exception->getMessage(), 422);
+        }
+        JsonResponse::send(['success' => true, 'offer' => $offer], 201);
+    }
+
+    if ($method === 'POST' && $path === '/api/v1/team/shift-swaps/respond') {
+        $user = requireAuthenticatedUser();
+        $input = readJsonBody();
+        $teamId = isset($input['team_id']) && is_numeric($input['team_id']) ? (int)$input['team_id'] : 0;
+        $offerId = isset($input['offer_id']) && is_numeric($input['offer_id']) ? (int)$input['offer_id'] : 0;
+        $decision = is_string($input['decision'] ?? null) ? $input['decision'] : '';
+        if ($teamId < 1 || $offerId < 1) JsonResponse::error('INVALID_REQUEST', 'Team- oder Angebots-ID ist ungültig.', 400);
+        $database = Database::connect();
+        if (!(new TeamService($database))->hasRole((int)$user['id'], $teamId, 'employee')) {
+            JsonResponse::error('FORBIDDEN', 'Nur Teammitglieder können auf Tauschangebote reagieren.', 403);
+        }
+        try {
+            $result = (new ShiftSwapService($database))->respond($teamId, (int)$user['id'], $offerId, $decision);
+        } catch (RuntimeException $exception) {
+            JsonResponse::error('SHIFT_SWAP_RESPONSE_FAILED', $exception->getMessage(), 422);
+        }
+        JsonResponse::send(['success' => true, 'offer' => $result]);
+    }
+
+    if ($method === 'POST' && $path === '/api/v1/team/shift-swaps/apply') {
+        $user = requireAuthenticatedUser();
+        $input = readJsonBody();
+        $teamId = isset($input['team_id']) && is_numeric($input['team_id']) ? (int)$input['team_id'] : 0;
+        $offerId = isset($input['offer_id']) && is_numeric($input['offer_id']) ? (int)$input['offer_id'] : 0;
+        if ($teamId < 1 || $offerId < 1) JsonResponse::error('INVALID_REQUEST', 'Team- oder Angebots-ID ist ungültig.', 400);
+        $database = Database::connect();
+        if (!(new TeamService($database))->hasRole((int)$user['id'], $teamId, 'team_lead')) {
+            JsonResponse::error('FORBIDDEN', 'Nur die Teamleitung darf angenommene Tausche umsetzen.', 403);
+        }
+        try {
+            $result = (new ShiftSwapService($database))->apply($teamId, (int)$user['id'], $offerId);
+        } catch (RuntimeException $exception) {
+            JsonResponse::error('SHIFT_SWAP_APPLY_FAILED', $exception->getMessage(), 422);
+        }
+        JsonResponse::send(['success' => true, 'offer' => $result]);
+    }
+
+    // Monatsstatus: Teammitglieder dürfen ihn lesen, ändern darf ihn nur die Teamleitung.
+    if ($method === 'GET' && $path === '/api/v1/team/plan-status') {
+        $user = requireAuthenticatedUser();
+        $teamId = filter_input(INPUT_GET, 'team_id', FILTER_VALIDATE_INT);
+        $month = isset($_GET['month']) && is_string($_GET['month']) ? $_GET['month'] : '';
+        if (!is_int($teamId) || $teamId < 1) {
+            JsonResponse::error('INVALID_TEAM', 'Die Team-ID ist ungültig.', 400);
+        }
+        $teamService = new TeamService(Database::connect());
+        $isEmployee = $teamService->hasRole((int) $user['id'], $teamId, 'employee');
+        $isTeamLead = $teamService->hasRole((int) $user['id'], $teamId, 'team_lead');
+        if (!$isEmployee && !$isTeamLead) {
+            JsonResponse::error('FORBIDDEN', 'Sie gehören nicht zu diesem Team.', 403);
+        }
+        try {
+            $status = (new MonthPlanService(Database::connect()))->getStatus($teamId, $month);
+        } catch (RuntimeException $exception) {
+            JsonResponse::error('INVALID_MONTH', $exception->getMessage(), 400);
+        }
+        JsonResponse::send(['success' => true, 'plan_status' => $status]);
+    }
+
+    if ($method === 'POST' && $path === '/api/v1/team/plan-status') {
+        $user = requireAuthenticatedUser();
+        $input = readJsonBody();
+        $teamId = isset($input['team_id']) && is_numeric($input['team_id']) ? (int) $input['team_id'] : 0;
+        $month = is_string($input['month'] ?? null) ? $input['month'] : '';
+        $statusValue = is_string($input['status'] ?? null) ? $input['status'] : '';
+        if ($teamId < 1) {
+            JsonResponse::error('INVALID_TEAM', 'Die Team-ID ist ungültig.', 400);
+        }
+        $database = Database::connect();
+        $teamService = new TeamService($database);
+        if (!$teamService->hasRole((int) $user['id'], $teamId, 'team_lead')) {
+            JsonResponse::error('FORBIDDEN', 'Nur die Teamleitung darf den Planstatus ändern.', 403);
+        }
+        try {
+            $status = (new MonthPlanService($database))->setStatus(
+                $teamId, (int) $user['id'], $month, $statusValue
+            );
+        } catch (RuntimeException $exception) {
+            JsonResponse::error('PLAN_STATUS_INVALID', $exception->getMessage(), 422);
+        }
+        JsonResponse::send(['success' => true, 'plan_status' => $status]);
+    }
+
+    // Teammitglieder mit Mitarbeiterrolle dürfen den gemeinsamen Dienstplan lesen.
+    if ($method === 'GET' && $path === '/api/v1/team/shifts') {
+        $user = requireAuthenticatedUser();
+        $teamId = filter_input(INPUT_GET, 'team_id', FILTER_VALIDATE_INT);
+        $month = isset($_GET['month']) && is_string($_GET['month']) ? $_GET['month'] : '';
+        if (!is_int($teamId) || $teamId < 1) {
+            JsonResponse::error('INVALID_TEAM', 'Die Team-ID ist ungültig.', 400);
+        }
+
+        $teamService = new TeamService(Database::connect());
+        $isEmployee = $teamService->hasRole((int) $user['id'], $teamId, 'employee');
+        $isTeamLead = $teamService->hasRole((int) $user['id'], $teamId, 'team_lead');
+        if (!$isEmployee && !$isTeamLead) {
+            JsonResponse::error('FORBIDDEN', 'Sie gehören nicht zu diesem Team.', 403);
+        }
+
+        $shiftService = new ShiftService(Database::connect());
+        JsonResponse::send([
+            'success' => true,
+            'shifts' => $shiftService->listForMonth($teamId, $month),
+        ]);
+    }
+
+    // Nur Teamleitungen dürfen neue Dienste im gemeinsamen Dienstplan eintragen.
+    if ($method === 'POST' && $path === '/api/v1/team/shifts') {
+        $user = requireAuthenticatedUser();
+        $input = readJsonBody();
+        $teamId = isset($input['team_id']) && is_numeric($input['team_id']) ? (int) $input['team_id'] : 0;
+        if ($teamId < 1) {
+            JsonResponse::error('INVALID_TEAM', 'Die Team-ID ist ungültig.', 400);
+        }
+
+        $teamService = new TeamService(Database::connect());
+        if (!$teamService->hasRole((int) $user['id'], $teamId, 'team_lead')) {
+            JsonResponse::error('FORBIDDEN', 'Nur die Teamleitung darf Dienste eintragen.', 403);
+        }
+
+        try {
+            $shift = (new ShiftService(Database::connect()))->create($teamId, (int) $user['id'], $input);
+        } catch (RuntimeException $exception) {
+            JsonResponse::error('SHIFT_INVALID', $exception->getMessage(), 422);
+        }
+        JsonResponse::send(['success' => true, 'shift' => $shift], 201);
+    }
+
+
+    // Erzeugt den festen Sechs-Wochen-Rotationsplan für das Kalenderjahr 2027.
+    if ($method === 'POST' && $path === '/api/v1/team/rotation/generate-2027') {
+        $user = requireAuthenticatedUser();
+        $input = readJsonBody();
+        $teamId = isset($input['team_id']) && is_numeric($input['team_id']) ? (int) $input['team_id'] : 0;
+        if ($teamId < 1) JsonResponse::error('INVALID_TEAM', 'Die Team-ID ist ungültig.', 400);
+
+        $database = Database::connect();
+        $teamService = new TeamService($database);
+        if (!$teamService->hasRole((int) $user['id'], $teamId, 'team_lead')) {
+            JsonResponse::error('FORBIDDEN', 'Nur die Teamleitung darf die Rotation erzeugen.', 403);
+        }
+
+        try {
+            $result = (new ShiftService($database))->generateRotation2027($teamId, (int) $user['id']);
+        } catch (RuntimeException $exception) {
+            JsonResponse::error('ROTATION_GENERATION_FAILED', $exception->getMessage(), 422);
+        }
+        JsonResponse::send(['success' => true] + $result, 201);
+    }
+
+    // Übernimmt einmalig bisherige lokale Dienste aus dem Browser in die Teamdatenbank.
+    if ($method === 'POST' && $path === '/api/v1/team/shifts/import') {
+        $user = requireAuthenticatedUser();
+        $input = readJsonBody();
+        $teamId = isset($input['team_id']) && is_numeric($input['team_id']) ? (int) $input['team_id'] : 0;
+        $legacyShifts = is_array($input['shifts'] ?? null) ? $input['shifts'] : [];
+        if ($teamId < 1) {
+            JsonResponse::error('INVALID_TEAM', 'Die Team-ID ist ungültig.', 400);
+        }
+
+        $teamService = new TeamService(Database::connect());
+        if (!$teamService->hasRole((int) $user['id'], $teamId, 'team_lead')) {
+            JsonResponse::error('FORBIDDEN', 'Nur die Teamleitung darf lokale Dienste übernehmen.', 403);
+        }
+
+        try {
+            $result = (new ShiftService(Database::connect()))->importLegacy(
+                $teamId,
+                (int) $user['id'],
+                $legacyShifts
+            );
+        } catch (RuntimeException $exception) {
+            JsonResponse::error('SHIFT_IMPORT_FAILED', $exception->getMessage(), 422);
+        }
+        JsonResponse::send(['success' => true] + $result);
+    }
+
+
+    // Ordnet vorhandene Demo-Dienste einmalig den aktiven Konten dieses Teams zu.
+    if ($method === 'POST' && $path === '/api/v1/team/shifts/assign-legacy') {
+        $user = requireAuthenticatedUser();
+        $input = readJsonBody();
+        $teamId = isset($input['team_id']) && is_numeric($input['team_id']) ? (int) $input['team_id'] : 0;
+        if ($teamId < 1) JsonResponse::error('INVALID_TEAM', 'Die Team-ID ist ungültig.', 400);
+        $database = Database::connect();
+        $teamService = new TeamService($database);
+        if (!$teamService->hasRole((int) $user['id'], $teamId, 'team_lead')) {
+            JsonResponse::error('FORBIDDEN', 'Nur die Teamleitung darf Demo-Dienste zuordnen.', 403);
+        }
+        try {
+            $result = (new ShiftService($database))->assignLegacyShifts($teamId, (int) $user['id']);
+        } catch (RuntimeException $exception) {
+            JsonResponse::error('LEGACY_ASSIGNMENT_FAILED', $exception->getMessage(), 422);
+        }
+        JsonResponse::send(['success' => true] + $result);
+    }
+
+    // Das Löschen ist ebenfalls auf Teamleitungen und das eigene Team begrenzt.
+    if ($method === 'POST' && $path === '/api/v1/team/shifts/delete') {
+        $user = requireAuthenticatedUser();
+        $input = readJsonBody();
+        $teamId = isset($input['team_id']) && is_numeric($input['team_id']) ? (int) $input['team_id'] : 0;
+        $shiftId = isset($input['shift_id']) && is_numeric($input['shift_id']) ? (int) $input['shift_id'] : 0;
+        if ($teamId < 1 || $shiftId < 1) {
+            JsonResponse::error('INVALID_SHIFT', 'Team- oder Dienst-ID ist ungültig.', 400);
+        }
+
+        $teamService = new TeamService(Database::connect());
+        if (!$teamService->hasRole((int) $user['id'], $teamId, 'team_lead')) {
+            JsonResponse::error('FORBIDDEN', 'Nur die Teamleitung darf Dienste löschen.', 403);
+        }
+
+        $deleted = (new ShiftService(Database::connect()))->delete($teamId, (int) $user['id'], $shiftId);
+        if (!$deleted) {
+            JsonResponse::error('SHIFT_NOT_FOUND', 'Der Dienst wurde nicht gefunden oder bereits gelöscht.', 404);
+        }
+        JsonResponse::send(['success' => true]);
+    }
+
+    JsonResponse::error('NOT_FOUND', 'Der angeforderte API-Endpunkt wurde nicht gefunden.', 404);
+}
+
+try {
+    handleApiRequest();
+} catch (Throwable $exception) {
+    // Interne Details bleiben im Serverlog und werden niemals an den Browser ausgegeben.
+    error_log('API-Fehler: ' . $exception->getMessage());
+    JsonResponse::error('INTERNAL_ERROR', 'Die Anfrage konnte derzeit nicht verarbeitet werden.', 500);
+}

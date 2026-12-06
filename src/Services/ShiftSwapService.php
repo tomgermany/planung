@@ -231,14 +231,6 @@ final class ShiftSwapService
         $active->execute(['team_id'=>$teamId,'sender'=>(int)$r['offered_by_user_id'],'recipient'=>(int)$r['recipient_user_id']]);
         if((int)$active->fetchColumn()!==2) throw new RuntimeException('Einer der beiden Mitarbeiter ist nicht mehr aktiv. Der Tausch kann nicht umgesetzt werden.');
 
-        // Auch nach Angebotsannahme darf kein paralleler Frei-Antrag einen der Dienste blockieren.
-        $free=$this->database->prepare(
-            "SELECT id FROM free_requests WHERE team_id=:team_id AND status='offen'
-             AND shift_id IN (:first_id,:second_id) LIMIT 1"
-        );
-        $free->execute(['team_id'=>$teamId,'first_id'=>$ids[0],'second_id'=>$ids[1]]);
-        if($free->fetchColumn()!==false) throw new RuntimeException('Für einen der Dienste liegt inzwischen ein offener Frei-Antrag vor.');
-
         foreach([[$first,(int)$r['recipient_user_id']],[$second,(int)$r['offered_by_user_id']]] as [$shift,$targetUser]){
             $start=new DateTimeImmutable($shift['date_value'].' '.substr((string)$shift['start_time'],0,8));
             $end=new DateTimeImmutable($shift['date_value'].' '.substr((string)$shift['end_time'],0,8));

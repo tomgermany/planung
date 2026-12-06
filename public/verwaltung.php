@@ -1,0 +1,261 @@
+<?php
+declare(strict_types=1);
+
+/*
+ * Serverseitige Zugriffskontrolle: Die Verwaltungsseite wird erst ausgegeben,
+ * nachdem Sitzung, Kontostatus und Teamleiterrolle direkt in der Datenbank
+ * geprüft wurden. Die JavaScript-Prüfung bleibt nur eine zusätzliche UI-Schranke.
+ */
+require_once dirname(__DIR__) . '/src/Config/Database.php';
+require_once dirname(__DIR__) . '/src/Security/SessionManager.php';
+
+\App\Security\SessionManager::start();
+
+$sessionUser = $_SESSION['user'] ?? null;
+if (!is_array($sessionUser) || !isset($sessionUser['id'])) {
+    header('Location: /', true, 302);
+    exit;
+}
+
+try {
+    $database = \App\Config\Database::connect();
+    $accountCheck = $database->prepare(
+        'SELECT is_active, must_change_password FROM users WHERE id = :user_id LIMIT 1'
+    );
+    $accountCheck->execute(['user_id' => (int) $sessionUser['id']]);
+    $account = $accountCheck->fetch();
+
+    if (!is_array($account) || (int) $account['is_active'] !== 1) {
+        \App\Security\SessionManager::destroy();
+        header('Location: /', true, 302);
+        exit;
+    }
+
+    // Konten mit erzwungenem Passwortwechsel müssen zuerst die Kontoeinrichtung abschließen.
+    if ((int) $account['must_change_password'] === 1) {
+        header('Location: /', true, 302);
+        exit;
+    }
+
+    $teamLeadCheck = $database->prepare(
+        'SELECT 1
+         FROM user_roles ur
+         INNER JOIN team_memberships tm
+             ON tm.user_id = ur.user_id AND tm.team_id = ur.team_id
+         WHERE ur.user_id = :user_id
+           AND ur.role_key = \'team_lead\'
+           AND tm.is_active = 1
+         LIMIT 1'
+    );
+    $teamLeadCheck->execute(['user_id' => (int) $sessionUser['id']]);
+
+    if ($teamLeadCheck->fetchColumn() === false) {
+        http_response_code(403);
+        header('Content-Type: text/html; charset=utf-8');
+        header('Cache-Control: no-store, private');
+        header('X-Content-Type-Options: nosniff');
+        header('X-Frame-Options: DENY');
+        echo '<!doctype html><html lang="de"><meta charset="utf-8"><title>403 – Kein Zugriff</title>'
+            . '<body><main><h1>403 – Kein Zugriff</h1>'
+            . '<p>Diese Seite ist ausschließlich für aktive Teamleitungen zugänglich.</p>'
+            . '<p><a href="/">Zur Dienstplanübersicht</a></p></main></body></html>';
+        exit;
+    }
+} catch (\Throwable $exception) {
+    // Bei Datenbank- oder Konfigurationsfehlern gilt: kein Zugriff (fail closed).
+    error_log('Zugriff auf Verwaltungsseite konnte nicht geprüft werden: ' . $exception->getMessage());
+    http_response_code(503);
+    header('Content-Type: text/plain; charset=utf-8');
+    header('Cache-Control: no-store, private');
+    echo 'Die Verwaltungsseite ist derzeit nicht verfügbar. Bitte später erneut versuchen.';
+    exit;
+}
+
+
+/**
+ * Gibt die HTML-Einstiegsseite des Prototyps mit restriktiven Basis-Headern aus.
+ *
+ * In dieser Entwicklungsstufe werden ausschließlich synthetische Demodaten
+ * im Browser gespeichert. PHP überträgt keine fachlichen Mitarbeiterdaten.
+ *
+ * @return void
+ */
+function renderPrototypePage(): void
+{
+    header('Content-Type: text/html; charset=utf-8');
+    header('Cache-Control: no-store, private');
+    header('X-Content-Type-Options: nosniff');
+    header('X-Frame-Options: DENY');
+    header('Permissions-Policy: camera=(), microphone=(), geolocation=()');
+    header('Referrer-Policy: strict-origin-when-cross-origin');
+    header("Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; base-uri 'self'; form-action 'self'; frame-ancestors 'none'");
+    ?>
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Interaktiver Prototyp einer teamweiten Dienstplanung">
+<title>Verwaltung – Dienstplanung</title>
+<link rel="stylesheet" href="/assets/css/app.css?v=20261206-15">
+<script type="module" src="/assets/js/app.js?v=20261206-15"></script>
+</head>
+<body class="admin-page">
+<header class="topbar"><strong>Dienstplanung</strong><div class="topbar-account"><span id="current-user"></span><button id="password-toggle" class="button secondary" type="button" hidden>Kontoeinstellungen</button><a id="dashboard-link" class="button secondary" href="/" hidden>Zur Dienstplanübersicht</a><button id="logout-button" class="button secondary" type="button" hidden>Abmelden</button></div></header>
+<main class="page-shell">
+<section id="login-view" class="login-panel panel" hidden>
+<h1>Anmeldung</h1>
+<p class="muted">Bitte mit dem vom Team eingerichteten Benutzerkonto anmelden.</p>
+<form id="login-form" autocomplete="on">
+<label for="login-email">E-Mail-Adresse</label><input id="login-email" name="email" type="email" autocomplete="username" required maxlength="254">
+<label for="login-password">Passwort</label><input id="login-password" name="password" type="password" autocomplete="current-password" required maxlength="1024">
+<button id="login-submit" class="button primary full" type="submit">Anmelden</button>
+<p id="login-message" class="form-message" role="status" aria-live="polite"></p>
+</form>
+</section>
+<div id="app-content" hidden>
+<section id="admin-page-heading" class="page-heading"><div><p class="eyebrow">Teamleitung</p><h1>Verwaltung</h1><p class="muted">Einstellungen und administrative Funktionen für den gemeinsamen Dienstplan.</p></div></section>
+<section id="admin-access-denied" class="panel" hidden><h1>Kein Zugriff</h1><p>Die Verwaltungsseite ist ausschließlich für Teamleitungen vorgesehen.</p><a class="button secondary" href="/">Zur Dienstplanübersicht</a></section>
+<section id="password-panel" class="panel password-panel" hidden>
+<h2>Eigene Kontoeinstellungen</h2>
+<p class="muted">Hier kannst du deinen Namen, deine E-Mail-Adresse und bei Bedarf dein Passwort ändern. Zur Bestätigung ist immer dein aktuelles Passwort erforderlich.</p>
+<form id="password-form">
+<label for="profile-name">Anzeigename</label><input id="profile-name" name="display_name" maxlength="120" autocomplete="name" required>
+<label for="profile-email">E-Mail-Adresse (auch für die nächste Anmeldung)</label><input id="profile-email" name="email" type="email" maxlength="254" autocomplete="email" required>
+<label for="current-password">Aktuelles Passwort zur Bestätigung</label><input id="current-password" name="current_password" type="password" autocomplete="current-password" required>
+<label for="new-password">Neues Passwort (optional, mindestens 14 Zeichen)</label><input id="new-password" name="new_password" type="password" autocomplete="new-password" minlength="14" maxlength="1024">
+<label for="confirm-password">Neues Passwort wiederholen</label><input id="confirm-password" name="confirm_password" type="password" autocomplete="new-password" minlength="14" maxlength="1024">
+<button id="password-submit" class="button primary full" type="submit">Kontodaten speichern</button>
+<p id="password-message" class="form-message" role="status" aria-live="polite"></p>
+</form>
+</section>
+<section id="page-heading" class="page-heading"><div><p class="eyebrow">Dienstplanübersicht</p><h1 id="month-heading">Dienstplan</h1><p id="management-heading-note" class="muted">Mindestbesetzung: mindestens eine Person zu jeder Zeit</p></div><div class="month-controls"><button class="button secondary" id="previous-month" type="button">Zurück</button><button class="button secondary" id="next-month" type="button">Weiter</button></div></section>
+<section id="summary-grid" class="summary-grid" aria-label="Monatsübersicht">
+<article class="summary-card"><span>Geplante Dienste</span><strong id="summary-shifts">0</strong></article>
+<article class="summary-card"><span>Geplante Stunden</span><strong id="summary-hours">0,0 h</strong></article>
+<article class="summary-card"><span>Tage mit Besetzungslücken</span><strong id="summary-gaps">0</strong></article>
+<article class="summary-card"><span>Fehlende Besetzungszeit</span><strong id="summary-gap-hours">0,0 h</strong></article>
+</section>
+
+<section class="panel calendar-panel">
+<div class="panel-heading"><div><h2>Geplante Dienste</h2><p id="calendar-description" class="muted">Monatskalender mit Diensten, Mitarbeitern und Uhrzeiten. Nachtdienste sind am Starttag eingetragen.</p></div><div class="plan-status-area"><span id="draft-status" class="status-pill" data-status="entwurf">Entwurf</span><div id="plan-status-admin" class="plan-status-admin" hidden><label for="plan-status-select">Monatsstatus ändern</label><select id="plan-status-select"><option value="entwurf">Entwurf</option><option value="bearbeitung">Bearbeitung</option><option value="fertig">Fertig</option></select><button id="plan-status-save" class="button primary small" type="button">Status übernehmen</button><p id="plan-status-message" class="form-message" role="status" aria-live="polite"></p></div></div></div>
+<div id="shift-calendar" class="calendar-grid" aria-label="Kalender der geplanten Dienste"></div>
+</section>
+
+<section id="open-services-panel" class="panel open-services-panel" hidden>
+<div class="panel-heading"><div><h2>Noch offene Dienste</h2><p class="muted">Alle Zeiträume, in denen im ausgewählten Monat noch keine Besetzung vorhanden ist.</p></div></div>
+<div id="open-services-calendar" class="calendar-grid open-services-calendar" aria-label="Kalender der noch offenen Dienste"></div>
+</section>
+
+<section id="free-requests-panel" class="panel free-requests-panel" hidden>
+<div class="panel-heading"><div><h2>Offene Anträge auf Frei</h2><p class="muted">Anträge aus allen Monaten. Genehmigung entfernt den betroffenen Dienst und setzt den Monat auf „Bearbeitung“; bei Ablehnung bleibt der Dienst bestehen.</p></div></div>
+<div class="table-wrap"><table><thead><tr><th>Mitarbeiter</th><th>Monat</th><th>Betroffener Dienst</th><th>Uhrzeit</th><th>Dienstart</th><th>Status</th><th>Aktionen</th></tr></thead><tbody id="free-requests-body"><tr><td colspan="7">Anträge werden geladen …</td></tr></tbody></table></div>
+<p id="free-requests-message" class="form-message" role="status" aria-live="polite"></p>
+</section>
+
+<section id="employee-shift-swaps-panel" class="panel shift-swap-panel" hidden>
+<div class="panel-heading"><div><h2>Deine Tauschangebote</h2><p class="muted">Eingehende Angebote kannst du annehmen oder ablehnen. Neue Hinweise werden während der Anmeldung automatisch etwa alle 30 Sekunden geladen; frühere Entscheidungen bleiben sichtbar.</p></div></div>
+<div class="table-wrap"><table><thead><tr><th>Angeboten von</th><th>Angebotener Dienst</th><th>Tauschpartner</th><th>Gegendienst</th><th>Status</th><th>Aktionen</th></tr></thead><tbody id="employee-shift-swaps-body"></tbody></table></div>
+</section>
+<section id="team-shift-swaps-panel" class="panel shift-swap-panel" hidden>
+<div class="panel-heading"><div><h2>Angenommene Tausche – Umsetzung ausstehend</h2><p class="muted">Beide Mitarbeiter haben zugestimmt. Neue angenommene Tausche erscheinen hier automatisch (Aktualisierung etwa alle 30 Sekunden). Mit einem Klick werden die Dienste im Dienstplan getauscht; eine Genehmigung ist nicht erforderlich.</p></div></div>
+<div class="table-wrap"><table><thead><tr><th>Anbietender Mitarbeiter</th><th>Bisheriger Dienst</th><th>Tauschpartner</th><th>Bisheriger Dienst</th><th>Status</th><th>Aktion</th></tr></thead><tbody id="team-shift-swaps-body"></tbody></table></div>
+</section>
+<section id="shift-entry-panel" class="panel shift-entry-panel">
+<div class="panel-heading"><div><h2>Dienst eintragen</h2><p class="muted">Der Dienst wird zentral in der Teamdatenbank gespeichert und ist anschließend auf allen Geräten sichtbar.</p></div></div>
+<form id="shift-form" class="shift-form">
+<div class="shift-form-fields">
+<div><label for="shift-date">Diensttag</label><input id="shift-date" name="date" type="date" required></div>
+<div><label for="shift-employee">Mitarbeiter</label><select id="shift-employee" name="employeeId" required>
+<option value="">Mitarbeiter auswählen</option></select></div>
+<div class="shift-type-field"><label for="shift-type">Dienstart</label><select id="shift-type" name="typeCode"><option value="">Individuelle Uhrzeit</option></select></div>
+<div><label for="shift-start">Beginn</label><input id="shift-start" name="start" type="time" value="06:00" required></div>
+<div><label for="shift-end">Ende</label><input id="shift-end" name="end" type="time" value="14:00" required></div>
+<div class="note-field"><label for="shift-note">Interne Notiz</label><input id="shift-note" name="note" type="text" maxlength="80" placeholder="Optional"></div>
+<div class="submit-field"><button class="button primary full" type="submit">Dienst hinzufügen</button></div>
+</div>
+<p id="form-message" class="form-message" role="status" aria-live="polite"></p>
+</form>
+</section>
+
+<section id="coverage-panel" class="panel coverage-panel">
+<div class="panel-heading"><div><h2>Besetzungsprüfung</h2><p class="muted">Jeder Kalendertag wird minutengenau gegen mindestens eine Person Besetzung geprüft. Rot markierte Tage zeigen die fehlenden Zeiten.</p></div></div>
+<div id="coverage-calendar" class="calendar-grid coverage-calendar" aria-label="Kalender der Besetzungsprüfung"></div>
+</section>
+
+<section id="employee-hours-panel" class="panel employee-hours-panel">
+<div class="panel-heading"><div><h2>Monatsstunden je Mitarbeiter</h2><p class="muted">Monatssumme plus höchste Wochenarbeitszeit in den Kalenderwochen des ausgewählten Monats. Überschreitungen des Wochen-Solls werden markiert.</p></div></div>
+<div class="table-wrap"><table><thead><tr><th>Mitarbeiter</th><th>Vertragliches Soll</th><th>Monatliches Soll</th><th>Geplant</th><th>Differenz</th><th>Höchste Wochenzeit / Prüfung</th></tr></thead><tbody id="employee-hours-body"></tbody></table></div>
+</section>
+
+<section id="employee-hours-admin-panel" class="panel team-admin-panel" hidden>
+<div class="panel-heading"><div><h2>Monatliche Sollstunden festlegen</h2><p class="muted">Eine Änderung gilt ab dem ausgewählten Monat dauerhaft, bis eine weitere Änderung eingetragen wird. Frühere Monate bleiben unverändert.</p></div></div>
+<form id="monthly-hours-form" class="member-form">
+<label for="hours-employee">Mitarbeiter</label>
+<select id="hours-employee" name="employeeId" required>
+<option value="demo-1">Mitarbeiter A</option><option value="demo-2">Mitarbeiter B</option><option value="demo-3">Mitarbeiter C</option>
+<option value="demo-4">Mitarbeiter D</option><option value="demo-5">Mitarbeiter E</option><option value="demo-6">Mitarbeiter F</option>
+<option value="demo-7">Mitarbeiter G</option><option value="demo-8">Mitarbeiter H</option></select>
+<label for="hours-effective-month">Gültig ab Monat</label><input id="hours-effective-month" name="effectiveMonth" type="month" required>
+<label for="hours-monthly-target">Monatliche Sollstunden</label><input id="hours-monthly-target" name="monthlyHours" type="number" min="0.1" max="300" step="0.1" placeholder="z. B. 80 oder 140" required>
+<button class="button primary" type="submit">Sollstunden speichern</button>
+<p id="monthly-hours-message" class="form-message" role="status" aria-live="polite"></p>
+</form>
+<h3>Bisher hinterlegte Änderungen</h3>
+<div class="table-wrap"><table><thead><tr><th>Mitarbeiter</th><th>Gültig ab</th><th>Monatliches Soll</th></tr></thead><tbody id="monthly-hours-history-body"></tbody></table></div>
+<p class="muted">Die Wochenprüfung verwendet aus dem Monatssoll abgeleitete durchschnittliche Wochenstunden.</p>
+</section>
+
+<section id="shift-type-admin-panel" class="panel team-admin-panel" hidden>
+<div class="panel-heading"><div><h2>Dienstarten festlegen</h2><p class="muted">Kürzel und Standardzeiten für Früh-, Spät-, Nacht- und weitere Dienste können hier gepflegt werden.</p></div></div>
+<div class="table-wrap"><table><thead><tr><th>Kürzel</th><th>Bezeichnung</th><th>Standardzeit</th><th>Aktionen</th></tr></thead><tbody id="shift-types-body"></tbody></table></div>
+<h3>Dienstart hinzufügen oder bearbeiten</h3>
+<form id="shift-type-form" class="member-form">
+<input id="shift-type-original" name="originalCode" type="hidden">
+<label for="shift-type-code">Kürzel (2–5 Zeichen)</label><input id="shift-type-code" name="code" maxlength="5" required>
+<label for="shift-type-name">Bezeichnung</label><input id="shift-type-name" name="name" maxlength="60" required>
+<div class="shift-type-time-fields">
+<div><label for="shift-type-start">Beginn</label><input id="shift-type-start" name="start" type="time" value="06:00" required></div>
+<div><label for="shift-type-end">Ende</label><input id="shift-type-end" name="end" type="time" value="14:00" required></div>
+</div>
+<button class="button primary" type="submit">Dienstart speichern</button>
+<p id="shift-type-message" class="form-message" role="status" aria-live="polite"></p>
+</form>
+</section>
+
+<section id="rotation-admin-panel" class="panel team-admin-panel" hidden>
+<div class="panel-heading"><div><h2>Rotationsplan 2027</h2><p class="muted">Sechs-Wochen-Rotation nach deiner Blockmatrix und ISO-Kalenderwochen (Montag bis Sonntag). Rotationswoche 1 beginnt am Montag, 28.12.2026; im Kalenderjahr werden davon nur der 01.–03.01.2027 erzeugt. Ab Montag, 04.01.2027, läuft der vollständige Wochenrhythmus. TeamA, TeamB, TeamC, TeamD, TeamF und teamG werden automatisch den Plätzen A–F zugeordnet; die Teamleitung bleibt außerhalb der festen Rotation.</p></div></div>
+<p class="muted">ND und ND-WE werden als Bereitschaft mit 22:00–06:00 angezeigt, zählen aber mit 0 regulären Sollstunden. Tatsächliche Einsätze sind separat als Überstunden zu erfassen.</p>
+<button id="generate-rotation-2027" class="button primary" type="button">Rotationsplan 2027 erzeugen</button>
+<p id="rotation-message" class="form-message" role="status" aria-live="polite"></p>
+</section>
+
+<section id="team-admin-panel" class="panel team-admin-panel" hidden>
+<div class="panel-heading"><div><h2>Teammitglieder verwalten</h2><p class="muted">Konten können aktiviert, deaktiviert, zurückgesetzt oder endgültig gelöscht werden. Kalenderfarben gelten teamweit.</p></div></div>
+<div class="table-wrap"><table><thead><tr><th>Name</th><th>E-Mail</th><th>Rollen</th><th>Status</th><th>Kalenderfarbe / Aktionen</th></tr></thead><tbody id="team-members-body"></tbody></table></div>
+<h3>Neues Konto anlegen</h3>
+<form id="team-member-form" class="member-form">
+<label for="member-name">Name</label><input id="member-name" name="display_name" maxlength="120" required>
+<label for="member-email">E-Mail-Adresse</label><input id="member-email" name="email" type="email" maxlength="254" required>
+<label for="member-password">Initialpasswort (mindestens 14 Zeichen)</label><input id="member-password" name="initial_password" type="password" minlength="14" maxlength="1024" required>
+<label class="checkbox-label"><input id="member-team-lead" name="also_team_lead" type="checkbox"> Zusätzlich Teamleiterrechte vergeben</label>
+<button class="button primary" type="submit">Mitarbeiterkonto anlegen</button>
+<p id="team-member-message" class="form-message" role="status" aria-live="polite"></p>
+</form>
+</section>
+<dialog id="free-request-dialog" class="free-request-dialog" aria-labelledby="free-request-title">
+<form id="free-request-form">
+<h2 id="free-request-title">Antrag Frei</h2>
+<p id="free-request-summary" class="free-request-summary"></p>
+<p id="free-request-dialog-message" class="form-message" role="status" aria-live="polite">Der Dienst bleibt bis zur Entscheidung unverändert.</p>
+<div class="dialog-actions"><button id="free-request-close" class="button secondary" type="button">Abbrechen</button><button id="free-request-submit" class="button primary" type="submit">Antrag absenden</button></div>
+</form>
+</dialog>
+<footer class="page-footer"><span>Gemeinsamer Team-Dienstplan mit zentral gespeicherten Dienstzeiten.</span></footer>
+</div>
+</main>
+</body></html>
+<?php
+}
+
+renderPrototypePage();

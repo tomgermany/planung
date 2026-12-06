@@ -1,0 +1,191 @@
+# Administrationshandbuch – Betrieb und technische Administration
+
+**Geltungsbereich:** Branch `working-model-manitu`, PHP/MySQL-Variante für Manitu Shared Hosting  
+**Zielgruppe:** Personen, die Installation, Datenbank, Webspace und technische Wartung verantworten
+
+Dieses Handbuch beschreibt die technische Administration der Anwendung. Die fachliche Bedienung durch Teamleitungen ist in [teamleitung.md](teamleitung.md) beschrieben.
+
+## 1. Rollenverständnis
+
+Die Anwendung kennt derzeit teambezogene Rollen:
+
+- `employee`: Mitarbeiterfunktionen;
+- `team_lead`: zusätzliche Planungs- und Verwaltungsfunktionen.
+
+Ein Benutzer kann beide Rollen besitzen. Mehrere Teamleitungen pro Team sind möglich. Es gibt derzeit keine separate globale Superadmin-Rolle innerhalb der Anwendung.
+
+Die technische Administration des Webspace und der Datenbank ist davon getrennt. Wer Zugriff auf Manitu-Kundenkonto, PHP-Dateien oder MySQL hat, besitzt weitreichende technische Macht und muss entsprechend geschützt werden.
+
+## 2. Technische Voraussetzungen
+
+- PHP 8.2 oder neuer (tatsächliche Kompatibilität beim Hoster prüfen);
+- PDO und PDO-MySQL;
+- MySQL 8.0 oder kompatibles MariaDB;
+- Argon2id-Unterstützung in der PHP-FPM-Umgebung;
+- HTTPS für die gesamte Domain;
+- Webroot möglichst ausschließlich auf `public/`;
+- SFTP/FTP und phpMyAdmin für die in dieser Anleitung beschriebenen manuellen Schritte.
+
+Node.js ist auf dem Webserver nicht erforderlich. Das Frontend besteht aus nativen JavaScript-Modulen.
+
+## 3. Verzeichnis- und Webroot-Konzept
+
+Das Repository enthält unter anderem:
+
+- `public/`: öffentlich erreichbare PHP-Einstiegsseiten, API und statische Assets;
+- `src/`: PHP-Anwendungslogik;
+- `database/`: Schema, Migrationen und bewusst destruktive Wartungsskripte;
+- `docs/`: Dokumentation;
+- `config.local.php`: lokale Geheimnisse, nur im Projektverzeichnis oberhalb von `public/`.
+
+Der DocumentRoot der Domain soll auf `planung/public` zeigen. Dadurch sind Konfiguration, Quellcode, SQL-Dateien und Dokumentation nicht direkt per HTTP erreichbar.
+
+Die Datei `config.local.php` darf weder in `public/` liegen noch in Git eingecheckt werden. Die Datei enthält mindestens Datenbankzugangsdaten und während der Ersteinrichtung zusätzlich den Installationsschlüssel.
+
+## 4. Erstinstallation
+
+Die vollständige Upload-Anleitung mit Bildschirmablauf befindet sich in [manitu-installation.md](manitu-installation.md). Kurzfassung:
+
+1. Branch `working-model-manitu` als ZIP beziehen und Verzeichnisstruktur erhalten.
+2. Dateien per SFTP/FTP hochladen.
+3. DocumentRoot auf `public/` setzen.
+4. Eigene MySQL-Datenbank und Datenbankbenutzer anlegen.
+5. `database/schema.sql` einmalig in phpMyAdmin importieren.
+6. `config.local.php` aus der Vorlage erstellen und Zugangsdaten eintragen.
+7. Einen zufälligen `installer_key` mit mindestens 64 Zeichen eintragen.
+8. `/setup.php` ausschließlich über HTTPS aufrufen und erstes Teamleiterkonto anlegen.
+9. Nach erfolgreicher Einrichtung den Eintrag `installer_key` aus `config.local.php` entfernen.
+10. Mit dem eingerichteten Teamleiterkonto anmelden und Installation prüfen.
+
+Die Installationsseite ist für die einmalige Ersteinrichtung gedacht. Sie verweigert eine weitere Einrichtung, sobald bereits ein Team oder Benutzerkonto vorhanden ist.
+
+## 5. Updates und Datenbankmigrationen
+
+Vor jedem Update:
+
+1. Branch und Commit kontrollieren, der ausgerollt werden soll.
+2. Aktuellen Stand von Dateien und Datenbank sichern.
+3. Release-/Änderungshinweise und betroffene Migrationen lesen.
+4. PHP-/JS-Dateien aktualisieren, ohne `config.local.php` zu überschreiben.
+5. Nur die für die vorhandene Datenbank noch nicht ausgeführten Migrationen in der angegebenen Reihenfolge ausführen.
+6. Anmeldung, Mitarbeiteransicht, Teamleitungsansicht und die geänderte Funktion testen.
+
+Migrationen sind nicht beliebig wiederholbar. Nicht nochmals `database/schema.sql` über eine bestehende Datenbank importieren.
+
+### Aktuelle Migrationen
+
+| Datei | Zweck |
+|---|---|
+| `001_create_shifts.sql` | Zentrale Diensttabelle |
+| `002_link_shifts_to_users.sql` | Zuordnung von Diensten zu echten Benutzerkonten |
+| `003_team_member_management.sql` | Passwortwechselpflicht, Aktivierungsstatus, Kalenderfarben und Audit-Identitätsschnappschüsse |
+| `004_create_free_requests.sql` | Frei-Anträge und deren Status/Historie |
+| `005_create_monthly_plan_statuses.sql` | Monatsstatus je Team |
+| `006_create_shift_swap_offers.sql` | Tauschangebote, Zustimmung und Umsetzung |
+
+Für eine frisch angelegte Datenbank enthält `database/schema.sql` diese Tabellen bereits. Dann werden die Einzelmigrationen nicht zusätzlich ausgeführt.
+
+## 6. Konfiguration und Geheimnisse
+
+Die lokale Konfiguration wird außerhalb des Webroots gespeichert. Sie darf nicht in GitHub, Tickets, Screenshots oder Chatnachrichten veröffentlicht werden.
+
+Beispielstruktur:
+
+```php
+<?php
+declare(strict_types=1);
+
+return [
+    'database' => [
+        'host' => 'DB_HOST',
+        'name' => 'DB_NAME',
+        'user' => 'DB_USER',
+        'password' => 'DB_PASSWORD',
+    ],
+    // Nur bis zum Abschluss der Ersteinrichtung vorhanden:
+    'installer_key' => 'ZUFALLSWERT_MIT_MINDESTENS_64_ZEICHEN',
+];
+```
+
+Der Schlüssel ist kein Ersatz für das Datenbankpasswort. Nach der Einrichtung den kompletten Eintrag `installer_key` entfernen. Das Datenbankpasswort bleibt bestehen.
+
+## 7. Benutzer- und Teamverwaltung
+
+Die alltägliche Verwaltung von Teamkonten erfolgt durch Teamleitungen in der Anwendung. Technische Administratoren sollen Konten nicht direkt per SQL bearbeiten, solange die Anwendung dafür eine Verwaltungsfunktion bereitstellt.
+
+Mögliche Teamleitungsaktionen:
+- Konto anlegen;
+- zusätzliche Teamleiterrolle vergeben;
+- Konto aktivieren/deaktivieren;
+- temporäres Passwort setzen;
+- Kalenderfarbe festlegen;
+- Konto endgültig löschen.
+
+Ein Initial- oder temporäres Passwort muss mindestens 14 Zeichen lang sein. Es ist über einen getrennten sicheren Kanal zu übermitteln. Beim ersten Login wird eine Änderung erzwungen.
+
+Die letzte aktive Teamleitung kann nicht deaktiviert oder gelöscht werden. Das eigene Teamleiterkonto kann sich nicht selbst deaktivieren oder löschen.
+
+## 8. Datenbank und Wartung
+
+Die Datenbank enthält Konten, Rollen, Mitgliedschaften, Dienste, Frei-Anträge, Tauschangebote, Monatsstatus und Audit-Ereignisse.
+
+Wartungsarbeiten nur mit einer aktuellen Sicherung durchführen. Insbesondere direkte SQL-Löschungen wirken unmittelbar und können nicht über die Oberfläche rückgängig gemacht werden.
+
+### Vorhandene Reset-Skripte
+
+- `database/reset-testdaten.sql`: löscht alle Dienstzeilen und Audit-Ereignisse. Konten, Teams und Mitgliedschaften bleiben bestehen.
+- `database/reset-rotation-2027.sql`: löscht sämtliche Dienste im Kalenderjahr 2027 teamübergreifend. Konten, Mitgliedschaften, Farben und Audit-Ereignisse bleiben bestehen.
+
+Diese Skripte sind destruktiv und nicht Teil des normalen Betriebs. Nicht ausführen, wenn die zu löschenden Daten nicht ausdrücklich als Testdaten freigegeben und gesichert sind.
+
+## 9. Sicherung und Wiederherstellung
+
+Vor produktivem Betrieb muss ein dokumentierter Sicherungsprozess eingerichtet werden. Mindestens erforderlich:
+
+- regelmäßige Datenbanksicherung;
+- getrennte, zugriffsgeschützte Ablage der Sicherungen;
+- Schutz der Sicherungen mit Verschlüsselung;
+- Sicherung der Anwendungsversion und der Konfiguration (ohne Geheimnisse in ungeschützten Ablagen);
+- definierte Aufbewahrungsfristen;
+- regelmäßiger Wiederherstellungstest.
+
+Ein Backup ist erst dann verlässlich, wenn eine Wiederherstellung erfolgreich getestet wurde. Die Anwendung enthält derzeit keinen vollständig automatisierten Backup-/Restore-Workflow.
+
+## 10. Protokollierung
+
+Die Anwendung schreibt Audit-Ereignisse für wesentliche Aktionen, darunter Dienständerungen, Mitarbeiterverwaltung, Frei-Anträge, Entscheidungen, Rotationsgenerierung und Tauschumsetzung.
+
+Audit-Einträge enthalten Identitäts-Schnappschüsse, damit sie nach dem Löschen eines Benutzerkontos weiterhin einer Person zugeordnet werden können.
+
+**Einschränkung:** Die Audit-Tabelle ist derzeit nicht manipulationsgeschützt und wird nicht automatisch in ein unabhängiges externes System gespiegelt. Ein Datenbankadministrator mit ausreichenden Rechten kann Einträge verändern oder löschen. Das Protokoll ist daher aktuell ein Anwendungshistorien- und Nachvollziehbarkeitsmechanismus, kein revisionssicherer Nachweis.
+
+## 11. Sicherheitsstatus und Produktivfreigabe
+
+Der aktuelle Stand ist ein Entwicklungsprototyp. Insbesondere gilt:
+
+- Dienstzeiten werden serverseitig in PHP verarbeitet und in MySQL im Klartext gespeichert.
+- Die geplante clientseitige Verschlüsselung und Schlüsselverwaltung sind nicht implementiert.
+- Vollständige serverseitige Rollen- und Objektberechtigungen für sämtliche fachlichen API-Aktionen müssen noch geprüft und vervollständigt werden.
+- Rate-Limiting und Schutz gegen automatisierte Anmeldeversuche fehlen.
+- Ein automatisierter sicherer Passwort-Reset-Versand fehlt.
+- Audit-Protokolle sind nicht manipulationsgeschützt und nicht unabhängig gesichert.
+- Dienstart-Vorlagen und monatliche Sollstunden sind browserlokal gespeichert und nicht zentral synchronisiert.
+- Es gibt keine automatische E-Mail- oder Push-Benachrichtigung.
+- Es gibt keine vollständige arbeitszeitrechtliche Prüfung.
+- Es gibt noch keine native Android-/iOS-App.
+
+Bis zur Umsetzung und unabhängigen Prüfung der Sicherheitsmaßnahmen dürfen keine echten sensiblen Mitarbeiter- oder Dienstplandaten verarbeitet werden. HTTPS, Argon2id, CSRF-Schutz oder zentrale MySQL-Speicherung allein bedeuten keine Produktivfreigabe.
+
+## 12. Update-Checkliste
+
+- [ ] Richtigen Branch und Commit geprüft
+- [ ] Backup von Datenbank und Anwendung erstellt
+- [ ] `config.local.php` geschützt und nicht überschrieben
+- [ ] Erforderliche Migrationen in korrekter Reihenfolge ausgeführt
+- [ ] PHP- und JavaScript-Dateien aktualisiert
+- [ ] Browsercache durch Versionsparameter aktualisiert bzw. neu geladen
+- [ ] Anmeldung und Abmeldung geprüft
+- [ ] Mitarbeiteransicht geprüft
+- [ ] Teamleitungsansicht und Verwaltungsseite geprüft
+- [ ] Geänderte Funktion mit Testdaten geprüft
+- [ ] Wiederherstellbarkeit der Sicherung nicht ungeprüft vorausgesetzt

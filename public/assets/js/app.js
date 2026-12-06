@@ -1,0 +1,1880 @@
+import { createTeamMember, fetchTeamMembers, fetchTeamShifts, createTeamShift, deleteTeamShift, manageTeamMember, generateTeamRotation2027, fetchMonthPlanStatus, updateMonthPlanStatus, fetchFreeRequests, createFreeRequest, decideFreeRequest, fetchShiftSwaps, createShiftSwap, respondShiftSwap, applyShiftSwap, initializeAuth } from './auth.js?v=20261206-4';
+import { calculateDayCoverage, calculateShiftDuration, compareShifts, isValidDateKey, shiftsOverlap, toDateKey, createShiftInterval } from './domain.js?v=20261205-8';
+
+const STORAGE_KEY = 'dienstplanung-prototyp-v1';
+const SHIFT_TYPES_KEY = 'dienstplanung-schichtarten-v1';
+const HOURS_HISTORY_KEY = 'dienstplanung-sollstunden-historie-v1';
+const CALENDAR_COLORS = [
+    { value: '#3971B9', label: 'Blau' },
+    { value: '#26856B', label: 'Grün' },
+    { value: '#9A6B18', label: 'Ocker' },
+    { value: '#8055A3', label: 'Violett' },
+    { value: '#B65C32', label: 'Terrakotta' },
+    { value: '#547A34', label: 'Oliv' },
+    { value: '#A04468', label: 'Bordeaux' },
+    { value: '#4D697D', label: 'Schiefer' }
+];
+const DEFAULT_SHIFT_TYPES = [
+    { code: 'FD', name: 'Frühdienst', start: '06:00', end: '14:00' },
+    { code: 'SD', name: 'Spätdienst', start: '14:00', end: '22:00' },
+    { code: 'FD-WE', name: 'Frühdienst Wochenende', start: '06:00', end: '14:00' },
+    { code: 'SD-WE', name: 'Spätdienst Wochenende', start: '14:00', end: '22:00' },
+    { code: 'ND', name: 'Nachtdienst Bereitschaft', start: '22:00', end: '06:00' },
+    { code: 'ND-WE', name: 'Nachtdienst Wochenende Bereitschaft', start: '22:00', end: '06:00' }
+];
+let shiftTypes = loadShiftTypes();
+const EMPLOYEES = [
+    { id: 'demo-1', name: 'Mitarbeiter A', weeklyHours: 20 },
+    { id: 'demo-2', name: 'Mitarbeiter B', weeklyHours: 20 },
+    { id: 'demo-3', name: 'Mitarbeiter C', weeklyHours: 20 },
+    { id: 'demo-4', name: 'Mitarbeiter D', weeklyHours: 32 },
+    { id: 'demo-5', name: 'Mitarbeiter E', weeklyHours: 32 },
+    { id: 'demo-6', name: 'Mitarbeiter F', weeklyHours: 32 },
+    { id: 'demo-7', name: 'Mitarbeiter G', weeklyHours: 40 },
+    { id: 'demo-8', name: 'Mitarbeiter H', weeklyHours: 40 }
+];
+const WEEKDAY_LABELS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
+let currentMonth = new Date();
+currentMonth.setDate(1);
+let state = { shifts: [] };
+let activeTeamId = null;
+let canManageShifts = false;
+let canRequestShiftSwap = false;
+let isOwnScheduleView = false;
+let currentUserId = null;
+let teamMembers = [];
+let monthlyHoursHistory = loadMonthlyHoursHistory();
+let monthPlanStatus = 'entwurf';
+let openFreeRequests = [];
+let requestedFreeShiftIds = new Set();
+let rejectedFreeRequests = [];
+let employeeSwapOffers = [];
+let teamSwapOffers = [];
+
+/**
+ * Erstellt erfundene Beispieldienste für den ersten Aufruf.
+ * @returns {{shifts:Array<object>}} Ausgangszustand mit synthetischen Testdaten.
+ */
+function createInitialState() {
+    const now = new Date();
+    const prefix = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    return { shifts: [
+        { id: 'sample-1', date: `${prefix}-01`, employeeId: 'demo-1', start: '06:00', end: '14:00', note: '' },
+        { id: 'sample-2', date: `${prefix}-01`, employeeId: 'demo-2', start: '14:00', end: '22:00', note: '' },
+        { id: 'sample-3', date: `${prefix}-01`, employeeId: 'demo-3', start: '22:00', end: '06:00', note: 'Nachtdienst' },
+        { id: 'sample-4', date: `${prefix}-02`, employeeId: 'demo-4', start: '06:00', end: '14:00', note: '' },
+        { id: 'sample-5', date: `${prefix}-02`, employeeId: 'demo-1', start: '14:00', end: '22:00', note: '' },
+        { id: 'sample-6', date: `${prefix}-02`, employeeId: 'demo-2', start: '22:00', end: '06:00', note: 'Nachtdienst' }
+    ] };
+}
+
+/**
+ * Lädt Demodaten aus localStorage oder stellt den Ausgangszustand wieder her.
+ * @returns {{shifts:Array<object>}} Geladener oder neu erstellter Zustand.
+ */
+function loadState() {
+    try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+            const parsed = JSON.parse(raw);
+            if (parsed && Array.isArray(parsed.shifts)) return parsed;
+        }
+    } catch (error) {
+        console.warn('Lokale Demodaten konnten nicht gelesen werden.', error);
+    }
+    return createInitialState();
+}
+
+/**
+ * Speichert ausschließlich synthetische Demodaten im aktuellen Browser.
+ * @returns {void}
+ */
+function saveState() {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+}
+
+/**
+ * Lädt die konfigurierten Dienstarten aus dem Browser oder verwendet die Vorgaben.
+ * @returns {Array<{code:string,name:string,start:string,end:string}>} Dienstarten.
+ */
+function loadShiftTypes() {
+    try {
+        const raw = localStorage.getItem(SHIFT_TYPES_KEY);
+        if (raw) {
+            const parsed = JSON.parse(raw);
+            if (Array.isArray(parsed) && parsed.length) {
+                // Die sechs vereinbarten Rotationsarten ersetzen gleichnamige alte Browserwerte.
+                const custom = parsed.filter((item) => !DEFAULT_SHIFT_TYPES.some((base) => base.code === item.code)
+                    && !['FW', 'SW', 'FE', 'SE', 'N1', 'N2', 'WD'].includes(item.code));
+                return [...DEFAULT_SHIFT_TYPES.map((base) => ({ ...base })), ...custom];
+            }
+        }
+    } catch (error) {
+        console.warn('Dienstarten konnten nicht geladen werden.', error);
+    }
+    return DEFAULT_SHIFT_TYPES.map((type) => ({ ...type }));
+}
+
+/**
+ * Speichert die Dienstarten lokal im Browser.
+ * @returns {void}
+ */
+function saveShiftTypes() {
+    localStorage.setItem(SHIFT_TYPES_KEY, JSON.stringify(shiftTypes));
+}
+
+/**
+ * Ermittelt die Anzahl der Kalendertage eines Monats.
+ * @param {number} year Kalenderjahr.
+ * @param {number} monthIndex Monatsindex von 0 bis 11.
+ * @returns {number} Anzahl der Tage.
+ */
+function getDaysInMonth(year, monthIndex) {
+    return new Date(year, monthIndex + 1, 0).getDate();
+}
+
+/**
+ * Formatiert ein ISO-Datum für die deutsche Anzeige.
+ * @param {string} value Datum im Format YYYY-MM-DD.
+ * @returns {string} Formatiertes Datum.
+ */
+function formatDate(value) {
+    const parts = value.split('-').map(Number);
+    return new Intl.DateTimeFormat('de-DE').format(new Date(parts[0], parts[1] - 1, parts[2]));
+}
+
+/**
+ * Formatiert eine Minutenzahl als deutsche Stundenangabe.
+ * @param {number} minutes Dauer in Minuten.
+ * @returns {string} Stunden mit einer Dezimalstelle.
+ */
+function formatHours(minutes) {
+    return `${(minutes / 60).toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} h`;
+}
+
+/**
+ * Ermittelt den Anzeigenamen eines Mitarbeiters anhand seiner Demo-ID.
+ * @param {string} employeeId Technische Mitarbeiter-ID.
+ * @returns {string} Anzeigename oder neutraler Ersatztext.
+ */
+function getEmployeeName(employeeId, shift = null) {
+    const member = teamMembers.find((item) => String(item.id) === String(employeeId));
+    if (member) return member.display_name;
+    if (shift?.employeeName) return shift.employeeName;
+    return EMPLOYEES.find((employee) => employee.id === employeeId)?.name ?? 'Unbekannt';
+}
+
+/**
+ * Lädt die zeitlich gestaffelten monatlichen Sollstunden aus dem aktuellen Browser.
+ * @returns {Array<{employeeId:string,effectiveMonth:string,monthlyHours:number}>} Historieneinträge.
+ */
+function loadMonthlyHoursHistory() {
+    try {
+        const raw = localStorage.getItem(HOURS_HISTORY_KEY);
+        const parsed = raw ? JSON.parse(raw) : [];
+        if (Array.isArray(parsed)) return parsed;
+    } catch (error) {
+        console.warn('Sollstunden-Historie konnte nicht geladen werden.', error);
+    }
+    return [];
+}
+
+/**
+ * Speichert die Sollstunden-Historie lokal im Browser.
+ * @returns {void}
+ */
+function saveMonthlyHoursHistory() {
+    localStorage.setItem(HOURS_HISTORY_KEY, JSON.stringify(monthlyHoursHistory));
+}
+
+/**
+ * Liefert die für einen Mitarbeiter und Monat gültigen Vertragssollstunden.
+ * Der letzte Eintrag ab oder vor dem ausgewählten Monat gilt bis zur nächsten Änderung.
+ * Ohne Historieneintrag wird der bisherige Demo-Wochenwert in einen Monatswert umgerechnet.
+ * @param {object} employee Demomitarbeiter.
+ * @param {string} monthKey Monat im Format YYYY-MM.
+ * @returns {number} Monatliche Sollstunden.
+ */
+function getMonthlyContractHours(employee, monthKey) {
+    const entries = monthlyHoursHistory
+        .filter((entry) => entry.employeeId === employee.id && entry.effectiveMonth <= monthKey)
+        .sort((a, b) => a.effectiveMonth.localeCompare(b.effectiveMonth));
+    return entries.length
+        ? Number(entries[entries.length - 1].monthlyHours)
+        : employee.weeklyHours * 52 / 12;
+}
+
+/**
+ * Gibt den Monat der aktuell angezeigten Dienstplanansicht als YYYY-MM zurück.
+ * @returns {string} Ausgewählter Monat.
+ */
+function getCurrentMonthKey() {
+    return `${currentMonth.getFullYear()}-${String(currentMonth.getMonth() + 1).padStart(2, '0')}`;
+}
+
+/**
+ * Maskiert dynamische Inhalte, bevor sie in HTML-Text eingesetzt werden.
+ * @param {string} value Ungeprüfter Text.
+ * @returns {string} HTML-sicher maskierter Text.
+ */
+function escapeHtml(value) {
+    return String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#039;');
+}
+
+/**
+ * Liefert alle Dienste des aktuell gewählten Monats chronologisch sortiert.
+ * @returns {Array<object>} Monatsdienste.
+ */
+function getCurrentMonthShifts() {
+    const year = currentMonth.getFullYear();
+    const month = String(currentMonth.getMonth() + 1).padStart(2, '0');
+    return state.shifts.filter((shift) => shift.date.startsWith(`${year}-${month}`)).sort(compareShifts);
+}
+
+/**
+ * Erzeugt die Kalendertage einschließlich der leeren Felder vor dem Monatsersten.
+ * Die Woche beginnt entsprechend der deutschen Kalenderdarstellung am Montag.
+ * @returns {Array<{date:string,day:number,inMonth:boolean}>} Zellen für das Monatsraster.
+ */
+function buildCalendarDays() {
+    const year = currentMonth.getFullYear();
+    const month = currentMonth.getMonth();
+    const firstWeekday = (new Date(year, month, 1).getDay() + 6) % 7;
+    const dayCount = getDaysInMonth(year, month);
+    const cells = [];
+    for (let index = 0; index < firstWeekday; index += 1) {
+        cells.push({ date: '', day: 0, inMonth: false });
+    }
+    for (let day = 1; day <= dayCount; day += 1) {
+        const date = toDateKey(new Date(year, month, day));
+        cells.push({ date, day, inMonth: true });
+    }
+    while (cells.length % 7 !== 0) cells.push({ date: '', day: 0, inMonth: false });
+    return cells;
+}
+
+/**
+ * Rendert die Auswahl der Dienstarten anhand der Teamvorgaben.
+ * @returns {void}
+ */
+function renderShiftTypeOptions() {
+    const select = document.querySelector('#shift-type');
+    const selected = select.value;
+    select.innerHTML = '<option value="">Individuelle Uhrzeit</option>' + shiftTypes.map((type) =>
+        `<option value="${escapeHtml(type.code)}">${escapeHtml(type.code)} – ${escapeHtml(type.name)} (${type.start}–${type.end})</option>`
+    ).join('');
+    if (shiftTypes.some((type) => type.code === selected)) select.value = selected;
+}
+
+/**
+ * Zeigt eine gewählte Dienstart an und übernimmt deren Standardzeiten in das Formular.
+ * Die Uhrzeiten bleiben anschließend manuell anpassbar.
+ * @returns {void}
+ */
+function applySelectedShiftType() {
+    const type = shiftTypes.find((item) => item.code === document.querySelector('#shift-type').value);
+    if (!type) return;
+    document.querySelector('#shift-start').value = type.start;
+    document.querySelector('#shift-end').value = type.end;
+}
+
+/**
+ * Rendert die separat pflegbare Liste der Dienstarten für die Teamleitung.
+ * @returns {void}
+ */
+function renderShiftTypeAdmin() {
+    document.querySelector('#shift-types-body').innerHTML = shiftTypes.map((type) => `<tr>
+        <td><strong>${escapeHtml(type.code)}</strong></td>
+        <td>${escapeHtml(type.name)}</td>
+        <td>${type.start}–${type.end}</td>
+        <td><button class="text-button" type="button" data-edit-type="${escapeHtml(type.code)}">Bearbeiten</button>
+            <button class="text-button danger-text" type="button" data-delete-type="${escapeHtml(type.code)}">Löschen</button></td>
+    </tr>`).join('');
+}
+
+/**
+ * Speichert eine neue oder geänderte Dienstart und aktualisiert beide Auswahlbereiche.
+ * @param {SubmitEvent} event Absendeereignis des Dienstartenformulars.
+ * @returns {void}
+ */
+function handleShiftTypeSubmit(event) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    const code = String(data.get('code')).trim().toUpperCase();
+    const type = {
+        code,
+        name: String(data.get('name')).trim(),
+        start: String(data.get('start')),
+        end: String(data.get('end'))
+    };
+    if (!/^[A-Z0-9-]{2,5}$/.test(code) || !type.name || type.name.length > 60) {
+        showTypeMessage('Bitte ein Kürzel aus 2–5 Buchstaben/Ziffern und eine Bezeichnung eingeben.', true);
+        return;
+    }
+    try {
+        calculateShiftDuration(type.start, type.end);
+    } catch (error) {
+        showTypeMessage(error.message, true);
+        return;
+    }
+    const originalCode = String(data.get('originalCode'));
+    if (shiftTypes.some((item) => item.code === code && item.code !== originalCode)) {
+        showTypeMessage('Dieses Kürzel ist bereits vergeben.', true);
+        return;
+    }
+    shiftTypes = shiftTypes.filter((item) => item.code !== originalCode);
+    shiftTypes.push(type);
+    shiftTypes.sort((a, b) => a.code.localeCompare(b.code));
+    saveShiftTypes();
+    renderShiftTypeOptions();
+    renderShiftTypeAdmin();
+    event.currentTarget.reset();
+    document.querySelector('#shift-type-original').value = '';
+    document.querySelector('#shift-type-code').readOnly = false;
+    showTypeMessage('Dienstart wurde gespeichert.');
+}
+
+/**
+ * Gibt eine Rückmeldung unter dem Dienstartenformular aus.
+ * @param {string} message Anzuzeigender Text.
+ * @param {boolean} isError True bei einer Fehlermeldung.
+ * @returns {void}
+ */
+function showTypeMessage(message, isError = false) {
+    const element = document.querySelector('#shift-type-message');
+    element.textContent = message;
+    element.classList.toggle('error', isError);
+}
+
+/**
+ * Reagiert auf Bearbeiten- und Löschen-Aktionen in der Dienstartenliste.
+ * Bestehende Dienste behalten ihre gespeicherten Uhrzeiten.
+ * @param {MouseEvent} event Klick in der Dienstartenliste.
+ * @returns {void}
+ */
+function handleShiftTypeAdminClick(event) {
+    const editButton = event.target.closest('[data-edit-type]');
+    const deleteButton = event.target.closest('[data-delete-type]');
+    if (editButton) {
+        const type = shiftTypes.find((item) => item.code === editButton.dataset.editType);
+        if (!type) return;
+        document.querySelector('#shift-type-original').value = type.code;
+        document.querySelector('#shift-type-code').value = type.code;
+        document.querySelector('#shift-type-name').value = type.name;
+        document.querySelector('#shift-type-start').value = type.start;
+        document.querySelector('#shift-type-end').value = type.end;
+        document.querySelector('#shift-type-code').readOnly = true;
+    } else if (deleteButton) {
+        const code = deleteButton.dataset.deleteType;
+        if (shiftTypes.length <= 1) {
+            showTypeMessage('Mindestens eine Dienstart muss erhalten bleiben.', true);
+            return;
+        }
+        shiftTypes = shiftTypes.filter((item) => item.code !== code);
+        saveShiftTypes();
+        renderShiftTypeOptions();
+        renderShiftTypeAdmin();
+        showTypeMessage('Dienstart wurde gelöscht. Bereits eingetragene Dienste bleiben unverändert.');
+    }
+}
+
+/**
+ * Maskiert Text nach den iCalendar-Regeln für Textwerte.
+ * @param {string} value Ungeprüfter Text.
+ * @returns {string} Sicherer iCalendar-Text.
+ */
+function escapeIcalText(value) {
+    return String(value ?? '')
+        .replaceAll('\\', '\\\\')
+        .replaceAll(';', '\\;')
+        .replaceAll(',', '\\,')
+        .replaceAll(/\r?\n/g, '\\n');
+}
+
+/**
+ * Bricht iCalendar-Zeilen auf maximal 75 UTF-8-Oktette um.
+ * Fortsetzungszeilen beginnen normgerecht mit einem Leerzeichen.
+ * @param {string} line Ungefaltete iCalendar-Zeile.
+ * @returns {string} Gefaltete Zeile.
+ */
+function foldIcalLine(line) {
+    const encoder = new TextEncoder();
+    const parts = [];
+    let current = '';
+    let bytes = 0;
+    for (const character of line) {
+        const length = encoder.encode(character).length;
+        if (bytes + length > 75 && current) {
+            parts.push(current);
+            current = ' ' + character;
+            bytes = 1 + length;
+        } else {
+            current += character;
+            bytes += length;
+        }
+    }
+    parts.push(current);
+    return parts.join('\r\n');
+}
+
+/**
+ * Liefert ein Datum als YYYYMMDD für iCalendar.
+ * @param {Date} date Datum.
+ * @returns {string} Kompaktes Kalenderdatum.
+ */
+function toIcalDate(date) {
+    return date.getFullYear().toString().padStart(4, '0')
+        + String(date.getMonth() + 1).padStart(2, '0')
+        + String(date.getDate()).padStart(2, '0');
+}
+
+/**
+ * Erstellt aus den Diensten des angezeigten Monats eine iCalendar-Datei.
+ * Teamleitungen exportieren alle Dienste; Beschäftigte exportieren nur eigene Dienste.
+ * Nachtdienste werden als ein Termin mit Ende am Folgetag ausgegeben.
+ * @returns {void}
+ */
+function exportCurrentMonthIcal() {
+    if (!activeTeamId) return;
+
+    const year = currentMonth.getFullYear();
+    const monthIndex = currentMonth.getMonth();
+    const monthStart = new Date(year, monthIndex, 1, 0, 0, 0);
+    const monthEnd = new Date(year, monthIndex + 1, 1, 0, 0, 0);
+    const personalOnly = !canManageShifts || isOwnScheduleView;
+
+    // Ein Nachtdienst vom Vormonat wird berücksichtigt, wenn er in den angezeigten Monat hineinragt.
+    const shifts = state.shifts.filter((shift) => {
+        if (personalOnly && String(shift.employeeId) !== String(currentUserId)) return false;
+        const interval = createShiftInterval(shift);
+        return interval.start < monthEnd && interval.end > monthStart;
+    }).sort(compareShifts);
+
+    if (!shifts.length) {
+        window.alert('Für den angezeigten Monat gibt es keine passenden Dienste zum Exportieren.');
+        return;
+    }
+
+    const now = new Date();
+    const stamp = now.toISOString().replaceAll('-', '').replaceAll(':', '').replace(/\.\d{3}Z$/, 'Z');
+    const events = shifts.map((shift) => {
+        const start = new Date(`${shift.date}T${shift.start}:00`);
+        const end = new Date(start);
+        const [endHour, endMinute] = shift.end.split(':').map(Number);
+        end.setHours(endHour, endMinute, 0, 0);
+        if (end <= start) end.setDate(end.getDate() + 1);
+
+        const employeeName = getEmployeeName(shift.employeeId, shift);
+        const typeLabel = [shift.typeCode, shift.typeName].filter(Boolean).join(' – ');
+        const summary = [typeLabel || 'Dienst', employeeName].filter(Boolean).join(' · ');
+        const description = [
+            `Mitarbeiter: ${employeeName}`,
+            typeLabel ? `Dienstart: ${typeLabel}` : '',
+            `Uhrzeit: ${shift.start}–${shift.end}`,
+            shift.note ? `Hinweis: ${shift.note}` : ''
+        ].filter(Boolean).join('\n');
+
+        return [
+            'BEGIN:VEVENT',
+            `UID:shift-${escapeIcalText(shift.id)}-team-${activeTeamId}@dienstplanung`,
+            `DTSTAMP:${stamp}`,
+            `DTSTART;TZID=Europe/Berlin:${toIcalDate(start)}T${shift.start.replace(':', '')}00`,
+            `DTEND;TZID=Europe/Berlin:${toIcalDate(end)}T${String(end.getHours()).padStart(2, '0')}${String(end.getMinutes()).padStart(2, '0')}00`,
+            `SUMMARY:${escapeIcalText(summary)}`,
+            `DESCRIPTION:${escapeIcalText(description)}`,
+            'END:VEVENT'
+        ].join('\r\n');
+    });
+
+    // Die Zeitzonenregeln sorgen dafür, dass Termine auch bei Sommer-/Winterzeitwechsel korrekt bleiben.
+    const calendar = [
+        'BEGIN:VCALENDAR',
+        'VERSION:2.0',
+        'PRODID:-//Dienstplanung//Teamkalender//DE',
+        'CALSCALE:GREGORIAN',
+        'METHOD:PUBLISH',
+        'BEGIN:VTIMEZONE',
+        'TZID:Europe/Berlin',
+        'X-LIC-LOCATION:Europe/Berlin',
+        'BEGIN:DAYLIGHT',
+        'TZOFFSETFROM:+0100',
+        'TZOFFSETTO:+0200',
+        'TZNAME:CEST',
+        'DTSTART:19700329T020000',
+        'RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU',
+        'END:DAYLIGHT',
+        'BEGIN:STANDARD',
+        'TZOFFSETFROM:+0200',
+        'TZOFFSETTO:+0100',
+        'TZNAME:CET',
+        'DTSTART:19701025T030000',
+        'RRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU',
+        'END:STANDARD',
+        'END:VTIMEZONE',
+        ...events,
+        'END:VCALENDAR'
+    ].map(foldIcalLine).join('\r\n') + '\r\n';
+
+    const blob = new Blob([calendar], { type: 'text/calendar;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `dienstplan-${personalOnly ? 'persoenlich-' : 'team-'}${getCurrentMonthKey()}`.concat('.ics');
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/**
+ * Rendert die Wochentagsköpfe und Tageszellen eines Monatskalenders.
+ * @param {string} contentClass Zusätzliche Klasse für den Inhalt der Tageszellen.
+ * @param {Function} renderCell Callback zur Darstellung eines Kalendertages.
+ * @returns {string} Vollständiges Kalender-Markup.
+ */
+function renderCalendar(renderCell) {
+    const weekdayHeader = WEEKDAY_LABELS.map((label) => `<div class="calendar-weekday">${label}</div>`).join('');
+    const days = buildCalendarDays().map((cell) => {
+        if (!cell.inMonth) return '<div class="calendar-day calendar-day-empty" aria-hidden="true"></div>';
+        return renderCell(cell);
+    }).join('');
+    return `${weekdayHeader}${days}`;
+}
+
+/**
+ * Rendert den sichtbaren Anteil eines Dienstes innerhalb eines Kalendertages.
+ * Ein Nachtdienst bleibt ein Datensatz, wird aber an Mitternacht optisch geteilt.
+ * @param {object} shift Ursprünglicher Dienstdatensatz.
+ * @param {string} date Angezeigter Kalendertag.
+ * @returns {string} HTML-Element für den Tagesanteil.
+ */
+function renderCalendarShift(shift, date) {
+    const interval = createShiftInterval(shift);
+    const dayStart = new Date(`${date}T00:00:00`);
+    const dayEnd = new Date(dayStart);
+    dayEnd.setDate(dayEnd.getDate() + 1);
+    const visibleStart = new Date(Math.max(interval.start.getTime(), dayStart.getTime()));
+    const visibleEnd = new Date(Math.min(interval.end.getTime(), dayEnd.getTime()));
+    const timeLabel = (value) => `${String(value.getHours()).padStart(2, '0')}:${String(value.getMinutes()).padStart(2, '0')}`;
+    const duration = Math.round((visibleEnd - visibleStart) / 60000);
+    const continues = interval.start < dayStart;
+    const note = shift.note && !continues ? `<span class="calendar-shift-note">${escapeHtml(shift.note)}</span>` : '';
+    const isOwnShift = currentUserId !== null && String(shift.employeeId) === String(currentUserId);
+    const employeeName = getEmployeeName(shift.employeeId, shift);
+    // Teamleitungen sehen die Mitarbeiterfarben; Beschäftigte sehen fremde Dienste neutral grau.
+    // Die Zuordnung erfolgt ausschließlich über CSS-Klassen, da die Content-Security-Policy
+    // Inline-Style-Attribute absichtlich blockiert.
+    const assignedMember = teamMembers.find((member) => String(member.id) === String(shift.employeeId));
+    const rawEmployeeColor = assignedMember?.calendar_color || shift.employeeColor || '#3971B9';
+    const colorIndex = CALENDAR_COLORS.findIndex((color) => color.value === rawEmployeeColor.toUpperCase());
+    const colorClass = ` calendar-shift-color-${colorIndex >= 0 ? colorIndex + 1 : 1}`;
+    const shiftClass = isOwnShift
+        ? ' calendar-shift-own'
+        : (canManageShifts && !isOwnScheduleView ? ` calendar-shift-colored${colorClass}` : ' calendar-shift-neutral');
+    const alreadyRequested = requestedFreeShiftIds.has(String(shift.id));
+    const lastRejection = rejectedFreeRequests.find((request) => String(request.shiftId) === String(shift.id));
+    const freeAction = isOwnShift && (!canManageShifts || isOwnScheduleView)
+        ? (alreadyRequested
+            ? '<span class="free-request-submitted">Frei beantragt</span>'
+            : `${lastRejection ? '<span class="free-request-rejected">Frei abgelehnt</span>' : ''}
+                <button class="free-request-button" type="button" data-free-request-id="${escapeHtml(shift.id)}">${lastRejection ? 'Erneut Antrag Frei' : 'Antrag Frei'}</button>`)
+        : '';
+    // Beschäftigte können zusätzlich jeden eigenen Dienst einem konkreten Dienst
+    // eines Kollegen zum Tausch anbieten.
+    const swapAction = isOwnShift && canRequestShiftSwap
+        ? '<button class="shift-swap-button" type="button" data-swap-offer-id="' + escapeHtml(shift.id) + '">Tausch anbieten</button>'
+        : '';
+    // Offene Frei-Anträge werden direkt am betroffenen Dienst im Teamleitungskalender markiert.
+    const hasOpenFreeRequest = canManageShifts && !isOwnScheduleView && shift.date === date && openFreeRequests.some(
+        (request) => String(request.shiftId) === String(shift.id)
+    );
+    const requestMarker = hasOpenFreeRequest
+        ? '<span class="calendar-open-request">Antrag</span>'
+        : '';
+    return `<div class="calendar-shift${shiftClass}"${isOwnShift ? ' aria-label="Dein Dienst"' : ''}>
+        <div class="calendar-shift-time">${timeLabel(visibleStart)}–${timeLabel(visibleEnd)}${continues ? ' <span class="shift-next-day">Fortsetzung</span>' : ''}</div>
+        <div class="calendar-shift-name">${shift.typeCode ? `<strong>${escapeHtml(shift.typeCode)}</strong> · ` : ''}${escapeHtml(employeeName)}${isOwnShift ? ' <strong class="own-shift-label">· Dein Dienst</strong>' : ''}</div>
+        ${requestMarker}
+        ${note}
+        ${freeAction}
+        ${swapAction}
+        ${canManageShifts && !isOwnScheduleView ? `<button class="calendar-delete" type="button" data-delete-id="${escapeHtml(shift.id)}" aria-label="Dienst von ${escapeHtml(getEmployeeName(shift.employeeId))} löschen">Löschen</button>` : ''}
+        ${!['ND', 'ND-WE'].includes(shift.typeCode) ? `<span class="calendar-shift-duration">${formatHours(duration)}</span>` : ''}
+    </div>`;
+}
+
+/**
+ * Ermittelt alle Dienstanteile, die einen bestimmten Kalendertag berühren.
+ * @param {string} date Datum im Format YYYY-MM-DD.
+ * @returns {Array<object>} Dienste, die an diesem Tag ganz oder teilweise stattfinden.
+ */
+function getShiftsForDate(date) {
+    const dayStart = new Date(`${date}T00:00:00`);
+    const dayEnd = new Date(dayStart);
+    dayEnd.setDate(dayEnd.getDate() + 1);
+    return state.shifts.filter((shift) => {
+        const interval = createShiftInterval(shift);
+        return interval.start < dayEnd && interval.end > dayStart;
+    }).sort((a, b) => createShiftInterval(a).start - createShiftInterval(b).start);
+}
+
+/**
+ * Berechnet die Dienstminuten innerhalb des aktuell angezeigten Monats.
+ * Dabei werden Nachtdienste an der Monatsgrenze korrekt aufgeteilt.
+ * @param {object} shift Dienstdatensatz.
+ * @returns {number} Minuten des Dienstes innerhalb des Monats.
+ */
+function getShiftMinutesInCurrentMonth(shift) {
+    if (['ND', 'ND-WE'].includes(shift.typeCode)) return 0; // Bereitschaft zählt nicht als reguläre Arbeitszeit.
+    const interval = createShiftInterval(shift);
+    const monthStart = new Date(currentMonth.getFullYear(), currentMonth.getMonth(), 1);
+    const monthEnd = new Date(currentMonth.getFullYear(), currentMonth.getMonth() + 1, 1);
+    const start = Math.max(interval.start.getTime(), monthStart.getTime());
+    const end = Math.min(interval.end.getTime(), monthEnd.getTime());
+    return Math.max(0, Math.round((end - start) / 60000));
+}
+
+/**
+ * Rendert den Monatskalender der geplanten Dienste.
+ * Nachtdienste erscheinen ab Mitternacht zusätzlich am Folgetag.
+ * @returns {void}
+ */
+function renderShiftCalendar() {
+    document.querySelector('#shift-calendar').innerHTML = renderCalendar((cell) => {
+        const shifts = getShiftsForDate(cell.date);
+        return `<div class="calendar-day">
+            <div class="calendar-day-heading"><span class="calendar-day-number">${cell.day}</span><span class="calendar-day-count">${shifts.length ? `${shifts.length} Dienst(e)` : ''}</span></div>
+            <div class="calendar-day-content">${shifts.length ? shifts.map((shift) => renderCalendarShift(shift, cell.date)).join('') : '<span class="calendar-no-shifts">Keine Dienste</span>'}</div>
+        </div>`;
+    });
+}
+
+/**
+ * Ermittelt die nicht besetzten Zeitabschnitte eines Kalendertages minutengenau.
+ * Nachtdienste vom Vortag und in den Folgetag reichende Dienste werden berücksichtigt.
+ * @param {string} date Datum im Format YYYY-MM-DD.
+ * @returns {Array<{start:number,end:number}>} Fehlende Zeitintervalle in Tagesminuten.
+ */
+function calculateGapRanges(date) {
+    const dayStart = new Date(`${date}T00:00:00`);
+    const dayEnd = new Date(dayStart);
+    dayEnd.setDate(dayEnd.getDate() + 1);
+    const intervals = state.shifts.map(createShiftInterval)
+        .filter((interval) => interval.start < dayEnd && interval.end > dayStart);
+    const gaps = [];
+    let gapStart = null;
+
+    for (let minute = 0; minute <= 1440; minute += 1) {
+        const instant = dayStart.getTime() + minute * 60_000;
+        const covered = minute < 1440 && intervals.some((interval) =>
+            interval.start.getTime() <= instant && interval.end.getTime() > instant
+        );
+        if (!covered && gapStart === null && minute < 1440) gapStart = minute;
+        if ((covered || minute === 1440) && gapStart !== null) {
+            gaps.push({ start: gapStart, end: minute });
+            gapStart = null;
+        }
+    }
+    return gaps;
+}
+
+/**
+ * Formatiert Tagesminuten als Uhrzeit.
+ * @param {number} minute Minuten seit Mitternacht.
+ * @returns {string} Uhrzeit HH:MM.
+ */
+function formatMinuteTime(minute) {
+    const hours = Math.floor(minute / 60);
+    const minutes = minute % 60;
+    return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
+}
+
+/**
+ * Berechnet die Besetzung für jeden Tag des angezeigten Monats.
+ * @returns {Array<object>} Tageswerte der Besetzungsprüfung.
+ */
+function calculateMonthCoverage() {
+    const year = currentMonth.getFullYear();
+    const month = currentMonth.getMonth();
+    const results = [];
+    for (let day = 1; day <= getDaysInMonth(year, month); day += 1) {
+        const date = toDateKey(new Date(year, month, day));
+        results.push({ date, ...calculateDayCoverage(date, state.shifts), gaps: calculateGapRanges(date) });
+    }
+    return results;
+}
+
+/**
+ * Rendert den Besetzungskalender. Tage mit fehlender Zeit erhalten eine rote Markierung.
+ * Die Tageszelle nennt sowohl die fehlenden Stunden als auch die konkreten Zeiträume.
+ * @returns {void}
+ */
+function renderCoverageCalendar() {
+    const results = new Map(calculateMonthCoverage().map((result) => [result.date, result]));
+    document.querySelector('#coverage-calendar').innerHTML = renderCalendar((cell) => {
+        const result = results.get(cell.date);
+        const hasGap = result.uncoveredMinutes > 0;
+        const ranges = result.gaps.map((gap) =>
+            `${formatMinuteTime(gap.start)}–${formatMinuteTime(gap.end)}`
+        ).join(', ');
+        const detail = hasGap
+            ? `<strong class="coverage-gap-hours">Fehlen: ${formatHours(result.uncoveredMinutes)}</strong><span class="coverage-gap-times">${escapeHtml(ranges)}</span>`
+            : '<strong class="coverage-ok">24 h besetzt</strong>';
+        return `<div class="calendar-day coverage-day ${hasGap ? 'has-gap' : 'is-covered'}">
+            <div class="calendar-day-heading"><span class="calendar-day-number">${cell.day}</span></div>
+            <div class="coverage-day-detail">${detail}</div>
+        </div>`;
+    });
+}
+/**
+ * Zeigt alle noch unbesetzten Zeiträume des ausgewählten Monats zusätzlich als Liste.
+ * Die Liste verwendet dieselben minutengenauen Lücken wie die Besetzungsprüfung.
+ * @returns {void}
+ */
+function renderOpenServicesOverview() {
+    const section = document.querySelector('#open-services-panel');
+    const calendar = document.querySelector('#open-services-calendar');
+    if (!section || !calendar) return;
+
+    const coverageByDate = new Map(
+        calculateMonthCoverage().map((day) => [day.date, day])
+    );
+
+    section.hidden = !canManageShifts;
+    if (!canManageShifts) return;
+
+    // Der kleine Kalender zeigt nur die tatsächlich offenen Zeiträume.
+    calendar.innerHTML = renderCalendar((cell) => {
+        const result = coverageByDate.get(cell.date);
+        const hasGap = Boolean(result && result.gaps.length);
+        const details = hasGap
+            ? result.gaps.map((gap) =>
+                `<span class="open-services-gap">${formatMinuteTime(gap.start)}–${formatMinuteTime(gap.end)}</span>`
+              ).join('')
+            : '';
+
+        return `<div class="calendar-day open-services-day ${hasGap ? 'has-gap' : 'is-covered'}">
+            <div class="calendar-day-heading"><span class="calendar-day-number">${cell.day}</span></div>
+            <div class="open-services-day-detail">${details || (result ? '<span class="open-services-none">—</span>' : '')}</div>
+        </div>`;
+    });
+}
+
+/**
+ * Ermittelt die höchste Wochenarbeitszeit eines Mitarbeiters in den Wochen,
+ * die den ausgewählten Monat berühren. Dienste werden an Wochen- und
+ * Monatsgrenzen minutengenau aufgeteilt; die Kalenderwoche beginnt am Montag.
+ * @param {string} employeeId Technische Mitarbeiter-ID.
+ * @returns {{minutes:number,weekStart:string}} Höchste Wochenzeit und Wochenbeginn.
+ */
+function getMaximumEmployeeWeek(employeeId) {
+    const monthStart = new Date(currentMonth.getFullYear(), currentMonth.getMonth(), 1);
+    const monthEnd = new Date(currentMonth.getFullYear(), currentMonth.getMonth() + 1, 1);
+    const weeklyMinutes = new Map();
+
+    for (const shift of state.shifts) {
+        if (shift.employeeId !== employeeId || ['ND', 'ND-WE'].includes(shift.typeCode)) continue;
+        const interval = createShiftInterval(shift);
+        const firstWeek = new Date(interval.start);
+        firstWeek.setHours(0, 0, 0, 0);
+        firstWeek.setDate(firstWeek.getDate() - ((firstWeek.getDay() + 6) % 7));
+
+        for (let weekStart = new Date(firstWeek); weekStart < interval.end; weekStart.setDate(weekStart.getDate() + 7)) {
+            const weekEnd = new Date(weekStart);
+            weekEnd.setDate(weekEnd.getDate() + 7);
+            // Nur Wochen berücksichtigen, die mindestens einen Tag im gewählten Monat haben.
+            if (weekStart >= monthEnd || weekEnd <= monthStart) continue;
+            const start = Math.max(interval.start.getTime(), weekStart.getTime());
+            const end = Math.min(interval.end.getTime(), weekEnd.getTime());
+            const key = toDateKey(weekStart);
+            weeklyMinutes.set(key, (weeklyMinutes.get(key) ?? 0) + Math.max(0, Math.round((end - start) / 60000)));
+        }
+    }
+
+    let maximum = { minutes: 0, weekStart: '' };
+    for (const [weekStart, minutes] of weeklyMinutes) {
+        if (minutes > maximum.minutes) maximum = { minutes, weekStart };
+    }
+    return maximum;
+}
+
+/**
+ * Berechnet Monatsstunden und Wochenkontrolle für alle Demomitarbeiter.
+ * Die Monatsdifferenz allein kann eine starke Überlastung in einer Einzelwoche
+ * verdecken; deshalb wird zusätzlich die stärkste Kalenderwoche ausgewiesen.
+ * @returns {Array<object>} Stundenwerte und Wochenprüfung für alle Mitarbeiter.
+ */
+function calculateEmployeeMonthSummary() {
+    // Die Stundenübersicht arbeitet mit den echten Konten des Teams statt alten Demo-IDs.
+    const employees = teamMembers.map((member) => ({ id: String(member.id), name: member.display_name, weeklyHours: 0 }));
+    return employees.map((employee) => {
+        let plannedMinutes = 0;
+        for (const shift of state.shifts) {
+            if (shift.employeeId === employee.id) plannedMinutes += getShiftMinutesInCurrentMonth(shift);
+        }
+        const monthlyHours = getMonthlyContractHours(employee, getCurrentMonthKey());
+        const targetMinutes = monthlyHours * 60;
+        const maximumWeek = getMaximumEmployeeWeek(employee.id);
+        // Die Wochenprüfung leitet ein durchschnittliches Wochensoll aus dem Monatssoll ab.
+        const weeklyTargetMinutes = monthlyHours * 12 / 52 * 60;
+        return {
+            ...employee,
+            monthlyHours,
+            targetMinutes,
+            plannedMinutes,
+            differenceMinutes: plannedMinutes - targetMinutes,
+            maximumWeekMinutes: maximumWeek.minutes,
+            maximumWeekStart: maximumWeek.weekStart,
+            weeklyDifferenceMinutes: maximumWeek.minutes - weeklyTargetMinutes
+        };
+    });
+}
+
+/**
+ * Formatiert eine Stundendifferenz mit explizitem Vorzeichen.
+ * @param {number} minutes Differenz in Minuten.
+ * @returns {string} Vorzeichen und Stundenwert im deutschen Zahlenformat.
+ */
+function formatSignedHours(minutes) {
+    const sign = minutes > 0 ? '+' : minutes < 0 ? '−' : '';
+    return `${sign}${formatHours(Math.abs(minutes))}`;
+}
+
+/**
+ * Rendert die Monatsstundenübersicht der aktiven Teamkonten.
+ * @returns {void}
+ */
+function renderEmployeeHours() {
+    const rows = calculateEmployeeMonthSummary();
+    document.querySelector('#employee-hours-body').innerHTML = rows.map((employee) => {
+        const differenceClass = employee.differenceMinutes < 0 ? 'gap' : 'covered';
+        const weeklyOverload = employee.weeklyDifferenceMinutes > 0;
+        const weekLabel = employee.maximumWeekStart
+            ? `KW ab ${formatDate(employee.maximumWeekStart)}`
+            : 'Keine Dienste';
+        const weeklyClass = weeklyOverload ? 'gap weekly-overload' : 'covered';
+        return `<tr>
+            <td>${escapeHtml(employee.name)}</td><td>${employee.monthlyHours > 0 ? (employee.monthlyHours * 12 / 52).toLocaleString('de-DE', { maximumFractionDigits: 2 }) + ' h/Woche' : 'Nicht hinterlegt'}</td>
+            <td>${employee.monthlyHours > 0 ? formatHours(employee.targetMinutes) : 'Nicht hinterlegt'}</td><td>${formatHours(employee.plannedMinutes)}</td>
+            <td class="${employee.monthlyHours > 0 ? differenceClass : ''}">${employee.monthlyHours > 0 ? formatSignedHours(employee.differenceMinutes) : '–'}</td>
+            <td class="${employee.monthlyHours > 0 ? weeklyClass : ''}"><strong>${formatHours(employee.maximumWeekMinutes)}</strong><small>${escapeHtml(weekLabel)} · ${employee.monthlyHours > 0 ? (weeklyOverload ? `+${formatHours(employee.weeklyDifferenceMinutes)} über Soll` : 'Wochen-Soll eingehalten') : 'Sollstunden noch nicht hinterlegt'}</small></td>
+        </tr>`;
+    }).join('');
+    renderMonthlyHoursHistory();
+}
+
+/**
+ * Rendert die gespeicherten Sollstundenänderungen chronologisch.
+ * @returns {void}
+ */
+function renderMonthlyHoursHistory() {
+    const body = document.querySelector('#monthly-hours-history-body');
+    if (!body) return;
+    const entries = [...monthlyHoursHistory].sort((a, b) =>
+        b.effectiveMonth.localeCompare(a.effectiveMonth) || getEmployeeName(a.employeeId).localeCompare(getEmployeeName(b.employeeId))
+    );
+    body.innerHTML = entries.length ? entries.map((entry) => {
+        const [year, month] = entry.effectiveMonth.split('-').map(Number);
+        const label = new Intl.DateTimeFormat('de-DE', { month: 'long', year: 'numeric' }).format(new Date(year, month - 1, 1));
+        return `<tr><td>${escapeHtml(getEmployeeName(entry.employeeId))}</td><td>${label}</td>
+            <td>${Number(entry.monthlyHours).toLocaleString('de-DE')} h</td></tr>`;
+    }).join('') : '<tr><td colspan="3">Noch keine Änderungen hinterlegt.</td></tr>';
+}
+
+/**
+ * Übernimmt eine neue monatliche Sollstundenvorgabe ab dem angegebenen Monat.
+ * Ein bereits vorhandener Eintrag desselben Mitarbeiters und Monats wird ersetzt.
+ * @param {SubmitEvent} event Absendeereignis des Sollstundenformulars.
+ * @returns {void}
+ */
+function handleMonthlyHoursSubmit(event) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    const employeeId = String(data.get('employeeId'));
+    const effectiveMonth = String(data.get('effectiveMonth'));
+    const monthlyHours = Number(String(data.get('monthlyHours')).replace(',', '.'));
+    if (!teamMembers.some((member) => String(member.id) === employeeId)
+        || !/^\d{4}-(0[1-9]|1[0-2])$/.test(effectiveMonth)
+        || !Number.isFinite(monthlyHours) || monthlyHours <= 0 || monthlyHours > 300) {
+        showMonthlyHoursMessage('Bitte Mitarbeiter, gültigen Monat und Stunden zwischen 0,1 und 300 eingeben.', true);
+        return;
+    }
+
+    monthlyHoursHistory = monthlyHoursHistory.filter((entry) =>
+        !(entry.employeeId === employeeId && entry.effectiveMonth === effectiveMonth)
+    );
+    monthlyHoursHistory.push({ employeeId, effectiveMonth, monthlyHours });
+    saveMonthlyHoursHistory();
+    renderApp();
+    event.currentTarget.reset();
+    document.querySelector('#hours-effective-month').value = getCurrentMonthKey();
+    showMonthlyHoursMessage('Sollstundenänderung gespeichert. Sie gilt ab dem gewählten Monat bis zur nächsten Änderung.');
+}
+
+/**
+ * Zeigt eine Rückmeldung unter dem Sollstundenformular an.
+ * @param {string} message Rückmeldung.
+ * @param {boolean} isError True bei einer Fehlermeldung.
+ * @returns {void}
+ */
+function showMonthlyHoursMessage(message, isError = false) {
+    const element = document.querySelector('#monthly-hours-message');
+    element.textContent = message;
+    element.classList.toggle('error', isError);
+}
+
+/**
+ * Aktualisiert die Monatskennzahlen einschließlich fehlender Besetzungszeit.
+ * @returns {void}
+ */
+function renderSummary() {
+    const shifts = getCurrentMonthShifts();
+    let plannedMinutes = 0;
+    for (const shift of state.shifts) plannedMinutes += getShiftMinutesInCurrentMonth(shift);
+    const coverage = calculateMonthCoverage();
+    const gapDays = coverage.filter((result) => result.uncoveredMinutes > 0).length;
+    const gapMinutes = coverage.reduce((total, result) => total + result.uncoveredMinutes, 0);
+
+    document.querySelector('#summary-shifts').textContent = String(shifts.length);
+    document.querySelector('#summary-hours').textContent = formatHours(plannedMinutes);
+    document.querySelector('#summary-gaps').textContent = String(gapDays);
+    document.querySelector('#summary-gap-hours').textContent = formatHours(gapMinutes);
+    document.querySelector('#month-heading').textContent = new Intl.DateTimeFormat('de-DE', {
+        month: 'long', year: 'numeric'
+    }).format(currentMonth);
+}
+
+const PLAN_STATUS_LABELS = {
+    entwurf: 'Entwurf',
+    bearbeitung: 'Bearbeitung',
+    fertig: 'Fertig'
+};
+
+/** Zeigt den aktuellen Monatsstatus an und synchronisiert die Teamleiter-Auswahl. */
+function renderMonthPlanStatus() {
+    const badge = document.querySelector('#draft-status');
+    if (badge) {
+        badge.textContent = PLAN_STATUS_LABELS[monthPlanStatus] ?? 'Entwurf';
+        badge.dataset.status = monthPlanStatus;
+    }
+    const select = document.querySelector('#plan-status-select');
+    if (select) select.value = monthPlanStatus;
+}
+
+/** Lädt den Status des aktuell ausgewählten Monats aus der zentralen Datenbank. */
+async function loadMonthPlanStatus() {
+    if (!activeTeamId) return;
+    const result = await fetchMonthPlanStatus(activeTeamId, getCurrentMonthKey());
+    monthPlanStatus = result.status;
+    renderMonthPlanStatus();
+}
+
+/** Speichert einen Statuswechsel für den ausgewählten Monat. */
+async function handleMonthPlanStatusSave() {
+    if (!activeTeamId || !canManageShifts) return;
+    const select = document.querySelector('#plan-status-select');
+    const button = document.querySelector('#plan-status-save');
+    const message = document.querySelector('#plan-status-message');
+    button.disabled = true;
+    message.textContent = 'Status wird gespeichert …';
+    message.classList.remove('error');
+    try {
+        const result = await updateMonthPlanStatus(activeTeamId, getCurrentMonthKey(), select.value);
+        monthPlanStatus = result.status;
+        renderMonthPlanStatus();
+        message.textContent = `Status für ${getCurrentMonthKey()} auf „${PLAN_STATUS_LABELS[monthPlanStatus]}“ gesetzt.`;
+    } catch (error) {
+        message.textContent = error.message;
+        message.classList.add('error');
+        select.value = monthPlanStatus;
+    } finally {
+        button.disabled = false;
+    }
+}
+
+/**
+ * Rendert alle Bereiche neu, die vom ausgewählten Monat oder den Demodiensten abhängen.
+ * @returns {void}
+ */
+function renderApp() {
+    renderMonthPlanStatus();
+    renderSummary();
+    renderShiftCalendar();
+    renderCoverageCalendar();
+    renderOpenServicesOverview();
+    renderEmployeeHours();
+}
+
+/**
+ * Gibt eine Erfolgsmeldung oder einen Fehler unter dem Eingabeformular aus.
+ * @param {string} message Anzuzeigender Text.
+ * @param {boolean} isError True für eine Fehlermeldung.
+ * @returns {void}
+ */
+function showFormMessage(message, isError = false) {
+    const element = document.querySelector('#form-message');
+    element.textContent = message;
+    element.classList.toggle('error', isError);
+}
+
+/**
+ * Prüft die Eingaben und speichert einen neuen Dienst zentral in der Teamdatenbank.
+ * Die API kontrolliert zusätzlich die Teamleiterrolle und mögliche Überschneidungen.
+ * @param {SubmitEvent} event Absendeereignis des Formulars.
+ * @returns {Promise<void>} Wird nach dem Speichern und Aktualisieren des Kalenders abgeschlossen.
+ */
+async function handleShiftSubmit(event) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    const selectedType = shiftTypes.find((type) => type.code === String(data.get('typeCode')));
+    const shift = {
+        date: String(data.get('date')),
+        employeeId: String(data.get('employeeId')),
+        typeCode: selectedType?.code ?? '',
+        typeName: selectedType?.name ?? '',
+        start: String(data.get('start')),
+        end: String(data.get('end')),
+        note: String(data.get('note')).trim()
+    };
+
+    if (!activeTeamId || !isValidDateKey(shift.date)
+        || !teamMembers.some((member) => String(member.id) === shift.employeeId)) {
+        showFormMessage('Bitte ein gültiges Datum und einen aktiven Teammitarbeiter auswählen.', true);
+        return;
+    }
+    try {
+        calculateShiftDuration(shift.start, shift.end);
+    } catch (error) {
+        showFormMessage(error.message, true);
+        return;
+    }
+
+    const hasOverlap = state.shifts.some((existingShift) =>
+        existingShift.employeeId === shift.employeeId && shiftsOverlap(existingShift, shift)
+    );
+    if (hasOverlap) {
+        showFormMessage('Dieser Mitarbeiter ist zu dieser Zeit bereits eingeteilt.', true);
+        return;
+    }
+
+    const submitButton = event.currentTarget.querySelector('button[type="submit"]');
+    submitButton.disabled = true;
+    let savedShift = null;
+    try {
+        // Erst speichern und den Zielmonat vollständig nachladen. Der aktuell sichtbare
+        // Kalender bleibt unverändert, falls die anschließende Aktualisierung fehlschlägt.
+        savedShift = await createTeamShift(activeTeamId, shift);
+        const targetMonth = new Date(`${shift.date}T00:00:00`);
+        targetMonth.setDate(1);
+        const targetMonthKey = `${targetMonth.getFullYear()}-${String(targetMonth.getMonth() + 1).padStart(2, '0')}`;
+        const refreshedShifts = await fetchTeamShifts(activeTeamId, targetMonthKey);
+
+        // Sicherstellen, dass der gerade gespeicherte Dienst auch in der Lesesicht erscheint.
+        const savedShiftIsVisible = refreshedShifts.some((item) => String(item.id) === String(savedShift.id));
+        if (!savedShiftIsVisible) {
+            throw new Error('Der Dienst wurde gespeichert, konnte aber beim erneuten Laden nicht im Kalender gefunden werden. Die bisherige Ansicht bleibt geöffnet.');
+        }
+
+        currentMonth = targetMonth;
+        document.querySelector('#shift-date').value = shift.date;
+        state.shifts = refreshedShifts;
+        await loadMonthPlanStatus();
+        renderApp();
+        showFormMessage('Der Dienst wurde zentral gespeichert und ist jetzt auf allen Geräten verfügbar.');
+        document.querySelector('#shift-note').value = '';
+    } catch (error) {
+        // Ein erfolgreicher Schreibvorgang darf bei einem Lesefehler nicht den Kalender leeren.
+        const message = savedShift
+            ? `Der Dienst wurde gespeichert. Die Kalenderansicht konnte jedoch nicht aktualisiert werden: ${error.message}`
+            : error.message;
+        showFormMessage(message, true);
+    } finally {
+        submitButton.disabled = false;
+    }
+}
+
+
+/** Öffnet den Frei-Antragsdialog für den angeklickten eigenen Dienst. */
+function handleFreeRequestOpen(event) {
+    const button = event.target.closest('[data-free-request-id]');
+    if (!button) return false;
+    const shift = state.shifts.find((item) => String(item.id) === button.dataset.freeRequestId);
+    if (!shift) return true;
+    const [year, month, day] = shift.date.split('-').map(Number);
+    const dateLabel = new Intl.DateTimeFormat('de-DE', {
+        weekday: 'long', day: '2-digit', month: 'long', year: 'numeric'
+    }).format(new Date(year, month - 1, day));
+    const previousRejections = rejectedFreeRequests.filter((request) => String(request.shiftId) === String(shift.id));
+    document.querySelector('#free-request-summary').textContent =
+        `${dateLabel} · ${shift.start}–${shift.end}${shift.typeCode ? ' · ' + shift.typeCode : ''}`;
+    const dialog = document.querySelector('#free-request-dialog');
+    dialog.dataset.shiftId = String(shift.id);
+    document.querySelector('#free-request-dialog-message').textContent = previousRejections.length
+        ? `Für diesen Dienst wurde bereits ${previousRejections.length} Mal ein Frei-Antrag abgelehnt. Ein erneuter Antrag ist möglich; die bisherigen Entscheidungen bleiben in deiner Antragsübersicht sichtbar.`
+        : 'Der Antrag wird an die Teamleitung übermittelt. Bis zur Entscheidung bleibt der Dienst unverändert.';
+    document.querySelector('#free-request-dialog-message').classList.remove('error');
+    document.querySelector('#free-request-submit').hidden = false;
+    document.querySelector('#free-request-close').textContent = 'Abbrechen';
+    dialog.showModal();
+    return true;
+}
+
+/** Übermittelt den Frei-Antrag und markiert den Dienst anschließend im Kalender. */
+async function handleFreeRequestSubmit(event) {
+    event.preventDefault();
+    const dialog = document.querySelector('#free-request-dialog');
+    const shiftId = dialog.dataset.shiftId;
+    const submit = document.querySelector('#free-request-submit');
+    const message = document.querySelector('#free-request-dialog-message');
+    if (!activeTeamId || !shiftId) return;
+    submit.disabled = true;
+    message.textContent = 'Antrag wird übermittelt …';
+    message.classList.remove('error');
+    try {
+        await createFreeRequest(activeTeamId, shiftId);
+        await loadFreeRequests(activeTeamId);
+        message.textContent = 'Dein erneuter Frei-Antrag wurde an die Teamleitung übermittelt. Frühere Ablehnungen bleiben in deiner Antragsübersicht sichtbar.';
+        submit.hidden = true;
+        document.querySelector('#free-request-close').textContent = 'Schließen';
+    } catch (error) {
+        message.textContent = error.message;
+        message.classList.add('error');
+    } finally {
+        submit.disabled = false;
+    }
+}
+
+/** Lädt teamweit offene Anträge für die Teamleitung bzw. eigene Anträge für Mitarbeiter. */
+async function loadFreeRequests(teamId) {
+    const result = await fetchFreeRequests(teamId);
+    openFreeRequests = Array.isArray(result.requests) ? result.requests : [];
+    requestedFreeShiftIds = new Set((result.requested_shift_ids || []).map(String));
+    rejectedFreeRequests = Array.isArray(result.rejected_requests) ? result.rejected_requests : [];
+    renderFreeRequestList();
+    renderRejectedFreeRequestHistory();
+    renderShiftCalendar();
+    await loadShiftSwaps(teamId);
+}
+
+/** Lädt Tauschangebote des angemeldeten Mitarbeiters oder angenommene Tausche für die Teamleitung. */
+async function loadShiftSwaps(teamId) {
+    const result = await fetchShiftSwaps(teamId);
+    employeeSwapOffers = Array.isArray(result.offers) ? result.offers : [];
+    teamSwapOffers = Array.isArray(result.team_offers) ? result.team_offers : [];
+    renderEmployeeShiftSwaps();
+    renderTeamShiftSwaps();
+}
+
+/** Formatiert ein gespeichertes Tauschdienst-Snapshot kompakt für Listen. */
+function formatSwapShift(shift) {
+    const [year, month, day] = shift.date.split('-').map(Number);
+    const date = new Intl.DateTimeFormat('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' })
+        .format(new Date(year, month - 1, day));
+    return `${date} · ${shift.start}–${shift.end}${shift.typeCode ? ' · ' + shift.typeCode : ''}`;
+}
+
+/** Zeigt eingehende Angebote und den eigenen Tauschverlauf für Beschäftigte. */
+function renderEmployeeShiftSwaps() {
+    const section = document.querySelector('#employee-shift-swaps-panel');
+    const body = document.querySelector('#employee-shift-swaps-body');
+    if (!section || !body) return;
+    section.hidden = employeeSwapOffers.length === 0;
+    body.innerHTML = employeeSwapOffers.map((offer) => {
+        const incoming = offer.incoming && offer.status === 'offen';
+        const status = offer.status === 'offen' ? (offer.incoming ? 'Antwort ausstehend' : 'Wartet auf Kollegen')
+            : offer.status === 'angenommen' ? 'Angenommen – Umsetzung ausstehend'
+            : offer.status === 'abgelehnt' ? 'Abgelehnt' : 'Im Dienstplan umgesetzt';
+        return `<tr><td>${escapeHtml(offer.senderName)}</td><td>${escapeHtml(formatSwapShift(offer.offered))}</td>
+            <td>${escapeHtml(offer.recipientName)}</td><td>${escapeHtml(formatSwapShift(offer.requested))}</td>
+            <td>${escapeHtml(status)}</td><td class="request-actions">${incoming
+                ? `<button class="button primary small" type="button" data-swap-response="angenommen" data-swap-id="${escapeHtml(offer.id)}">Annehmen</button>
+                   <button class="button secondary small" type="button" data-swap-response="abgelehnt" data-swap-id="${escapeHtml(offer.id)}">Ablehnen</button>`
+                : '—'}</td></tr>`;
+    }).join('');
+}
+
+/** Zeigt angenommene Tausche, die von der Teamleitung noch in den Plan übernommen werden müssen. */
+function renderTeamShiftSwaps() {
+    const section = document.querySelector('#team-shift-swaps-panel');
+    const body = document.querySelector('#team-shift-swaps-body');
+    if (!section || !body) return;
+    section.hidden = !canManageShifts || teamSwapOffers.length === 0;
+    if (!canManageShifts) return;
+    body.innerHTML = teamSwapOffers.length ? teamSwapOffers.map((offer) => `
+        <tr><td>${escapeHtml(offer.senderName)}</td><td>${escapeHtml(formatSwapShift({date:offer.offeredDate,start:offer.offeredStart,end:offer.offeredEnd,typeCode:offer.offeredType}))}</td>
+        <td>${escapeHtml(offer.recipientName)}</td><td>${escapeHtml(formatSwapShift({date:offer.recipientDate,start:offer.recipientStart,end:offer.recipientEnd,typeCode:offer.recipientType}))}</td>
+        <td><strong>Angenommen</strong></td><td><button class="button primary small" type="button" data-swap-apply-id="${escapeHtml(offer.id)}">In Dienstplan übernehmen</button></td></tr>
+    `).join('') : '<tr><td colspan="6">Derzeit liegen keine angenommenen Tauschangebote vor.</td></tr>';
+}
+
+/** Öffnet die Auswahl eines Gegendienstes für den ausgewählten eigenen Dienst. */
+function handleShiftSwapOpen(event) {
+    const button = event.target.closest('[data-swap-offer-id]');
+    if (!button) return false;
+    const ownShift = state.shifts.find((shift) => String(shift.id) === button.dataset.swapOfferId);
+    if (!ownShift) return true;
+    const select = document.querySelector('#swap-recipient-shift');
+    const monthInput = document.querySelector('#swap-recipient-month');
+    if (!select || !monthInput) return true;
+    monthInput.value = getCurrentMonthKey();
+    populateSwapRecipientOptions(state.shifts);
+    document.querySelector('#shift-swap-summary').textContent =
+        `Dein Dienst: ${formatSwapShift({date:ownShift.date,start:ownShift.start,end:ownShift.end,typeCode:ownShift.typeCode})}`;
+    const dialog = document.querySelector('#shift-swap-dialog');
+    dialog.dataset.offeredShiftId = String(ownShift.id);
+    document.querySelector('#shift-swap-message').classList.remove('error');
+    dialog.showModal();
+    return true;
+}
+
+/** Baut die Gegendienst-Auswahl aus den Diensten des gewählten Monats auf. */
+function populateSwapRecipientOptions(shifts) {
+    const select = document.querySelector('#swap-recipient-shift');
+    const options = shifts.filter((shift) => String(shift.employeeId) !== String(currentUserId));
+    select.innerHTML = '<option value="">Gegendienst auswählen</option>' + options.map((shift) =>
+        `<option value="${escapeHtml(shift.id)}">${escapeHtml(getEmployeeName(shift.employeeId, shift))} · ${escapeHtml(formatSwapShift({date:shift.date,start:shift.start,end:shift.end,typeCode:shift.typeCode}))}</option>`
+    ).join('');
+    select.disabled = options.length === 0;
+    document.querySelector('#shift-swap-submit').disabled = options.length === 0;
+    document.querySelector('#shift-swap-message').classList.remove('error');
+    document.querySelector('#shift-swap-message').textContent = options.length
+        ? 'Wähle den Dienst eines Kollegen, den du im Gegenzug übernehmen möchtest.'
+        : 'In diesem Monat sind keine Dienste anderer Mitarbeiter verfügbar.';
+}
+
+/** Lädt die Dienste des im Tauschangebotsdialog gewählten Monats nach. */
+async function handleSwapRecipientMonthChange() {
+    const month = document.querySelector('#swap-recipient-month').value;
+    if (!month) return;
+    const message = document.querySelector('#shift-swap-message');
+    message.textContent = 'Dienste werden geladen …';
+    try {
+        const shifts = month === getCurrentMonthKey()
+            ? state.shifts
+            : await fetchTeamShifts(activeTeamId, month);
+        populateSwapRecipientOptions(shifts);
+    } catch (error) {
+        message.textContent = error.message;
+        message.classList.add('error');
+    }
+}
+
+/** Übermittelt das Tauschangebot an den Mitarbeiter des ausgewählten Gegendienstes. */
+async function handleShiftSwapSubmit(event) {
+    event.preventDefault();
+    const dialog = document.querySelector('#shift-swap-dialog');
+    const ownId = dialog.dataset.offeredShiftId;
+    const otherId = document.querySelector('#swap-recipient-shift').value;
+    const message = document.querySelector('#shift-swap-message');
+    const button = document.querySelector('#shift-swap-submit');
+    if (!activeTeamId || !ownId || !otherId) return;
+    button.disabled = true;
+    try {
+        await createShiftSwap(activeTeamId, ownId, otherId);
+        await loadShiftSwaps(activeTeamId);
+        message.textContent = 'Das Tauschangebot wurde an den betreffenden Kollegen übermittelt.';
+        document.querySelector('#shift-swap-close').textContent = 'Schließen';
+        button.hidden = true;
+    } catch (error) {
+        message.textContent = error.message;
+        message.classList.add('error');
+    } finally {
+        button.disabled = false;
+    }
+}
+
+/** Nimmt ein eingehendes Tauschangebot an oder lehnt es mit nachvollziehbarem Verlauf ab. */
+async function handleShiftSwapResponse(event) {
+    const button = event.target.closest('[data-swap-response]');
+    if (!button || !activeTeamId) return;
+    const offer = employeeSwapOffers.find((item) => String(item.id) === button.dataset.swapId);
+    if (!offer) return;
+    const decision = button.dataset.swapResponse;
+    const question = decision === 'angenommen'
+        ? 'Möchtest du den angebotenen Diensttausch annehmen? Die Teamleitung setzt ihn anschließend im Dienstplan um.'
+        : 'Möchtest du dieses Tauschangebot ablehnen? Die Ablehnung bleibt für beide Beteiligten dokumentiert.';
+    if (!window.confirm(question)) return;
+    button.disabled = true;
+    try {
+        await respondShiftSwap(activeTeamId, offer.id, decision);
+        await loadShiftSwaps(activeTeamId);
+    } catch (error) {
+        window.alert(error.message);
+        button.disabled = false;
+    }
+}
+
+/** Übernimmt einen von beiden Mitarbeitern angenommenen Tausch nach erneuter Konfliktprüfung. */
+async function handleShiftSwapApply(event) {
+    const button = event.target.closest('[data-swap-apply-id]');
+    if (!button || !activeTeamId || !canManageShifts) return;
+    const offer = teamSwapOffers.find((item) => String(item.id) === button.dataset.swapApplyId);
+    if (!offer) return;
+    if (!window.confirm(`Den angenommenen Tausch zwischen ${offer.senderName} und ${offer.recipientName} jetzt in den Dienstplan übernehmen?`)) return;
+    button.disabled = true;
+    try {
+        await applyShiftSwap(activeTeamId, offer.id);
+        state.shifts = await fetchTeamShifts(activeTeamId, getCurrentMonthKey());
+        await loadMonthPlanStatus();
+        await loadFreeRequests(activeTeamId);
+        renderApp();
+    } catch (error) {
+        window.alert(error.message);
+        button.disabled = false;
+    }
+}
+
+/** Zeigt dem Mitarbeiter alle abgelehnten Anträge mit dem Zeitpunkt der Entscheidung. */
+function renderRejectedFreeRequestHistory() {
+    const section = document.querySelector('#rejected-free-requests-panel');
+    const body = document.querySelector('#rejected-free-requests-body');
+    if (!section || !body) return;
+    section.hidden = canManageShifts || rejectedFreeRequests.length === 0;
+    if (canManageShifts) return;
+
+    body.innerHTML = rejectedFreeRequests.map((request) => {
+        const [year, month, day] = request.date.split('-').map(Number);
+        const dateLabel = new Intl.DateTimeFormat('de-DE', {
+            weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric'
+        }).format(new Date(year, month - 1, day));
+        const decidedAt = new Date(request.decidedAt.replace(' ', 'T'));
+        const decisionLabel = Number.isNaN(decidedAt.getTime())
+            ? escapeHtml(request.decidedAt)
+            : new Intl.DateTimeFormat('de-DE', {
+                dateStyle: 'short', timeStyle: 'short'
+            }).format(decidedAt);
+        return `<tr><td>${escapeHtml(dateLabel)}</td>
+            <td>${escapeHtml(request.start)}–${escapeHtml(request.end)}</td>
+            <td>${escapeHtml(request.typeCode || request.typeName || 'Dienst')}</td>
+            <td><strong class="free-request-rejected">Abgelehnt</strong></td>
+            <td>${decisionLabel}</td></tr>`;
+    }).join('');
+}
+
+/** Zeigt offene Frei-Anträge aller Monate mit direkten Entscheidungsaktionen an. */
+function renderFreeRequestList() {
+    const section = document.querySelector('#free-requests-panel');
+    const body = document.querySelector('#free-requests-body');
+    if (!section || !body) return;
+    section.hidden = !canManageShifts;
+    if (!canManageShifts) return;
+    body.innerHTML = openFreeRequests.length ? openFreeRequests.map((request) => {
+        const [year, month, day] = request.date.split('-').map(Number);
+        const monthLabel = new Intl.DateTimeFormat('de-DE', { month: 'long', year: 'numeric' })
+            .format(new Date(year, month - 1, 1));
+        const dateLabel = new Intl.DateTimeFormat('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' })
+            .format(new Date(year, month - 1, day));
+        return `<tr><td>${escapeHtml(request.employeeName)}</td><td>${escapeHtml(monthLabel)}</td>
+            <td>${escapeHtml(dateLabel)}</td><td>${escapeHtml(request.start)}–${escapeHtml(request.end)}</td>
+            <td>${escapeHtml(request.typeCode || request.typeName || 'Dienst')}</td><td>Offen</td>
+            <td class="request-actions">
+                <button class="button primary small" type="button" data-free-request-action="genehmigt" data-request-id="${escapeHtml(request.id)}">Genehmigen</button>
+                <button class="button secondary small" type="button" data-free-request-action="abgelehnt" data-request-id="${escapeHtml(request.id)}">Ablehnen</button>
+            </td></tr>`;
+    }).join('') : '<tr><td colspan="7">Derzeit liegen keine offenen Frei-Anträge vor.</td></tr>';
+}
+
+/** Verarbeitet Genehmigung oder Ablehnung und aktualisiert bei Genehmigung den betroffenen Monat. */
+async function handleFreeRequestDecision(event) {
+    const button = event.target.closest('[data-free-request-action]');
+    if (!button || !activeTeamId || !canManageShifts) return;
+
+    const requestId = button.dataset.requestId;
+    const decision = button.dataset.freeRequestAction;
+    const request = openFreeRequests.find((item) => String(item.id) === String(requestId));
+    if (!request || !['genehmigt', 'abgelehnt'].includes(decision)) return;
+
+    const verb = decision === 'genehmigt' ? 'genehmigen' : 'ablehnen';
+    const prompt = decision === 'genehmigt'
+        ? `Den Frei-Antrag von ${request.employeeName} für den ${request.date} (${request.start}–${request.end}) genehmigen? Der Dienst wird gelöscht und der Monat auf „Bearbeitung“ gesetzt.`
+        : `Den Frei-Antrag von ${request.employeeName} für den ${request.date} (${request.start}–${request.end}) ablehnen? Der Dienst bleibt im Dienstplan.`;
+    if (!window.confirm(prompt)) return;
+
+    button.disabled = true;
+    const message = document.querySelector('#free-requests-message');
+    if (message) {
+        message.textContent = `Antrag wird ${verb} …`;
+        message.classList.remove('error');
+    }
+
+    try {
+        const result = await decideFreeRequest(activeTeamId, requestId, decision);
+
+        // Nach einer Genehmigung wird direkt der betroffene Monat angezeigt.
+        if (decision === 'genehmigt') {
+            currentMonth = new Date(`${result.month}-01T00:00:00`);
+            state.shifts = await fetchTeamShifts(activeTeamId, getCurrentMonthKey());
+            await loadMonthPlanStatus();
+            renderApp();
+        }
+
+        await loadFreeRequests(activeTeamId);
+        if (message) {
+            message.textContent = decision === 'genehmigt'
+                ? `Antrag genehmigt. Der Dienst wurde entfernt; ${result.month} steht jetzt auf „Bearbeitung“.`
+                : 'Antrag abgelehnt. Der Dienst bleibt unverändert im Dienstplan.';
+        }
+    } catch (error) {
+        if (message) {
+            message.textContent = error.message;
+            message.classList.add('error');
+        }
+        button.disabled = false;
+    }
+}
+
+/**
+ * Löscht einen Dienst nach serverseitiger Berechtigungsprüfung aus der Datenbank.
+ * @param {MouseEvent} event Klickereignis aus einem Kalendereintrag.
+ * @returns {Promise<void>} Wird nach der Rückmeldung und Aktualisierung abgeschlossen.
+ */
+async function handleDeleteShift(event) {
+    const button = event.target.closest('[data-delete-id]');
+    if (!button || !activeTeamId) return;
+    button.disabled = true;
+    try {
+        await deleteTeamShift(activeTeamId, button.dataset.deleteId);
+        state.shifts = state.shifts.filter((shift) => String(shift.id) !== button.dataset.deleteId);
+        await loadMonthPlanStatus();
+        renderApp();
+        showFormMessage('Der Dienst wurde aus dem gemeinsamen Dienstplan gelöscht.');
+    } catch (error) {
+        showFormMessage(error.message, true);
+        button.disabled = false;
+    }
+}
+
+/**
+ * Wechselt den angezeigten Monat um die angegebene Anzahl Monate.
+ * @param {number} offset Monatsverschiebung, beispielsweise -1 oder +1.
+ * @returns {void}
+ */
+async function changeMonth(offset) {
+    currentMonth = new Date(currentMonth.getFullYear(), currentMonth.getMonth() + offset, 1);
+    try {
+        if (activeTeamId) {
+            state.shifts = await fetchTeamShifts(activeTeamId, getCurrentMonthKey());
+            await loadMonthPlanStatus();
+        }
+        renderApp();
+    } catch (error) {
+        showFormMessage(error.message, true);
+    }
+}
+
+/**
+ * Setzt den lokalen Browser-Datensatz auf die erfundenen Beispieldienste zurück.
+ * @returns {void}
+ */
+function resetDemoData() {
+    state = createInitialState();
+    saveState();
+    renderApp();
+    showFormMessage('Die ursprünglichen Demodaten wurden wiederhergestellt.');
+}
+
+/**
+ * Zeigt den vorherigen Monat an.
+ * @returns {void}
+ */
+function showPreviousMonth() {
+    changeMonth(-1);
+}
+
+/**
+ * Zeigt den nächsten Monat an.
+ * @returns {void}
+ */
+function showNextMonth() {
+    changeMonth(1);
+}
+
+/**
+ * Rendert die Mitgliederliste des angemeldeten Teams.
+ * @param {Array<object>} members Vom Backend gelieferte Mitglieder.
+ * @returns {void}
+ */
+function renderShiftEmployeeOptions() {
+    const select = document.querySelector('#shift-employee');
+    if (!select) return;
+    const previousValue = select.value;
+    select.innerHTML = '<option value="">Mitarbeiter auswählen</option>' + teamMembers.map((member) =>
+        `<option value="${escapeHtml(member.id)}">${escapeHtml(member.display_name)}</option>`
+    ).join('');
+    if (teamMembers.some((member) => String(member.id) === previousValue)) {
+        select.value = previousValue;
+    }
+    const hoursSelect = document.querySelector('#hours-employee');
+    if (hoursSelect) {
+        const previousHoursValue = hoursSelect.value;
+        hoursSelect.innerHTML = '<option value="">Mitarbeiter auswählen</option>' + teamMembers.map((member) =>
+            `<option value="${escapeHtml(member.id)}">${escapeHtml(member.display_name)}</option>`
+        ).join('');
+        if (teamMembers.some((member) => String(member.id) === previousHoursValue)) hoursSelect.value = previousHoursValue;
+    }
+}
+
+/**
+ * Rendert die Mitgliederliste des angemeldeten Teams.
+ * @param {Array<object>} members Vom Backend gelieferte Mitglieder.
+ * @returns {void}
+ */
+function renderTeamMembers(members) {
+    document.querySelector('#team-members-body').innerHTML = members.map((member) => {
+        const roles = member.roles.map((role) => role === 'team_lead' ? 'Teamleitung' : 'Mitarbeiter').join(', ');
+        const activeAction = member.is_active ? 'deactivate' : 'activate';
+        const activeLabel = member.is_active ? 'Deaktivieren' : 'Aktivieren';
+        return `<tr>
+            <td>${escapeHtml(member.display_name)}</td>
+            <td>${escapeHtml(member.email)}</td>
+            <td>${escapeHtml(roles)}</td>
+            <td>${member.is_active ? 'Aktiv' : 'Deaktiviert'}</td>
+            <td class="member-actions">
+                <select data-member-color="${member.id}" aria-label="Kalenderfarbe für ${escapeHtml(member.display_name)}">
+                    ${CALENDAR_COLORS.map((color) => `<option value="${color.value}" ${color.value === String(member.calendar_color || '#3971B9').toUpperCase() ? 'selected' : ''}>${color.label}</option>`).join('')}
+                </select>
+                <button class="button secondary small" type="button" data-member-action="${activeAction}" data-member-id="${member.id}">${activeLabel}</button>
+                <button class="button secondary small" type="button" data-member-action="reset_password" data-member-id="${member.id}">Passwort</button>
+                <button class="button danger small" type="button" data-member-action="delete" data-member-id="${member.id}">Löschen</button>
+            </td>
+        </tr>`;
+    }).join('');
+}
+
+
+/**
+ * Verarbeitet Aktivieren, Deaktivieren, Passwort-Reset und endgültiges Löschen.
+ * Kritische Aktionen werden vor dem API-Aufruf ausdrücklich bestätigt.
+ */
+async function handleTeamMemberAdminClick(event) {
+    const button = event.target.closest('[data-member-action]');
+    if (!button || !activeTeamId) return;
+    const memberId = Number(button.dataset.memberId);
+    const action = button.dataset.memberAction;
+    let extra = {};
+
+    if (action === 'delete') {
+        if (!window.confirm('Dieses Konto und alle zugeordneten Dienste werden endgültig gelöscht. Audit-Einträge bleiben erhalten. Fortfahren?')) return;
+    } else if (action === 'deactivate') {
+        if (!window.confirm('Die Anmeldung dieses Mitarbeiters wird gesperrt. Bestehende Dienste bleiben erhalten. Fortfahren?')) return;
+    } else if (action === 'reset_password') {
+        const temporaryPassword = window.prompt('Temporäres Passwort (mindestens 14 Zeichen). Der Mitarbeiter muss es beim nächsten Login ändern:');
+        if (temporaryPassword === null) return;
+        if (temporaryPassword.length < 14 || temporaryPassword.length > 1024) {
+            document.querySelector('#team-member-message').textContent = 'Das temporäre Passwort muss mindestens 14 Zeichen lang sein.';
+            document.querySelector('#team-member-message').classList.add('error');
+            return;
+        }
+        extra = { temporary_password: temporaryPassword };
+    }
+
+    button.disabled = true;
+    try {
+        await manageTeamMember(activeTeamId, memberId, action, extra);
+        document.querySelector('#team-member-message').textContent =
+            action === 'delete' ? 'Mitarbeiterkonto und zugehörige Dienste wurden gelöscht. Audit-Einträge bleiben erhalten.'
+                : action === 'reset_password' ? 'Passwort wurde zurückgesetzt. Beim nächsten Login muss ein neues Passwort festgelegt werden.'
+                    : action === 'deactivate' ? 'Mitarbeiter wurde deaktiviert.' : 'Mitarbeiter wurde aktiviert.';
+        document.querySelector('#team-member-message').classList.remove('error');
+        await loadTeamMembers(activeTeamId);
+    } catch (error) {
+        const message = document.querySelector('#team-member-message');
+        message.textContent = error.message;
+        message.classList.add('error');
+        button.disabled = false;
+    }
+}
+
+/** Speichert eine geänderte Kalenderfarbe zentral für das Team. */
+async function handleMemberColorChange(event) {
+    const input = event.target.closest('[data-member-color]');
+    if (!input || !activeTeamId) return;
+    input.disabled = true;
+    try {
+        await manageTeamMember(activeTeamId, Number(input.dataset.memberColor), 'set_color', { color: input.value });
+        // Lokale Teamliste und bereits geladene Dienste sofort auf die neue Farbe umstellen.
+        teamMembers = teamMembers.map((member) => String(member.id) === input.dataset.memberColor
+            ? { ...member, calendar_color: input.value }
+            : member);
+        state.shifts = state.shifts.map((shift) => String(shift.employeeId) === input.dataset.memberColor
+            ? { ...shift, employeeColor: input.value }
+            : shift);
+        renderShiftCalendar();
+        document.querySelector('#team-member-message').textContent = 'Kalenderfarbe wurde gespeichert.';
+        document.querySelector('#team-member-message').classList.remove('error');
+    } catch (error) {
+        const message = document.querySelector('#team-member-message');
+        message.textContent = error.message;
+        message.classList.add('error');
+    } finally {
+        input.disabled = false;
+    }
+}
+
+
+/**
+ * Lädt die Teammitglieder vom Backend und zeigt Fehler in der Verwaltungsansicht.
+ * @param {number} teamId ID des Teams.
+ * @returns {Promise<void>} Wird nach dem Rendern der Mitgliederliste abgeschlossen.
+ */
+async function loadTeamMembers(teamId) {
+    const message = document.querySelector('#team-member-message');
+    try {
+        const members = await fetchTeamMembers(teamId);
+        teamMembers = members.filter((member) => member.is_active);
+        renderShiftEmployeeOptions();
+        renderTeamMembers(members);
+        message.textContent = `${members.length} Teammitglied(er) geladen.`;
+        message.classList.remove('error');
+    } catch (error) {
+        message.textContent = error.message;
+        message.classList.add('error');
+    }
+}
+
+/**
+ * Legt über das Teamleiterformular ein neues Benutzerkonto an.
+ * @param {SubmitEvent} event Absendeereignis des Formulars.
+ * @param {number} teamId ID des Teams, in dem das Konto angelegt wird.
+ * @returns {Promise<void>} Wird nach Rückmeldung und Aktualisierung der Liste abgeschlossen.
+ */
+async function handleTeamMemberSubmit(event, teamId) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const data = new FormData(form);
+    const submitButton = form.querySelector('button[type="submit"]');
+    submitButton.disabled = true;
+    try {
+        await createTeamMember(teamId, {
+            display_name: String(data.get('display_name')).trim(),
+            email: String(data.get('email')).trim(),
+            initial_password: String(data.get('initial_password')),
+            also_team_lead: data.get('also_team_lead') === 'on'
+        });
+        form.reset();
+        document.querySelector('#team-member-message').textContent =
+            'Konto angelegt. Das Initialpasswort muss dem Mitarbeiter über einen getrennten sicheren Kanal mitgeteilt werden.';
+        document.querySelector('#team-member-message').classList.remove('error');
+        await loadTeamMembers(teamId);
+    } catch (error) {
+        const message = document.querySelector('#team-member-message');
+        message.textContent = error.message;
+        message.classList.add('error');
+    } finally {
+        submitButton.disabled = false;
+    }
+}
+
+/**
+ * Erzeugt nach ausdrücklicher Bestätigung die Jahresrotation 2027 und lädt Januar.
+ * Die serverseitige API prüft, ob im Zieljahr bereits Dienste existieren.
+ * @returns {Promise<void>}
+ */
+async function handleGenerateRotation2027() {
+    if (!activeTeamId) return;
+    const confirmed = window.confirm(
+        'Den vollständigen Rotationsplan vom 01.01.2027 bis 31.12.2027 erzeugen? ' +
+        'Die sechs Mitarbeiter TeamA, TeamB, TeamC, TeamD, TeamF und teamG werden fest zugeordnet. ' +
+        'Die Teamleitung bleibt außerhalb der Rotation. Die erste Woche ist bis Sonntag, 03.01., verkürzt; ab 04.01. gilt Montag bis Sonntag. Bereits vorhandene Dienste in 2027 verhindern die Erzeugung.'
+    );
+    if (!confirmed) return;
+
+    const button = document.querySelector('#generate-rotation-2027');
+    const message = document.querySelector('#rotation-message');
+    button.disabled = true;
+    message.textContent = 'Rotationsplan wird erzeugt …';
+    message.classList.remove('error');
+    try {
+        const result = await generateTeamRotation2027(activeTeamId);
+        currentMonth = new Date(2027, 0, 1);
+        state.shifts = await fetchTeamShifts(activeTeamId, getCurrentMonthKey());
+        await loadMonthPlanStatus();
+        renderApp();
+        message.textContent =
+            `Rotation gespeichert: ${result.created} Dienste für 2027. Januar 2027 wird jetzt im Kalender angezeigt. ` +
+            'Die erste Rotationswoche ist vom 01. bis 03.01.2027 verkürzt. Ab Montag, 04.01.2027, laufen die Rotationswochen vollständig von Montag bis Sonntag.';
+    } catch (error) {
+        message.textContent = error.message;
+        message.classList.add('error');
+    } finally {
+        button.disabled = false;
+    }
+}
+
+/**
+ * Druckt genau den ausgewählten Monatskalender ohne Navigation und übrige Dashboard-Bereiche.
+ * Der Browser bietet anschließend auch das Speichern als PDF an.
+ * @param {MouseEvent} event Klick auf die Druckschaltfläche.
+ * @returns {void}
+ */
+function handleCalendarPrint(event) {
+    const button = event.currentTarget;
+    const targetId = button.dataset.printCalendar;
+    const target = targetId ? document.getElementById(targetId) : null;
+    if (!target || !target.closest('section')) return;
+
+    const cleanup = () => {
+        document.body.classList.remove('printing-calendar');
+        delete document.body.dataset.printTarget;
+        delete document.body.dataset.printTitle;
+    };
+
+    // Der Monatsname wird als Drucküberschrift oberhalb des Kalenders ausgegeben.
+    document.body.dataset.printTarget = targetId;
+    document.body.dataset.printTitle = document.querySelector('#month-heading')?.textContent?.trim() || 'Dienstplan';
+    document.body.classList.add('printing-calendar');
+    window.addEventListener('afterprint', cleanup, { once: true });
+    window.print();
+}
+
+/**
+ * Registriert alle Ereignisbehandler und rendert den initialen Zustand.
+ * @param {object} user Angemeldeter Benutzer mit seinen Teamrollen.
+ * @returns {void}
+ */
+async function initializeApplication(user) {
+    const icalExportButton = document.querySelector('#ical-export-button');
+    if (icalExportButton) icalExportButton.addEventListener('click', exportCurrentMonthIcal);
+    document.querySelectorAll('[data-print-calendar]').forEach((button) => {
+        button.addEventListener('click', handleCalendarPrint);
+    });
+    document.querySelector('#shift-form').addEventListener('submit', handleShiftSubmit);
+    document.querySelector('#shift-type').addEventListener('change', applySelectedShiftType);
+    document.querySelector('#shift-type-form').addEventListener('submit', handleShiftTypeSubmit);
+    document.querySelector('#monthly-hours-form').addEventListener('submit', handleMonthlyHoursSubmit);
+    document.querySelector('#hours-effective-month').value = getCurrentMonthKey();
+    document.querySelector('#shift-types-body').addEventListener('click', handleShiftTypeAdminClick);
+    renderShiftTypeOptions();
+    renderShiftTypeAdmin();
+    document.querySelector('#shift-calendar').addEventListener('click', (event) => {
+        if (handleFreeRequestOpen(event)) return;
+        if (handleShiftSwapOpen(event)) return;
+        handleDeleteShift(event);
+    });
+    const swapForm = document.querySelector('#shift-swap-form');
+    if (swapForm) swapForm.addEventListener('submit', handleShiftSwapSubmit);
+    const swapRecipientMonth = document.querySelector('#swap-recipient-month');
+    if (swapRecipientMonth) swapRecipientMonth.addEventListener('change', handleSwapRecipientMonthChange);
+    const swapClose = document.querySelector('#shift-swap-close');
+    if (swapClose) swapClose.addEventListener('click', () => {
+        document.querySelector('#shift-swap-dialog').close();
+        swapForm.reset();
+        document.querySelector('#shift-swap-submit').hidden = false;
+        swapClose.textContent = 'Abbrechen';
+    });
+    const employeeSwapsBody = document.querySelector('#employee-shift-swaps-body');
+    if (employeeSwapsBody) employeeSwapsBody.addEventListener('click', handleShiftSwapResponse);
+    const teamSwapsBody = document.querySelector('#team-shift-swaps-body');
+    if (teamSwapsBody) teamSwapsBody.addEventListener('click', handleShiftSwapApply);
+    // Entscheidungsaktionen der Teamleitung werden delegiert, damit Tabellenzeilen neu gerendert werden können.
+    const freeRequestsBody = document.querySelector('#free-requests-body');
+    if (freeRequestsBody) {
+        freeRequestsBody.addEventListener('click', handleFreeRequestDecision);
+    }
+    // Die Verwaltungsseite kann ohne Mitarbeiter-Antragsdialog geladen werden.
+    // Eventhandler daher nur registrieren, wenn die jeweilige Dialogkomponente vorhanden ist.
+    const freeRequestForm = document.querySelector('#free-request-form');
+    const freeRequestClose = document.querySelector('#free-request-close');
+    if (freeRequestForm && freeRequestClose) {
+        freeRequestForm.addEventListener('submit', handleFreeRequestSubmit);
+        freeRequestClose.addEventListener('click', () => {
+            const dialog = document.querySelector('#free-request-dialog');
+            dialog.close();
+            freeRequestForm.reset();
+            document.querySelector('#free-request-submit').hidden = false;
+            freeRequestClose.textContent = 'Abbrechen';
+        });
+    }
+    document.querySelector('#previous-month').addEventListener('click', showPreviousMonth);
+    document.querySelector('#next-month').addEventListener('click', showNextMonth);
+    document.querySelector('#generate-rotation-2027').addEventListener('click', handleGenerateRotation2027);
+    document.querySelector('#plan-status-save').addEventListener('click', handleMonthPlanStatusSave);
+
+    document.querySelector('#shift-date').value = toDateKey(new Date());
+
+    // Teamleitungen können zwischen ihrer Verwaltungsansicht und der normalen Mitarbeiteransicht wechseln.
+    isOwnScheduleView = new URLSearchParams(window.location.search).get('view') === 'own';
+    document.body.classList.toggle('employee-view', isOwnScheduleView);
+
+    // Für die erste Ausbaustufe wird das erste Team des Kontos als aktiver Dienstplan verwendet.
+    // Teamleitungen dürfen Dienste pflegen; alle Teammitglieder können den Plan lesen.
+    currentUserId = user?.id !== undefined && user?.id !== null ? String(user.id) : null;
+    const leadTeam = user?.teams?.find((team) => team.roles.includes('team_lead'));
+    const activeTeam = leadTeam ?? user?.teams?.[0] ?? null;
+    activeTeamId = activeTeam ? Number(activeTeam.id) : null;
+    canManageShifts = Boolean(leadTeam);
+    canRequestShiftSwap = Boolean(activeTeam?.roles?.includes('employee'));
+    // Der Verwaltungslink ist ausschließlich für Teamleitungen sichtbar.
+    const managementLink = document.querySelector('#management-link');
+    if (managementLink) managementLink.hidden = !leadTeam || isOwnScheduleView;
+    const ownScheduleLink = document.querySelector('#own-schedule-link');
+    if (ownScheduleLink) ownScheduleLink.hidden = !leadTeam || isOwnScheduleView;
+    const teamLeadViewLink = document.querySelector('#team-lead-view-link');
+    if (teamLeadViewLink) teamLeadViewLink.hidden = !leadTeam || !isOwnScheduleView;
+    // Auf der Verwaltungsseite führt der Rückweg immer zur Dienstplanübersicht.
+    const dashboardLink = document.querySelector('#dashboard-link');
+    if (dashboardLink) dashboardLink.hidden = false;
+    // Der direkte Aufruf der Verwaltungsseite durch Mitarbeiter zeigt keinen Verwaltungsinhalt.
+    const adminAccessDenied = document.querySelector('#admin-access-denied');
+    if (adminAccessDenied && !leadTeam) adminAccessDenied.hidden = false;
+    document.querySelector('#shift-entry-panel').hidden = !leadTeam || isOwnScheduleView;
+    document.querySelector('#calendar-description').textContent = isOwnScheduleView
+        ? 'Dein persönlicher Dienstplan. Eigene Dienste sind rot hervorgehoben; die übrigen Dienste werden neutral angezeigt.'
+        : 'Monatsübersicht des gemeinsamen Team-Dienstplans. Eigene Dienste sind rot hervorgehoben.';
+
+    // Mitarbeiter erhalten eine bewusst reduzierte, reine Dienstplanansicht.
+    // Kennzahlen, Besetzungsanalyse und interne Stunden-/Verwaltungsbereiche
+    // bleiben Teamleitungen vorbehalten.
+    if (!leadTeam || isOwnScheduleView) {
+        document.querySelector('#summary-grid').hidden = true;
+        document.querySelector('#management-heading-note').hidden = true;
+        document.querySelector('#coverage-panel').hidden = true;
+        document.querySelector('#employee-hours-panel').hidden = true;
+        document.querySelector('#calendar-description').textContent =
+            'Gemeinsamer Team-Dienstplan. Deine eigenen Dienste sind rot hervorgehoben.';
+    }
+
+    if (leadTeam) {
+        document.querySelector('#plan-status-admin').hidden = isOwnScheduleView;
+        document.querySelector('#team-admin-panel').hidden = isOwnScheduleView;
+        document.querySelector('#shift-type-admin-panel').hidden = isOwnScheduleView;
+        document.querySelector('#employee-hours-admin-panel').hidden = isOwnScheduleView;
+        document.querySelector('#rotation-admin-panel').hidden = isOwnScheduleView;
+        document.querySelector('#team-members-body').addEventListener('click', handleTeamMemberAdminClick);
+        document.querySelector('#team-members-body').addEventListener('change', handleMemberColorChange);
+        document.querySelector('#team-member-form').addEventListener('submit', (event) => {
+            handleTeamMemberSubmit(event, leadTeam.id);
+        });
+        await loadTeamMembers(leadTeam.id);
+    }
+
+    if (!activeTeamId) {
+        showFormMessage('Für dieses Benutzerkonto ist kein aktives Team hinterlegt.', true);
+        return;
+    }
+
+    // Lokale Browser-Demodienste werden nicht mehr automatisch importiert.
+    // Die zentrale MySQL-Datenbank ist die einzige Quelle für den Dienstplan.
+
+    try {
+        state.shifts = await fetchTeamShifts(activeTeamId, getCurrentMonthKey());
+        await loadMonthPlanStatus();
+        await loadFreeRequests(activeTeamId);
+        renderApp();
+    } catch (error) {
+        showFormMessage(error.message, true);
+    }
+}
+
+// Neue Tauschangebote und angenommene Umsetzungen werden während einer geöffneten Sitzung
+// regelmäßig nachgeladen, damit Hinweise auch ohne Seitenwechsel erscheinen.
+window.setInterval(() => {
+    if (activeTeamId) {
+        loadShiftSwaps(activeTeamId).catch((error) => {
+            console.warn('Tauschangebote konnten nicht aktualisiert werden.', error);
+        });
+    }
+}, 30000);
+
+initializeAuth(initializeApplication);

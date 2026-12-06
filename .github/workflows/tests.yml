@@ -1,0 +1,31 @@
+name: Tests
+
+on:
+  push:
+    branches:
+      - working-model
+      - working-model-manitu
+  pull_request:
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Repository auschecken
+        uses: actions/checkout@v4
+      - name: Node.js einrichten
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: JavaScript-Syntax aller Module prüfen
+        run: find public/assets/js tests -name '*.js' -print0 | xargs -0 -n1 node --check
+      - name: JavaScript-Tests ausführen
+        run: npm test
+      - name: PHP einrichten
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+      - name: PHP-Syntax aller Anwendungsdateien prüfen
+        run: |
+          find src public bin -name '*.php' -print0 | xargs -0 -n1 php -l
+          php -l config.local.example.php
