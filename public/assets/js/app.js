@@ -4,6 +4,16 @@ import { calculateDayCoverage, calculateShiftDuration, compareShifts, isValidDat
 const STORAGE_KEY = 'dienstplanung-prototyp-v1';
 const SHIFT_TYPES_KEY = 'dienstplanung-schichtarten-v1';
 const HOURS_HISTORY_KEY = 'dienstplanung-sollstunden-historie-v1';
+const CALENDAR_COLORS = [
+    { value: '#3971B9', label: 'Blau' },
+    { value: '#26856B', label: 'Grün' },
+    { value: '#9A6B18', label: 'Ocker' },
+    { value: '#8055A3', label: 'Violett' },
+    { value: '#B65C32', label: 'Terrakotta' },
+    { value: '#547A34', label: 'Oliv' },
+    { value: '#A04468', label: 'Bordeaux' },
+    { value: '#4D697D', label: 'Schiefer' }
+];
 const DEFAULT_SHIFT_TYPES = [
     { code: 'FD', name: 'Frühdienst', start: '06:00', end: '14:00' },
     { code: 'SD', name: 'Spätdienst', start: '14:00', end: '22:00' },
@@ -398,24 +408,16 @@ function renderCalendarShift(shift, date) {
     const isOwnShift = currentUserId !== null && String(shift.employeeId) === String(currentUserId);
     const employeeName = getEmployeeName(shift.employeeId, shift);
     // Teamleitungen sehen die Mitarbeiterfarben; Beschäftigte sehen fremde Dienste neutral grau.
+    // Die Zuordnung erfolgt ausschließlich über CSS-Klassen, da die Content-Security-Policy
+    // Inline-Style-Attribute absichtlich blockiert.
     const assignedMember = teamMembers.find((member) => String(member.id) === String(shift.employeeId));
     const rawEmployeeColor = assignedMember?.calendar_color || shift.employeeColor || '#3971B9';
-    // Nur einen gültigen sechsstelligen Farbwert als CSS-Wert übernehmen.
-    const employeeColor = /^#[0-9A-Fa-f]{6}$/.test(rawEmployeeColor) ? rawEmployeeColor : '#3971B9';
-    const colorChannels = [
-        Number.parseInt(employeeColor.slice(1, 3), 16),
-        Number.parseInt(employeeColor.slice(3, 5), 16),
-        Number.parseInt(employeeColor.slice(5, 7), 16)
-    ];
-    const employeeColorRgb = colorChannels.join(', ');
+    const colorIndex = CALENDAR_COLORS.findIndex((color) => color.value === rawEmployeeColor.toUpperCase());
+    const colorClass = ` calendar-shift-color-${colorIndex >= 0 ? colorIndex + 1 : 1}`;
     const shiftClass = isOwnShift
         ? ' calendar-shift-own'
-        : (canManageShifts ? ' calendar-shift-colored' : ' calendar-shift-neutral');
-    // Inline-Farben haben Vorrang vor der blauen Standardgestaltung des Kalendereintrags.
-    const colorStyle = canManageShifts && !isOwnShift
-        ? ` style="--employee-color:${employeeColor};border-left-color:${employeeColor};background-color:rgba(${employeeColorRgb},0.12)"`
-        : '';
-    return `<div class="calendar-shift${shiftClass}"${colorStyle}${isOwnShift ? ' aria-label="Dein Dienst"' : ''}>
+        : (canManageShifts ? ` calendar-shift-colored${colorClass}` : ' calendar-shift-neutral');
+    return `<div class="calendar-shift${shiftClass}"${isOwnShift ? ' aria-label="Dein Dienst"' : ''}>
         <div class="calendar-shift-time">${timeLabel(visibleStart)}–${timeLabel(visibleEnd)}${continues ? ' <span class="shift-next-day">Fortsetzung</span>' : ''}</div>
         <div class="calendar-shift-name">${shift.typeCode ? `<strong>${escapeHtml(shift.typeCode)}</strong> · ` : ''}${escapeHtml(employeeName)}${isOwnShift ? ' <strong class="own-shift-label">· Dein Dienst</strong>' : ''}</div>
         ${note}
@@ -970,8 +972,9 @@ function renderTeamMembers(members) {
             <td>${escapeHtml(roles)}</td>
             <td>${member.is_active ? 'Aktiv' : 'Deaktiviert'}</td>
             <td class="member-actions">
-                <input type="color" value="${escapeHtml(member.calendar_color || '#3971B9')}"
-                    data-member-color="${member.id}" aria-label="Kalenderfarbe für ${escapeHtml(member.display_name)}">
+                <select data-member-color="${member.id}" aria-label="Kalenderfarbe für ${escapeHtml(member.display_name)}">
+                    ${CALENDAR_COLORS.map((color) => `<option value="${color.value}" ${color.value === String(member.calendar_color || '#3971B9').toUpperCase() ? 'selected' : ''}>${color.label}</option>`).join('')}
+                </select>
                 <button class="button secondary small" type="button" data-member-action="${activeAction}" data-member-id="${member.id}">${activeLabel}</button>
                 <button class="button secondary small" type="button" data-member-action="reset_password" data-member-id="${member.id}">Passwort</button>
                 <button class="button danger small" type="button" data-member-action="delete" data-member-id="${member.id}">Löschen</button>
