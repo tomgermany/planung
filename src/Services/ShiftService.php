@@ -83,7 +83,19 @@ final class ShiftService
 
         $statement = $this->database->prepare(
             'SELECT s.id, s.date_value, s.employee_id, s.employee_user_id,
-                    u.display_name AS employee_name, tm.calendar_color AS employee_color,
+                    u.display_name AS employee_name,
+                    CASE WHEN tm.calendar_color IS NULL OR UPPER(tm.calendar_color) = '#3971B9'
+                         THEN CASE MOD(u.id, 8)
+                         WHEN 0 THEN '#3971B9'
+                         WHEN 1 THEN '#26856B'
+                         WHEN 2 THEN '#9A6B18'
+                         WHEN 3 THEN '#8055A3'
+                         WHEN 4 THEN '#B65C32'
+                         WHEN 5 THEN '#547A34'
+                         WHEN 6 THEN '#A04468'
+                         ELSE '#4D697D'
+                     END
+                         ELSE tm.calendar_color END AS employee_color,
                     s.start_time, s.end_time, s.type_code, s.type_name, s.note
              FROM shifts s
              LEFT JOIN users u ON u.id = s.employee_user_id
