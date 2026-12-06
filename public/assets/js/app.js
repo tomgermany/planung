@@ -451,7 +451,7 @@ function renderCalendarShift(shift, date) {
         ${freeAction}
         ${swapAction}
         ${canManageShifts ? `<button class="calendar-delete" type="button" data-delete-id="${escapeHtml(shift.id)}" aria-label="Dienst von ${escapeHtml(getEmployeeName(shift.employeeId))} löschen">Löschen</button>` : ''}
-        <span class="calendar-shift-duration">${['ND', 'ND-WE'].includes(shift.typeCode) ? 'Bereitschaft · 0 Sollstunden' : formatHours(duration)}</span>
+        ${!['ND', 'ND-WE'].includes(shift.typeCode) ? `<span class="calendar-shift-duration">${formatHours(duration)}</span>` : ''}
     </div>`;
 }
 
