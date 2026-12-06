@@ -428,9 +428,17 @@ function renderCalendarShift(shift, date) {
             : `${lastRejection ? '<span class="free-request-rejected">Frei abgelehnt</span>' : ''}
                 <button class="free-request-button" type="button" data-free-request-id="${escapeHtml(shift.id)}">${lastRejection ? 'Erneut Antrag Frei' : 'Antrag Frei'}</button>`)
         : '';
+    // Offene Frei-Anträge werden direkt am betroffenen Dienst im Teamleitungskalender markiert.
+    const hasOpenFreeRequest = canManageShifts && openFreeRequests.some(
+        (request) => String(request.shiftId) === String(shift.id)
+    );
+    const requestMarker = hasOpenFreeRequest
+        ? '<span class="calendar-open-request">Antrag</span>'
+        : '';
     return `<div class="calendar-shift${shiftClass}"${isOwnShift ? ' aria-label="Dein Dienst"' : ''}>
         <div class="calendar-shift-time">${timeLabel(visibleStart)}–${timeLabel(visibleEnd)}${continues ? ' <span class="shift-next-day">Fortsetzung</span>' : ''}</div>
         <div class="calendar-shift-name">${shift.typeCode ? `<strong>${escapeHtml(shift.typeCode)}</strong> · ` : ''}${escapeHtml(employeeName)}${isOwnShift ? ' <strong class="own-shift-label">· Dein Dienst</strong>' : ''}</div>
+        ${requestMarker}
         ${note}
         ${freeAction}
         ${canManageShifts ? `<button class="calendar-delete" type="button" data-delete-id="${escapeHtml(shift.id)}" aria-label="Dienst von ${escapeHtml(getEmployeeName(shift.employeeId))} löschen">Löschen</button>` : ''}
@@ -560,6 +568,34 @@ function renderCoverageCalendar() {
             <div class="coverage-day-detail">${detail}</div>
         </div>`;
     });
+}
+/**
+ * Zeigt alle noch unbesetzten Zeiträume des ausgewählten Monats zusätzlich als Liste.
+ * Die Liste verwendet dieselben minutengenauen Lücken wie die Besetzungsprüfung.
+ * @returns {void}
+ */
+function renderOpenServicesOverview() {
+    const section = document.querySelector('#open-services-panel');
+    const body = document.querySelector('#open-services-body');
+    if (!section || !body) return;
+
+    const openPeriods = calculateMonthCoverage().flatMap((day) =>
+        day.gaps.map((gap) => ({ date: day.date, start: gap.start, end: gap.end }))
+    );
+
+    section.hidden = !canManageShifts;
+    if (!canManageShifts) return;
+
+    body.innerHTML = openPeriods.length ? openPeriods.map((period) => {
+        const [year, month, day] = period.date.split('-').map(Number);
+        const dateLabel = new Intl.DateTimeFormat('de-DE', {
+            weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric'
+        }).format(new Date(year, month - 1, day));
+        const minutes = period.end - period.start;
+        return `<tr><td>${escapeHtml(dateLabel)}</td>
+            <td>${formatMinuteTime(period.start)}–${formatMinuteTime(period.end)}</td>
+            <td><strong class="coverage-gap-hours">${formatHours(minutes)}</strong></td></tr>`;
+    }).join('') : '<tr><td colspan="3">Im ausgewählten Monat bestehen keine Besetzungslücken.</td></tr>';
 }
 
 /**
@@ -803,6 +839,7 @@ function renderApp() {
     renderSummary();
     renderShiftCalendar();
     renderCoverageCalendar();
+    renderOpenServicesOverview();
     renderEmployeeHours();
 }
 
