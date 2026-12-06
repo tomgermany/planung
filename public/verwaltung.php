@@ -1,6 +1,77 @@
 <?php
 declare(strict_types=1);
 
+/*
+ * Serverseitige Zugriffskontrolle: Die Verwaltungsseite wird erst ausgegeben,
+ * nachdem Sitzung, Kontostatus und Teamleiterrolle direkt in der Datenbank
+ * geprüft wurden. Die JavaScript-Prüfung bleibt nur eine zusätzliche UI-Schranke.
+ */
+require_once dirname(__DIR__) . '/src/Config/Database.php';
+require_once dirname(__DIR__) . '/src/Security/SessionManager.php';
+
+\App\Security\SessionManager::start();
+
+$sessionUser = $_SESSION['user'] ?? null;
+if (!is_array($sessionUser) || !isset($sessionUser['id'])) {
+    header('Location: /', true, 302);
+    exit;
+}
+
+try {
+    $database = \App\Config\Database::connect();
+    $accountCheck = $database->prepare(
+        'SELECT is_active, must_change_password FROM users WHERE id = :user_id LIMIT 1'
+    );
+    $accountCheck->execute(['user_id' => (int) $sessionUser['id']]);
+    $account = $accountCheck->fetch();
+
+    if (!is_array($account) || (int) $account['is_active'] !== 1) {
+        \App\Security\SessionManager::destroy();
+        header('Location: /', true, 302);
+        exit;
+    }
+
+    // Konten mit erzwungenem Passwortwechsel müssen zuerst die Kontoeinrichtung abschließen.
+    if ((int) $account['must_change_password'] === 1) {
+        header('Location: /', true, 302);
+        exit;
+    }
+
+    $teamLeadCheck = $database->prepare(
+        'SELECT 1
+         FROM user_roles ur
+         INNER JOIN team_memberships tm
+             ON tm.user_id = ur.user_id AND tm.team_id = ur.team_id
+         WHERE ur.user_id = :user_id
+           AND ur.role_key = \'team_lead\'
+           AND tm.is_active = 1
+         LIMIT 1'
+    );
+    $teamLeadCheck->execute(['user_id' => (int) $sessionUser['id']]);
+
+    if ($teamLeadCheck->fetchColumn() === false) {
+        http_response_code(403);
+        header('Content-Type: text/html; charset=utf-8');
+        header('Cache-Control: no-store, private');
+        header('X-Content-Type-Options: nosniff');
+        header('X-Frame-Options: DENY');
+        echo '<!doctype html><html lang="de"><meta charset="utf-8"><title>403 – Kein Zugriff</title>'
+            . '<body><main><h1>403 – Kein Zugriff</h1>'
+            . '<p>Diese Seite ist ausschließlich für aktive Teamleitungen zugänglich.</p>'
+            . '<p><a href="/">Zur Dienstplanübersicht</a></p></main></body></html>';
+        exit;
+    }
+} catch (\Throwable $exception) {
+    // Bei Datenbank- oder Konfigurationsfehlern gilt: kein Zugriff (fail closed).
+    error_log('Zugriff auf Verwaltungsseite konnte nicht geprüft werden: ' . $exception->getMessage());
+    http_response_code(503);
+    header('Content-Type: text/plain; charset=utf-8');
+    header('Cache-Control: no-store, private');
+    echo 'Die Verwaltungsseite ist derzeit nicht verfügbar. Bitte später erneut versuchen.';
+    exit;
+}
+
+
 /**
  * Gibt die HTML-Einstiegsseite des Prototyps mit restriktiven Basis-Headern aus.
  *
