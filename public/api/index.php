@@ -339,6 +339,36 @@ function handleApiRequest(): never
         JsonResponse::send(['success'=>true,'request'=>$request],201);
     }
 
+    // Nur Teamleitungen dürfen Frei-Anträge genehmigen oder ablehnen.
+    if ($method === 'POST' && $path === '/api/v1/team/free-requests/decision') {
+        $user = requireAuthenticatedUser();
+        $input = readJsonBody();
+        $teamId = isset($input['team_id']) && is_numeric($input['team_id']) ? (int) $input['team_id'] : 0;
+        $requestId = isset($input['request_id']) && is_numeric($input['request_id']) ? (int) $input['request_id'] : 0;
+        $decision = is_string($input['decision'] ?? null) ? $input['decision'] : '';
+        if ($teamId < 1 || $requestId < 1) {
+            JsonResponse::error('INVALID_REQUEST', 'Team- oder Antrags-ID ist ungültig.', 400);
+        }
+
+        $database = Database::connect();
+        if (!(new TeamService($database))->hasRole((int) $user['id'], $teamId, 'team_lead')) {
+            JsonResponse::error('FORBIDDEN', 'Nur die Teamleitung darf Frei-Anträge entscheiden.', 403);
+        }
+
+        try {
+            $result = (new FreeRequestService($database))->decide(
+                $teamId,
+                (int) $user['id'],
+                $requestId,
+                $decision
+            );
+        } catch (RuntimeException $exception) {
+            JsonResponse::error('FREE_REQUEST_DECISION_FAILED', $exception->getMessage(), 422);
+        }
+
+        JsonResponse::send(['success' => true, 'decision' => $result]);
+    }
+
     // Monatsstatus: Teammitglieder dürfen ihn lesen, ändern darf ihn nur die Teamleitung.
     if ($method === 'GET' && $path === '/api/v1/team/plan-status') {
         $user = requireAuthenticatedUser();
