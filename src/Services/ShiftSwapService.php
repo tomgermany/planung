@@ -65,6 +65,14 @@ final class ShiftSwapService
             ]);
             if ($duplicate->fetchColumn()!==false) throw new RuntimeException('Für einen der beiden Dienste besteht bereits ein offenes Tausch-Angebot.');
 
+            // Ein Dienst mit offenem Frei-Antrag darf nicht gleichzeitig zum Tausch angeboten werden.
+            $freeCheck=$this->database->prepare(
+                "SELECT id FROM free_requests WHERE team_id=:team_id AND status='offen'
+                 AND shift_id IN (:first_id,:second_id) LIMIT 1"
+            );
+            $freeCheck->execute(['team_id'=>$teamId,'first_id'=>$offeredShiftId,'second_id'=>$recipientShiftId]);
+            if($freeCheck->fetchColumn()!==false) throw new RuntimeException('Für einen der ausgewählten Dienste liegt bereits ein offener Frei-Antrag vor.');
+
             $insert=$this->database->prepare(
                 "INSERT INTO shift_swap_offers
                  (team_id,offered_by_user_id,recipient_user_id,offered_shift_id,recipient_shift_id,
@@ -214,6 +222,15 @@ final class ShiftSwapService
             || (int)$second['employee_user_id']!==(int)$r['recipient_user_id']) {
             throw new RuntimeException('Die Zuordnung eines Dienstes hat sich inzwischen geändert.');
         }
+        // Beide Konten und Mitgliedschaften müssen auch zum Zeitpunkt der Umsetzung aktiv sein.
+        $active=$this->database->prepare(
+            'SELECT COUNT(*) FROM users u
+             INNER JOIN team_memberships tm ON tm.user_id=u.id AND tm.team_id=:team_id
+             WHERE u.id IN (:sender,:recipient) AND u.is_active=1 AND tm.is_active=1'
+        );
+        $active->execute(['team_id'=>$teamId,'sender'=>(int)$r['offered_by_user_id'],'recipient'=>(int)$r['recipient_user_id']]);
+        if((int)$active->fetchColumn()!==2) throw new RuntimeException('Einer der beiden Mitarbeiter ist nicht mehr aktiv. Der Tausch kann nicht umgesetzt werden.');
+
         foreach([[$first,(int)$r['recipient_user_id']],[$second,(int)$r['offered_by_user_id']]] as [$shift,$targetUser]){
             $start=new DateTimeImmutable($shift['date_value'].' '.substr((string)$shift['start_time'],0,8));
             $end=new DateTimeImmutable($shift['date_value'].' '.substr((string)$shift['end_time'],0,8));
