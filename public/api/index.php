@@ -318,6 +318,7 @@ function handleApiRequest(): never
             'success'=>true,
             'requests'=>$isLead ? $requests->listOpenForTeam($teamId) : [],
             'requested_shift_ids'=>$isLead ? [] : $requests->listOpenShiftIdsForEmployee($teamId,(int)$user['id']),
+            'rejected_requests'=>$isLead ? [] : $requests->listRejectedForEmployee($teamId,(int)$user['id']),
         ]);
     }
 
