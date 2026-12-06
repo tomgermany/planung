@@ -1734,7 +1734,8 @@ function handleCalendarPrint(event) {
  * @returns {void}
  */
 async function initializeApplication(user) {
-    document.querySelector('#ical-export-button').addEventListener('click', exportCurrentMonthIcal);
+    const icalExportButton = document.querySelector('#ical-export-button');
+    if (icalExportButton) icalExportButton.addEventListener('click', exportCurrentMonthIcal);
     document.querySelectorAll('[data-print-calendar]').forEach((button) => {
         button.addEventListener('click', handleCalendarPrint);
     });
