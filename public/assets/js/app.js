@@ -1057,11 +1057,7 @@ function handleShiftSwapOpen(event) {
         `Dein Dienst: ${formatSwapShift({date:ownShift.date,start:ownShift.start,end:ownShift.end,typeCode:ownShift.typeCode})}`;
     const dialog = document.querySelector('#shift-swap-dialog');
     dialog.dataset.offeredShiftId = String(ownShift.id);
-    document.querySelector('#shift-swap-message').textContent = options.length
-        ? 'Wähle den Dienst eines Kollegen, den du im Gegenzug übernehmen möchtest.'
-        : 'Im aktuell angezeigten Monat sind keine Dienste anderer Mitarbeiter verfügbar.';
     document.querySelector('#shift-swap-message').classList.remove('error');
-    document.querySelector('#shift-swap-submit').disabled = options.length === 0;
     dialog.showModal();
     return true;
 }
