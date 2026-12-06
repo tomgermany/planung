@@ -27,7 +27,7 @@ function renderPrototypePage(): void
 <meta name="description" content="Interaktiver Prototyp einer teamweiten Dienstplanung">
 <title>Dienstplanung – Arbeitsmodell</title>
 <link rel="stylesheet" href="/assets/css/app.css?v=20261206-5">
-<script type="module" src="/assets/js/app.js?v=20261206-5"></script>
+<script type="module" src="/assets/js/app.js?v=20261206-7"></script>
 </head>
 <body class="dashboard-page">
 <header class="topbar"><strong>Dienstplanung</strong><div class="topbar-account"><span id="current-user"></span><button id="password-toggle" class="button secondary" type="button" hidden>Kontoeinstellungen</button><a id="management-link" class="button secondary" href="/verwaltung.php" hidden>Verwaltung</a><button id="logout-button" class="button secondary" type="button" hidden>Abmelden</button></div></header>
@@ -70,8 +70,9 @@ function renderPrototypePage(): void
 </section>
 
 <section id="free-requests-panel" class="panel free-requests-panel" hidden>
-<div class="panel-heading"><div><h2>Offene Anträge auf Frei</h2><p class="muted">Offene Anträge aus allen Monaten. Genehmigung und Dienstplanänderung folgen im nächsten Ausbauschritt.</p></div></div>
-<div class="table-wrap"><table><thead><tr><th>Mitarbeiter</th><th>Monat</th><th>Betroffener Dienst</th><th>Uhrzeit</th><th>Dienstart</th><th>Status</th></tr></thead><tbody id="free-requests-body"><tr><td colspan="6">Anträge werden geladen …</td></tr></tbody></table></div>
+<div class="panel-heading"><div><h2>Offene Anträge auf Frei</h2><p class="muted">Anträge aus allen Monaten. Genehmigung entfernt den betroffenen Dienst und setzt den Monat auf „Bearbeitung“; bei Ablehnung bleibt der Dienst bestehen.</p></div></div>
+<div class="table-wrap"><table><thead><tr><th>Mitarbeiter</th><th>Monat</th><th>Betroffener Dienst</th><th>Uhrzeit</th><th>Dienstart</th><th>Status</th><th>Aktionen</th></tr></thead><tbody id="free-requests-body"><tr><td colspan="7">Anträge werden geladen …</td></tr></tbody></table></div>
+<p id="free-requests-message" class="form-message" role="status" aria-live="polite"></p>
 </section>
 
 <section id="shift-entry-panel" class="panel shift-entry-panel">
