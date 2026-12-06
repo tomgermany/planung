@@ -45,6 +45,7 @@ let monthlyHoursHistory = loadMonthlyHoursHistory();
 let monthPlanStatus = 'entwurf';
 let openFreeRequests = [];
 let requestedFreeShiftIds = new Set();
+let rejectedFreeRequests = [];
 
 /**
  * Erstellt erfundene Beispieldienste für den ersten Aufruf.
@@ -420,9 +421,12 @@ function renderCalendarShift(shift, date) {
         ? ' calendar-shift-own'
         : (canManageShifts ? ` calendar-shift-colored${colorClass}` : ' calendar-shift-neutral');
     const alreadyRequested = requestedFreeShiftIds.has(String(shift.id));
+    const lastRejection = rejectedFreeRequests.find((request) => String(request.shiftId) === String(shift.id));
     const freeAction = isOwnShift && !canManageShifts
-        ? (alreadyRequested ? '<span class="free-request-submitted">Frei beantragt</span>'
-            : `<button class="free-request-button" type="button" data-free-request-id="${escapeHtml(shift.id)}">Antrag Frei</button>`)
+        ? (alreadyRequested
+            ? '<span class="free-request-submitted">Frei beantragt</span>'
+            : `${lastRejection ? '<span class="free-request-rejected">Frei abgelehnt</span>' : ''}
+                <button class="free-request-button" type="button" data-free-request-id="${escapeHtml(shift.id)}">${lastRejection ? 'Erneut Antrag Frei' : 'Antrag Frei'}</button>`)
         : '';
     return `<div class="calendar-shift${shiftClass}"${isOwnShift ? ' aria-label="Dein Dienst"' : ''}>
         <div class="calendar-shift-time">${timeLabel(visibleStart)}–${timeLabel(visibleEnd)}${continues ? ' <span class="shift-next-day">Fortsetzung</span>' : ''}</div>
@@ -884,12 +888,14 @@ function handleFreeRequestOpen(event) {
     const dateLabel = new Intl.DateTimeFormat('de-DE', {
         weekday: 'long', day: '2-digit', month: 'long', year: 'numeric'
     }).format(new Date(year, month - 1, day));
+    const previousRejections = rejectedFreeRequests.filter((request) => String(request.shiftId) === String(shift.id));
     document.querySelector('#free-request-summary').textContent =
         `${dateLabel} · ${shift.start}–${shift.end}${shift.typeCode ? ' · ' + shift.typeCode : ''}`;
     const dialog = document.querySelector('#free-request-dialog');
     dialog.dataset.shiftId = String(shift.id);
-    document.querySelector('#free-request-dialog-message').textContent =
-        'Der Antrag wird an die Teamleitung übermittelt. Bis zur Entscheidung bleibt der Dienst unverändert.';
+    document.querySelector('#free-request-dialog-message').textContent = previousRejections.length
+        ? `Für diesen Dienst wurde bereits ${previousRejections.length} Mal ein Frei-Antrag abgelehnt. Ein erneuter Antrag ist möglich; die bisherigen Entscheidungen bleiben in deiner Antragsübersicht sichtbar.`
+        : 'Der Antrag wird an die Teamleitung übermittelt. Bis zur Entscheidung bleibt der Dienst unverändert.';
     document.querySelector('#free-request-dialog-message').classList.remove('error');
     document.querySelector('#free-request-submit').hidden = false;
     document.querySelector('#free-request-close').textContent = 'Abbrechen';
@@ -910,9 +916,8 @@ async function handleFreeRequestSubmit(event) {
     message.classList.remove('error');
     try {
         await createFreeRequest(activeTeamId, shiftId);
-        requestedFreeShiftIds.add(String(shiftId));
-        renderShiftCalendar();
-        message.textContent = 'Dein Frei-Antrag wurde an die Teamleitung übermittelt. Der Dienst bleibt bis zu einer Entscheidung unverändert.';
+        await loadFreeRequests(activeTeamId);
+        message.textContent = 'Dein erneuter Frei-Antrag wurde an die Teamleitung übermittelt. Frühere Ablehnungen bleiben in deiner Antragsübersicht sichtbar.';
         submit.hidden = true;
         document.querySelector('#free-request-close').textContent = 'Schließen';
     } catch (error) {
@@ -928,8 +933,37 @@ async function loadFreeRequests(teamId) {
     const result = await fetchFreeRequests(teamId);
     openFreeRequests = Array.isArray(result.requests) ? result.requests : [];
     requestedFreeShiftIds = new Set((result.requested_shift_ids || []).map(String));
+    rejectedFreeRequests = Array.isArray(result.rejected_requests) ? result.rejected_requests : [];
     renderFreeRequestList();
+    renderRejectedFreeRequestHistory();
     renderShiftCalendar();
+}
+
+/** Zeigt dem Mitarbeiter alle abgelehnten Anträge mit dem Zeitpunkt der Entscheidung. */
+function renderRejectedFreeRequestHistory() {
+    const section = document.querySelector('#rejected-free-requests-panel');
+    const body = document.querySelector('#rejected-free-requests-body');
+    if (!section || !body) return;
+    section.hidden = canManageShifts || rejectedFreeRequests.length === 0;
+    if (canManageShifts) return;
+
+    body.innerHTML = rejectedFreeRequests.map((request) => {
+        const [year, month, day] = request.date.split('-').map(Number);
+        const dateLabel = new Intl.DateTimeFormat('de-DE', {
+            weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric'
+        }).format(new Date(year, month - 1, day));
+        const decidedAt = new Date(request.decidedAt.replace(' ', 'T'));
+        const decisionLabel = Number.isNaN(decidedAt.getTime())
+            ? escapeHtml(request.decidedAt)
+            : new Intl.DateTimeFormat('de-DE', {
+                dateStyle: 'short', timeStyle: 'short'
+            }).format(decidedAt);
+        return `<tr><td>${escapeHtml(dateLabel)}</td>
+            <td>${escapeHtml(request.start)}–${escapeHtml(request.end)}</td>
+            <td>${escapeHtml(request.typeCode || request.typeName || 'Dienst')}</td>
+            <td><strong class="free-request-rejected">Abgelehnt</strong></td>
+            <td>${decisionLabel}</td></tr>`;
+    }).join('');
 }
 
 /** Zeigt offene Frei-Anträge aller Monate mit direkten Entscheidungsaktionen an. */
