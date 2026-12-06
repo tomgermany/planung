@@ -389,7 +389,7 @@ function escapeIcalText(value) {
         .replaceAll('\\', '\\\\')
         .replaceAll(';', '\\;')
         .replaceAll(',', '\\,')
-        .replaceAll(/\r?\n/g, '\n');
+        .replaceAll(/\r?\n/g, '\\n');
 }
 
 /**
