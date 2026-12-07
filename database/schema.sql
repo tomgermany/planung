@@ -10,7 +10,8 @@ CREATE TABLE teams (
     schedule_model VARCHAR(20) NOT NULL DEFAULT 'rotation',
     is_active TINYINT(1) NOT NULL DEFAULT 1,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    PRIMARY KEY (id)
+    PRIMARY KEY (id),
+    CONSTRAINT chk_teams_schedule_model CHECK (schedule_model IN ('rotation', 'pool'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE users (
