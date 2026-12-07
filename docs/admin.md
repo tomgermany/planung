@@ -85,6 +85,8 @@ Migrationen sind nicht beliebig wiederholbar. Nicht nochmals `database/schema.sq
 
 Für eine frisch angelegte Datenbank enthält `database/schema.sql` diese Tabellen bereits. Dann werden die Einzelmigrationen nicht zusätzlich ausgeführt.
 
+Für die aktuelle Mehrteam-/Poolmodell-Testdatenbank sind die separaten Updates `database/update-pool-model.sql` und danach `database/update-contract-hours.sql` vorgesehen. Vor Ausführung ein Backup erstellen und jedes Skript nur einmal ausführen. Das zweite Skript legt die zentrale Tabelle `employee_contract_hours` an. Bei einer vollständig neuen Datenbank stattdessen das aktuelle `database/schema.sql` importieren.
+
 ## 6. Konfiguration und Geheimnisse
 
 Die lokale Konfiguration wird außerhalb des Webroots gespeichert. Sie darf nicht in GitHub, Tickets, Screenshots oder Chatnachrichten veröffentlicht werden.
