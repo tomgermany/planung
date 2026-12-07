@@ -27,7 +27,7 @@ function renderPrototypePage(): void
 <meta name="description" content="Interaktiver Prototyp einer teamweiten Dienstplanung">
 <title>Dienstplanung – Arbeitsmodell</title>
 <link rel="stylesheet" href="/assets/css/app.css?v=20261207-07">
-<script type="module" src="/assets/js/app.js?v=20261207-29"></script>
+<script type="module" src="/assets/js/app.js?v=20261207-30"></script>
 </head>
 <body class="dashboard-page">
 <header class="topbar"><strong>Dienstplanung</strong><div class="topbar-account"><select id="team-selector" class="team-selector" aria-label="Aktives Team" hidden></select><span id="current-user"></span><button id="password-toggle" class="button secondary" type="button" hidden>Kontoeinstellungen</button><a id="management-link" class="button secondary" href="/verwaltung.php" hidden>Verwaltung</a><a id="monitoring-link" class="button secondary" href="/monitoring.php" hidden>Monitoring</a><a id="own-schedule-link" class="button secondary" href="/?view=own" hidden>Eigener Dienstplan</a><a id="team-lead-view-link" class="button secondary" href="/" hidden>Zur Teamleitungsansicht</a><button id="logout-button" class="button secondary" type="button" hidden>Abmelden</button></div></header>
@@ -42,16 +42,6 @@ function renderPrototypePage(): void
 <p id="login-message" class="form-message" role="status" aria-live="polite"></p>
 </form>
 </section>
-
-<section id="page-heading" class="page-heading"><div><p class="eyebrow">Dienstplanübersicht</p><h1 id="month-heading">Dienstplan</h1><p id="management-heading-note" class="muted">Mindestbesetzung: mindestens eine Person zu jeder Zeit</p></div><div class="month-controls"><button class="button secondary" id="previous-month" type="button">Zurück</button><button class="button secondary" id="next-month" type="button">Weiter</button></div></section>
-<section id="summary-grid" class="summary-grid" aria-label="Monatsübersicht">
-<article class="summary-card"><span>Geplante Dienste</span><strong id="summary-shifts">0</strong></article>
-<article class="summary-card"><span>Geplante Stunden</span><strong id="summary-hours">0,0 h</strong></article>
-<article class="summary-card"><span>Tage mit Besetzungslücken</span><strong id="summary-gaps">0</strong></article>
-<article class="summary-card"><span>Fehlende Besetzungszeit</span><strong id="summary-gap-hours">0,0 h</strong></article>
-</section>
-
-
 <div id="app-content" hidden>
 <section id="password-panel" class="panel password-panel" hidden>
 <h2>Eigene Kontoeinstellungen</h2>
@@ -66,6 +56,7 @@ function renderPrototypePage(): void
 <p id="password-message" class="form-message" role="status" aria-live="polite"></p>
 </form>
 </section>
+
 
 
 
@@ -125,12 +116,29 @@ function renderPrototypePage(): void
 <div id="shift-calendar" class="calendar-grid" aria-label="Kalender der geplanten Dienste"></div>
 </section>
 
+<section id="coverage-panel" class="panel coverage-panel">
+<div class="panel-heading calendar-panel-heading"><div><h2>Besetzungsprüfung</h2><p class="muted">Jeder Kalendertag wird minutengenau gegen mindestens eine Person Besetzung geprüft. Rot markierte Tage zeigen die fehlenden Zeiten.</p></div><button class="button secondary small calendar-print-button" type="button" data-print-calendar="coverage-calendar">Drucken</button></div>
+<div id="coverage-calendar" class="calendar-grid coverage-calendar" aria-label="Kalender der Besetzungsprüfung"></div>
+</section>
+
+<section id="page-heading" class="page-heading"><div><p class="eyebrow">Dienstplanübersicht</p><h1 id="month-heading">Dienstplan</h1><p id="management-heading-note" class="muted">Mindestbesetzung: mindestens eine Person zu jeder Zeit</p></div><div class="month-controls"><button class="button secondary" id="previous-month" type="button">Zurück</button><button class="button secondary" id="next-month" type="button">Weiter</button></div></section>
+
+<section id="summary-grid" class="summary-grid" aria-label="Monatsübersicht">
+<article class="summary-card"><span>Geplante Dienste</span><strong id="summary-shifts">0</strong></article>
+<article class="summary-card"><span>Geplante Stunden</span><strong id="summary-hours">0,0 h</strong></article>
+<article class="summary-card"><span>Tage mit Besetzungslücken</span><strong id="summary-gaps">0</strong></article>
+<article class="summary-card"><span>Fehlende Besetzungszeit</span><strong id="summary-gap-hours">0,0 h</strong></article>
+</section>
 
 
 
 
-<section class="panel calendar-panel">
-<div class="panel-heading calendar-panel-heading"><div><h2>Geplante Dienste</h2><p id="calendar-description" class="muted">Monatskalender mit Diensten, Mitarbeitern und Uhrzeiten. Nachtdienste sind am Starttag eingetragen.</p></div><div class="plan-status-area"><span id="draft-status" class="status-pill" data-status="entwurf">Entwurf</span><div id="plan-status-admin" class="plan-status-admin" hidden><label for="plan-status-select">Monatsstatus ändern</label><select id="plan-status-select"><option value="entwurf">Entwurf<<section id="employee-hours-panel" class="panel employee-hours-panel">
+
+
+
+
+
+<section id="employee-hours-panel" class="panel employee-hours-panel">
 <div class="panel-heading"><div><h2>Monatsstunden je Mitarbeiter</h2><p class="muted">Monatssumme plus höchste Wochenarbeitszeit in den Kalenderwochen des ausgewählten Monats. Überschreitungen des Wochen-Solls werden markiert.</p></div></div>
 <div class="table-wrap"><table><thead><tr><th>Mitarbeiter</th><th>Vertragliches Soll</th><th>Monatliches Soll</th><th>Geplant</th><th>Differenz</th><th>Höchste Wochenzeit / Prüfung</th></tr></thead><tbody id="employee-hours-body"></tbody></table></div>
 </section>
