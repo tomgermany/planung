@@ -912,7 +912,7 @@ function renderEmployeeHours() {
             : 'Keine Dienste';
         const weeklyClass = weeklyOverload ? 'gap weekly-overload' : 'covered';
         return `<tr>
-            <td>${escapeHtml(employee.name)}</td><td>${employee.monthlyHours > 0 ? (employee.monthlyHours * 12 / 52).toLocaleString('de-DE', { maximumFractionDigits: 2 }) + ' h/Woche' : 'Nicht hinterlegt'}</td>
+            <td>${escapeHtml(employee.name)}</td><td>${employee.monthlyHours > 0 ? (employee.monthlyHours * 12 / 52).toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' h/Woche' : 'Nicht hinterlegt'}</td>
             <td>${employee.monthlyHours > 0 ? formatHours(employee.targetMinutes) : 'Nicht hinterlegt'}</td><td>${formatHours(employee.plannedMinutes)}</td>
             <td>${employee.earlyShiftCount}</td><td>${employee.lateShiftCount}</td><td>${employee.nightShiftCount}</td>
             <td class="${employee.monthlyHours > 0 ? differenceClass : ''}">${employee.monthlyHours > 0 ? formatSignedHours(employee.differenceMinutes) : '–'}</td>
