@@ -675,7 +675,7 @@ function renderCalendarShift(shift, date) {
     // Der Dienst bleibt dabei bestehen und wird wieder als offen markiert.
     const poolReleaseAction = activeScheduleModel === 'pool' && canManageShifts && !isOwnScheduleView
         && !shift.isPoolOpen && shift.employeeId !== 'pool'
-        ? '<button class="pool-release-button" type="button" data-pool-release-id="' + escapeHtml(shift.id) + '">Zuordnung aufheben</button>'
+        ? '<button class="pool-assign-button" type="button" data-pool-release-id="' + escapeHtml(shift.id) + '">Zuordnung aufheben</button>'
         : '';
     const alreadyRequested = requestedFreeShiftIds.has(String(shift.id));
     const lastRejection = rejectedFreeRequests.find((request) => String(request.shiftId) === String(shift.id));
