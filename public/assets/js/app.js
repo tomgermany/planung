@@ -851,7 +851,7 @@ function calculateMonthCoverage() {
     const results = [];
     for (let day = 1; day <= getDaysInMonth(year, month); day += 1) {
         const date = toDateKey(new Date(year, month, day));
-        const availableShifts = state.shifts.filter((shift) => !isEmployeeAbsentOnDate(shift.employeeId, date));
+        const availableShifts = state.shifts.filter((shift) => !shift.isPoolOpen && !isEmployeeAbsentOnDate(shift.employeeId, date));
         results.push({ date, ...calculateDayCoverage(date, availableShifts), gaps: calculateGapRanges(date) });
     }
     return results;
