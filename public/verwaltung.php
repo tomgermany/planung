@@ -96,12 +96,12 @@ function renderPrototypePage(): void
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="Interaktiver Prototyp einer teamweiten Dienstplanung">
-<title>Verwaltung – Dienstplanung</title>
-<link rel="stylesheet" href="/assets/css/app.css?v=20261207-01">
-<script type="module" src="/assets/js/app.js?v=20261207-08"></script>
+<title><?= ($_GET['monitoring'] ?? '') === '1' ? 'Monitoring – Dienstplanung' : 'Verwaltung – Dienstplanung' ?></title>
+<link rel="stylesheet" href="/assets/css/app.css?v=20261207-02">
+<script type="module" src="/assets/js/app.js?v=20261207-09"></script>
 </head>
-<body class="admin-page">
-<header class="topbar"><strong>Dienstplanung</strong><div class="topbar-account"><span id="current-user"></span><button id="password-toggle" class="button secondary" type="button" hidden>Kontoeinstellungen</button><a id="dashboard-link" class="button secondary" href="/" hidden>Zur Dienstplanübersicht</a><button id="logout-button" class="button secondary" type="button" hidden>Abmelden</button></div></header>
+<body class="<?= ($_GET['monitoring'] ?? '') === '1' ? 'monitoring-page' : 'admin-page' ?>">
+<header class="topbar"><strong>Dienstplanung</strong><div class="topbar-account"><span id="current-user"></span><button id="password-toggle" class="button secondary" type="button" hidden>Kontoeinstellungen</button><a id="monitoring-link" class="button secondary" href="/monitoring.php" hidden>Monitoring</a><a id="dashboard-link" class="button secondary" href="<?= ($_GET['monitoring'] ?? '') === '1' ? '/verwaltung.php' : '/' ?>" hidden><?= ($_GET['monitoring'] ?? '') === '1' ? 'Zur Verwaltung' : 'Zur Dienstplanübersicht' ?></a><button id="logout-button" class="button secondary" type="button" hidden>Abmelden</button></div></header>
 <main class="page-shell">
 <section id="login-view" class="login-panel panel" hidden>
 <h1>Anmeldung</h1>
@@ -114,7 +114,7 @@ function renderPrototypePage(): void
 </form>
 </section>
 <div id="app-content" hidden>
-<section id="admin-page-heading" class="page-heading"><div><p class="eyebrow">Teamleitung</p><h1>Verwaltung</h1><p class="muted">Einstellungen und administrative Funktionen für den gemeinsamen Dienstplan.</p></div></section>
+<section id="admin-page-heading" class="page-heading"><div><p class="eyebrow">Teamleitung</p><h1><?= ($_GET['monitoring'] ?? '') === '1' ? 'Monitoring' : 'Verwaltung' ?></h1><p class="muted"><?= ($_GET['monitoring'] ?? '') === '1' ? 'Quartals- und Jahresübersicht der Dienste je Mitarbeiter.' : 'Einstellungen und administrative Funktionen für den gemeinsamen Dienstplan.' ?></p></div></section>
 <section id="admin-access-denied" class="panel" hidden><h1>Kein Zugriff</h1><p>Die Verwaltungsseite ist ausschließlich für Teamleitungen vorgesehen.</p><a class="button secondary" href="/">Zur Dienstplanübersicht</a></section>
 <section id="password-panel" class="panel password-panel" hidden>
 <h2>Eigene Kontoeinstellungen</h2>
@@ -129,7 +129,14 @@ function renderPrototypePage(): void
 <p id="password-message" class="form-message" role="status" aria-live="polite"></p>
 </form>
 </section>
-<section id="page-heading" class="page-heading"><div><p class="eyebrow">Dienstplanübersicht</p><h1 id="month-heading">Dienstplan</h1><p id="management-heading-note" class="muted">Mindestbesetzung: mindestens eine Person zu jeder Zeit</p></div><div class="month-controls"><button class="button secondary" id="previous-month" type="button">Zurück</button><button class="button secondary" id="next-month" type="button">Weiter</button></div></section>
+<section id="monitoring-panel" class="panel monitoring-panel" hidden>
+ <div class="panel-heading"><div><h2>Dienstverteilung je Mitarbeiter</h2><p class="muted">Gezählt wird nach dem Startdatum des Dienstes. Montag bis Freitag gelten als Tagdienste, Samstag und Sonntag als Wochenenddienste. Ein Nachtdienst von Freitag auf Samstag zählt daher als Tagdienst – Nachtdienst.</p></div><div class="monitoring-year-control"><label for="monitoring-year">Kalenderjahr</label><select id="monitoring-year"></select></div></div>
+ <div class="table-wrap"><table class="monitoring-table"><thead><tr>
+ <th>Mitarbeiter</th><th>Zeitraum</th><th>Tagdienste gesamt</th><th>Früh</th><th>Spät</th><th>Nacht</th><th>Wochenenddienste gesamt</th><th>Früh</th><th>Spät</th><th>Nacht</th>
+ </tr></thead><tbody id="monitoring-body"><tr><td colspan="10">Auswertung wird vorbereitet …</td></tr></tbody></table></div>
+ <p id="monitoring-message" class="form-message" role="status" aria-live="polite"></p>
+ </section>
+ <section id="page-heading" class="page-heading"><div><p class="eyebrow">Dienstplanübersicht</p><h1 id="month-heading">Dienstplan</h1><p id="management-heading-note" class="muted">Mindestbesetzung: mindestens eine Person zu jeder Zeit</p></div><div class="month-controls"><button class="button secondary" id="previous-month" type="button">Zurück</button><button class="button secondary" id="next-month" type="button">Weiter</button></div></section>
 <section id="summary-grid" class="summary-grid" aria-label="Monatsübersicht">
 <article class="summary-card"><span>Geplante Dienste</span><strong id="summary-shifts">0</strong></article>
 <article class="summary-card"><span>Geplante Stunden</span><strong id="summary-hours">0,0 h</strong></article>
