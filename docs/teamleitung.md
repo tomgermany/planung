@@ -166,7 +166,7 @@ Bei einem 50-%-Vertrag auf Basis einer 40-Stunden-Woche trägst du beispielsweis
 
 ### 9.2 Dienstarten festlegen
 
-Du kannst Vorlagen hinzufügen, bearbeiten und löschen. Es muss mindestens eine Dienstart verbleiben. Kürzel und Standardzeiten werden lokal im Browser gespeichert (siehe Abschnitt 2); eine zentrale Team-Synchronisierung fehlt noch.
+Du kannst Vorlagen hinzufügen, bearbeiten und löschen. Es muss mindestens eine Dienstart verbleiben. Kürzel und Standardzeiten werden lokal im Browser gespeichert (siehe Abschnitt 3); eine zentrale Team-Synchronisierung fehlt noch.
 
 ### 9.3 Teammitglieder verwalten
 
