@@ -219,30 +219,38 @@ function getMonthlyContractHours(employee, monthKey) {
  * Lädt die teamweite Sollstundenhistorie aus MySQL.
  * Leere Datenbanken übernehmen passende alte Browserwerte einmalig; Demo-IDs werden ignoriert.
  */
-async function loadTeamContractHours(teamId) {
+async function loadTeamContractHours(teamId, allowLegacyImport = false) {
     let entries = await fetchTeamContractHours(teamId);
-    const legacy = loadMonthlyHoursHistory();
-    // Alte Browserwerte werden nur für Mitarbeiter/Monate übernommen, die zentral noch fehlen.
-    const existingKeys = new Set(entries.map((entry) => `${entry.employeeId}:${entry.effectiveMonth}`));
-    const validLegacy = legacy.filter((entry) =>
-        /^\d+$/.test(String(entry.employeeId))
-        && teamMembers.some((member) => String(member.id) === String(entry.employeeId) && member.roles.includes('employee'))
-        && /^\d{4}-(0[1-9]|1[0-2])$/.test(String(entry.effectiveMonth))
-        && Number.isFinite(Number(entry.monthlyHours))
-        && Number(entry.monthlyHours) > 0
-        && Number(entry.monthlyHours) <= 300
-        && !existingKeys.has(`${entry.employeeId}:${entry.effectiveMonth}`)
-    );
-    for (const entry of validLegacy) {
-        await saveTeamContractHours(teamId, {
-            employee_id: Number(entry.employeeId),
-            effective_month: entry.effectiveMonth,
-            weekly_hundredths: null,
-            monthly_hundredths: Math.round(Number(entry.monthlyHours) * 100)
-        });
+    if (allowLegacyImport) {
+        const legacy = loadMonthlyHoursHistory();
+        // Browserwerte aus der früheren Ein-Team-Version gehören ausschließlich zum bisherigen Hauptteam.
+        const existingKeys = new Set(entries.map((entry) => `${entry.employeeId}:${entry.effectiveMonth}`));
+        const teamEmployeeIds = new Set(teamMembers
+            .filter((member) => member.roles.includes('employee'))
+            .map((member) => String(member.id)));
+        const validLegacy = legacy.filter((entry) =>
+            /^\d+$/.test(String(entry.employeeId))
+            && teamEmployeeIds.has(String(entry.employeeId))
+            && /^\d{4}-(0[1-9]|1[0-2])$/.test(String(entry.effectiveMonth))
+            && Number.isFinite(Number(entry.monthlyHours))
+            && Number(entry.monthlyHours) > 0
+            && Number(entry.monthlyHours) <= 300
+            && !existingKeys.has(`${entry.employeeId}:${entry.effectiveMonth}`)
+        );
+        for (const entry of validLegacy) {
+            await saveTeamContractHours(teamId, {
+                employee_id: Number(entry.employeeId),
+                effective_month: entry.effectiveMonth,
+                weekly_hundredths: null,
+                monthly_hundredths: Math.round(Number(entry.monthlyHours) * 100)
+            });
+        }
+        if (validLegacy.length) entries = await fetchTeamContractHours(teamId);
+        // Nur Einträge der Mitglieder dieses Hauptteams aus dem alten Browsercache entfernen.
+        const remainingLegacy = legacy.filter((entry) => !teamEmployeeIds.has(String(entry.employeeId)));
+        if (remainingLegacy.length) localStorage.setItem(HOURS_HISTORY_KEY, JSON.stringify(remainingLegacy));
+        else localStorage.removeItem(HOURS_HISTORY_KEY);
     }
-    if (validLegacy.length) entries = await fetchTeamContractHours(teamId);
-    localStorage.removeItem(HOURS_HISTORY_KEY);
     monthlyHoursHistory = entries.map((entry) => ({
         employeeId: String(entry.employeeId),
         effectiveMonth: entry.effectiveMonth,
@@ -2393,7 +2401,8 @@ async function initializeApplication(user) {
     // Vertragssollstunden werden teamweit aus MySQL geladen; alte Browserwerte werden einmalig migriert.
     if (leadTeam) {
         try {
-            await loadTeamContractHours(activeTeamId);
+            const legacySourceTeam = availableTeams.find((team) => team.roles.includes('team_lead'));
+            await loadTeamContractHours(activeTeamId, String(legacySourceTeam?.id) === String(activeTeamId));
         } catch (error) {
             showMonthlyHoursMessage('Zentrale Sollstunden konnten nicht geladen werden: ' + error.message, true);
         }
