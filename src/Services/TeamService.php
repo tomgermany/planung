@@ -423,7 +423,7 @@ final class TeamService
                 'object_id' => (string) $teamId,
                 'metadata' => json_encode([
                     'name' => $name,
-                    'schedule_model' => $scheduleModel,
+                    'schedule_model' => 'pending',
                 ], JSON_THROW_ON_ERROR),
             ]);
 
