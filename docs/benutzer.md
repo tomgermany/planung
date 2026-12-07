@@ -122,7 +122,7 @@ Die folgenden Funktionen sind noch nicht Bestandteil des aktuellen Mitarbeiterum
 
 - Urlaub, Fortbildung und sonstige Abwesenheitsanträge;
 - persönliche Blocktage;
-- direkte Bearbeitung des Dienstplans durch Mitarbeiter;
+- freie Bearbeitung oder Änderung bereits zugeordneter Dienste durch Mitarbeiter (die Übernahme offener Pooldienste ist davon zu unterscheiden);
 - automatische E-Mail- oder Push-Mitteilungen;
 - ein integriertes Arbeitszeitkonto und die Erfassung tatsächlicher Einsätze während einer Nachtbereitschaft;
 - eine native Android- oder iOS-App.
