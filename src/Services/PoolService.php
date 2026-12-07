@@ -368,6 +368,69 @@ final class PoolService
     }
 
     /**
+     * Hebt die Mitarbeiterzuordnung eines bereits übernommenen Pooldienstes auf.
+     * Der Dienst bleibt mit Datum und Uhrzeit bestehen und wird wieder offen.
+     * Nur Pooldienste des angegebenen Teams können auf diese Weise freigegeben werden.
+     *
+     * @return array{shift_id:int,previous_employee_id:int,is_pool_open:bool}
+     */
+    public function releaseAssignedShift(int $teamId, int $actorUserId, int $shiftId): array
+    {
+        $this->database->beginTransaction();
+        try {
+            // Der Datensatz wird gesperrt, damit eine gleichzeitige Änderung nicht verloren geht.
+            $query = $this->database->prepare(
+                "SELECT s.id, s.date_value, s.type_code, s.employee_user_id,
+                        u.display_name AS employee_name
+                 FROM shifts s
+                 INNER JOIN teams t ON t.id = s.team_id
+                 LEFT JOIN users u ON u.id = s.employee_user_id
+                 WHERE s.id = :shift_id
+                   AND s.team_id = :team_id
+                   AND t.schedule_model = 'pool'
+                   AND s.is_pool_open = 0
+                   AND s.employee_user_id IS NOT NULL
+                   AND s.type_code IN ('FD', 'SD', 'ND', 'FD-WE', 'SD-WE', 'ND-WE')
+                 FOR UPDATE"
+            );
+            $query->execute(['shift_id' => $shiftId, 'team_id' => $teamId]);
+            $shift = $query->fetch(PDO::FETCH_ASSOC);
+            if (!$shift) {
+                throw new RuntimeException('Der Dienst ist nicht mehr einem Mitarbeiter zugeordnet oder gehört nicht zu diesem Poolteam.');
+            }
+
+            // Nur die Zuordnung wird entfernt. Der Pooldienst selbst bleibt erhalten.
+            $update = $this->database->prepare(
+                "UPDATE shifts
+                 SET employee_id = 'pool', employee_user_id = NULL, is_pool_open = 1
+                 WHERE id = :shift_id AND team_id = :team_id AND is_pool_open = 0"
+            );
+            $update->execute(['shift_id' => $shiftId, 'team_id' => $teamId]);
+            if ($update->rowCount() !== 1) {
+                throw new RuntimeException('Die Dienstzuordnung konnte nicht aufgehoben werden.');
+            }
+
+            $this->writeAudit($teamId, $actorUserId, 'pool_shift.released_by_team_lead', $shiftId, [
+                'date' => $shift['date_value'],
+                'type' => $shift['type_code'],
+                'previous_employee_user_id' => (int) $shift['employee_user_id'],
+                'previous_employee_name' => (string) ($shift['employee_name'] ?? ''),
+            ]);
+            $this->resetFinishedMonthAfterChange($teamId, $actorUserId, $shift['date_value']);
+            $this->database->commit();
+
+            return [
+                'shift_id' => $shiftId,
+                'previous_employee_id' => (int) $shift['employee_user_id'],
+                'is_pool_open' => true,
+            ];
+        } catch (\\Throwable $exception) {
+            if ($this->database->inTransaction()) $this->database->rollBack();
+            throw $exception;
+        }
+    }
+
+    /**
      * Setzt einen bereits veröffentlichten Monat nach einer Pooländerung zurück auf Bearbeitung.
      * So bleibt der Monatsstatus auch bei Selbstbelegung und Teamleiter-Eingriff konsistent.
      */
