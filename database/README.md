@@ -16,16 +16,18 @@ Die folgenden Dateien sind ausschließlich für die Entwicklung und das Working-
 
 - **reset-testdaten.sql:** Löscht sämtliche Dienste und Audit-Ereignisse aller Teams. Benutzerkonten, Teams, Teammitgliedschaften, Rollen und Kalenderfarben bleiben erhalten.
 - **reset-rotation-2027.sql:** Löscht sämtliche Dienste des Kalenderjahres 2027 aus allen Teams. Andere Daten bleiben erhalten.
+- **preview-reset-rotation.sql:** Rein lesende Vorschau der Rotationsteams und der betroffenen Datensatzanzahlen.
 - **reset-rotation-all.sql:** Vollständiger Reset aller Dienstplandaten ausschließlich für Teams mit `schedule_model = 'rotation'`. Entfernt Dienste, Frei-Anträge, Tauschangebote, Monatsstatus und zugehörige Dienstplan-Audit-Ereignisse aus `audit_events`. Benutzer, Teams, Rollen, Mitgliedschaften, Kalenderfarben, Sollstunden, Abwesenheiten, Teameinstellungen und sämtliche Pool-Team-Daten bleiben erhalten.
 
 ### Vollständiger Reset des Rotationsdienstplans
 
 1. In phpMyAdmin die Datenbank des Working-Modells auswählen.
-2. Zuerst `reset-rotation-all.sql` öffnen und importieren bzw. im SQL-Reiter ausführen.
-3. Die ersten SELECT-Ergebnisse prüfen: Sie zeigen die betroffenen Rotationsteams und die Datensatzanzahl je Tabelle.
-4. Erst danach den Löschteil ab `START TRANSACTION` ausführen. Die abschließende Kontrolle muss für alle gelöschten Kategorien den Wert 0 anzeigen.
+2. Zuerst den Inhalt von `preview-reset-rotation.sql` im SQL-Reiter ausführen. Dieses Skript löscht nichts.
+3. Die angezeigten Team-IDs und Datensatzanzahlen prüfen.
+4. Nur wenn die Vorschau stimmt, den Inhalt von `reset-rotation-all.sql` im SQL-Reiter ausführen.
+5. In der abschließenden Ergebnistabelle müssen alle fünf Restzähler je Rotationsteam den Wert 0 anzeigen.
 
-Das Skript löscht alle Zeiträume, nicht nur das Kalenderjahr 2027. Poolteams werden anhand von `teams.schedule_model` ausdrücklich ausgeschlossen. Abwesenheits- und sonstige Audit-Einträge bleiben erhalten.
+Das Löschskript entfernt alle Zeiträume, nicht nur das Kalenderjahr 2027. Poolteams werden anhand von `teams.schedule_model` ausdrücklich ausgeschlossen. Abwesenheits- und sonstige Audit-Einträge bleiben erhalten.
 
 **Achtung:** Diese Skripte sind destruktive Testwerkzeuge und nicht für produktive Datenbanken bestimmt. Vor der Ausführung immer die ausgewählte Datenbank und die angezeigten Team-IDs prüfen.
 
