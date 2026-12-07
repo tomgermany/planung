@@ -1,4 +1,4 @@
-import { createTeamMember, fetchTeamMembers, fetchTeamShifts, createTeamShift, deleteTeamShift, manageTeamMember, generateTeamRotation2027, generateTeamPoolYear, fetchMonthPlanStatus, updateMonthPlanStatus, fetchFreeRequests, createFreeRequest, decideFreeRequest, fetchShiftSwaps, createShiftSwap, respondShiftSwap, applyShiftSwap, initializeAuth, fetchTeamSettings, saveTeamSettings, createTeam, createPoolShift, claimPoolShift, assignPoolShift, fetchTeamContractHours, saveTeamContractHours } from './auth.js?v=20261207-07';
+import { createTeamMember, fetchTeamMembers, fetchTeamShifts, createTeamShift, deleteTeamShift, manageTeamMember, generateTeamRotation2027, generateTeamPoolYear, fetchMonthPlanStatus, updateMonthPlanStatus, fetchFreeRequests, createFreeRequest, decideFreeRequest, fetchShiftSwaps, createShiftSwap, respondShiftSwap, applyShiftSwap, initializeAuth, fetchTeamSettings, saveTeamSettings, createTeam, fetchTeamScheduleModelStatus, saveTeamScheduleModel, createPoolShift, claimPoolShift, assignPoolShift, fetchTeamContractHours, saveTeamContractHours } from './auth.js?v=20261207-08';
 import { calculateDayCoverage, calculateShiftDuration, compareShifts, isValidDateKey, shiftsOverlap, toDateKey, createShiftInterval } from './domain.js?v=20261205-8';
 
 const STORAGE_KEY = 'dienstplanung-prototyp-v1';
@@ -2219,7 +2219,7 @@ async function initializeApplication(user) {
     const teamCreateForm = document.querySelector('#team-create-form');
     if (teamCreateForm) {
         const teamCreatePanel = document.querySelector('#team-create-panel');
-        teamCreatePanel.hidden = !user?.teams?.some((team) => team.roles.includes('team_lead'));
+        if (teamCreatePanel) teamCreatePanel.hidden = !user?.teams?.some((team) => team.roles.includes('team_lead'));
         teamCreateForm.addEventListener('submit', async (event) => {
             event.preventDefault();
             const data = new FormData(teamCreateForm);
@@ -2228,12 +2228,33 @@ async function initializeApplication(user) {
             button.disabled = true;
             message.textContent = 'Team wird angelegt …';
             try {
-                const teamId = await createTeam(
-                    String(data.get('name')).trim(),
-                    String(data.get('schedule_model'))
-                );
+                const teamId = await createTeam(String(data.get('name')).trim());
                 message.textContent = 'Team wurde angelegt. Die neue Teamansicht wird geöffnet …';
                 window.location.href = `/verwaltung.php?team_id=${encodeURIComponent(teamId)}`;
+            } catch (error) {
+                message.textContent = error.message;
+                message.classList.add('error');
+            } finally {
+                button.disabled = false;
+            }
+        });
+    }
+
+    // Die Teamleitung wählt das Modell des Teams. Ein Wechsel ist nur vor dem ersten Dienst möglich.
+    const scheduleModelForm = document.querySelector('#schedule-model-form');
+    if (scheduleModelForm) {
+        scheduleModelForm.addEventListener('submit', async (event) => {
+            event.preventDefault();
+            if (!activeTeamId) return;
+            const select = document.querySelector('#schedule-model-select');
+            const message = document.querySelector('#schedule-model-message');
+            const button = scheduleModelForm.querySelector('button[type="submit"]');
+            button.disabled = true;
+            message.textContent = 'Dienstplanmodell wird gespeichert …';
+            try {
+                await saveTeamScheduleModel(activeTeamId, String(select.value));
+                message.textContent = 'Das Dienstplanmodell wurde gespeichert. Die Verwaltung wird aktualisiert …';
+                window.location.href = `/verwaltung.php?team_id=${encodeURIComponent(activeTeamId)}`;
             } catch (error) {
                 message.textContent = error.message;
                 message.classList.add('error');
@@ -2367,6 +2388,18 @@ async function initializeApplication(user) {
     canManageShifts = Boolean(leadTeam);
     canRequestShiftSwap = Boolean(activeTeam?.roles?.includes('employee'));
 
+    let scheduleModelStatus = null;
+    if (leadTeam && activeTeamId) {
+        try {
+            scheduleModelStatus = await fetchTeamScheduleModelStatus(activeTeamId);
+            // Die API liefert den Datenbankstand; damit funktionieren auch ältere Sitzungen,
+            // deren gespeicherte Teamdaten noch kein schedule_model enthalten.
+            activeTeam.schedule_model = scheduleModelStatus.schedule_model;
+        } catch (error) {
+            console.warn('Dienstplanmodell konnte nicht geladen werden.', error);
+        }
+    }
+
     // Bei mehreren Teammitgliedschaften kann ohne erneute Anmeldung umgeschaltet werden.
     const teamSelector = document.querySelector('#team-selector');
     if (teamSelector && availableTeams.length > 1) {
@@ -2399,7 +2432,7 @@ async function initializeApplication(user) {
     // Der direkte Aufruf der Verwaltungsseite durch Mitarbeiter zeigt keinen Verwaltungsinhalt.
     const adminAccessDenied = document.querySelector('#admin-access-denied');
     if (adminAccessDenied && !leadTeam) adminAccessDenied.hidden = false;
-    document.querySelector('#shift-entry-panel').hidden = !leadTeam || isOwnScheduleView;
+    document.querySelector('#shift-entry-panel').hidden = !leadTeam || isOwnScheduleView || activeTeam?.schedule_model === 'pending';
     const poolPanel = document.querySelector('#pool-shift-entry-panel');
     if (poolPanel) poolPanel.hidden = !leadTeam || activeTeam?.schedule_model !== 'pool' || isOwnScheduleView;
     document.querySelector('#calendar-description').textContent = isOwnScheduleView
@@ -2419,10 +2452,33 @@ async function initializeApplication(user) {
     }
 
     if (leadTeam) {
-        document.querySelector('#plan-status-admin').hidden = isOwnScheduleView;
+        const scheduleModelPanel = document.querySelector('#schedule-model-panel');
+        if (scheduleModelPanel && scheduleModelStatus) {
+            scheduleModelPanel.hidden = isOwnScheduleView;
+            const modelForm = document.querySelector('#schedule-model-form');
+            const modelSelect = document.querySelector('#schedule-model-select');
+            const lockedNote = document.querySelector('#schedule-model-locked-note');
+            const modelMessage = document.querySelector('#schedule-model-message');
+            if (modelForm && modelSelect) {
+                modelForm.hidden = scheduleModelStatus.has_shifts;
+                modelSelect.value = scheduleModelStatus.schedule_model === 'pending'
+                    ? ''
+                    : scheduleModelStatus.schedule_model;
+                modelSelect.disabled = scheduleModelStatus.has_shifts;
+            }
+            if (lockedNote) {
+                lockedNote.hidden = !scheduleModelStatus.has_shifts;
+                lockedNote.textContent = `Das Modell ist festgelegt und gesperrt, weil bereits ${scheduleModelStatus.shift_count} Dienst(e) in diesem Team angelegt wurden.`;
+            }
+            if (modelMessage && scheduleModelStatus.schedule_model === 'pending') {
+                modelMessage.textContent = 'Bitte zuerst ein Dienstplanmodell auswählen. Danach werden die passenden Vorlagen und Funktionen freigeschaltet.';
+            }
+        }
+        const modelPending = activeTeam?.schedule_model === 'pending';
+        document.querySelector('#plan-status-admin').hidden = isOwnScheduleView || modelPending;
         document.querySelector('#team-admin-panel').hidden = isOwnScheduleView;
-        document.querySelector('#shift-type-admin-panel').hidden = isOwnScheduleView;
-        document.querySelector('#employee-hours-admin-panel').hidden = isOwnScheduleView;
+        document.querySelector('#shift-type-admin-panel').hidden = isOwnScheduleView || modelPending;
+        document.querySelector('#employee-hours-admin-panel').hidden = isOwnScheduleView || modelPending;
         const rotationAdminPanel = document.querySelector('#rotation-admin-panel');
         if (rotationAdminPanel) rotationAdminPanel.hidden = isOwnScheduleView || activeTeam?.schedule_model !== 'rotation';
         const poolPlanAdminPanel = document.querySelector('#pool-plan-admin-panel');
