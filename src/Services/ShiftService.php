@@ -524,7 +524,13 @@ final class ShiftService
             foreach ($monthSlots as $slot) {
                 $date = $slot['date'];
                 $baseEmployeeId = (int) $slot['base_employee_id'];
-                $candidates = array_values($members);
+                // Abwesende Mitarbeiter werden bereits vor der Rangfolge ausgeschlossen.
+                // Dadurch kann auch die Bevorzugung des ursprünglichen Rotationsplatzes
+                // niemals einen abwesenden Mitarbeiter wieder an die erste Stelle setzen.
+                $candidates = array_values(array_filter(
+                    $members,
+                    static fn (int $employeeId): bool => !$isAbsent($employeeId, $date)
+                ));
                 usort($candidates, function (int $left, int $right) use (
                     $slot, $date, $monthKey, $assignedByEmployee, $quotas, $nextFamily
                 ): int {
@@ -564,6 +570,7 @@ final class ShiftService
                 $selectedEmployeeId = null;
 
                 foreach ($candidates as $candidateId) {
+                    // Zusätzliche Schutzprüfung direkt vor der Zuteilung.
                     if ($isAbsent($candidateId, $date)) continue;
                     $currentCount = 0;
                     foreach ($assignedByEmployee[$candidateId] ?? [] as $assigned) {
@@ -627,6 +634,17 @@ final class ShiftService
                     'assigned_shifts' => $monthCount,
                     'difference' => $monthCount - $quota,
                 ];
+            }
+        }
+
+        // Harte Abschlussprüfung: Kein abwesender Mitarbeiter darf in den
+        // zu speichernden Plan gelangen. Im Fehlerfall wird nichts geschrieben.
+        foreach ($plannedShifts as $planned) {
+            if ($isAbsent((int) $planned['employee_id'], (string) $planned['date'])) {
+                throw new RuntimeException(
+                    'Sicherheitsprüfung der Rotation fehlgeschlagen: Ein abwesender Mitarbeiter '
+                    . 'wurde für den ' . $planned['date'] . ' eingeplant. Es wurden keine Dienste gespeichert.'
+                );
             }
         }
 
