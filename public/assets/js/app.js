@@ -2339,8 +2339,12 @@ async function initializeApplication(user) {
     }
     document.querySelector('#previous-month').addEventListener('click', showPreviousMonth);
     document.querySelector('#next-month').addEventListener('click', showNextMonth);
-    document.querySelector('#generate-rotation-2027').addEventListener('click', handleGenerateRotation2027);
-    document.querySelector('#generate-pool-year').addEventListener('click', handleGeneratePoolYear);
+    // Die Jahresplan-Schaltflächen gibt es nur auf der jeweiligen Verwaltungsansicht.
+    // Auf der normalen Startseite dürfen fehlende Elemente die Initialisierung nicht abbrechen.
+    const generateRotationButton = document.querySelector('#generate-rotation-2027');
+    if (generateRotationButton) generateRotationButton.addEventListener('click', handleGenerateRotation2027);
+    const generatePoolButton = document.querySelector('#generate-pool-year');
+    if (generatePoolButton) generatePoolButton.addEventListener('click', handleGeneratePoolYear);
     document.querySelector('#plan-status-save').addEventListener('click', handleMonthPlanStatusSave);
 
     document.querySelector('#shift-date').value = toDateKey(new Date());
@@ -2419,8 +2423,10 @@ async function initializeApplication(user) {
         document.querySelector('#team-admin-panel').hidden = isOwnScheduleView;
         document.querySelector('#shift-type-admin-panel').hidden = isOwnScheduleView;
         document.querySelector('#employee-hours-admin-panel').hidden = isOwnScheduleView;
-        document.querySelector('#rotation-admin-panel').hidden = isOwnScheduleView || activeTeam?.schedule_model !== 'rotation';
-        document.querySelector('#pool-plan-admin-panel').hidden = isOwnScheduleView || activeTeam?.schedule_model !== 'pool';
+        const rotationAdminPanel = document.querySelector('#rotation-admin-panel');
+        if (rotationAdminPanel) rotationAdminPanel.hidden = isOwnScheduleView || activeTeam?.schedule_model !== 'rotation';
+        const poolPlanAdminPanel = document.querySelector('#pool-plan-admin-panel');
+        if (poolPlanAdminPanel) poolPlanAdminPanel.hidden = isOwnScheduleView || activeTeam?.schedule_model !== 'pool';
         const nightCreditPanel = document.querySelector('#night-shift-credit-panel');
         if (nightCreditPanel) nightCreditPanel.hidden = isOwnScheduleView;
         document.querySelector('#team-members-body').addEventListener('click', handleTeamMemberAdminClick);
