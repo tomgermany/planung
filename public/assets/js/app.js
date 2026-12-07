@@ -199,6 +199,8 @@ function loadMonthlyHoursHistory() {
  * @returns {void}
  */
 function saveMonthlyHoursHistory() {
+    // TODO: Diese Historie zentral in MySQL speichern und über eine Teamleiter-API laden/sichern.
+    // localStorage ist nur eine Zwischenlösung und macht die Sollstunden browsergebunden.
     localStorage.setItem(HOURS_HISTORY_KEY, JSON.stringify(monthlyHoursHistory));
 }
 
