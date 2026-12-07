@@ -497,6 +497,44 @@ final class TeamService
     }
 
 
+    /**
+     * Prüft, ob ein Mitglied die letzte aktive Teamleitung des angegebenen Teams ist.
+     */
+    private function isLastActiveTeamLeadInTeam(int $teamId, int $memberId): bool
+    {
+        $query = $this->database->prepare(
+            "SELECT COUNT(*)
+             FROM team_memberships target_membership
+             INNER JOIN users target_user
+                 ON target_user.id = target_membership.user_id AND target_user.is_active = 1
+             INNER JOIN user_roles target_role
+                 ON target_role.user_id = target_membership.user_id
+                AND target_role.team_id = target_membership.team_id
+                AND target_role.role_key = 'team_lead'
+             WHERE target_membership.team_id = :team_id
+               AND target_membership.user_id = :member_id
+               AND target_membership.is_active = 1
+               AND (
+                   SELECT COUNT(*)
+                   FROM team_memberships active_membership
+                   INNER JOIN users active_user
+                       ON active_user.id = active_membership.user_id AND active_user.is_active = 1
+                   INNER JOIN user_roles active_role
+                       ON active_role.user_id = active_membership.user_id
+                      AND active_role.team_id = active_membership.team_id
+                      AND active_role.role_key = 'team_lead'
+                   WHERE active_membership.team_id = :count_team_id
+                     AND active_membership.is_active = 1
+               ) <= 1"
+        );
+        $query->execute([
+            'team_id' => $teamId,
+            'member_id' => $memberId,
+            'count_team_id' => $teamId,
+        ]);
+        return (int) $query->fetchColumn() > 0;
+    }
+
     /** Verhindert das Sperren/Löschen der letzten aktiven Teamleitung in irgendeinem zugehörigen Team. */
     private function isLastActiveTeamLeadInAnyTeam(int $memberId): bool
     {
