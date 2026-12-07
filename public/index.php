@@ -42,6 +42,16 @@ function renderPrototypePage(): void
 <p id="login-message" class="form-message" role="status" aria-live="polite"></p>
 </form>
 </section>
+
+<section id="page-heading" class="page-heading"><div><p class="eyebrow">Dienstplanübersicht</p><h1 id="month-heading">Dienstplan</h1><p id="management-heading-note" class="muted">Mindestbesetzung: mindestens eine Person zu jeder Zeit</p></div><div class="month-controls"><button class="button secondary" id="previous-month" type="button">Zurück</button><button class="button secondary" id="next-month" type="button">Weiter</button></div></section>
+<section id="summary-grid" class="summary-grid" aria-label="Monatsübersicht">
+<article class="summary-card"><span>Geplante Dienste</span><strong id="summary-shifts">0</strong></article>
+<article class="summary-card"><span>Geplante Stunden</span><strong id="summary-hours">0,0 h</strong></article>
+<article class="summary-card"><span>Tage mit Besetzungslücken</span><strong id="summary-gaps">0</strong></article>
+<article class="summary-card"><span>Fehlende Besetzungszeit</span><strong id="summary-gap-hours">0,0 h</strong></article>
+</section>
+
+
 <div id="app-content" hidden>
 <section id="password-panel" class="panel password-panel" hidden>
 <h2>Eigene Kontoeinstellungen</h2>
@@ -56,23 +66,11 @@ function renderPrototypePage(): void
 <p id="password-message" class="form-message" role="status" aria-live="polite"></p>
 </form>
 </section>
-<section id="page-heading" class="page-heading"><div><p class="eyebrow">Dienstplanübersicht</p><h1 id="month-heading">Dienstplan</h1><p id="management-heading-note" class="muted">Mindestbesetzung: mindestens eine Person zu jeder Zeit</p></div><div class="month-controls"><button class="button secondary" id="previous-month" type="button">Zurück</button><button class="button secondary" id="next-month" type="button">Weiter</button></div></section>
-<section id="summary-grid" class="summary-grid" aria-label="Monatsübersicht">
-<article class="summary-card"><span>Geplante Dienste</span><strong id="summary-shifts">0</strong></article>
-<article class="summary-card"><span>Geplante Stunden</span><strong id="summary-hours">0,0 h</strong></article>
-<article class="summary-card"><span>Tage mit Besetzungslücken</span><strong id="summary-gaps">0</strong></article>
-<article class="summary-card"><span>Fehlende Besetzungszeit</span><strong id="summary-gap-hours">0,0 h</strong></article>
-</section>
 
-<section class="panel calendar-panel">
-<div class="panel-heading calendar-panel-heading"><div><h2>Geplante Dienste</h2><p id="calendar-description" class="muted">Monatskalender mit Diensten, Mitarbeitern und Uhrzeiten. Nachtdienste sind am Starttag eingetragen.</p></div><div class="plan-status-area"><span id="draft-status" class="status-pill" data-status="entwurf">Entwurf</span><div id="plan-status-admin" class="plan-status-admin" hidden><label for="plan-status-select">Monatsstatus ändern</label><select id="plan-status-select"><option value="entwurf">Entwurf</option><option value="bearbeitung">Bearbeitung</option><option value="fertig">Fertig</option></select><button id="plan-status-save" class="button primary small" type="button">Status übernehmen</button><p id="plan-status-message" class="form-message" role="status" aria-live="polite"></p></div></div><div class="calendar-actions"><button class="button secondary small calendar-print-button" type="button" data-print-calendar="shift-calendar">Drucken</button><button id="ical-export-button" class="button secondary small calendar-ical-button" type="button">iCal exportieren</button></div></div>
-<div id="shift-calendar" class="calendar-grid" aria-label="Kalender der geplanten Dienste"></div>
-</section>
 
-<section id="open-services-panel" class="panel open-services-panel" hidden>
-<div class="panel-heading calendar-panel-heading"><div><h2>Noch offene Dienste</h2><p class="muted">Alle Zeiträume, in denen im ausgewählten Monat noch keine Besetzung vorhanden ist.</p></div><button class="button secondary small calendar-print-button" type="button" data-print-calendar="open-services-calendar">Drucken</button></div>
-<div id="open-services-calendar" class="calendar-grid open-services-calendar" aria-label="Kalender der noch offenen Dienste"></div>
-</section>
+
+
+
 
 <section id="free-requests-panel" class="panel free-requests-panel" hidden>
 <div class="panel-heading"><div><h2>Offene Anträge auf Frei</h2><p class="muted">Anträge aus allen Monaten. Genehmigung entfernt den betroffenen Dienst und setzt den Monat auf „Bearbeitung“; bei Ablehnung bleibt der Dienst bestehen.</p></div></div>
@@ -122,12 +120,17 @@ function renderPrototypePage(): void
  </form>
 </section>
 
-<section id="coverage-panel" class="panel coverage-panel">
-<div class="panel-heading calendar-panel-heading"><div><h2>Besetzungsprüfung</h2><p class="muted">Jeder Kalendertag wird minutengenau gegen mindestens eine Person Besetzung geprüft. Rot markierte Tage zeigen die fehlenden Zeiten.</p></div><button class="button secondary small calendar-print-button" type="button" data-print-calendar="coverage-calendar">Drucken</button></div>
-<div id="coverage-calendar" class="calendar-grid coverage-calendar" aria-label="Kalender der Besetzungsprüfung"></div>
+<section class="panel calendar-panel">
+<div class="panel-heading calendar-panel-heading"><div><h2>Geplante Dienste</h2><p id="calendar-description" class="muted">Monatskalender mit Diensten, Mitarbeitern und Uhrzeiten. Nachtdienste sind am Starttag eingetragen.</p></div><div class="plan-status-area"><span id="draft-status" class="status-pill" data-status="entwurf">Entwurf</span><div id="plan-status-admin" class="plan-status-admin" hidden><label for="plan-status-select">Monatsstatus ändern</label><select id="plan-status-select"><option value="entwurf">Entwurf</option><option value="bearbeitung">Bearbeitung</option><option value="fertig">Fertig</option></select><button id="plan-status-save" class="button primary small" type="button">Status übernehmen</button><p id="plan-status-message" class="form-message" role="status" aria-live="polite"></p></div></div><div class="calendar-actions"><button class="button secondary small calendar-print-button" type="button" data-print-calendar="shift-calendar">Drucken</button><button id="ical-export-button" class="button secondary small calendar-ical-button" type="button">iCal exportieren</button></div></div>
+<div id="shift-calendar" class="calendar-grid" aria-label="Kalender der geplanten Dienste"></div>
 </section>
 
-<section id="employee-hours-panel" class="panel employee-hours-panel">
+
+
+
+
+<section class="panel calendar-panel">
+<div class="panel-heading calendar-panel-heading"><div><h2>Geplante Dienste</h2><p id="calendar-description" class="muted">Monatskalender mit Diensten, Mitarbeitern und Uhrzeiten. Nachtdienste sind am Starttag eingetragen.</p></div><div class="plan-status-area"><span id="draft-status" class="status-pill" data-status="entwurf">Entwurf</span><div id="plan-status-admin" class="plan-status-admin" hidden><label for="plan-status-select">Monatsstatus ändern</label><select id="plan-status-select"><option value="entwurf">Entwurf<<section id="employee-hours-panel" class="panel employee-hours-panel">
 <div class="panel-heading"><div><h2>Monatsstunden je Mitarbeiter</h2><p class="muted">Monatssumme plus höchste Wochenarbeitszeit in den Kalenderwochen des ausgewählten Monats. Überschreitungen des Wochen-Solls werden markiert.</p></div></div>
 <div class="table-wrap"><table><thead><tr><th>Mitarbeiter</th><th>Vertragliches Soll</th><th>Monatliches Soll</th><th>Geplant</th><th>Differenz</th><th>Höchste Wochenzeit / Prüfung</th></tr></thead><tbody id="employee-hours-body"></tbody></table></div>
 </section>
