@@ -58,13 +58,7 @@ final class AbsenceService
         $statement = $this->database->prepare(
             "SELECT a.id, a.employee_user_id, a.start_date, a.end_date,
                     u.display_name AS employee_name,
-                    CASE WHEN tm.calendar_color IS NULL OR UPPER(tm.calendar_color) = '#3971B9'
-                         THEN CASE MOD(u.id, 8)
-                         WHEN 0 THEN '#3971B9' WHEN 1 THEN '#26856B'
-                         WHEN 2 THEN '#9A6B18' WHEN 3 THEN '#8055A3'
-                         WHEN 4 THEN '#B65C32' WHEN 5 THEN '#547A34'
-                         WHEN 6 THEN '#A04468' ELSE '#4D697D'
-                    END ELSE tm.calendar_color END AS employee_color
+                    COALESCE(tm.calendar_color, '#3971B9') AS employee_color
              FROM team_absences a
              INNER JOIN users u ON u.id = a.employee_user_id
              INNER JOIN team_memberships tm
