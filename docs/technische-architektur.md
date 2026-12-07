@@ -79,7 +79,7 @@ Dienstart-Vorlagen werden nicht automatisch zwischen Geräten synchronisiert. Ve
 - Teamkontenverwaltung und Kalenderfarben;
 - Frei-Anträge mit Genehmigung/Ablehnung und Historie;
 - Diensttausch mit Zustimmung beider Mitarbeiter und anschließender administrativer Umsetzung;
-- teambezogene Auswahl zwischen Rotationsmodell und Poolmodell;
+- teambezogene Auswahl zwischen Rotationsmodell und Poolmodell; neue Teams wählen das Modell vor dem ersten Dienst, nach Speicherung eines Dienstes ist ein Modellwechsel gesperrt;
 - mehrtägige teambezogene Abwesenheiten mit frei wählbarem Grund, vertraulicher Teamleitungsnotiz und datenschutzreduzierter Kalenderdarstellung;
 - fest definierte Sechs-Wochen-Rotation 2027 für sechs konfigurierte Konten;
 - Jahres-Poolplan mit offenen Früh-, Spät- und Nachtdiensten; Mitarbeiter-Selbstübernahme, direkte Teamleiterzuweisung und Freigabe bereits zugewiesener Dienste;
