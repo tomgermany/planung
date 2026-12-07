@@ -481,3 +481,19 @@ export async function updateMonthPlanStatus(teamId, month, status) {
     });
     return payload.plan_status;
 }
+
+
+/** Lädt die teamweit gespeicherten Vergütungseinstellungen. */
+export async function fetchTeamSettings(teamId) {
+    const payload = await apiRequest(`team/settings?team_id=${encodeURIComponent(teamId)}`);
+    return payload.settings;
+}
+
+/** Speichert den Anrechnungsanteil für Bereitschaftsdienste (nur Teamleitung). */
+export async function saveTeamSettings(teamId, settings) {
+    const payload = await apiRequest('team/settings', {
+        method: 'POST',
+        body: { team_id: teamId, ...settings }
+    });
+    return payload.settings;
+}
