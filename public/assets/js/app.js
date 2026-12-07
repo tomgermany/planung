@@ -888,39 +888,6 @@ function renderCoverageCalendar() {
         </div>`;
     });
 }
-/**
- * Zeigt alle noch unbesetzten Zeiträume des ausgewählten Monats zusätzlich als Liste.
- * Die Liste verwendet dieselben minutengenauen Lücken wie die Besetzungsprüfung.
- * @returns {void}
- */
-function renderOpenServicesOverview() {
-    const section = document.querySelector('#open-services-panel');
-    const calendar = document.querySelector('#open-services-calendar');
-    if (!section || !calendar) return;
-
-    const coverageByDate = new Map(
-        calculateMonthCoverage().map((day) => [day.date, day])
-    );
-
-    section.hidden = !canManageShifts;
-    if (!canManageShifts) return;
-
-    // Der kleine Kalender zeigt nur die tatsächlich offenen Zeiträume.
-    calendar.innerHTML = renderCalendar((cell) => {
-        const result = coverageByDate.get(cell.date);
-        const hasGap = Boolean(result && result.gaps.length);
-        const details = hasGap
-            ? result.gaps.map((gap) =>
-                `<span class="open-services-gap">${formatMinuteTime(gap.start)}–${formatMinuteTime(gap.end)}</span>`
-              ).join('')
-            : '';
-
-        return `<div class="calendar-day open-services-day ${hasGap ? 'has-gap' : 'is-covered'}">
-            <div class="calendar-day-heading"><span class="calendar-day-number">${cell.day}</span></div>
-            <div class="open-services-day-detail">${details || (result ? '<span class="open-services-none">—</span>' : '')}</div>
-        </div>`;
-    });
-}
 
 /**
  * Ermittelt die höchste Wochenarbeitszeit eines Mitarbeiters in den Wochen,
@@ -1446,7 +1413,6 @@ function renderApp() {
     renderShiftCalendar();
     renderCoverageCalendar();
     renderAbsenceManagement();
-    renderOpenServicesOverview();
     renderEmployeeHours();
 }
 
