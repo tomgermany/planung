@@ -337,6 +337,86 @@ final class TeamService
         }
     }
 
+    /**
+     * Erstellt ein weiteres Team und ordnet die anlegende Teamleitung diesem zu.
+     * Das bestehende Benutzerkonto wird wiederverwendet; Mitarbeiterkonten
+     * werden anschließend separat im neuen Team angelegt.
+     *
+     * @param int $actorUserId Angemeldete Teamleitung.
+     * @param string $name Anzeigename des neuen Teams.
+     * @param string $scheduleModel Dienstplanmodell: rotation oder pool.
+     * @return int ID des neu angelegten Teams.
+     */
+    public function createTeam(int $actorUserId, string $name, string $scheduleModel): int
+    {
+        $name = trim($name);
+        if ($name === '' || strlen($name) > 120) {
+            throw new RuntimeException('Bitte einen Teamnamen mit höchstens 120 Zeichen angeben.');
+        }
+        if (!in_array($scheduleModel, ['rotation', 'pool'], true)) {
+            throw new RuntimeException('Das gewählte Dienstplanmodell ist ungültig.');
+        }
+
+        $this->database->beginTransaction();
+        try {
+            $insertTeam = $this->database->prepare(
+                'INSERT INTO teams (name, schedule_model) VALUES (:name, :schedule_model)'
+            );
+            $insertTeam->execute(['name' => $name, 'schedule_model' => $scheduleModel]);
+            $teamId = (int) $this->database->lastInsertId();
+
+            $membership = $this->database->prepare(
+                'INSERT INTO team_memberships (team_id, user_id) VALUES (:team_id, :user_id)'
+            );
+            $membership->execute(['team_id' => $teamId, 'user_id' => $actorUserId]);
+
+            $role = $this->database->prepare(
+                'INSERT INTO user_roles (user_id, team_id, role_key)
+                 VALUES (:user_id, :team_id, :role_key)'
+            );
+            foreach (['employee', 'team_lead'] as $roleKey) {
+                $role->execute([
+                    'user_id' => $actorUserId,
+                    'team_id' => $teamId,
+                    'role_key' => $roleKey,
+                ]);
+            }
+
+            $settings = $this->database->prepare(
+                'INSERT INTO team_settings (team_id) VALUES (:team_id)'
+            );
+            $settings->execute(['team_id' => $teamId]);
+
+            $identity = $this->database->prepare('SELECT display_name, email FROM users WHERE id = :id');
+            $identity->execute(['id' => $actorUserId]);
+            $actor = $identity->fetch(PDO::FETCH_ASSOC) ?: ['display_name' => 'Unbekannt', 'email' => ''];
+            $audit = $this->database->prepare(
+                "INSERT INTO audit_events
+                    (team_id, actor_user_id, actor_display_name, actor_email, event_type,
+                     object_type, object_id, metadata_json)
+                 VALUES (:team_id, :actor_id, :actor_name, :actor_email, 'team.created',
+                         'team', :object_id, :metadata)"
+            );
+            $audit->execute([
+                'team_id' => $teamId,
+                'actor_id' => $actorUserId,
+                'actor_name' => $actor['display_name'],
+                'actor_email' => $actor['email'],
+                'object_id' => (string) $teamId,
+                'metadata' => json_encode([
+                    'name' => $name,
+                    'schedule_model' => $scheduleModel,
+                ], JSON_THROW_ON_ERROR),
+            ]);
+
+            $this->database->commit();
+            return $teamId;
+        } catch (\\Throwable $exception) {
+            if ($this->database->inTransaction()) $this->database->rollBack();
+            throw $exception;
+        }
+    }
+
     /** Liefert ein Mitglied nur dann, wenn es dem angegebenen Team angehört. */
     private function findMember(int $teamId, int $memberId): ?array
     {
