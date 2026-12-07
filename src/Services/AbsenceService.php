@@ -180,7 +180,10 @@ final class AbsenceService
         if (!$this->isValidDate($start) || !$this->isValidDate($end) || $end < $start) {
             throw new RuntimeException('Bitte einen gültigen Zeitraum mit Ende am oder nach dem Startdatum angeben.');
         }
-        if ($type === '' || mb_strlen($type) > 120 || mb_strlen($note) > 500) {
+        $typeLength = preg_match_all('/./us', $type);
+        $noteLength = preg_match_all('/./us', $note);
+        if ($typeLength === false || $typeLength < 1 || $typeLength > 120
+            || $noteLength === false || $noteLength > 500) {
             throw new RuntimeException('Bitte Abwesenheitsgrund (maximal 120 Zeichen) und interne Notiz (maximal 500 Zeichen) prüfen.');
         }
         return [$employeeId, $start, $end, $type, $note];
