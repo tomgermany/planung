@@ -844,8 +844,28 @@ function calculateEmployeeMonthSummary() {
     const employees = teamMembers.map((member) => ({ id: String(member.id), name: member.display_name, weeklyHours: 0 }));
     return employees.map((employee) => {
         let plannedMinutes = 0;
+        const shiftCounts = { early: 0, late: 0, night: 0 };
+
         for (const shift of state.shifts) {
-            if (shift.employeeId === employee.id) plannedMinutes += getShiftMinutesInCurrentMonth(shift);
+            if (shift.employeeId !== employee.id) continue;
+
+            plannedMinutes += getShiftMinutesInCurrentMonth(shift);
+
+            // Die Dienstanzahl richtet sich nach dem Startdatum des Dienstes.
+            // Ein Nachtdienst, der am Monatsende beginnt, wird somit genau einmal gezählt.
+            if (!String(shift.date || '').startsWith(getCurrentMonthKey())) continue;
+
+            const typeCode = String(shift.typeCode || '').toUpperCase();
+            const typeName = String(shift.typeName || '').toLocaleLowerCase('de-DE');
+
+            // Wochenendvarianten und ältere Rotationskürzel werden derselben Dienstgruppe zugeordnet.
+            if (['FD', 'FD-WE', 'FW', 'FE'].includes(typeCode) || typeName.includes('früh')) {
+                shiftCounts.early += 1;
+            } else if (['SD', 'SD-WE', 'SW', 'SE'].includes(typeCode) || typeName.includes('spät')) {
+                shiftCounts.late += 1;
+            } else if (['ND', 'ND-WE', 'N1', 'N2'].includes(typeCode) || typeName.includes('nacht')) {
+                shiftCounts.night += 1;
+            }
         }
         const monthlyHours = getMonthlyContractHours(employee, getCurrentMonthKey());
         const targetMinutes = monthlyHours * 60;
@@ -857,6 +877,9 @@ function calculateEmployeeMonthSummary() {
             monthlyHours,
             targetMinutes,
             plannedMinutes,
+            earlyShiftCount: shiftCounts.early,
+            lateShiftCount: shiftCounts.late,
+            nightShiftCount: shiftCounts.night,
             differenceMinutes: plannedMinutes - targetMinutes,
             maximumWeekMinutes: maximumWeek.minutes,
             maximumWeekStart: maximumWeek.weekStart,
@@ -891,6 +914,7 @@ function renderEmployeeHours() {
         return `<tr>
             <td>${escapeHtml(employee.name)}</td><td>${employee.monthlyHours > 0 ? (employee.monthlyHours * 12 / 52).toLocaleString('de-DE', { maximumFractionDigits: 2 }) + ' h/Woche' : 'Nicht hinterlegt'}</td>
             <td>${employee.monthlyHours > 0 ? formatHours(employee.targetMinutes) : 'Nicht hinterlegt'}</td><td>${formatHours(employee.plannedMinutes)}</td>
+            <td>${employee.earlyShiftCount}</td><td>${employee.lateShiftCount}</td><td>${employee.nightShiftCount}</td>
             <td class="${employee.monthlyHours > 0 ? differenceClass : ''}">${employee.monthlyHours > 0 ? formatSignedHours(employee.differenceMinutes) : '–'}</td>
             <td class="${employee.monthlyHours > 0 ? weeklyClass : ''}"><strong>${formatHours(employee.maximumWeekMinutes)}</strong><small>${escapeHtml(weekLabel)} · ${employee.monthlyHours > 0 ? (weeklyOverload ? `+${formatHours(employee.weeklyDifferenceMinutes)} über Soll` : 'Wochen-Soll eingehalten') : 'Sollstunden noch nicht hinterlegt'}</small></td>
         </tr>`;
