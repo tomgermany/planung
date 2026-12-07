@@ -461,6 +461,8 @@ final class ShiftService
         $assignedByEmployee = [];
         $plannedShifts = [];
         $created = 0;
+        $replacementSlots = 0;
+        $absenceAffectedSlots = 0;
         $unfilled = [];
         $monthlySummary = [];
 
@@ -524,6 +526,7 @@ final class ShiftService
             foreach ($monthSlots as $slot) {
                 $date = $slot['date'];
                 $baseEmployeeId = (int) $slot['base_employee_id'];
+                if ($isAbsent($baseEmployeeId, $date)) $absenceAffectedSlots++;
                 // Abwesende Mitarbeiter werden bereits vor der Rangfolge ausgeschlossen.
                 // Dadurch kann auch die Bevorzugung des ursprünglichen Rotationsplatzes
                 // niemals einen abwesenden Mitarbeiter wieder an die erste Stelle setzen.
@@ -609,6 +612,9 @@ final class ShiftService
                     continue;
                 }
 
+                if ($selectedEmployeeId !== $baseEmployeeId && $isAbsent($baseEmployeeId, $date)) {
+                    $replacementSlots++;
+                }
                 $assignedByEmployee[$selectedEmployeeId][] = [
                     'date' => $date, 'family' => $slot['family'],
                     'start' => $slotStart, 'end' => $slotEnd,
@@ -685,6 +691,8 @@ final class ShiftService
                     'employee_slots' => array_combine(array_keys($names), array_values($names)),
                     'created_shifts' => $created,
                     'unfilled_slots' => count($unfilled),
+                    'absence_affected_slots' => $absenceAffectedSlots,
+                    'absence_replacements' => $replacementSlots,
                     'contract_weighted' => true,
                     'absence_aware' => true,
                     'monthly_tolerance_shifts' => 2,
@@ -701,7 +709,9 @@ final class ShiftService
         return [
             'created' => $created,
             'unfilled' => count($unfilled),
-            'conflicts' => array_slice($unfilled, 0, 100),
+            'absenceAffected' => $absenceAffectedSlots,
+            'absenceReplacements' => $replacementSlots,
+            'conflicts => array_slice($unfilled, 0, 100),
             'monthlyDistribution' => $monthlySummary,
             'employees' => array_combine(array_keys($names), array_values($names)),
             'from' => '2027-01-01',
