@@ -7,6 +7,7 @@
 CREATE TABLE teams (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
     name VARCHAR(120) NOT NULL,
+    schedule_model VARCHAR(20) NOT NULL DEFAULT 'rotation',
     is_active TINYINT(1) NOT NULL DEFAULT 1,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (id)
@@ -90,6 +91,7 @@ CREATE TABLE shifts (
     team_id BIGINT UNSIGNED NOT NULL,
     employee_id VARCHAR(40) NOT NULL,
     employee_user_id BIGINT UNSIGNED NULL,
+    is_pool_open TINYINT(1) NOT NULL DEFAULT 0,
     date_value DATE NOT NULL,
     start_time TIME NOT NULL,
     end_time TIME NOT NULL,
