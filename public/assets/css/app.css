@@ -455,3 +455,36 @@ body.dashboard-page.employee-view .calendar-delete {
         justify-content: flex-start;
     }
 }
+
+
+/* Quartals- und Jahresmonitoring */
+.monitoring-panel { margin-top: 0; }
+.monitoring-panel .panel-heading { display:flex; align-items:flex-end; justify-content:space-between; gap:16px; }
+.monitoring-year-control { min-width:150px; }
+.monitoring-year-control label { display:block; margin:0 0 6px; }
+.monitoring-table { min-width:900px; }
+.monitoring-table th, .monitoring-table td { text-align:center; font-variant-numeric:tabular-nums; }
+.monitoring-table th:first-child, .monitoring-table td:first-child,
+.monitoring-table th:nth-child(2), .monitoring-table td:nth-child(2) { text-align:left; }
+.monitoring-total-row td { font-weight:750; background:#f2f5f8; border-top:2px solid #d5dce5; }
+body.monitoring-page #page-heading,
+body.monitoring-page #summary-grid,
+body.monitoring-page .calendar-panel,
+body.monitoring-page #free-requests-panel,
+body.monitoring-page #employee-shift-swaps-panel,
+body.monitoring-page #team-shift-swaps-panel,
+body.monitoring-page #shift-entry-panel,
+body.monitoring-page #coverage-panel,
+body.monitoring-page #employee-hours-panel,
+body.monitoring-page #employee-hours-admin-panel,
+body.monitoring-page #shift-type-admin-panel,
+body.monitoring-page #night-shift-credit-panel,
+body.monitoring-page #rotation-admin-panel,
+body.monitoring-page #team-admin-panel {
+    display:none !important;
+}
+body.monitoring-page #monitoring-panel { display:block !important; }
+@media(max-width:760px) {
+    .monitoring-panel .panel-heading { align-items:flex-start; flex-direction:column; }
+    .monitoring-year-control { width:100%; }
+}
