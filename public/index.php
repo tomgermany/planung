@@ -109,6 +109,19 @@ function renderPrototypePage(): void
 </form>
 </section>
 
+<section id="pool-shift-entry-panel" class="panel shift-entry-panel" hidden>
+ <div class="panel-heading"><div><h2>Dienste für den Pool bereitstellen</h2><p class="muted">Die offenen Dienste werden von den Mitarbeitern selbst übernommen. Die Dienstzeiten sind verbindlich hinterlegt.</p></div></div>
+ <form id="pool-shift-form" class="member-form">
+  <label for="pool-shift-date">Diensttag</label><input id="pool-shift-date" name="date" type="date" required>
+  <label for="pool-shift-type">Offenen Dienst</label>
+  <select id="pool-shift-type" name="typeCode" required>
+   <option value="">Dienstart auswählen</option><option value="FD">Frühdienst (Mo–Fr)</option><option value="SD">Spätdienst (Mo–Fr)</option><option value="ND">Nachtdienst (Mo–Fr, auch Fr auf Sa)</option><option value="FD-WE">Frühdienst Wochenende (Sa/So)</option><option value="SD-WE">Spätdienst Wochenende (Sa/So)</option><option value="ND-WE">Nachtdienst Wochenende (Sa/So)</option>
+  </select>
+  <button class="button primary" type="submit">Offenen Dienst bereitstellen</button>
+  <p id="pool-shift-message" class="form-message" role="status" aria-live="polite"></p>
+ </form>
+</section>
+
 <section id="coverage-panel" class="panel coverage-panel">
 <div class="panel-heading calendar-panel-heading"><div><h2>Besetzungsprüfung</h2><p class="muted">Jeder Kalendertag wird minutengenau gegen mindestens eine Person Besetzung geprüft. Rot markierte Tage zeigen die fehlenden Zeiten.</p></div><button class="button secondary small calendar-print-button" type="button" data-print-calendar="coverage-calendar">Drucken</button></div>
 <div id="coverage-calendar" class="calendar-grid coverage-calendar" aria-label="Kalender der Besetzungsprüfung"></div>
