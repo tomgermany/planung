@@ -296,18 +296,40 @@ export async function initializeAuth(onAuthenticated) {
 
 
 /**
- * Erstellt ein weiteres Team und weist die aktuelle Teamleitung diesem als Mitarbeiter
- * und Teamleitung zu. Die vorhandenen Kontodaten bleiben unverändert.
+ * Erstellt ein neues Team ohne vorab festgelegtes Dienstplanmodell.
+ * Die Teamleitung des neuen Teams wählt das Modell anschließend in der Verwaltung.
  * @param {string} name Name des neuen Teams.
- * @param {'rotation'|'pool'} scheduleModel Dienstplanmodell.
  * @returns {Promise<number>} ID des neu angelegten Teams.
  */
-export async function createTeam(name, scheduleModel) {
+export async function createTeam(name) {
     const payload = await apiRequest('team/create', {
         method: 'POST',
-        body: { name, schedule_model: scheduleModel }
+        body: { name }
     });
     return Number(payload.team_id);
+}
+
+/**
+ * Lädt den Modellstatus einschließlich einer teamweiten Prüfung auf vorhandene Dienste.
+ * @param {number} teamId ID des Teams.
+ * @returns {Promise<{schedule_model:string,has_shifts:boolean,shift_count:number}>}
+ */
+export async function fetchTeamScheduleModelStatus(teamId) {
+    return apiRequest(`team/schedule-model?team_id=${encodeURIComponent(teamId)}`);
+}
+
+/**
+ * Speichert die Modellentscheidung der angemeldeten Teamleitung.
+ * Der Server verweigert Änderungen, sobald Dienste im Team existieren.
+ * @param {number} teamId ID des Teams.
+ * @param {'rotation'|'pool'} scheduleModel Gewähltes Dienstplanmodell.
+ * @returns {Promise<object>} Aktualisierter Modellstatus.
+ */
+export async function saveTeamScheduleModel(teamId, scheduleModel) {
+    return apiRequest('team/schedule-model', {
+        method: 'POST',
+        body: { team_id: teamId, schedule_model: scheduleModel }
+    });
 }
 
 /**
