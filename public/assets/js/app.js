@@ -1977,7 +1977,7 @@ function renderTeamMembers(members) {
                 </select>
                 <button class="button secondary small" type="button" data-member-action="${activeAction}" data-member-id="${member.id}">${activeLabel}</button>
                 <button class="button secondary small" type="button" data-member-action="reset_password" data-member-id="${member.id}">Passwort</button>
-                <button class="button danger small" type="button" data-member-action="delete" data-member-id="${member.id}">Löschen</button>
+                <button class="button danger small" type="button" data-member-action="delete" data-member-id="${member.id}">Aus Team entfernen</button>
             </td>
         </tr>`;
     }).join('');
@@ -1996,7 +1996,7 @@ async function handleTeamMemberAdminClick(event) {
     let extra = {};
 
     if (action === 'delete') {
-        if (!window.confirm('Dieses Konto und alle zugeordneten Dienste werden endgültig gelöscht. Audit-Einträge bleiben erhalten. Fortfahren?')) return;
+        if (!window.confirm('Dieses Mitglied wird aus dem aktuellen Team entfernt. Dienste in diesem Team werden gelöscht; Mitgliedschaften in anderen Teams bleiben bestehen. Fortfahren?')) return;
     } else if (action === 'deactivate') {
         if (!window.confirm('Die Anmeldung dieses Mitarbeiters wird gesperrt. Bestehende Dienste bleiben erhalten. Fortfahren?')) return;
     } else if (action === 'reset_password') {
@@ -2014,7 +2014,7 @@ async function handleTeamMemberAdminClick(event) {
     try {
         await manageTeamMember(activeTeamId, memberId, action, extra);
         document.querySelector('#team-member-message').textContent =
-            action === 'delete' ? 'Mitarbeiterkonto und zugehörige Dienste wurden gelöscht. Audit-Einträge bleiben erhalten.'
+            action === 'delete' ? 'Mitglied wurde aus diesem Team entfernt. Andere Teammitgliedschaften bleiben erhalten.'
                 : action === 'reset_password' ? 'Passwort wurde zurückgesetzt. Beim nächsten Login muss ein neues Passwort festgelegt werden.'
                     : action === 'deactivate' ? 'Mitarbeiter wurde deaktiviert.' : 'Mitarbeiter wurde aktiviert.';
         document.querySelector('#team-member-message').classList.remove('error');
