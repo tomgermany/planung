@@ -86,7 +86,7 @@ final class PoolService
         $this->writeAudit($teamId, $actorUserId, 'pool_shift.created', $id, ['date' => $date, 'type' => $code]);
         $this->resetFinishedMonthAfterChange($teamId, $actorUserId, $date);
         $this->database->commit();
-        } catch (\\Throwable $exception) {
+        } catch (\Throwable $exception) {
             if ($this->database->inTransaction()) $this->database->rollBack();
             throw $exception;
         }
