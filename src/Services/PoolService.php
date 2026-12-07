@@ -98,6 +98,115 @@ final class PoolService
     }
 
     /**
+     * Erzeugt für ein Kalenderjahr alle sechs täglichen Pooldienste als offene Dienste.
+     * Werktage erhalten FD/SD/ND; Samstag und Sonntag erhalten die WE-Varianten.
+     * Ein Freitag-Nachtdienst bleibt ND, da er am Freitag beginnt.
+     *
+     * @return array{created:int,from:string,until:string,year:int}
+     */
+    public function generateYear(int $teamId, int $actorUserId, int $year): array
+    {
+        if ($year < 2027 || $year > 2035) {
+            throw new RuntimeException('Bitte ein Kalenderjahr zwischen 2027 und 2035 auswählen.');
+        }
+
+        $teamCheck = $this->database->prepare(
+            "SELECT 1 FROM teams WHERE id = :team_id AND schedule_model = 'pool' AND is_active = 1"
+        );
+        $teamCheck->execute(['team_id' => $teamId]);
+        if ($teamCheck->fetchColumn() === false) {
+            throw new RuntimeException('Ein Jahres-Poolplan kann nur für ein aktives Poolteam erzeugt werden.');
+        }
+
+        $from = sprintf('%04d-01-01', $year);
+        $until = sprintf('%04d-12-31', $year);
+        $existing = $this->database->prepare(
+            'SELECT COUNT(*) FROM shifts
+             WHERE team_id = :team_id AND date_value BETWEEN :from_date AND :until_date'
+        );
+        $existing->execute(['team_id' => $teamId, 'from_date' => $from, 'until_date' => $until]);
+        if ((int) $existing->fetchColumn() > 0) {
+            throw new RuntimeException(
+                'Im ausgewählten Jahr sind bereits Dienste vorhanden. Der Poolplan wurde nicht erzeugt, damit keine Einträge überschrieben werden.'
+            );
+        }
+
+        $insert = $this->database->prepare(
+            "INSERT INTO shifts
+                (team_id, employee_id, employee_user_id, is_pool_open, date_value,
+                 start_time, end_time, type_code, type_name, created_by)
+             VALUES
+                (:team_id, 'pool', NULL, 1, :date_value,
+                 :start_time, :end_time, :type_code, :type_name, :created_by)"
+        );
+
+        $types = [
+            'FD' => ['Frühdienst', '06:00:00', '14:00:00'],
+            'SD' => ['Spätdienst', '14:00:00', '22:00:00'],
+            'ND' => ['Nachtdienst', '22:00:00', '06:00:00'],
+            'FD-WE' => ['Frühdienst Wochenende', '06:00:00', '14:00:00'],
+            'SD-WE' => ['Spätdienst Wochenende', '14:00:00', '22:00:00'],
+            'ND-WE' => ['Nachtdienst Wochenende', '22:00:00', '06:00:00'],
+        ];
+
+        $this->database->beginTransaction();
+        try {
+            $created = 0;
+            $firstDay = new DateTimeImmutable($from);
+            $lastDay = new DateTimeImmutable($until);
+            for ($day = $firstDay; $day <= $lastDay; $day = $day->modify('+1 day')) {
+                $weekend = (int) $day->format('N') >= 6;
+                $codes = $weekend ? ['FD-WE', 'SD-WE', 'ND-WE'] : ['FD', 'SD', 'ND'];
+                foreach ($codes as $code) {
+                    [$name, $start, $end] = $types[$code];
+                    $insert->execute([
+                        'team_id' => $teamId,
+                        'date_value' => $day->format('Y-m-d'),
+                        'start_time' => $start,
+                        'end_time' => $end,
+                        'type_code' => $code,
+                        'type_name' => $name,
+                        'created_by' => $actorUserId,
+                    ]);
+                    $created++;
+                }
+            }
+
+            // Ein zusammenfassender Audit-Eintrag dokumentiert die Jahreserzeugung.
+            $identity = $this->database->prepare('SELECT display_name, email FROM users WHERE id = :id LIMIT 1');
+            $identity->execute(['id' => $actorUserId]);
+            $actor = $identity->fetch(PDO::FETCH_ASSOC) ?: ['display_name' => 'Unbekannt', 'email' => ''];
+            $audit = $this->database->prepare(
+                "INSERT INTO audit_events
+                    (team_id, actor_user_id, actor_display_name, actor_email, event_type,
+                     object_type, object_id, metadata_json)
+                 VALUES
+                    (:team_id, :actor_id, :actor_name, :actor_email, 'pool_plan.generated',
+                     'pool_plan', :year, :metadata)"
+            );
+            $audit->execute([
+                'team_id' => $teamId,
+                'actor_id' => $actorUserId,
+                'actor_name' => $actor['display_name'],
+                'actor_email' => $actor['email'],
+                'year' => (string) $year,
+                'metadata' => json_encode([
+                    'from' => $from,
+                    'until' => $until,
+                    'created' => $created,
+                    'open_shifts' => true,
+                ], JSON_THROW_ON_ERROR),
+            ]);
+
+            $this->database->commit();
+            return ['created' => $created, 'from' => $from, 'until' => $until, 'year' => $year];
+        } catch (\\Throwable $exception) {
+            if ($this->database->inTransaction()) $this->database->rollBack();
+            throw $exception;
+        }
+    }
+
+    /**
      * Übernimmt einen offenen Pooldienst für den angemeldeten Mitarbeiter.
      *
      * SELECT ... FOR UPDATE stellt sicher, dass bei zwei gleichzeitigen Klicks
