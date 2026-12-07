@@ -38,7 +38,7 @@ Responsive Webanwendung zur teamweiten Dienstplanung mit PHP-Backend, MySQL-Date
 
 ## Datenhaltung
 
-Zentrale MySQL-Datenhaltung umfasst unter anderem Konten, Teammitgliedschaften, Rollen, Dienstzeiten, Poolstatus, Anträge, Tausche, Monatsstatus, Vertragssollstunden und Audit-Ereignisse.
+Zentrale MySQL-Datenhaltung umfasst unter anderem Konten, Teammitgliedschaften, Rollen, Dienstzeiten, Poolstatus, Abwesenheiten, Anträge, Tausche, Monatsstatus, Vertragssollstunden und Audit-Ereignisse.
 
 Dienstart-Vorlagen werden weiterhin lokal im Browser verwaltet und sind nicht automatisch zwischen Geräten synchronisiert. Die Rotation 2027 ist eine feste, dokumentierte Matrix und keine frei konfigurierbare Rotations-Engine.
 
