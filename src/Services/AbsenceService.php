@@ -84,7 +84,7 @@ final class AbsenceService
     }
 
     /** Lädt die vollständigen Angaben ausschließlich für die Teamleitungsverwaltung. */
-    public function listForManagement(int $teamId): array
+    public function listForManagement(int $teamId, int $actorUserId): array
     {
         $statement = $this->database->prepare(
             "SELECT a.id, a.employee_user_id, u.display_name AS employee_name,
@@ -95,6 +95,8 @@ final class AbsenceService
              ORDER BY a.start_date DESC, u.display_name"
         );
         $statement->execute(['team_id' => $teamId]);
+        $rows = $statement->fetchAll(PDO::FETCH_ASSOC);
+        $this->auditManagementAccess($teamId, $actorUserId, $rows);
         return array_map(static fn (array $row): array => [
             'id' => (string) $row['id'],
             'employeeId' => (string) $row['employee_user_id'],
@@ -103,7 +105,39 @@ final class AbsenceService
             'endDate' => (string) $row['end_date'],
             'absenceType' => (string) $row['absence_type'],
             'internalNote' => (string) ($row['internal_note'] ?? ''),
-        ], $statement->fetchAll(PDO::FETCH_ASSOC));
+        ], $rows);
+    }
+
+    /** Protokolliert den Zugriff auf vertrauliche Abwesenheitsdetails je betroffenem Datensatz. */
+    private function auditManagementAccess(int $teamId, int $actorUserId, array $rows): void
+    {
+        if ($rows === []) return;
+        $actorQuery = $this->database->prepare('SELECT display_name, email FROM users WHERE id = :id LIMIT 1');
+        $actorQuery->execute(['id' => $actorUserId]);
+        $actor = $actorQuery->fetch(PDO::FETCH_ASSOC);
+        if (!$actor) throw new RuntimeException('Die angemeldete Teamleitung wurde nicht gefunden.');
+        $insert = $this->database->prepare(
+            "INSERT INTO audit_events
+                (team_id, actor_user_id, actor_display_name, actor_email, event_type,
+                 object_type, object_id, subject_display_name, metadata_json)
+             VALUES
+                (:team_id, :actor_id, :actor_name, :actor_email, 'absence.details_viewed',
+                 'absence', :object_id, :subject_name, :metadata)"
+        );
+        foreach ($rows as $row) {
+            $insert->execute([
+                'team_id' => $teamId,
+                'actor_id' => $actorUserId,
+                'actor_name' => $actor['display_name'],
+                'actor_email' => $actor['email'],
+                'object_id' => (string) $row['id'],
+                'subject_name' => (string) $row['employee_name'],
+                'metadata' => json_encode([
+                    'start_date' => (string) $row['start_date'],
+                    'end_date' => (string) $row['end_date'],
+                ], JSON_THROW_ON_ERROR),
+            ]);
+        }
     }
 
     /** Setzt fertige Monatspläne in allen berührten Monaten auf Bearbeitung zurück. */
