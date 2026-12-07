@@ -1,4 +1,4 @@
-import { createTeamMember, fetchTeamMembers, fetchTeamShifts, createTeamShift, deleteTeamShift, manageTeamMember, generateTeamRotation2027, fetchMonthPlanStatus, updateMonthPlanStatus, fetchFreeRequests, createFreeRequest, decideFreeRequest, fetchShiftSwaps, createShiftSwap, respondShiftSwap, applyShiftSwap, initializeAuth, fetchTeamSettings, saveTeamSettings, createTeam, createPoolShift, claimPoolShift, assignPoolShift } from './auth.js?v=20261207-05';
+import { createTeamMember, fetchTeamMembers, fetchTeamShifts, createTeamShift, deleteTeamShift, manageTeamMember, generateTeamRotation2027, fetchMonthPlanStatus, updateMonthPlanStatus, fetchFreeRequests, createFreeRequest, decideFreeRequest, fetchShiftSwaps, createShiftSwap, respondShiftSwap, applyShiftSwap, initializeAuth, fetchTeamSettings, saveTeamSettings, createTeam, createPoolShift, claimPoolShift, assignPoolShift, fetchTeamContractHours, saveTeamContractHours } from './auth.js?v=20261207-05';
 import { calculateDayCoverage, calculateShiftDuration, compareShifts, isValidDateKey, shiftsOverlap, toDateKey, createShiftInterval } from './domain.js?v=20261205-8';
 
 const STORAGE_KEY = 'dienstplanung-prototyp-v1';
@@ -56,7 +56,7 @@ let canRequestShiftSwap = false;
 let isOwnScheduleView = false;
 let currentUserId = null;
 let teamMembers = [];
-let monthlyHoursHistory = loadMonthlyHoursHistory();
+let monthlyHoursHistory = [];
 let monthPlanStatus = 'entwurf';
 // Anteil der Nachtdienst-Bereitschaft, der laut Teamregel als Arbeitszeit angerechnet wird.
 let nightShiftCreditPercent = 12.5;
@@ -195,30 +195,65 @@ function loadMonthlyHoursHistory() {
 }
 
 /**
- * Speichert die Sollstunden-Historie lokal im Browser.
- * @returns {void}
- */
-function saveMonthlyHoursHistory() {
-    // TODO: Diese Historie zentral in MySQL speichern und über eine Teamleiter-API laden/sichern.
-    // localStorage ist nur eine Zwischenlösung und macht die Sollstunden browsergebunden.
-    localStorage.setItem(HOURS_HISTORY_KEY, JSON.stringify(monthlyHoursHistory));
-}
-
-/**
  * Liefert die für einen Mitarbeiter und Monat gültigen Vertragssollstunden.
- * Der letzte Eintrag ab oder vor dem ausgewählten Monat gilt bis zur nächsten Änderung.
- * Ohne Historieneintrag wird der bisherige Demo-Wochenwert in einen Monatswert umgerechnet.
- * @param {object} employee Demomitarbeiter.
- * @param {string} monthKey Monat im Format YYYY-MM.
- * @returns {number} Monatliche Sollstunden.
+ * Wochenstunden bleiben als Hundertstelstunden exakt und werden intern nicht gerundet.
  */
 function getMonthlyContractHours(employee, monthKey) {
     const entries = monthlyHoursHistory
-        .filter((entry) => entry.employeeId === employee.id && entry.effectiveMonth <= monthKey)
+        .filter((entry) => String(entry.employeeId) === String(employee.id) && entry.effectiveMonth <= monthKey)
         .sort((a, b) => a.effectiveMonth.localeCompare(b.effectiveMonth));
-    return entries.length
-        ? Number(entries[entries.length - 1].monthlyHours)
-        : employee.weeklyHours * 52 / 12;
+    if (entries.length) {
+        const entry = entries[entries.length - 1];
+        if (entry.weeklyHundredths !== null && entry.weeklyHundredths !== undefined) {
+            return Number(entry.weeklyHundredths) / 100 * 52 / 12;
+        }
+        if (entry.monthlyHundredths !== null && entry.monthlyHundredths !== undefined) {
+            return Number(entry.monthlyHundredths) / 100;
+        }
+        if (entry.monthlyHours !== undefined) return Number(entry.monthlyHours);
+    }
+    return Number(employee.weeklyHours || 0) * 52 / 12;
+}
+
+/**
+ * Lädt die teamweite Sollstundenhistorie aus MySQL.
+ * Leere Datenbanken übernehmen passende alte Browserwerte einmalig; Demo-IDs werden ignoriert.
+ */
+async function loadTeamContractHours(teamId) {
+    let entries = await fetchTeamContractHours(teamId);
+    if (entries.length === 0) {
+        const legacy = loadMonthlyHoursHistory();
+        const validLegacy = legacy.filter((entry) =>
+            /^\\d+$/.test(String(entry.employeeId))
+            && teamMembers.some((member) => String(member.id) === String(entry.employeeId))
+            && /^\\d{4}-(0[1-9]|1[0-2])$/.test(String(entry.effectiveMonth))
+            && Number.isFinite(Number(entry.monthlyHours))
+            && Number(entry.monthlyHours) > 0
+            && Number(entry.monthlyHours) <= 300
+        );
+        for (const entry of validLegacy) {
+            await saveTeamContractHours(teamId, {
+                employee_id: Number(entry.employeeId),
+                effective_month: entry.effectiveMonth,
+                weekly_hundredths: null,
+                monthly_hundredths: Math.round(Number(entry.monthlyHours) * 100)
+            });
+        }
+        if (validLegacy.length) entries = await fetchTeamContractHours(teamId);
+        localStorage.removeItem(HOURS_HISTORY_KEY);
+    }
+    monthlyHoursHistory = entries.map((entry) => ({
+        employeeId: String(entry.employeeId),
+        effectiveMonth: entry.effectiveMonth,
+        weeklyHundredths: entry.weeklyHundredths === null ? null : Number(entry.weeklyHundredths),
+        monthlyHundredths: entry.monthlyHundredths === null ? null : Number(entry.monthlyHundredths)
+    }));
+    renderMonthlyHoursHistory();
+}
+
+/** Formatiert Stunden ausschließlich für die Anzeige auf zwei Nachkommastellen. */
+function formatContractHours(hours) {
+    return Number(hours).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
 /**
@@ -1144,8 +1179,10 @@ function renderMonthlyHoursHistory() {
     body.innerHTML = entries.length ? entries.map((entry) => {
         const [year, month] = entry.effectiveMonth.split('-').map(Number);
         const label = new Intl.DateTimeFormat('de-DE', { month: 'long', year: 'numeric' }).format(new Date(year, month - 1, 1));
-        return `<tr><td>${escapeHtml(getEmployeeName(entry.employeeId))}</td><td>${label}</td>
-            <td>${Number(entry.monthlyHours).toLocaleString('de-DE')} h</td></tr>`;
+        const basis = entry.weeklyHundredths !== null && entry.weeklyHundredths !== undefined
+            ? `${formatContractHours(Number(entry.weeklyHundredths) / 100)} h/Woche (Monatssoll: ${formatContractHours(Number(entry.weeklyHundredths) / 100 * 52 / 12)} h)`
+            : `${formatContractHours(Number(entry.monthlyHundredths) / 100)} h/Monat`;
+        return `<tr><td>${escapeHtml(getEmployeeName(entry.employeeId))}</td><td>${label}</td><td>${basis}</td></tr>`;
     }).join('') : '<tr><td colspan="3">Noch keine Änderungen hinterlegt.</td></tr>';
 }
 
@@ -1155,28 +1192,65 @@ function renderMonthlyHoursHistory() {
  * @param {SubmitEvent} event Absendeereignis des Sollstundenformulars.
  * @returns {void}
  */
-function handleMonthlyHoursSubmit(event) {
+async function handleMonthlyHoursSubmit(event) {
     event.preventDefault();
-    const data = new FormData(event.currentTarget);
+    const form = event.currentTarget;
+    const data = new FormData(form);
     const employeeId = String(data.get('employeeId'));
     const effectiveMonth = String(data.get('effectiveMonth'));
-    const monthlyHours = Number(String(data.get('monthlyHours')).replace(',', '.'));
+    const unit = String(data.get('hoursUnit'));
+    const enteredHours = Number(String(data.get('hoursValue')).replace(',', '.'));
+    const hundredths = Math.round(enteredHours * 100);
     if (!teamMembers.some((member) => String(member.id) === employeeId)
-        || !/^\d{4}-(0[1-9]|1[0-2])$/.test(effectiveMonth)
-        || !Number.isFinite(monthlyHours) || monthlyHours <= 0 || monthlyHours > 300) {
-        showMonthlyHoursMessage('Bitte Mitarbeiter, gültigen Monat und Stunden zwischen 0,1 und 300 eingeben.', true);
+        || !/^\\d{4}-(0[1-9]|1[0-2])$/.test(effectiveMonth)
+        || !Number.isFinite(enteredHours) || hundredths < 1
+        || (unit === 'weekly' && hundredths > 10000)
+        || (unit === 'monthly' && hundredths > 30000)
+        || !['weekly', 'monthly'].includes(unit)
+        || Math.abs(enteredHours * 100 - hundredths) > 0.000001) {
+        showMonthlyHoursMessage('Bitte einen gültigen Mitarbeiter, Monat und Stundenwert mit höchstens zwei Nachkommastellen eingeben.', true);
         return;
     }
+    const button = form.querySelector('button[type="submit"]');
+    button.disabled = true;
+    try {
+        const saved = await saveTeamContractHours(activeTeamId, {
+            employee_id: Number(employeeId),
+            effective_month: effectiveMonth,
+            weekly_hundredths: unit === 'weekly' ? hundredths : null,
+            monthly_hundredths: unit === 'monthly' ? hundredths : null
+        });
+        monthlyHoursHistory = monthlyHoursHistory.filter((entry) =>
+            !(String(entry.employeeId) === employeeId && entry.effectiveMonth === effectiveMonth)
+        );
+        monthlyHoursHistory.push({
+            employeeId: String(saved.employeeId),
+            effectiveMonth: saved.effectiveMonth,
+            weeklyHundredths: saved.weeklyHundredths === null ? null : Number(saved.weeklyHundredths),
+            monthlyHundredths: saved.monthlyHundredths === null ? null : Number(saved.monthlyHundredths)
+        });
+        renderApp();
+        form.reset();
+        document.querySelector('#hours-effective-month').value = getCurrentMonthKey();
+    updateContractHoursInputLabel();
+        updateContractHoursInputLabel();
+        showMonthlyHoursMessage('Sollstunden zentral gespeichert. Sie gelten ab dem gewählten Monat bis zur nächsten Änderung.');
+    } catch (error) {
+        showMonthlyHoursMessage(error.message, true);
+    } finally {
+        button.disabled = false;
+    }
+}
 
-    monthlyHoursHistory = monthlyHoursHistory.filter((entry) =>
-        !(entry.employeeId === employeeId && entry.effectiveMonth === effectiveMonth)
-    );
-    monthlyHoursHistory.push({ employeeId, effectiveMonth, monthlyHours });
-    saveMonthlyHoursHistory();
-    renderApp();
-    event.currentTarget.reset();
-    document.querySelector('#hours-effective-month').value = getCurrentMonthKey();
-    showMonthlyHoursMessage('Sollstundenänderung gespeichert. Sie gilt ab dem gewählten Monat bis zur nächsten Änderung.');
+/** Aktualisiert Beschriftung und Wertebereich passend zur Stundenbasis. */
+function updateContractHoursInputLabel() {
+    const unit = document.querySelector('#hours-unit')?.value || 'monthly';
+    const label = document.querySelector('#hours-value-label');
+    const input = document.querySelector('#hours-value');
+    if (!label || !input) return;
+    label.textContent = unit === 'weekly' ? 'Vertragliche Wochenstunden' : 'Abweichendes monatliches Soll';
+    input.placeholder = unit === 'weekly' ? 'z. B. 20,00' : 'z. B. 80,00 oder 140,00';
+    input.max = unit === 'weekly' ? '100' : '300';
 }
 
 /**
@@ -2153,6 +2227,7 @@ async function initializeApplication(user) {
     document.querySelector('#shift-type').addEventListener('change', applySelectedShiftType);
     document.querySelector('#shift-type-form').addEventListener('submit', handleShiftTypeSubmit);
     document.querySelector('#monthly-hours-form').addEventListener('submit', handleMonthlyHoursSubmit);
+    document.querySelector('#hours-unit').addEventListener('change', updateContractHoursInputLabel);
     const nightCreditForm = document.querySelector('#night-shift-credit-form');
     if (nightCreditForm) nightCreditForm.addEventListener('submit', handleNightShiftCreditSubmit);
     const monitoringYear = document.querySelector('#monitoring-year');
@@ -2310,6 +2385,15 @@ async function initializeApplication(user) {
     if (!activeTeamId) {
         showFormMessage('Für dieses Benutzerkonto ist kein aktives Team hinterlegt.', true);
         return;
+    }
+
+    // Vertragssollstunden werden teamweit aus MySQL geladen; alte Browserwerte werden einmalig migriert.
+    if (leadTeam) {
+        try {
+            await loadTeamContractHours(activeTeamId);
+        } catch (error) {
+            showMonthlyHoursMessage('Zentrale Sollstunden konnten nicht geladen werden: ' + error.message, true);
+        }
     }
 
     // Lokale Browser-Demodienste werden nicht mehr automatisch importiert.
