@@ -135,9 +135,9 @@ Die Verwaltungsseite bündelt selten benötigte Teamfunktionen. Sie ist über de
 
 ### 9.1 Monatliche Sollstunden
 
-Du kannst für ein Teammitglied monatliche Sollstunden ab einem ausgewählten Monat hinterlegen. Der Eintrag gilt ab diesem Monat und bleibt für Folgemonate gültig, bis ein neuer Wert gesetzt wird. Frühere Monate behalten den damals gültigen Wert.
+Du kannst für ein Teammitglied ab einem ausgewählten Monat entweder die vertraglichen Wochenstunden oder ein abweichendes festes Monatssoll hinterlegen. Der Eintrag gilt ab diesem Monat und bleibt für Folgemonate gültig, bis ein neuer Wert gesetzt wird. Frühere Monate behalten den damals gültigen Wert.
 
-**Wichtige Einschränkung:** Diese Sollstunden-Historie ist derzeit browserlokal gespeichert und verwendet noch nicht durchgängig die echten Benutzerkonten als zentrale Datenbasis. Sie ist daher nicht teamweit synchronisiert und sollte nicht als verbindliche Vertrags- oder Arbeitszeitabrechnung verwendet werden.
+Bei einem 50-%-Vertrag auf Basis einer 40-Stunden-Woche trägst du beispielsweise **20,00 Wochenstunden** ein. Die Anwendung berechnet daraus das Monatssoll mit Wochenstunden × 52 ÷ 12. Angezeigt werden zwei Nachkommastellen; intern bleibt der Wochenwert exakt erhalten und Quartals-/Jahressummen werden ohne vorzeitige Rundung berechnet. Die Historie wird zentral in MySQL gespeichert und ist auf allen Geräten des Teams verfügbar.
 
 ### 9.2 Dienstarten festlegen
 
@@ -178,7 +178,7 @@ Es handelt sich um einen einmaligen Export, nicht um ein abonnierbares Live-Kale
 4. Besetzungsprüfung und Kalender der offenen Dienste kontrollieren.
 5. Frei-Anträge bearbeiten und angenommene Tausche umsetzen.
 6. Nach jeder Änderung Besetzung erneut prüfen.
-7. Monatsstundenübersicht nur als Orientierung verwenden, solange Sollstunden-Historie und Arbeitszeitkonto noch nicht zentral umgesetzt sind.
+7. Zentrale Sollstundenübersicht prüfen; ein integriertes Arbeitszeitkonto ist weiterhin nicht vorhanden.
 8. Status auf **Fertig** setzen, wenn der Monat organisatorisch abgeschlossen ist.
 9. Bei Bedarf drucken oder iCal exportieren.
 
@@ -188,7 +188,3 @@ Die Teamleitung ist für die fachliche Prüfung des Plans verantwortlich. Die An
 
 Der aktuelle Stand ist ein Entwicklungsprototyp. Die zentrale Dienstspeicherung und die getesteten Antrags-/Tauschabläufe bedeuten keine Produktivfreigabe. Insbesondere fehlen clientseitige Verschlüsselung, vollständige serverseitige Berechtigungsprüfungen für alle Aktionen, unabhängige Audit-Sicherung, Rate-Limiting und eine vollständige Sicherheitsprüfung. Bis zur Freigabe ausschließlich Testdaten verwenden.
 
-
-## Vertragliche Sollstunden
-
-Unter Verwaltung → Monatsstunden je Mitarbeiter kann die Teamleitung eine Vertragsgrundlage ab einem bestimmten Monat hinterlegen. Bei regulären Verträgen werden die Wochenstunden eingetragen (zum Beispiel 20,00 Stunden pro Woche bei 50 % einer 40-Stunden-Woche). Die Anwendung berechnet daraus das Monatssoll mit Wochenstunden × 52 ÷ 12. Bei abweichenden Monatswerten kann stattdessen ein festes Monatssoll eingetragen werden. Änderungen werden zentral gespeichert und gelten auf allen Geräten ab dem ausgewählten Monat bis zur nächsten Änderung. Intern werden Hundertstelstunden verwendet; gerundet wird nur die Anzeige.
