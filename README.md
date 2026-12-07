@@ -17,7 +17,8 @@ Im Branch `working-model-manitu` sind unter anderem umgesetzt:
 
 - Anmeldung, Abmeldung und Kontoeinstellungen;
 - Passwortspeicherung mit Argon2id sowie erzwungener Passwortwechsel nach Initial- oder Reset-Passwort;
-- Teams, Mitgliedschaften und mehrere Teamleitungen;
+- Mehrere Teams mit getrenntem Dienstplanmodell (feste Rotation oder Poolmodell), teambezogene Mitgliedschaften und Teamleitungen;
+- Poolmodell mit offenen Diensten, Selbstbelegung durch Mitarbeiter und transaktionaler Überschneidungsprüfung;
 - zentrale Speicherung der Dienstzeiten in MySQL;
 - Monatskalender mit Dienstarten, individuellen Uhrzeiten und Nachtdiensten über Mitternacht;
 - persönliche Mitarbeiteransicht und separate, serverseitig geschützte Verwaltungsseite;
