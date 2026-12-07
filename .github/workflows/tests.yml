@@ -6,6 +6,7 @@ on:
       - working-model
       - working-model-manitu
       - finetuning
+      - abwesenheit
   pull_request:
 
 jobs:
