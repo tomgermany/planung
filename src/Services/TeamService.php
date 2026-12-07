@@ -411,7 +411,7 @@ final class TeamService
 
             $this->database->commit();
             return $teamId;
-        } catch (\\Throwable $exception) {
+        } catch (\Throwable $exception) {
             if ($this->database->inTransaction()) $this->database->rollBack();
             throw $exception;
         }
