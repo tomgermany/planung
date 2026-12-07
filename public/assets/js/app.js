@@ -34,7 +34,15 @@ const EMPLOYEES = [
     { id: 'demo-8', name: 'Mitarbeiter H', weeklyHours: 40 }
 ];
 const WEEKDAY_LABELS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-let currentMonth = new Date();
+// Der ausgewählte Monat wird auch über Seitenwechsel hinweg in der URL geführt.
+// So öffnet die Verwaltung exakt denselben Monat wie die Dienstplanübersicht.
+const requestedMonth = new URLSearchParams(window.location.search).get('month');
+const requestedMonthMatch = typeof requestedMonth === 'string'
+    ? requestedMonth.match(/^(\\d{4})-(0[1-9]|1[0-2])$/)
+    : null;
+let currentMonth = requestedMonthMatch
+    ? new Date(Number(requestedMonthMatch[1]), Number(requestedMonthMatch[2]) - 1, 1)
+    : new Date();
 currentMonth.setDate(1);
 let state = { shifts: [] };
 let activeTeamId = null;
@@ -210,6 +218,20 @@ function getMonthlyContractHours(employee, monthKey) {
  */
 function getCurrentMonthKey() {
     return `${currentMonth.getFullYear()}-${String(currentMonth.getMonth() + 1).padStart(2, '0')}`;
+}
+
+/**
+ * Hält die Navigationslinks auf den aktuell ausgewählten Monat synchron.
+ * Dadurch bleibt die Monatsauswahl beim Wechsel zwischen Dienstplan und Verwaltung erhalten.
+ * @returns {void}
+ */
+function updateMonthNavigationLinks() {
+    const monthParameter = encodeURIComponent(getCurrentMonthKey());
+    const managementLink = document.querySelector('#management-link');
+    if (managementLink) managementLink.href = `/verwaltung.php?month=${monthParameter}`;
+
+    const dashboardLink = document.querySelector('#dashboard-link');
+    if (dashboardLink) dashboardLink.href = `/?month=${monthParameter}`;
 }
 
 /**
@@ -998,6 +1020,8 @@ async function handleMonthPlanStatusSave() {
  * @returns {void}
  */
 function renderApp() {
+    // Der Monatsparameter wird bei jeder Monatsänderung auch in den Navigationslinks aktualisiert.
+    updateMonthNavigationLinks();
     renderMonthPlanStatus();
     renderSummary();
     renderShiftCalendar();
