@@ -361,30 +361,26 @@ final class TeamService
 
     /**
      * Erstellt ein weiteres Team und ordnet die anlegende Teamleitung diesem zu.
-     * Das bestehende Benutzerkonto wird wiederverwendet; Mitarbeiterkonten
-     * werden anschließend separat im neuen Team angelegt.
+     * Das Team startet ohne festgelegtes Dienstplanmodell. Die Teamleitung des
+     * neuen Teams entscheidet später selbst zwischen Rotation und Pool.
      *
      * @param int $actorUserId Angemeldete Teamleitung.
      * @param string $name Anzeigename des neuen Teams.
-     * @param string $scheduleModel Dienstplanmodell: rotation oder pool.
      * @return int ID des neu angelegten Teams.
      */
-    public function createTeam(int $actorUserId, string $name, string $scheduleModel): int
+    public function createTeam(int $actorUserId, string $name): int
     {
         $name = trim($name);
         if ($name === '' || strlen($name) > 120) {
             throw new RuntimeException('Bitte einen Teamnamen mit höchstens 120 Zeichen angeben.');
         }
-        if (!in_array($scheduleModel, ['rotation', 'pool'], true)) {
-            throw new RuntimeException('Das gewählte Dienstplanmodell ist ungültig.');
-        }
 
         $this->database->beginTransaction();
         try {
             $insertTeam = $this->database->prepare(
-                'INSERT INTO teams (name, schedule_model) VALUES (:name, :schedule_model)'
+                "INSERT INTO teams (name, schedule_model) VALUES (:name, 'pending')"
             );
-            $insertTeam->execute(['name' => $name, 'schedule_model' => $scheduleModel]);
+            $insertTeam->execute(['name' => $name]);
             $teamId = (int) $this->database->lastInsertId();
 
             $membership = $this->database->prepare(
@@ -434,6 +430,103 @@ final class TeamService
             $this->database->commit();
             return $teamId;
         } catch (\Throwable $exception) {
+            if ($this->database->inTransaction()) $this->database->rollBack();
+            throw $exception;
+        }
+    }
+
+    /**
+     * Liefert den aktuellen Modellstatus. Die Dienste werden teamweit geprüft,
+     * nicht nur für den aktuell angezeigten Monat.
+     *
+     * @return array{schedule_model:string,has_shifts:bool,shift_count:int}
+     */
+    public function getScheduleModelStatus(int $teamId): array
+    {
+        $teamQuery = $this->database->prepare(
+            'SELECT schedule_model FROM teams WHERE id = :team_id AND is_active = 1 LIMIT 1'
+        );
+        $teamQuery->execute(['team_id' => $teamId]);
+        $scheduleModel = $teamQuery->fetchColumn();
+        if (!is_string($scheduleModel)) {
+            throw new RuntimeException('Das Team wurde nicht gefunden oder ist nicht aktiv.');
+        }
+
+        $shiftQuery = $this->database->prepare(
+            'SELECT COUNT(*) FROM shifts WHERE team_id = :team_id'
+        );
+        $shiftQuery->execute(['team_id' => $teamId]);
+        $shiftCount = (int) $shiftQuery->fetchColumn();
+
+        return [
+            'schedule_model' => $scheduleModel,
+            'has_shifts' => $shiftCount > 0,
+            'shift_count' => $shiftCount,
+        ];
+    }
+
+    /**
+     * Speichert die Modellentscheidung der Teamleitung.
+     * Ein Wechsel bleibt nur möglich, solange im Team noch kein einziger Dienst existiert.
+     * Die Prüfung erfolgt serverseitig innerhalb einer Transaktion.
+     */
+    public function setScheduleModel(int $teamId, int $actorUserId, string $scheduleModel): void
+    {
+        if (!in_array($scheduleModel, ['rotation', 'pool'], true)) {
+            throw new RuntimeException('Bitte Rotationsmodell oder Poolmodell auswählen.');
+        }
+
+        $this->database->beginTransaction();
+        try {
+            // Die Teamzeile wird gesperrt, damit zwei parallele Modelländerungen nicht kollidieren.
+            $teamQuery = $this->database->prepare(
+                'SELECT schedule_model FROM teams WHERE id = :team_id AND is_active = 1 FOR UPDATE'
+            );
+            $teamQuery->execute(['team_id' => $teamId]);
+            $previousModel = $teamQuery->fetchColumn();
+            if (!is_string($previousModel)) {
+                throw new RuntimeException('Das Team wurde nicht gefunden oder ist nicht aktiv.');
+            }
+
+            $shiftQuery = $this->database->prepare(
+                'SELECT COUNT(*) FROM shifts WHERE team_id = :team_id'
+            );
+            $shiftQuery->execute(['team_id' => $teamId]);
+            if ((int) $shiftQuery->fetchColumn() > 0) {
+                throw new RuntimeException(
+                    'Das Dienstplanmodell ist gesperrt, weil in diesem Team bereits Dienste angelegt wurden.'
+                );
+            }
+
+            $update = $this->database->prepare(
+                'UPDATE teams SET schedule_model = :schedule_model WHERE id = :team_id'
+            );
+            $update->execute(['schedule_model' => $scheduleModel, 'team_id' => $teamId]);
+
+            $identity = $this->database->prepare('SELECT display_name, email FROM users WHERE id = :id');
+            $identity->execute(['id' => $actorUserId]);
+            $actor = $identity->fetch(PDO::FETCH_ASSOC) ?: ['display_name' => 'Unbekannt', 'email' => ''];
+            $audit = $this->database->prepare(
+                "INSERT INTO audit_events
+                    (team_id, actor_user_id, actor_display_name, actor_email, event_type,
+                     object_type, object_id, metadata_json)
+                 VALUES (:team_id, :actor_id, :actor_name, :actor_email, 'team.schedule_model_updated',
+                         'team', :object_id, :metadata)"
+            );
+            $audit->execute([
+                'team_id' => $teamId,
+                'actor_id' => $actorUserId,
+                'actor_name' => $actor['display_name'],
+                'actor_email' => $actor['email'],
+                'object_id' => (string) $teamId,
+                'metadata' => json_encode([
+                    'previous_model' => (string) $previousModel,
+                    'new_model' => $scheduleModel,
+                ], JSON_THROW_ON_ERROR),
+            ]);
+
+            $this->database->commit();
+        } catch (\\Throwable $exception) {
             if ($this->database->inTransaction()) $this->database->rollBack();
             throw $exception;
         }
