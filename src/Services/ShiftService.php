@@ -526,10 +526,10 @@ final class ShiftService
                 $baseEmployeeId = (int) $slot['base_employee_id'];
                 $candidates = array_values($members);
                 usort($candidates, function (int $left, int $right) use (
-                    $slot, $date, $assignedByEmployee, $quotas, $nextFamily
+                    $slot, $date, $monthKey, $assignedByEmployee, $quotas, $nextFamily
                 ): int {
                     $sequenceScore = function (int $employeeId) use (
-                        $slot, $date, $assignedByEmployee, $nextFamily
+                        $slot, $date, $monthKey, $assignedByEmployee, $nextFamily
                     ): int {
                         $previousDay = (new DateTimeImmutable($date))->modify('-1 day')->format('Y-m-d');
                         foreach ($assignedByEmployee[$employeeId] ?? [] as $previous) {
@@ -537,9 +537,13 @@ final class ShiftService
                         }
                         return (($nextFamily[$employeeId][$date] ?? null) === $slot['family']) ? 0 : 1;
                     };
-                    $loadScore = function (int $employeeId) use ($assignedByEmployee, $quotas): float {
+                    $loadScore = function (int $employeeId) use ($assignedByEmployee, $quotas, $monthKey): float {
                         $quota = max(1, (int) ($quotas[$employeeId] ?? 0));
-                        return count($assignedByEmployee[$employeeId] ?? []) / $quota;
+                        $monthCount = 0;
+                        foreach ($assignedByEmployee[$employeeId] ?? [] as $assigned) {
+                            if (substr($assigned['date'], 0, 7) === $monthKey) $monthCount++;
+                        }
+                        return $monthCount / $quota;
                     };
                     return ($sequenceScore($left) <=> $sequenceScore($right))
                         ?: ($loadScore($left) <=> $loadScore($right))
@@ -561,7 +565,10 @@ final class ShiftService
 
                 foreach ($candidates as $candidateId) {
                     if ($isAbsent($candidateId, $date)) continue;
-                    $currentCount = count($assignedByEmployee[$candidateId] ?? []);
+                    $currentCount = 0;
+                    foreach ($assignedByEmployee[$candidateId] ?? [] as $assigned) {
+                        if (substr($assigned['date'], 0, 7) === $monthKey) $currentCount++;
+                    }
                     if ($currentCount >= ((int) ($quotas[$candidateId] ?? 0) + 2)) continue;
 
                     // Keine zwei Dienste am selben Tag und mindestens elf Stunden Ruhezeit
