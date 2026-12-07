@@ -1,4 +1,4 @@
-import { createTeamMember, fetchTeamMembers, fetchTeamShifts, createTeamShift, deleteTeamShift, manageTeamMember, generateTeamRotation2027, fetchMonthPlanStatus, updateMonthPlanStatus, fetchFreeRequests, createFreeRequest, decideFreeRequest, fetchShiftSwaps, createShiftSwap, respondShiftSwap, applyShiftSwap, initializeAuth, fetchTeamSettings, saveTeamSettings, createTeam, createPoolShift, claimPoolShift } from './auth.js?v=20261207-04';
+import { createTeamMember, fetchTeamMembers, fetchTeamShifts, createTeamShift, deleteTeamShift, manageTeamMember, generateTeamRotation2027, fetchMonthPlanStatus, updateMonthPlanStatus, fetchFreeRequests, createFreeRequest, decideFreeRequest, fetchShiftSwaps, createShiftSwap, respondShiftSwap, applyShiftSwap, initializeAuth, fetchTeamSettings, saveTeamSettings, createTeam, createPoolShift, claimPoolShift, assignPoolShift } from './auth.js?v=20261207-04';
 import { calculateDayCoverage, calculateShiftDuration, compareShifts, isValidDateKey, shiftsOverlap, toDateKey, createShiftInterval } from './domain.js?v=20261205-8';
 
 const STORAGE_KEY = 'dienstplanung-prototyp-v1';
@@ -615,6 +615,14 @@ function renderCalendarShift(shift, date) {
         ? ' calendar-shift-pool-open'
         : (isOwnShift ? ' calendar-shift-own'
             : (canManageShifts && !isOwnScheduleView ? ` calendar-shift-colored${colorClass}` : ' calendar-shift-neutral'));
+    const poolAssignAction = shift.isPoolOpen && canManageShifts && !isOwnScheduleView
+        ? '<div class="pool-assign-controls"><select data-pool-assign-member="' + escapeHtml(shift.id) + '" aria-label="Mitarbeiter für offenen Dienst auswählen">'
+            + '<option value="">Mitarbeiter auswählen</option>'
+            + teamMembers.filter((member) => member.roles.includes('employee')).map((member) =>
+                '<option value="' + escapeHtml(member.id) + '">' + escapeHtml(member.display_name) + '</option>'
+            ).join('')
+            + '</select><button class="pool-assign-button" type="button" data-pool-assign-id="' + escapeHtml(shift.id) + '">Zuweisen</button></div>'
+        : '';
     const poolClaimAction = shift.isPoolOpen && !canManageShifts
         ? '<button class="pool-claim-button" type="button" data-claim-pool-id="' + escapeHtml(shift.id) + '">Dienst übernehmen</button>'
         : '';
@@ -642,6 +650,7 @@ function renderCalendarShift(shift, date) {
         <div class="calendar-shift-time">${timeLabel(visibleStart)}–${timeLabel(visibleEnd)}${continues ? ' <span class="shift-next-day">Fortsetzung</span>' : ''}</div>
         <div class="calendar-shift-name">${shift.typeCode ? `<strong>${escapeHtml(shift.typeCode)}</strong> · ` : ''}${escapeHtml(employeeName)}${isOwnShift ? ' <strong class="own-shift-label">· Dein Dienst</strong>' : ''}</div>
         ${requestMarker}
+        ${poolAssignAction}
         ${poolClaimAction}
         ${note}
         ${freeAction}
@@ -1728,6 +1737,31 @@ async function handleFreeRequestDecision(event) {
 }
 
 /**
+ * Weist einen offenen Pooldienst durch die Teamleitung einem Mitarbeiter zu.
+ * @param {MouseEvent} event Klickereignis im Monatskalender.
+ * @returns {Promise<boolean>} True, wenn ein Zuweisungsknopf verarbeitet wurde.
+ */
+async function handlePoolAssign(event) {
+    const button = event.target.closest('[data-pool-assign-id]');
+    if (!button || !activeTeamId) return false;
+    const select = button.parentElement.querySelector('[data-pool-assign-member]');
+    if (!select || !select.value) {
+        window.alert('Bitte zuerst einen Mitarbeiter auswählen.');
+        return true;
+    }
+    button.disabled = true;
+    try {
+        await assignPoolShift(activeTeamId, button.dataset.poolAssignId, select.value);
+        state.shifts = await fetchTeamShifts(activeTeamId, getCurrentMonthKey());
+        renderApp();
+    } catch (error) {
+        window.alert(error.message);
+        button.disabled = false;
+    }
+    return true;
+}
+
+/**
  * Übernimmt einen offenen Pooldienst für den angemeldeten Mitarbeiter.
  * Die API prüft parallele Vergabe und zeitliche Überschneidungen serverseitig.
  * @param {MouseEvent} event Klickereignis im Monatskalender.
@@ -2141,6 +2175,7 @@ async function initializeApplication(user) {
     renderShiftTypeOptions();
     renderShiftTypeAdmin();
     document.querySelector('#shift-calendar').addEventListener('click', async (event) => {
+        if (await handlePoolAssign(event)) return;
         if (await handlePoolClaim(event)) return;
         if (handleFreeRequestOpen(event)) return;
         if (handleShiftSwapOpen(event)) return;
