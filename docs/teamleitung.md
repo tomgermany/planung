@@ -101,9 +101,9 @@ Bei der Umsetzung sperrt das Backend den Tauschvorgang und die betroffenen Diens
 
 Ein abgelehnter Tausch bleibt in der Historie der Beteiligten sichtbar. Die Hinweise werden bei geöffneter Anwendung ungefähr alle 30 Sekunden aktualisiert. E-Mail- und Push-Mitteilungen sind nicht enthalten.
 
-## 8. Rotationsplan 2027
+## 8. Dienstplan – Vorlagen: Rotationsmodell
 
-Die Verwaltungsseite enthält eine Funktion **Rotationsplan 2027 erzeugen**. Sie setzt die festgelegte Sechs-Wochen-Matrix für die sechs fest zugeordneten Konten um.
+Die Verwaltungsseite zeigt im Rotationsteam den Bereich **Dienstplan – Vorlagen** mit der Funktion **Rotationsplan 2027 erzeugen**. Sie setzt die festgelegte Sechs-Wochen-Matrix für die sechs fest zugeordneten Konten um.
 
 | Platz | Konto |
 |---|---|
@@ -129,7 +129,19 @@ Vor dem Auslösen die Bestätigungsabfrage sorgfältig lesen. Die Erzeugung ist 
 
 Die zusätzliche automatische Kontrollausgabe für Blockvollständigkeit, Wochenendverteilung und Ruhezeiten ist noch nicht implementiert.
 
-## 9. Verwaltungsseite
+## 9. Dienstplan – Vorlagen: Poolmodell
+
+Im Poolteam erscheint im Bereich **Dienstplan – Vorlagen** die Funktion zur Erzeugung eines vollständigen Jahres-Poolplans. Das Kalenderjahr kann zwischen 2027 und 2035 gewählt werden.
+
+- Für jeden Kalendertag werden drei zunächst offene Dienste erzeugt: Frühdienst (06:00–14:00), Spätdienst (14:00–22:00) und Nachtdienst (22:00–06:00).
+- Samstag und Sonntag erhalten die Dienstarten mit dem Zusatz **Wochenende**. Ein am Freitag beginnender Nachtdienst bleibt ein regulärer ND, auch wenn er am Samstag endet.
+- Alle erzeugten Dienste bleiben zunächst unbesetzt. Mitarbeiter können sie anschließend selbst übernehmen; die Teamleitung kann sie ebenfalls zuweisen.
+- Die Jahreserzeugung wird abgebrochen, wenn im gewählten Jahr bereits Dienste im Team vorhanden sind. Vorhandene Einträge werden nicht überschrieben.
+- Für ein vollständiges Jahr entstehen 1.095 offene Dienste, in einem Schaltjahr 1.098.
+
+Die Erzeugung erfolgt in einer Datenbanktransaktion und wird als zusammenfassendes Audit-Ereignis protokolliert.
+
+## 13. Verwaltungsseite
 
 Die Verwaltungsseite bündelt selten benötigte Teamfunktionen. Sie ist über den Link **Verwaltung** erreichbar.
 
