@@ -1,7 +1,7 @@
 # Technische Architektur – Dienstplanung
 
 **Status:** Beschreibung des aktuellen Entwicklungsstands und der noch offenen Zielarchitektur  
-**Stand:** 06.12.2026  
+**Stand:** 07.12.2026  
 **Zielplattform:** Shared Webhosting mit PHP und MySQL
 
 ## 1. Architektur
@@ -61,10 +61,12 @@ Zentrale MySQL-Persistenz:
 - Audit-Ereignisse und Identitäts-Schnappschüsse.
 
 Browserlokal:
-- Dienstart-Vorlagen;
-- monatliche Sollstunden-Historie.
+- Dienstart-Vorlagen und individuelle Vorlageneinstellungen.
 
-Daher sind Vorlagen und Sollstunden derzeit nicht zwischen Geräten synchronisiert. Sie sind nicht als zentrale, verbindliche Teamstammdaten zu behandeln.
+Zentral in MySQL:
+- Vertragliche Sollstunden mit Gültig-ab-Monat-Historie, Wochenstunden- oder festem Monatssoll.
+
+Dienstart-Vorlagen werden nicht automatisch zwischen Geräten synchronisiert. Vertragssollstunden sind dagegen teamweit zentral verfügbar.
 
 ## 4. Fachliche Funktionen
 
@@ -77,7 +79,9 @@ Daher sind Vorlagen und Sollstunden derzeit nicht zwischen Geräten synchronisie
 - Teamkontenverwaltung und Kalenderfarben;
 - Frei-Anträge mit Genehmigung/Ablehnung und Historie;
 - Diensttausch mit Zustimmung beider Mitarbeiter und anschließender administrativer Umsetzung;
+- teambezogene Auswahl zwischen Rotationsmodell und Poolmodell; neue Teams wählen das Modell vor dem ersten Dienst, nach Speicherung eines Dienstes ist ein Modellwechsel gesperrt;
 - fest definierte Sechs-Wochen-Rotation 2027 für sechs konfigurierte Konten;
+- Jahres-Poolplan mit offenen Früh-, Spät- und Nachtdiensten; Mitarbeiter-Selbstübernahme, direkte Teamleiterzuweisung und Freigabe bereits zugewiesener Dienste;
 - Kalenderdruck und iCalendar-Monatsexport.
 
 Die Rotation ist keine allgemeine, frei konfigurierbare Rotations-Engine. Sie ist eine konkrete serverseitige Umsetzung der in `docs/ROTATIONSPLAN-2027.md` dokumentierten Matrix und Kontenzuordnung.
