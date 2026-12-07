@@ -32,7 +32,7 @@ Das vollständige Schema liegt in `database/schema.sql`. Für bestehende Install
 | 005 | Monatsstatus je Team |
 | 006 | Diensttausch |
 
-Konten, Rollen, Mitgliedschaften, Dienstzeiten, Frei-Anträge, Tauschangebote, Monatsstatus und Audit-Ereignisse werden zentral in MySQL geführt.
+Konten, Rollen, Mitgliedschaften, Dienstzeiten, Frei-Anträge, Tauschangebote, Monatsstatus und Audit-Ereignisse werden zentral in MySQL geführt. Teams besitzen ein Dienstplanmodell (`rotation` oder `pool`); offene Pooldienste werden als nicht zugeordnete Einträge in `shifts` gekennzeichnet.
 
 Dienstart-Vorlagen und die Historie monatlicher Sollstunden werden im aktuellen Frontend weiterhin im Browser-Speicher gehalten. Sie sind nicht teamweit synchronisiert. Die Rotation 2027 verwendet eine serverseitige feste Matrix und echte Benutzerkonten.
 
@@ -73,6 +73,8 @@ Alle API-Routen liegen unter `/api/v1/`.
 | POST | `/team/shifts` | Dienst anlegen |
 | POST | `/team/shifts/delete` | Dienst löschen |
 | POST | `/team/rotation/generate-2027` | Rotationsplan 2027 erzeugen |
+| POST | `/team/pool-shifts` | Offenen Pooldienst durch Teamleitung bereitstellen |
+| POST | `/team/pool-shifts/claim` | Offenen Pooldienst durch Mitarbeiter übernehmen |
 | GET | `/team/plan-status?team_id=...&month=YYYY-MM` | Monatsstatus abrufen |
 | POST | `/team/plan-status` | Monatsstatus ändern |
 | GET | `/team/free-requests?team_id=...` | Offene Anträge für Teamleitung bzw. eigene Antragsstatus |
@@ -92,6 +94,7 @@ Schreibende Anfragen benötigen den Header `X-CSRF-Token`. Sitzungen werden serv
 - `ShiftService`: zentrale Dienstabfrage, Anlage/Löschung, Überschneidungsprüfung und Rotationsgenerierung.
 - `FreeRequestService`: Frei-Anträge, Entscheidungen und abgelehnte Anträge.
 - `ShiftSwapService`: Tauschangebote, Zustimmung/Ablehnung und transaktionale Umsetzung.
+- `PoolService`: offene Pooldienste mit festen Dienstzeiten bereitstellen und durch Mitarbeiter transaktional übernehmen.
 
 Die Dienste verwenden Datenbanktransaktionen für zusammengehörige Änderungen. Audit-Ereignisse werden in derselben Anwendungsdatenbank gespeichert.
 
