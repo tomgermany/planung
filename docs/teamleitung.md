@@ -27,6 +27,14 @@ Nach der Anmeldung öffnet sich die Teamleitungsansicht mit dem Monatskalender.
 
 Die separate Verwaltungsseite ist zusätzlich serverseitig auf aktive Teamleiterrechte geschützt. Das Ausblenden eines Links in der Oberfläche ist nicht die eigentliche Zugriffskontrolle.
 
+## Mehrtägige Abwesenheiten verwalten
+
+Unter **Verwaltung → Mehrtägige Abwesenheiten** kannst du für jedes aktive Teammitglied einen zusammenhängenden Zeitraum eintragen. Das Ende ist einschließlich des letzten Abwesenheitstages zu verstehen. Der Abwesenheitsgrund ist ein freies Textfeld; feste Kategorien sind nicht vorgeschrieben. Beispiele sind Urlaub, Krankheit, Fortbildung, Kur/Reha, unbezahlter Urlaub, Sonderurlaub, Elternzeit oder sonstige Abwesenheit.
+
+Optional kannst du eine interne Notiz hinterlegen. Grund und Notiz sind ausschließlich in der Teamleitungsverwaltung abrufbar. Im gemeinsamen Dienstplan sehen Teamleitung und Beschäftigte auf jedem betroffenen Tag nur die Markierung **Abwesend: Name** in der Mitarbeiterfarbe.
+
+Ein Eintrag kann nachträglich geändert oder gelöscht werden. Für denselben Mitarbeiter sind sich überschneidende Abwesenheitseinträge nicht zulässig. Eine Abwesenheit löscht keine bereits geplanten Dienste. Ein Dienst, der während einer Abwesenheit liegt, bleibt sichtbar, wird aber in der Besetzungsprüfung als Abwesenheitskonflikt markiert und nicht als verfügbare Besetzung gewertet. Betroffene Monate, die bereits auf „Fertig“ standen, wechseln bei einer Änderung automatisch zurück auf „Bearbeitung“.
+
 ## 3. Monatskalender und Dienste eintragen
 
 Der Kalender zeigt die zentral in MySQL gespeicherten Dienste des ausgewählten Monats. Änderungen stehen dadurch nach dem Neuladen auch auf anderen Geräten zur Verfügung.
