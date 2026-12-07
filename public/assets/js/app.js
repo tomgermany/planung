@@ -713,7 +713,8 @@ function calculateGapRanges(date) {
     const dayStart = new Date(`${date}T00:00:00`);
     const dayEnd = new Date(dayStart);
     dayEnd.setDate(dayEnd.getDate() + 1);
-    const intervals = state.shifts.map(createShiftInterval)
+    // Ein offener Pooldienst ist noch keine Besetzung und darf die Lückenprüfung nicht schließen.
+    const intervals = state.shifts.filter((shift) => !shift.isPoolOpen).map(createShiftInterval)
         .filter((interval) => interval.start < dayEnd && interval.end > dayStart);
     const gaps = [];
     let gapStart = null;
