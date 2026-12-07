@@ -585,7 +585,7 @@ function renderCalendarShift(shift, date) {
     const timeLabel = (value) => `${String(value.getHours()).padStart(2, '0')}:${String(value.getMinutes()).padStart(2, '0')}`;
     const duration = Math.round((visibleEnd - visibleStart) / 60000);
     const continues = interval.start < dayStart;
-    const note = shift.note && !continues && !['ND', 'ND-WE'].includes(shift.typeCode)
+    const note = shift.note && !continues && !['ND', 'ND-WE', 'N1', 'N2'].includes(shift.typeCode)
         ? `<span class="calendar-shift-note">${escapeHtml(shift.note)}</span>` : '';
     const isOwnShift = currentUserId !== null && String(shift.employeeId) === String(currentUserId);
     const employeeName = getEmployeeName(shift.employeeId, shift);
@@ -627,7 +627,7 @@ function renderCalendarShift(shift, date) {
         ${freeAction}
         ${swapAction}
         ${canManageShifts && !isOwnScheduleView ? `<button class="calendar-delete" type="button" data-delete-id="${escapeHtml(shift.id)}" aria-label="Dienst von ${escapeHtml(getEmployeeName(shift.employeeId))} löschen">Löschen</button>` : ''}
-        ${!['ND', 'ND-WE'].includes(shift.typeCode) ? `<span class="calendar-shift-duration">${formatHours(duration)}</span>` : ''}
+        ${!['ND', 'ND-WE', 'N1', 'N2'].includes(shift.typeCode) ? `<span class="calendar-shift-duration">${formatHours(duration)}</span>` : ''}
     </div>`;
 }
 
@@ -658,7 +658,7 @@ function getCreditedShiftMinutesInRange(shift, rangeStart, rangeEnd) {
     const end = Math.min(interval.end.getTime(), rangeEnd.getTime());
     const actualMinutes = Math.max(0, Math.round((end - start) / 60000));
     // Normale Dienste zählen vollständig; Nachtdienste nur mit dem konfigurierten Vergütungsanteil.
-    const factor = ['ND', 'ND-WE'].includes(shift.typeCode) ? nightShiftCreditPercent / 100 : 1;
+    const factor = ['ND', 'ND-WE', 'N1', 'N2'].includes(shift.typeCode) ? nightShiftCreditPercent / 100 : 1;
     return Math.round(actualMinutes * factor);
 }
 
