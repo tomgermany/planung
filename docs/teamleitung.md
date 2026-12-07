@@ -27,7 +27,7 @@ Nach der Anmeldung öffnet sich die Teamleitungsansicht mit dem Monatskalender.
 
 Die separate Verwaltungsseite ist zusätzlich serverseitig auf aktive Teamleiterrechte geschützt. Das Ausblenden eines Links in der Oberfläche ist nicht die eigentliche Zugriffskontrolle.
 
-## 2. Monatskalender und Dienste eintragen
+## 3. Monatskalender und Dienste eintragen
 
 Der Kalender zeigt die zentral in MySQL gespeicherten Dienste des ausgewählten Monats. Änderungen stehen dadurch nach dem Neuladen auch auf anderen Geräten zur Verfügung.
 
@@ -55,7 +55,7 @@ Die Vorlagen dienen als Ausgangspunkt. Die Zeiten eines einzelnen Dienstes könn
 
 **Wichtige Einschränkung:** Dienstart-Vorlagen werden in dieser Version im lokalen Speicher des verwendeten Browsers verwaltet. Sie sind nicht zentral in der Datenbank gespeichert und werden nicht automatisch auf andere Geräte oder Browser übertragen. Pflege sie daher nicht parallel in mehreren Browsern als vermeintlich gemeinsame Stammdaten.
 
-## 3. Kalenderfarben
+## 4. Kalenderfarben
 
 Die Kalenderfarben werden je Teammitglied in der Teamverwaltung festgelegt und serverseitig in der Teammitgliedschaft gespeichert.
 
@@ -63,7 +63,7 @@ Die Kalenderfarben werden je Teammitglied in der Teamverwaltung festgelegt und s
 - In der persönlichen Mitarbeiteransicht werden eigene Dienste rot und die Dienste anderer Teammitglieder neutral angezeigt.
 - Die Farben dienen der visuellen Orientierung; sie ändern keine Rechte oder Dienstzuordnungen.
 
-## 4. Besetzungsprüfung und offene Dienste
+## 5. Besetzungsprüfung und offene Dienste
 
 Die Anwendung prüft die Besetzung des Monats minutengenau gegen die Mindestbesetzung von mindestens einer Person.
 
@@ -72,7 +72,7 @@ Die Anwendung prüft die Besetzung des Monats minutengenau gegen die Mindestbese
 
 Die Prüfung erkennt zeitliche Lücken anhand der eingetragenen Dienste. Sie ersetzt keine arbeitszeitrechtliche Prüfung und bewertet derzeit nicht vollständig Ruhezeiten, Pausen, Tarifregeln oder Feiertagsbesonderheiten.
 
-## 5. Monatsstatus
+## 6. Monatsstatus
 
 Der Status wird für jeden Teammonat separat geführt. Die verfügbaren Werte sind:
 
@@ -86,7 +86,7 @@ Eine Genehmigung eines Frei-Antrags setzt den betroffenen Monat automatisch auf 
 
 Die Statuskennzeichnung ist eine organisatorische Planmarkierung. Sie ist nicht mit einer elektronischen Unterschrift oder einem rechtlich verbindlichen Freigabeverfahren gleichzusetzen.
 
-## 6. Frei-Anträge bearbeiten
+## 7. Frei-Anträge bearbeiten
 
 Offene Frei-Anträge werden in einer Liste angezeigt. Die Liste umfasst alle Monate und ist nicht auf den aktuell ausgewählten Kalendermonat beschränkt.
 
@@ -97,7 +97,7 @@ Für jeden Antrag siehst du Mitarbeiter, Monat, Diensttag, Uhrzeit und Dienstart
 
 Vor der Entscheidung erscheint eine Bestätigungsabfrage. Entscheidungen werden als Audit-Ereignis protokolliert. Eine erneute Antragstellung nach Ablehnung ist möglich; die vorherige Ablehnung bleibt für den Mitarbeiter sichtbar.
 
-## 7. Diensttausch umsetzen
+## 8. Diensttausch umsetzen
 
 Der Diensttausch ist ein zweistufiger Vorgang zwischen Mitarbeitern und Teamleitung.
 
@@ -112,7 +112,7 @@ Bei der Umsetzung sperrt das Backend den Tauschvorgang und die betroffenen Diens
 
 Ein abgelehnter Tausch bleibt in der Historie der Beteiligten sichtbar. Die Hinweise werden bei geöffneter Anwendung ungefähr alle 30 Sekunden aktualisiert. E-Mail- und Push-Mitteilungen sind nicht enthalten.
 
-## 8. Dienstplan – Vorlagen: Rotationsmodell
+## 9. Dienstplan – Vorlagen: Rotationsmodell
 
 Die Verwaltungsseite zeigt im Rotationsteam den Bereich **Dienstplan – Vorlagen** mit der Funktion **Rotationsplan 2027 erzeugen**. Sie setzt die festgelegte Sechs-Wochen-Matrix für die sechs fest zugeordneten Konten um.
 
@@ -140,7 +140,7 @@ Vor dem Auslösen die Bestätigungsabfrage sorgfältig lesen. Die Erzeugung ist 
 
 Die zusätzliche automatische Kontrollausgabe für Blockvollständigkeit, Wochenendverteilung und Ruhezeiten ist noch nicht implementiert.
 
-## 9. Dienstplan – Vorlagen: Poolmodell
+## 10. Dienstplan – Vorlagen: Poolmodell
 
 Im Poolteam erscheint im Bereich **Dienstplan – Vorlagen** die Funktion zur Erzeugung eines vollständigen Jahres-Poolplans. Das Kalenderjahr kann zwischen 2027 und 2035 gewählt werden.
 
@@ -152,7 +152,7 @@ Im Poolteam erscheint im Bereich **Dienstplan – Vorlagen** die Funktion zur Er
 
 Die Erzeugung erfolgt in einer Datenbanktransaktion und wird als zusammenfassendes Audit-Ereignis protokolliert.
 
-## 10. Verwaltungsseite
+## 11. Verwaltungsseite
 
 Die Verwaltungsseite bündelt selten benötigte Teamfunktionen. Sie ist über den Link **Verwaltung** erreichbar.
 
@@ -183,7 +183,7 @@ Beim Deaktivieren wird das Benutzerkonto gesperrt. Die letzte aktive Teamleitung
 
 Beim endgültigen Löschen werden dem Konto zugeordnete Dienste entfernt. Audit-Einträge bleiben mit den gespeicherten Identitäts-Schnappschüssen erhalten. Die Löschung ist nicht als reversible Archivierung zu verstehen.
 
-## 11. Drucken und iCal-Export
+## 12. Drucken und iCal-Export
 
 Am Kalender stehen Druckfunktionen zur Verfügung. Die Druckschaltfläche druckt gezielt den ausgewählten Kalender statt der gesamten Verwaltungsseite. Der Browserdruckdialog ermöglicht auch die Ausgabe als PDF.
 
@@ -193,7 +193,7 @@ Der iCal-Export lädt die Dienste des aktuell ausgewählten Monats als `.ics`-Da
 
 Es handelt sich um einen einmaligen Export, nicht um ein abonnierbares Live-Kalenderfeed. Nach Änderungen muss erneut exportiert werden.
 
-## 12. Empfohlener monatlicher Ablauf
+## 13. Empfohlener monatlicher Ablauf
 
 1. Den gewünschten Monat öffnen.
 2. Bestehende Dienste und Monatsstatus prüfen.
@@ -205,7 +205,7 @@ Es handelt sich um einen einmaligen Export, nicht um ein abonnierbares Live-Kale
 8. Status auf **Fertig** setzen, wenn der Monat organisatorisch abgeschlossen ist.
 9. Bei Bedarf drucken oder iCal exportieren.
 
-## 13. Grenzen und Verantwortlichkeit
+## 14. Grenzen und Verantwortlichkeit
 
 Die Teamleitung ist für die fachliche Prüfung des Plans verantwortlich. Die Anwendung unterstützt die Planung, ersetzt aber keine Prüfung gesetzlicher, tariflicher oder betrieblicher Arbeitszeitvorgaben.
 
