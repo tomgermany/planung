@@ -429,6 +429,21 @@ export async function createPoolShift(teamId, shift) {
 }
 
 /**
+ * Weist einen offenen Pooldienst durch die Teamleitung einem Teammitglied zu.
+ * @param {number} teamId Team-ID.
+ * @param {string|number} shiftId ID des offenen Dienstes.
+ * @param {string|number} memberId Zielkonto.
+ * @returns {Promise<object>} Ergebnis der Zuweisung.
+ */
+export async function assignPoolShift(teamId, shiftId, memberId) {
+    const payload = await apiRequest('team/pool-shifts/assign', {
+        method: 'POST',
+        body: { team_id: teamId, shift_id: shiftId, member_id: memberId }
+    });
+    return payload.assignment;
+}
+
+/**
  * Übernimmt einen offenen Pooldienst für den angemeldeten Mitarbeiter.
  * @param {number} teamId Team-ID.
  * @param {string|number} shiftId ID des offenen Dienstes.
