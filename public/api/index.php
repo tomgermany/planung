@@ -13,6 +13,7 @@ use App\Services\FreeRequestService;
 use App\Services\ShiftSwapService;
 use App\Services\PoolService;
 use App\Services\ContractHoursService;
+use App\Services\AbsenceService;
 
 require_once dirname(__DIR__, 2) . '/src/Http/JsonResponse.php';
 require_once dirname(__DIR__, 2) . '/src/Config/Database.php';
@@ -26,6 +27,7 @@ require_once dirname(__DIR__, 2) . '/src/Services/FreeRequestService.php';
 require_once dirname(__DIR__, 2) . '/src/Services/ShiftSwapService.php';
 require_once dirname(__DIR__, 2) . '/src/Services/PoolService.php';
 require_once dirname(__DIR__, 2) . '/src/Services/ContractHoursService.php';
+require_once dirname(__DIR__, 2) . '/src/Services/AbsenceService.php';
 
 SessionManager::start();
 
@@ -662,6 +664,90 @@ function handleApiRequest(): never
             JsonResponse::error('PLAN_STATUS_INVALID', $exception->getMessage(), 422);
         }
         JsonResponse::send(['success' => true, 'plan_status' => $status]);
+    }
+
+    // Kalenderabwesenheiten sind für Teammitglieder sichtbar, Gründe nur für Teamleitungen.
+    if ($method === 'GET' && $path === '/api/v1/team/absences') {
+        $user = requireAuthenticatedUser();
+        $teamId = filter_input(INPUT_GET, 'team_id', FILTER_VALIDATE_INT);
+        $month = isset($_GET['month']) && is_string($_GET['month']) ? $_GET['month'] : '';
+        if (!is_int($teamId) || $teamId < 1) {
+            JsonResponse::error('INVALID_TEAM', 'Die Team-ID ist ungültig.', 400);
+        }
+        $database = Database::connect();
+        $teamService = new TeamService($database);
+        if (!$teamService->hasRole((int) $user['id'], $teamId, 'employee')
+            && !$teamService->hasRole((int) $user['id'], $teamId, 'team_lead')) {
+            JsonResponse::error('FORBIDDEN', 'Sie gehören nicht zu diesem Team.', 403);
+        }
+        try {
+            $items = (new AbsenceService($database))->listForMonth($teamId, $month);
+        } catch (RuntimeException $exception) {
+            JsonResponse::error('ABSENCE_INVALID', $exception->getMessage(), 422);
+        }
+        JsonResponse::send(['success' => true, 'absences' => $items]);
+    }
+
+    // Vertrauliche Gründe und interne Notizen dürfen ausschließlich Teamleitungen abrufen.
+    if ($method === 'GET' && $path === '/api/v1/team/absences/manage') {
+        $user = requireAuthenticatedUser();
+        $teamId = filter_input(INPUT_GET, 'team_id', FILTER_VALIDATE_INT);
+        if (!is_int($teamId) || $teamId < 1) JsonResponse::error('INVALID_TEAM', 'Die Team-ID ist ungültig.', 400);
+        $database = Database::connect();
+        if (!(new TeamService($database))->hasRole((int) $user['id'], $teamId, 'team_lead')) {
+            JsonResponse::error('FORBIDDEN', 'Nur die Teamleitung darf Abwesenheitsgründe einsehen.', 403);
+        }
+        JsonResponse::send(['success' => true, 'absences' => (new AbsenceService($database))->listForManagement($teamId, (int) $user['id'])]);
+    }
+
+    if ($method === 'POST' && $path === '/api/v1/team/absences') {
+        $user = requireAuthenticatedUser();
+        $input = readJsonBody();
+        $teamId = isset($input['team_id']) && is_numeric($input['team_id']) ? (int) $input['team_id'] : 0;
+        if ($teamId < 1) JsonResponse::error('INVALID_TEAM', 'Die Team-ID ist ungültig.', 400);
+        $database = Database::connect();
+        if (!(new TeamService($database))->hasRole((int) $user['id'], $teamId, 'team_lead')) {
+            JsonResponse::error('FORBIDDEN', 'Nur die Teamleitung darf Abwesenheiten eintragen.', 403);
+        }
+        try {
+            $id = (new AbsenceService($database))->create($teamId, (int) $user['id'], $input);
+        } catch (RuntimeException $exception) {
+            JsonResponse::error('ABSENCE_INVALID', $exception->getMessage(), 422);
+        }
+        JsonResponse::send(['success' => true, 'absence_id' => $id], 201);
+    }
+
+    if ($method === 'POST' && $path === '/api/v1/team/absences/update') {
+        $user = requireAuthenticatedUser();
+        $input = readJsonBody();
+        $teamId = isset($input['team_id']) && is_numeric($input['team_id']) ? (int) $input['team_id'] : 0;
+        $absenceId = isset($input['absence_id']) && is_numeric($input['absence_id']) ? (int) $input['absence_id'] : 0;
+        if ($teamId < 1 || $absenceId < 1) JsonResponse::error('INVALID_ABSENCE', 'Die Abwesenheits-ID ist ungültig.', 400);
+        $database = Database::connect();
+        if (!(new TeamService($database))->hasRole((int) $user['id'], $teamId, 'team_lead')) {
+            JsonResponse::error('FORBIDDEN', 'Nur die Teamleitung darf Abwesenheiten ändern.', 403);
+        }
+        try {
+            (new AbsenceService($database))->update($teamId, (int) $user['id'], $absenceId, $input);
+        } catch (RuntimeException $exception) {
+            JsonResponse::error('ABSENCE_INVALID', $exception->getMessage(), 422);
+        }
+        JsonResponse::send(['success' => true]);
+    }
+
+    if ($method === 'POST' && $path === '/api/v1/team/absences/delete') {
+        $user = requireAuthenticatedUser();
+        $input = readJsonBody();
+        $teamId = isset($input['team_id']) && is_numeric($input['team_id']) ? (int) $input['team_id'] : 0;
+        $absenceId = isset($input['absence_id']) && is_numeric($input['absence_id']) ? (int) $input['absence_id'] : 0;
+        if ($teamId < 1 || $absenceId < 1) JsonResponse::error('INVALID_ABSENCE', 'Die Abwesenheits-ID ist ungültig.', 400);
+        $database = Database::connect();
+        if (!(new TeamService($database))->hasRole((int) $user['id'], $teamId, 'team_lead')) {
+            JsonResponse::error('FORBIDDEN', 'Nur die Teamleitung darf Abwesenheiten löschen.', 403);
+        }
+        $deleted = (new AbsenceService($database))->delete($teamId, (int) $user['id'], $absenceId);
+        if (!$deleted) JsonResponse::error('ABSENCE_NOT_FOUND', 'Die Abwesenheit wurde nicht gefunden.', 404);
+        JsonResponse::send(['success' => true]);
     }
 
     // Teammitglieder mit Mitarbeiterrolle dürfen den gemeinsamen Dienstplan lesen.

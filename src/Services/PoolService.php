@@ -244,6 +244,24 @@ final class PoolService
             $newEnd = new DateTimeImmutable($shift['date_value'] . ' ' . $shift['end_time']);
             if ($newEnd <= $newStart) $newEnd = $newEnd->modify('+1 day');
 
+            // Eine Selbstübernahme ist nicht möglich, wenn der Dienstzeitraum
+            // einen gespeicherten Abwesenheitstag des Mitarbeiters berührt.
+            $absenceCheck = $this->database->prepare(
+                'SELECT 1 FROM team_absences
+                 WHERE team_id = :team_id AND employee_user_id = :user_id
+                   AND start_date <= :end_date AND end_date >= :start_date
+                 LIMIT 1'
+            );
+            $absenceCheck->execute([
+                'team_id' => $teamId,
+                'user_id' => $employeeUserId,
+                'start_date' => $newStart->format('Y-m-d'),
+                'end_date' => $newEnd->format('Y-m-d'),
+            ]);
+            if ($absenceCheck->fetchColumn() !== false) {
+                throw new RuntimeException('Du bist in diesem Zeitraum als abwesend eingetragen und kannst den Dienst nicht selbst übernehmen. Bitte wende dich an die Teamleitung.');
+            }
+
             $overlap = $this->database->prepare(
                 'SELECT date_value, start_time, end_time
                  FROM shifts

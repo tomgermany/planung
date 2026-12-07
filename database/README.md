@@ -18,3 +18,8 @@ Die beiden Dateien `reset-testdaten.sql` und `reset-rotation-2027.sql` sind auss
 - **reset-rotation-2027.sql:** Löscht sämtliche Dienste des Kalenderjahres 2027 aus allen Teams. Andere Daten bleiben erhalten.
 
 **Wichtig:** Beide Skripte löschen Daten unwiderruflich. Vor dem Ausführen in phpMyAdmin unbedingt kontrollieren, dass die richtige Testdatenbank ausgewählt ist. Nicht in einer produktiven Datenbank ausführen. Bei Bedarf vorher ein Backup erstellen.
+
+
+## Mehrtägige Abwesenheiten
+
+Die Tabelle `team_absences` ist Bestandteil des vollständigen `schema.sql`. Bei einer neu angelegten Testdatenbank genügt der Import des vollständigen Schemas. Für eine bereits bestehende Datenbank muss `update-team-absences.sql` nach einer Sicherung genau einmal importiert werden. Das Skript nicht erneut ausführen, wenn die Tabelle bereits existiert. Das vollständige Schema darf nicht über eine bestehende Datenbank importiert werden.

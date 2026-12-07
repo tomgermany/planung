@@ -1,4 +1,4 @@
-import { createTeamMember, fetchTeamMembers, fetchTeamShifts, createTeamShift, deleteTeamShift, manageTeamMember, generateTeamRotation2027, generateTeamPoolYear, fetchMonthPlanStatus, updateMonthPlanStatus, fetchFreeRequests, createFreeRequest, decideFreeRequest, fetchShiftSwaps, createShiftSwap, respondShiftSwap, applyShiftSwap, initializeAuth, fetchTeamSettings, saveTeamSettings, createTeam, fetchTeamScheduleModelStatus, saveTeamScheduleModel, createPoolShift, claimPoolShift, assignPoolShift, releasePoolShift, fetchTeamContractHours, saveTeamContractHours } from './auth.js?v=20261207-09';
+import { createTeamMember, fetchTeamMembers, fetchTeamShifts, createTeamShift, deleteTeamShift, manageTeamMember, generateTeamRotation2027, generateTeamPoolYear, fetchMonthPlanStatus, updateMonthPlanStatus, fetchFreeRequests, createFreeRequest, decideFreeRequest, fetchShiftSwaps, createShiftSwap, respondShiftSwap, applyShiftSwap, initializeAuth, fetchTeamSettings, saveTeamSettings, createTeam, fetchTeamScheduleModelStatus, saveTeamScheduleModel, createPoolShift, claimPoolShift, assignPoolShift, releasePoolShift, fetchTeamContractHours, saveTeamContractHours, fetchTeamAbsences, fetchManagedTeamAbsences, createTeamAbsence, updateTeamAbsence, deleteTeamAbsence } from './auth.js?v=20261207-10';
 import { calculateDayCoverage, calculateShiftDuration, compareShifts, isValidDateKey, shiftsOverlap, toDateKey, createShiftInterval } from './domain.js?v=20261205-8';
 
 const STORAGE_KEY = 'dienstplanung-prototyp-v1';
@@ -57,6 +57,8 @@ let canRequestShiftSwap = false;
 let isOwnScheduleView = false;
 let currentUserId = null;
 let teamMembers = [];
+let teamAbsences = [];
+let managedTeamAbsences = [];
 let monthlyHoursHistory = [];
 let monthPlanStatus = 'entwurf';
 // Anteil der Nachtdienst-Bereitschaft, der laut Teamregel als Arbeitszeit angerechnet wird.
@@ -751,6 +753,38 @@ function getShiftMinutesInCurrentMonth(shift) {
 }
 
 /**
+ * Prüft, ob ein Mitarbeiter am angegebenen Kalendertag abwesend ist.
+ * Diese Prüfung beeinflusst die Besetzungsanalyse, löscht aber keinen bestehenden Dienst.
+ *
+ * @param {string|number} employeeId Mitarbeiter-ID aus dem Dienst.
+ * @param {string} date Kalendertag im Format YYYY-MM-DD.
+ * @returns {boolean} True, wenn die Abwesenheit diesen Tag umfasst.
+ */
+function isEmployeeAbsentOnDate(employeeId, date) {
+    return teamAbsences.some((absence) =>
+        String(absence.employeeId) === String(employeeId)
+        && absence.startDate <= date && absence.endDate >= date
+    );
+}
+
+/** Liefert alle Abwesenheiten eines Kalendertages ohne vertrauliche Gründe. */
+function getAbsencesForDate(date) {
+    return teamAbsences.filter((absence) => absence.startDate <= date && absence.endDate >= date);
+}
+
+/** Rendert die Kalender-Markierung einer Abwesenheit ohne Grund oder interne Notiz. */
+function renderCalendarAbsence(absence) {
+    const colorIndex = CALENDAR_COLORS.findIndex((color) =>
+        color.value === String(absence.employeeColor || '').toUpperCase()
+    );
+    const colorClass = ` calendar-absence-color-${colorIndex >= 0 ? colorIndex + 1 : 1}`;
+    return `<div class="calendar-absence${colorClass}">
+        <span class="calendar-absence-label">Abwesend:</span>
+        <span>${escapeHtml(absence.employeeName)}</span>
+    </div>`;
+}
+
+/**
  * Rendert den Monatskalender der geplanten Dienste.
  * Nachtdienste erscheinen ab Mitternacht zusätzlich am Folgetag.
  * @returns {void}
@@ -758,9 +792,10 @@ function getShiftMinutesInCurrentMonth(shift) {
 function renderShiftCalendar() {
     document.querySelector('#shift-calendar').innerHTML = renderCalendar((cell) => {
         const shifts = getShiftsForDate(cell.date);
+        const absences = getAbsencesForDate(cell.date);
         return `<div class="calendar-day">
             <div class="calendar-day-heading"><span class="calendar-day-number">${cell.day}</span><span class="calendar-day-count">${shifts.length ? `${shifts.length} Dienst(e)` : ''}</span></div>
-            <div class="calendar-day-content">${shifts.length ? shifts.map((shift) => renderCalendarShift(shift, cell.date)).join('') : '<span class="calendar-no-shifts">Keine Dienste</span>'}</div>
+            <div class="calendar-day-content">${absences.map(renderCalendarAbsence).join('')}${shifts.length ? shifts.map((shift) => renderCalendarShift(shift, cell.date)).join('') : '<span class="calendar-no-shifts">Keine Dienste</span>'}</div>
         </div>`;
     });
 }
@@ -776,7 +811,7 @@ function calculateGapRanges(date) {
     const dayEnd = new Date(dayStart);
     dayEnd.setDate(dayEnd.getDate() + 1);
     // Ein offener Pooldienst ist noch keine Besetzung und darf die Lückenprüfung nicht schließen.
-    const intervals = state.shifts.filter((shift) => !shift.isPoolOpen).map(createShiftInterval)
+    const intervals = state.shifts.filter((shift) => !shift.isPoolOpen && !isEmployeeAbsentOnDate(shift.employeeId, date)).map(createShiftInterval)
         .filter((interval) => interval.start < dayEnd && interval.end > dayStart);
     const gaps = [];
     let gapStart = null;
@@ -816,7 +851,8 @@ function calculateMonthCoverage() {
     const results = [];
     for (let day = 1; day <= getDaysInMonth(year, month); day += 1) {
         const date = toDateKey(new Date(year, month, day));
-        results.push({ date, ...calculateDayCoverage(date, state.shifts), gaps: calculateGapRanges(date) });
+        const availableShifts = state.shifts.filter((shift) => !shift.isPoolOpen && !isEmployeeAbsentOnDate(shift.employeeId, date));
+        results.push({ date, ...calculateDayCoverage(date, availableShifts), gaps: calculateGapRanges(date) });
     }
     return results;
 }
@@ -830,49 +866,25 @@ function renderCoverageCalendar() {
     const results = new Map(calculateMonthCoverage().map((result) => [result.date, result]));
     document.querySelector('#coverage-calendar').innerHTML = renderCalendar((cell) => {
         const result = results.get(cell.date);
+        const dayStart = new Date(`${cell.date}T00:00:00`);
+        const dayEnd = new Date(dayStart);
+        dayEnd.setDate(dayEnd.getDate() + 1);
+        const conflicts = state.shifts.filter((shift) => {
+            const interval = createShiftInterval(shift);
+            return !shift.isPoolOpen && interval.start < dayEnd && interval.end > dayStart
+                && isEmployeeAbsentOnDate(shift.employeeId, cell.date);
+        });
         const hasGap = result.uncoveredMinutes > 0;
         const ranges = result.gaps.map((gap) =>
             `${formatMinuteTime(gap.start)}–${formatMinuteTime(gap.end)}`
         ).join(', ');
-        const detail = hasGap
+        const detail = (hasGap
             ? `<strong class="coverage-gap-hours">Fehlen: ${formatHours(result.uncoveredMinutes)}</strong><span class="coverage-gap-times">${escapeHtml(ranges)}</span>`
-            : '<strong class="coverage-ok">24 h besetzt</strong>';
-        return `<div class="calendar-day coverage-day ${hasGap ? 'has-gap' : 'is-covered'}">
+            : '<strong class="coverage-ok">24 h besetzt</strong>')
+            + (conflicts.length ? `<span class="coverage-absence-conflict">Abwesenheitskonflikt: ${escapeHtml([...new Set(conflicts.map((shift) => getEmployeeName(shift.employeeId, shift)))].join(', '))}</span>` : '');
+        return `<div class="calendar-day coverage-day ${hasGap || conflicts.length ? 'has-gap' : 'is-covered'}">
             <div class="calendar-day-heading"><span class="calendar-day-number">${cell.day}</span></div>
             <div class="coverage-day-detail">${detail}</div>
-        </div>`;
-    });
-}
-/**
- * Zeigt alle noch unbesetzten Zeiträume des ausgewählten Monats zusätzlich als Liste.
- * Die Liste verwendet dieselben minutengenauen Lücken wie die Besetzungsprüfung.
- * @returns {void}
- */
-function renderOpenServicesOverview() {
-    const section = document.querySelector('#open-services-panel');
-    const calendar = document.querySelector('#open-services-calendar');
-    if (!section || !calendar) return;
-
-    const coverageByDate = new Map(
-        calculateMonthCoverage().map((day) => [day.date, day])
-    );
-
-    section.hidden = !canManageShifts;
-    if (!canManageShifts) return;
-
-    // Der kleine Kalender zeigt nur die tatsächlich offenen Zeiträume.
-    calendar.innerHTML = renderCalendar((cell) => {
-        const result = coverageByDate.get(cell.date);
-        const hasGap = Boolean(result && result.gaps.length);
-        const details = hasGap
-            ? result.gaps.map((gap) =>
-                `<span class="open-services-gap">${formatMinuteTime(gap.start)}–${formatMinuteTime(gap.end)}</span>`
-              ).join('')
-            : '';
-
-        return `<div class="calendar-day open-services-day ${hasGap ? 'has-gap' : 'is-covered'}">
-            <div class="calendar-day-heading"><span class="calendar-day-number">${cell.day}</span></div>
-            <div class="open-services-day-detail">${details || (result ? '<span class="open-services-none">—</span>' : '')}</div>
         </div>`;
     });
 }
@@ -1400,7 +1412,7 @@ function renderApp() {
     renderSummary();
     renderShiftCalendar();
     renderCoverageCalendar();
-    renderOpenServicesOverview();
+    renderAbsenceManagement();
     renderEmployeeHours();
 }
 
@@ -1807,6 +1819,7 @@ async function handleFreeRequestDecision(event) {
         if (decision === 'genehmigt') {
             currentMonth = new Date(`${result.month}-01T00:00:00`);
             state.shifts = await fetchTeamShifts(activeTeamId, getCurrentMonthKey());
+            teamAbsences = await fetchTeamAbsences(activeTeamId, getCurrentMonthKey());
             await loadMonthPlanStatus();
             renderApp();
         }
@@ -1936,6 +1949,7 @@ async function changeMonth(offset) {
     try {
         if (activeTeamId) {
             state.shifts = await fetchTeamShifts(activeTeamId, getCurrentMonthKey());
+            teamAbsences = await fetchTeamAbsences(activeTeamId, getCurrentMonthKey());
             await loadMonthPlanStatus();
         }
         renderApp();
@@ -2096,6 +2110,125 @@ async function handleMemberColorChange(event) {
 
 
 /**
+ * Lädt Abwesenheiten für den Kalender und die vertrauliche Teamleitungsverwaltung.
+ */
+async function loadTeamAbsences(teamId) {
+    teamAbsences = await fetchTeamAbsences(teamId, getCurrentMonthKey());
+    if (canManageShifts && !isOwnScheduleView) {
+        managedTeamAbsences = await fetchManagedTeamAbsences(teamId);
+    }
+}
+
+/** Formatiert ein ISO-Datum für die Abwesenheitsverwaltung. */
+function formatAbsenceDate(value) {
+    const [year, month, day] = value.split('-').map(Number);
+    return new Intl.DateTimeFormat('de-DE').format(new Date(year, month - 1, day));
+}
+
+/** Rendert die vollständige Abwesenheitsliste nur für die Teamleitung. */
+function renderAbsenceManagement() {
+    const body = document.querySelector('#team-absences-body');
+    const section = document.querySelector('#absence-admin-panel');
+    if (!body || !section) return;
+    section.hidden = !canManageShifts || isOwnScheduleView || document.body.classList.contains('monitoring-page');
+    if (section.hidden) return;
+    body.innerHTML = managedTeamAbsences.length ? managedTeamAbsences.map((absence) => `
+        <tr>
+            <td>${escapeHtml(absence.employeeName)}</td>
+            <td>${escapeHtml(formatAbsenceDate(absence.startDate))}–${escapeHtml(formatAbsenceDate(absence.endDate))}</td>
+            <td>${escapeHtml(absence.absenceType)}</td>
+            <td>${escapeHtml(absence.internalNote || '—')}</td>
+            <td class="member-actions">
+                <button class="button secondary small" type="button" data-absence-edit="${escapeHtml(absence.id)}">Ändern</button>
+                <button class="button danger small" type="button" data-absence-delete="${escapeHtml(absence.id)}">Löschen</button>
+            </td>
+        </tr>`).join('') : '<tr><td colspan="5">Noch keine Abwesenheiten eingetragen.</td></tr>';
+}
+
+/** Lädt Kalender- und Verwaltungsdaten neu. */
+async function refreshAbsences() {
+    await loadTeamAbsences(activeTeamId);
+    renderApp();
+}
+
+/** Speichert eine neue Abwesenheit oder die Änderungen eines bestehenden Eintrags. */
+async function handleAbsenceSubmit(event) {
+    event.preventDefault();
+    if (!activeTeamId || !canManageShifts) return;
+    const form = event.currentTarget;
+    const data = new FormData(form);
+    const message = document.querySelector('#absence-message');
+    const button = form.querySelector('button[type="submit"]');
+    const absenceId = document.querySelector('#absence-id').value;
+    const payload = {
+        employee_id: Number(data.get('employee_id')),
+        start_date: String(data.get('start_date')),
+        end_date: String(data.get('end_date')),
+        absence_type: String(data.get('absence_type')).trim(),
+        internal_note: String(data.get('internal_note')).trim()
+    };
+    button.disabled = true;
+    message.textContent = 'Abwesenheit wird gespeichert …';
+    message.classList.remove('error');
+    try {
+        if (absenceId) await updateTeamAbsence(activeTeamId, absenceId, payload);
+        else await createTeamAbsence(activeTeamId, payload);
+        form.reset();
+        document.querySelector('#absence-id').value = '';
+        document.querySelector('#absence-submit').textContent = 'Abwesenheit speichern';
+        document.querySelector('#absence-cancel-edit').hidden = true;
+        await refreshAbsences();
+        await loadMonthPlanStatus();
+        renderApp();
+        message.textContent = 'Die Abwesenheit wurde gespeichert. Der Kalender wurde aktualisiert.';
+    } catch (error) {
+        message.textContent = error.message;
+        message.classList.add('error');
+    } finally {
+        button.disabled = false;
+    }
+}
+
+/** Verarbeitet Ändern und Löschen aus der Teamleitungs-Abwesenheitsliste. */
+async function handleAbsenceManagementClick(event) {
+    const editButton = event.target.closest('[data-absence-edit]');
+    const deleteButton = event.target.closest('[data-absence-delete]');
+    if (!activeTeamId || !canManageShifts) return;
+    if (editButton) {
+        const absence = managedTeamAbsences.find((item) => String(item.id) === editButton.dataset.absenceEdit);
+        if (!absence) return;
+        document.querySelector('#absence-id').value = absence.id;
+        document.querySelector('#absence-employee').value = absence.employeeId;
+        document.querySelector('#absence-start').value = absence.startDate;
+        document.querySelector('#absence-end').value = absence.endDate;
+        document.querySelector('#absence-type').value = absence.absenceType;
+        document.querySelector('#absence-note').value = absence.internalNote;
+        document.querySelector('#absence-submit').textContent = 'Änderungen speichern';
+        document.querySelector('#absence-cancel-edit').hidden = false;
+        document.querySelector('#absence-message').textContent = 'Eintrag wird bearbeitet. Änderungen werden erst nach dem Speichern übernommen.';
+        document.querySelector('#absence-admin-panel').scrollIntoView({ behavior: 'smooth', block: 'start' });
+        return;
+    }
+    if (deleteButton) {
+        const absence = managedTeamAbsences.find((item) => String(item.id) === deleteButton.dataset.absenceDelete);
+        if (!absence || !window.confirm(`Abwesenheit von ${absence.employeeName} (${formatAbsenceDate(absence.startDate)} bis ${formatAbsenceDate(absence.endDate)}) löschen?`)) return;
+        deleteButton.disabled = true;
+        try {
+            await deleteTeamAbsence(activeTeamId, absence.id);
+            await refreshAbsences();
+            await loadMonthPlanStatus();
+            renderApp();
+            document.querySelector('#absence-message').textContent = 'Die Abwesenheit wurde gelöscht.';
+        } catch (error) {
+            const message = document.querySelector('#absence-message');
+            message.textContent = error.message;
+            message.classList.add('error');
+            deleteButton.disabled = false;
+        }
+    }
+}
+
+/**
  * Lädt die Teammitglieder vom Backend und zeigt Fehler in der Verwaltungsansicht.
  * @param {number} teamId ID des Teams.
  * @returns {Promise<void>} Wird nach dem Rendern der Mitgliederliste abgeschlossen.
@@ -2106,6 +2239,12 @@ async function loadTeamMembers(teamId) {
         const members = await fetchTeamMembers(teamId);
         teamMembers = members.filter((member) => member.is_active);
         renderShiftEmployeeOptions();
+        const absenceEmployee = document.querySelector('#absence-employee');
+        if (absenceEmployee) {
+            absenceEmployee.innerHTML = '<option value="">Mitarbeiter auswählen</option>' + teamMembers
+                .map((member) => `<option value="${escapeHtml(member.id)}">${escapeHtml(member.display_name)}</option>`)
+                .join('');
+        }
         renderTeamMembers(members);
         message.textContent = `${members.length} Teammitglied(er) geladen.`;
         message.classList.remove('error');
@@ -2171,6 +2310,7 @@ async function handleGenerateRotation2027() {
         const result = await generateTeamRotation2027(activeTeamId);
         currentMonth = new Date(2027, 0, 1);
         state.shifts = await fetchTeamShifts(activeTeamId, getCurrentMonthKey());
+        teamAbsences = await fetchTeamAbsences(activeTeamId, getCurrentMonthKey());
         await loadMonthPlanStatus();
         renderApp();
         message.textContent =
@@ -2208,6 +2348,7 @@ async function handleGeneratePoolYear() {
         const result = await generateTeamPoolYear(activeTeamId, year);
         currentMonth = new Date(year, 0, 1);
         state.shifts = await fetchTeamShifts(activeTeamId, getCurrentMonthKey());
+        teamAbsences = await fetchTeamAbsences(activeTeamId, getCurrentMonthKey());
         await loadMonthPlanStatus();
         renderApp();
         message.textContent =
@@ -2302,6 +2443,19 @@ async function initializeApplication(user) {
             } finally {
                 button.disabled = false;
             }
+        });
+    }
+
+    const absenceForm = document.querySelector('#team-absence-form');
+    if (absenceForm) {
+        absenceForm.addEventListener('submit', handleAbsenceSubmit);
+        document.querySelector('#team-absences-body').addEventListener('click', handleAbsenceManagementClick);
+        document.querySelector('#absence-cancel-edit').addEventListener('click', () => {
+            absenceForm.reset();
+            document.querySelector('#absence-id').value = '';
+            document.querySelector('#absence-submit').textContent = 'Abwesenheit speichern';
+            document.querySelector('#absence-cancel-edit').hidden = true;
+            document.querySelector('#absence-message').textContent = '';
         });
     }
 
@@ -2520,6 +2674,8 @@ async function initializeApplication(user) {
         const modelPending = activeTeam?.schedule_model === 'pending';
         document.querySelector('#plan-status-admin').hidden = isOwnScheduleView || modelPending;
         document.querySelector('#team-admin-panel').hidden = isOwnScheduleView;
+        const absencePanel = document.querySelector('#absence-admin-panel');
+        if (absencePanel) absencePanel.hidden = isOwnScheduleView || document.body.classList.contains('monitoring-page');
         document.querySelector('#shift-type-admin-panel').hidden = isOwnScheduleView || modelPending;
         document.querySelector('#employee-hours-admin-panel').hidden = isOwnScheduleView || modelPending;
         const rotationAdminPanel = document.querySelector('#rotation-admin-panel');
@@ -2557,6 +2713,8 @@ async function initializeApplication(user) {
     try {
         await loadTeamSettings(activeTeamId);
         state.shifts = await fetchTeamShifts(activeTeamId, getCurrentMonthKey());
+        teamAbsences = await fetchTeamAbsences(activeTeamId, getCurrentMonthKey());
+        if (canManageShifts && !isOwnScheduleView) managedTeamAbsences = await fetchManagedTeamAbsences(activeTeamId);
         await loadMonthPlanStatus();
         await loadFreeRequests(activeTeamId);
         renderApp();

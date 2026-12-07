@@ -2,7 +2,7 @@
 
 Responsive Webanwendung zur teamweiten Dienstplanung mit PHP-Backend, MySQL-Datenbank und JavaScript-Oberfläche. Die Webanwendung ist der aktuelle Schwerpunkt; eine native Android- und iOS-App ist als spätere Ausbaustufe vorgesehen.
 
-**Aktiver Entwicklungsstand:** Branch `finetuning`  
+**Aktiver Entwicklungsstand:** Branch `abwesenheit`  
 **Sicherungsstand:** Branch `checkpoint/poolmodell-2026-12-07`  
 **Produktivfreigabe:** nicht erteilt – ausschließlich synthetische Testdaten verwenden.
 
@@ -29,6 +29,7 @@ Responsive Webanwendung zur teamweiten Dienstplanung mit PHP-Backend, MySQL-Date
 - Teamleitungsansicht, persönliche Mitarbeiteransicht und separate serverseitig geschützte Verwaltungsseite
 - Teammitgliedverwaltung einschließlich Aktivierung/Deaktivierung, temporärem Passwort, Kalenderfarben und Entfernen aus einem Team
 - Vertragliche Sollstunden zentral in MySQL, mit Wochenstunden- oder festem Monatssoll und Gültig-ab-Monat-Historie
+- Mehrtägige Abwesenheiten mit freiem Grund, interner Teamleitungsnotiz und Kalenderanzeige ohne Offenlegung des Grundes
 - Minutengenaue Besetzungsprüfung und Kalender der offenen Zeiträume
 - Frei-Anträge mit Genehmigung/Ablehnung und sichtbarer Ablehnungshistorie
 - Diensttausch zwischen Mitarbeitern: Angebot, Annahme/Ablehnung und administrative Umsetzung durch Teamleitung
@@ -37,7 +38,7 @@ Responsive Webanwendung zur teamweiten Dienstplanung mit PHP-Backend, MySQL-Date
 
 ## Datenhaltung
 
-Zentrale MySQL-Datenhaltung umfasst unter anderem Konten, Teammitgliedschaften, Rollen, Dienstzeiten, Poolstatus, Anträge, Tausche, Monatsstatus, Vertragssollstunden und Audit-Ereignisse.
+Zentrale MySQL-Datenhaltung umfasst unter anderem Konten, Teammitgliedschaften, Rollen, Dienstzeiten, Poolstatus, Abwesenheiten, Anträge, Tausche, Monatsstatus, Vertragssollstunden und Audit-Ereignisse.
 
 Dienstart-Vorlagen werden weiterhin lokal im Browser verwaltet und sind nicht automatisch zwischen Geräten synchronisiert. Die Rotation 2027 ist eine feste, dokumentierte Matrix und keine frei konfigurierbare Rotations-Engine.
 
@@ -52,7 +53,7 @@ Der Funktionsumfang ist ein Entwicklungsprototyp und nicht produktionsreif. Insb
 - Audit-Ereignisse liegen in derselben Datenbank, sind nicht manipulationsgeschützt und nicht unabhängig gesichert.
 - Es gibt keine automatischen E-Mail- oder Push-Benachrichtigungen.
 - Es gibt kein integriertes Arbeitszeitkonto und keine Erfassung tatsächlicher Einsätze während Nachtbereitschaften.
-- Urlaub, Fortbildung und Blocktage sind noch nicht umgesetzt.
+- Mehrtägige Abwesenheiten sind im Branch `abwesenheit` implementiert; Blocktage und eine Mitarbeiter-Selbstmeldung sind noch nicht umgesetzt.
 - Eine native Android-/iOS-App ist noch nicht vorhanden.
 
 HTTPS, Argon2id, CSRF-Schutz und zentrale Speicherung allein bedeuten keine Produktivfreigabe. Bis zur unabhängigen Sicherheitsprüfung ausschließlich synthetische Testdaten verwenden.

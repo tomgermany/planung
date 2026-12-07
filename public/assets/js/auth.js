@@ -360,6 +360,57 @@ export async function createTeamMember(teamId, member) {
 
 
 /**
+ * Lädt datenschutzreduzierte Abwesenheiten für den ausgewählten Monat.
+ * Abwesenheitsgründe und interne Notizen sind nicht Teil dieser Antwort.
+ *
+ * @param {number} teamId Team-ID.
+ * @param {string} month Monat im Format YYYY-MM.
+ * @returns {Promise<Array<object>>} Kalenderdaten.
+ */
+export async function fetchTeamAbsences(teamId, month) {
+    const payload = await apiRequest(
+        `team/absences?team_id=${encodeURIComponent(teamId)}&month=${encodeURIComponent(month)}`
+    );
+    return payload.absences;
+}
+
+/**
+ * Lädt die vollständigen Angaben für die Teamleitungsverwaltung.
+ *
+ * @param {number} teamId Team-ID.
+ * @returns {Promise<Array<object>>} Abwesenheiten einschließlich Grund und interner Notiz.
+ */
+export async function fetchManagedTeamAbsences(teamId) {
+    const payload = await apiRequest(`team/absences/manage?team_id=${encodeURIComponent(teamId)}`);
+    return payload.absences;
+}
+
+/** Legt eine neue mehrtägige Abwesenheit an. */
+export async function createTeamAbsence(teamId, absence) {
+    const payload = await apiRequest('team/absences', {
+        method: 'POST',
+        body: { team_id: teamId, ...absence }
+    });
+    return payload.absence_id;
+}
+
+/** Aktualisiert eine vorhandene Abwesenheit. */
+export async function updateTeamAbsence(teamId, absenceId, absence) {
+    await apiRequest('team/absences/update', {
+        method: 'POST',
+        body: { team_id: teamId, absence_id: absenceId, ...absence }
+    });
+}
+
+/** Löscht eine vorhandene Abwesenheit. */
+export async function deleteTeamAbsence(teamId, absenceId) {
+    await apiRequest('team/absences/delete', {
+        method: 'POST',
+        body: { team_id: teamId, absence_id: absenceId }
+    });
+}
+
+/**
  * Lädt die Dienste des gewählten Monats aus der gemeinsamen Teamdatenbank.
  *
  * @param {number} teamId ID des Teams.
