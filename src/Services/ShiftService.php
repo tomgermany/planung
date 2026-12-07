@@ -123,8 +123,12 @@ final class ShiftService
             'start' => substr((string) $row['start_time'], 0, 5),
             'end' => substr((string) $row['end_time'], 0, 5),
             'typeCode' => (string) ($row['type_code'] ?? ''),
-            'typeName' => (string) ($row['type_name'] ?? ''),
-            'note' => (string) ($row['note'] ?? ''),
+            'typeName' => in_array((string) ($row['type_code'] ?? ''), ['ND', 'ND-WE'], true)
+                ? ((string) $row['type_code'] === 'ND' ? 'Nachtdienst' : 'Nachtdienst Wochenende')
+                : (string) ($row['type_name'] ?? ''),
+            // Alte Rotationshinweise zu Nachtdiensten werden in der Oberfläche nicht mehr ausgegeben.
+            'note' => in_array((string) ($row['type_code'] ?? ''), ['ND', 'ND-WE'], true)
+                ? '' : (string) ($row['note'] ?? ''),
         ], $statement->fetchAll());
     }
 
