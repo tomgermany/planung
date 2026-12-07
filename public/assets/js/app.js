@@ -1760,8 +1760,6 @@ async function handleShiftSwapApply(event) {
     try {
         await applyShiftSwap(activeTeamId, offer.id);
         state.shifts = await fetchTeamShifts(activeTeamId, getCurrentMonthKey());
-        teamAbsences = await fetchTeamAbsences(activeTeamId, getCurrentMonthKey());
-        if (canManageShifts && !isOwnScheduleView) managedTeamAbsences = await fetchManagedTeamAbsences(activeTeamId);
         await loadMonthPlanStatus();
         await loadFreeRequests(activeTeamId);
         renderApp();
