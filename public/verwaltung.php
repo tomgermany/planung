@@ -98,7 +98,7 @@ function renderPrototypePage(): void
 <meta name="description" content="Interaktiver Prototyp einer teamweiten Dienstplanung">
 <title>Verwaltung – Dienstplanung</title>
 <link rel="stylesheet" href="/assets/css/app.css?v=20261207-01">
-<script type="module" src="/assets/js/app.js?v=20261207-02"></script>
+<script type="module" src="/assets/js/app.js?v=20261207-03"></script>
 </head>
 <body class="admin-page">
 <header class="topbar"><strong>Dienstplanung</strong><div class="topbar-account"><span id="current-user"></span><button id="password-toggle" class="button secondary" type="button" hidden>Kontoeinstellungen</button><a id="dashboard-link" class="button secondary" href="/" hidden>Zur Dienstplanübersicht</a><button id="logout-button" class="button secondary" type="button" hidden>Abmelden</button></div></header>
@@ -220,9 +220,20 @@ function renderPrototypePage(): void
 </form>
 </section>
 
+<section id="night-shift-credit-panel" class="panel team-admin-panel" hidden>
+<div class="panel-heading"><div><h2>Vergütung des Nachtdienstes</h2><p class="muted">Anrechnungsanteil der Bereitschaftsdienstzeit für Monatsstunden und Wochenprüfung. Standardmäßig werden 12,5 % (1/8) angerechnet.</p></div></div>
+<form id="night-shift-credit-form" class="member-form">
+<label for="night-shift-credit-percent">Anzurechnender Anteil in Prozent</label>
+<input id="night-shift-credit-percent" name="night_shift_credit_percent" type="number" min="0" max="100" step="0.1" value="12.5" required>
+<p class="muted">Beispiel: 12,5 % bedeutet, dass acht Stunden Nachtdienst mit einer Stunde angerechnet werden. Die gesamte Dienstzeit bleibt für die Besetzungsprüfung erhalten.</p>
+<button class="button primary" type="submit">Vergütungsregel speichern</button>
+<p id="night-shift-credit-message" class="form-message" role="status" aria-live="polite"></p>
+</form>
+</section>
+
 <section id="rotation-admin-panel" class="panel team-admin-panel" hidden>
 <div class="panel-heading"><div><h2>Rotationsplan 2027</h2><p class="muted">Sechs-Wochen-Rotation nach deiner Blockmatrix und ISO-Kalenderwochen (Montag bis Sonntag). Rotationswoche 1 beginnt am Montag, 28.12.2026; im Kalenderjahr werden davon nur der 01.–03.01.2027 erzeugt. Ab Montag, 04.01.2027, läuft der vollständige Wochenrhythmus. TeamA, TeamB, TeamC, TeamD, TeamF und teamG werden automatisch den Plätzen A–F zugeordnet; die Teamleitung bleibt außerhalb der festen Rotation.</p></div></div>
-<p class="muted">ND und ND-WE werden als Bereitschaft mit 22:00–06:00 angezeigt, zählen aber mit 0 regulären Sollstunden. Tatsächliche Einsätze sind separat als Überstunden zu erfassen.</p>
+
 <button id="generate-rotation-2027" class="button primary" type="button">Rotationsplan 2027 erzeugen</button>
 <p id="rotation-message" class="form-message" role="status" aria-live="polite"></p>
 </section>
