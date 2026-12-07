@@ -2315,7 +2315,13 @@ async function handleGenerateRotation2027() {
         renderApp();
         message.textContent =
             `Rotation gespeichert: ${result.created} Dienste für 2027. Januar 2027 wird jetzt im Kalender angezeigt. ` +
-            'Die erste Rotationswoche ist vom 01. bis 03.01.2027 verkürzt. Ab Montag, 04.01.2027, laufen die Rotationswochen vollständig von Montag bis Sonntag.';
+            (result.absenceAffected > 0
+                ? `${result.absenceAffected} Rotationsdienste fielen auf Abwesenheitstage; ${result.absenceReplacements} davon wurden durch andere Mitarbeiter mit passender Dienstart ersetzt. `
+                : 'Keine Rotationsdienste lagen auf eingetragenen Abwesenheitstagen. ') +
+            (result.unfilled > 0
+                ? `${result.unfilled} Dienst(e) konnten wegen Abwesenheiten, Ruhezeiten oder der monatlichen Toleranz nicht zugeteilt werden. Die betroffenen Zeitlücken werden in der Besetzungsprüfung rot angezeigt. `
+                : 'Alle geplanten Dienste konnten zugeteilt werden. ') +
+            'Die Verteilung berücksichtigt die hinterlegten Vertragssollstunden und Abwesenheiten. Die erste Rotationswoche ist vom 01. bis 03.01.2027 verkürzt; ab Montag, 04.01.2027, laufen die Rotationswochen vollständig von Montag bis Sonntag.';
     } catch (error) {
         message.textContent = error.message;
         message.classList.add('error');
