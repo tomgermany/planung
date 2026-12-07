@@ -142,10 +142,7 @@ function renderPrototypePage(): void
 <div id="shift-calendar" class="calendar-grid" aria-label="Kalender der geplanten Dienste"></div>
 </section>
 
-<section id="open-services-panel" class="panel open-services-panel" hidden>
-<div class="panel-heading"><div><h2>Noch offene Dienste</h2><p class="muted">Alle Zeiträume, in denen im ausgewählten Monat noch keine Besetzung vorhanden ist.</p></div></div>
-<div id="open-services-calendar" class="calendar-grid open-services-calendar" aria-label="Kalender der noch offenen Dienste"></div>
-</section>
+
 
 <section id="free-requests-panel" class="panel free-requests-panel" hidden>
 <div class="panel-heading"><div><h2>Offene Anträge auf Frei</h2><p class="muted">Anträge aus allen Monaten. Genehmigung entfernt den betroffenen Dienst und setzt den Monat auf „Bearbeitung“; bei Ablehnung bleibt der Dienst bestehen.</p></div></div>
