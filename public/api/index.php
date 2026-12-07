@@ -633,6 +633,30 @@ function handleApiRequest(): never
         JsonResponse::send(['success' => true, 'shift' => $shift], 201);
     }
 
+    // Die Teamleitung kann einen offenen Dienst gezielt einem Mitarbeiter zuweisen.
+    if ($method === 'POST' && $path === '/api/v1/team/pool-shifts/assign') {
+        $user = requireAuthenticatedUser();
+        $input = readJsonBody();
+        $teamId = isset($input['team_id']) && is_numeric($input['team_id']) ? (int) $input['team_id'] : 0;
+        $shiftId = isset($input['shift_id']) && is_numeric($input['shift_id']) ? (int) $input['shift_id'] : 0;
+        $memberId = isset($input['member_id']) && is_numeric($input['member_id']) ? (int) $input['member_id'] : 0;
+        if ($teamId < 1 || $shiftId < 1 || $memberId < 1) {
+            JsonResponse::error('INVALID_POOL_ASSIGNMENT', 'Team-, Dienst- oder Mitarbeiter-ID ist ungültig.', 400);
+        }
+        $database = Database::connect();
+        if (!(new TeamService($database))->hasRole((int) $user['id'], $teamId, 'team_lead')) {
+            JsonResponse::error('FORBIDDEN', 'Nur die Teamleitung darf Pooldienste zuweisen.', 403);
+        }
+        try {
+            $result = (new PoolService($database))->assignOpenShift(
+                $teamId, (int) $user['id'], $shiftId, $memberId
+            );
+        } catch (RuntimeException $exception) {
+            JsonResponse::error('POOL_ASSIGNMENT_FAILED', $exception->getMessage(), 422);
+        }
+        JsonResponse::send(['success' => true, 'assignment' => $result]);
+    }
+
     // Mitarbeiter übernehmen einen offenen Dienst. Die Datenbank sperrt den Eintrag
     // während der Zuteilung, damit parallele Übernahmen ausgeschlossen sind.
     if ($method === 'POST' && $path === '/api/v1/team/pool-shifts/claim') {
