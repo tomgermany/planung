@@ -236,18 +236,19 @@ function getCurrentMonthKey() {
  */
 function updateMonthNavigationLinks() {
     const monthParameter = encodeURIComponent(getCurrentMonthKey());
+    const teamParameter = activeTeamId ? `&team_id=${encodeURIComponent(activeTeamId)}` : '';
     const managementLink = document.querySelector('#management-link');
-    if (managementLink) managementLink.href = `/verwaltung.php?month=${monthParameter}`;
+    if (managementLink) managementLink.href = `/verwaltung.php?month=${monthParameter}${teamParameter}`;
 
     const dashboardLink = document.querySelector('#dashboard-link');
     if (dashboardLink) {
         dashboardLink.href = document.body.classList.contains('monitoring-page')
-            ? `/verwaltung.php?month=${monthParameter}`
-            : `/?month=${monthParameter}`;
+            ? `/verwaltung.php?month=${monthParameter}${teamParameter}`
+            : `/?month=${monthParameter}${teamParameter}`;
     }
 
     const monitoringLink = document.querySelector('#monitoring-link');
-    if (monitoringLink) monitoringLink.href = `/monitoring.php?year=${currentMonth.getFullYear()}`;
+    if (monitoringLink) monitoringLink.href = `/monitoring.php?year=${currentMonth.getFullYear()}${teamParameter}`;
 }
 
 /**
@@ -2226,8 +2227,10 @@ async function initializeApplication(user) {
     if (monitoringLink) monitoringLink.hidden = !leadTeam || isOwnScheduleView || document.body.classList.contains('monitoring-page');
     const ownScheduleLink = document.querySelector('#own-schedule-link');
     if (ownScheduleLink) ownScheduleLink.hidden = !leadTeam || isOwnScheduleView;
+    if (ownScheduleLink && activeTeamId) ownScheduleLink.href = `/?view=own&team_id=${encodeURIComponent(activeTeamId)}`;
     const teamLeadViewLink = document.querySelector('#team-lead-view-link');
     if (teamLeadViewLink) teamLeadViewLink.hidden = !leadTeam || !isOwnScheduleView;
+    if (teamLeadViewLink && activeTeamId) teamLeadViewLink.href = `/?team_id=${encodeURIComponent(activeTeamId)}`;
     // Auf der Verwaltungsseite führt der Rückweg immer zur Dienstplanübersicht.
     const dashboardLink = document.querySelector('#dashboard-link');
     if (dashboardLink) dashboardLink.hidden = false;
