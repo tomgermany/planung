@@ -1,4 +1,4 @@
-import { createTeamMember, fetchTeamMembers, fetchTeamShifts, createTeamShift, deleteTeamShift, manageTeamMember, generateTeamRotation2027, fetchMonthPlanStatus, updateMonthPlanStatus, fetchFreeRequests, createFreeRequest, decideFreeRequest, fetchShiftSwaps, createShiftSwap, respondShiftSwap, applyShiftSwap, initializeAuth } from './auth.js?v=20261206-4';
+import { createTeamMember, fetchTeamMembers, fetchTeamShifts, createTeamShift, deleteTeamShift, manageTeamMember, generateTeamRotation2027, fetchMonthPlanStatus, updateMonthPlanStatus, fetchFreeRequests, createFreeRequest, decideFreeRequest, fetchShiftSwaps, createShiftSwap, respondShiftSwap, applyShiftSwap, initializeAuth, fetchTeamSettings, saveTeamSettings } from './auth.js?v=20261207-03';
 import { calculateDayCoverage, calculateShiftDuration, compareShifts, isValidDateKey, shiftsOverlap, toDateKey, createShiftInterval } from './domain.js?v=20261205-8';
 
 const STORAGE_KEY = 'dienstplanung-prototyp-v1';
@@ -19,8 +19,8 @@ const DEFAULT_SHIFT_TYPES = [
     { code: 'SD', name: 'Spätdienst', start: '14:00', end: '22:00' },
     { code: 'FD-WE', name: 'Frühdienst Wochenende', start: '06:00', end: '14:00' },
     { code: 'SD-WE', name: 'Spätdienst Wochenende', start: '14:00', end: '22:00' },
-    { code: 'ND', name: 'Nachtdienst Bereitschaft', start: '22:00', end: '06:00' },
-    { code: 'ND-WE', name: 'Nachtdienst Wochenende Bereitschaft', start: '22:00', end: '06:00' }
+    { code: 'ND', name: 'Nachtdienst', start: '22:00', end: '06:00' },
+    { code: 'ND-WE', name: 'Nachtdienst Wochenende', start: '22:00', end: '06:00' }
 ];
 let shiftTypes = loadShiftTypes();
 const EMPLOYEES = [
@@ -53,6 +53,8 @@ let currentUserId = null;
 let teamMembers = [];
 let monthlyHoursHistory = loadMonthlyHoursHistory();
 let monthPlanStatus = 'entwurf';
+// Anteil der Nachtdienst-Bereitschaft, der laut Teamregel als Arbeitszeit angerechnet wird.
+let nightShiftCreditPercent = 12.5;
 let openFreeRequests = [];
 let requestedFreeShiftIds = new Set();
 let rejectedFreeRequests = [];
@@ -647,14 +649,21 @@ function getShiftsForDate(date) {
  * @param {object} shift Dienstdatensatz.
  * @returns {number} Minuten des Dienstes innerhalb des Monats.
  */
-function getShiftMinutesInCurrentMonth(shift) {
-    if (['ND', 'ND-WE'].includes(shift.typeCode)) return 0; // Bereitschaft zählt nicht als reguläre Arbeitszeit.
+function getCreditedShiftMinutesInRange(shift, rangeStart, rangeEnd) {
     const interval = createShiftInterval(shift);
+    const start = Math.max(interval.start.getTime(), rangeStart.getTime());
+    const end = Math.min(interval.end.getTime(), rangeEnd.getTime());
+    const actualMinutes = Math.max(0, Math.round((end - start) / 60000));
+    // Normale Dienste zählen vollständig; Nachtdienste nur mit dem konfigurierten Vergütungsanteil.
+    const factor = ['ND', 'ND-WE'].includes(shift.typeCode) ? nightShiftCreditPercent / 100 : 1;
+    return Math.round(actualMinutes * factor);
+}
+
+/** Berechnet die vergütungsrelevanten Minuten eines Dienstes im angezeigten Monat. */
+function getShiftMinutesInCurrentMonth(shift) {
     const monthStart = new Date(currentMonth.getFullYear(), currentMonth.getMonth(), 1);
     const monthEnd = new Date(currentMonth.getFullYear(), currentMonth.getMonth() + 1, 1);
-    const start = Math.max(interval.start.getTime(), monthStart.getTime());
-    const end = Math.min(interval.end.getTime(), monthEnd.getTime());
-    return Math.max(0, Math.round((end - start) / 60000));
+    return getCreditedShiftMinutesInRange(shift, monthStart, monthEnd);
 }
 
 /**
@@ -796,7 +805,7 @@ function getMaximumEmployeeWeek(employeeId) {
     const weeklyMinutes = new Map();
 
     for (const shift of state.shifts) {
-        if (shift.employeeId !== employeeId || ['ND', 'ND-WE'].includes(shift.typeCode)) continue;
+        if (shift.employeeId !== employeeId) continue;
         const interval = createShiftInterval(shift);
         const firstWeek = new Date(interval.start);
         firstWeek.setHours(0, 0, 0, 0);
@@ -810,7 +819,8 @@ function getMaximumEmployeeWeek(employeeId) {
             const start = Math.max(interval.start.getTime(), weekStart.getTime());
             const end = Math.min(interval.end.getTime(), weekEnd.getTime());
             const key = toDateKey(weekStart);
-            weeklyMinutes.set(key, (weeklyMinutes.get(key) ?? 0) + Math.max(0, Math.round((end - start) / 60000)));
+            const creditedMinutes = getCreditedShiftMinutesInRange(shift, weekStart, weekEnd);
+            weeklyMinutes.set(key, (weeklyMinutes.get(key) ?? 0) + creditedMinutes);
         }
     }
 
@@ -1010,6 +1020,45 @@ async function handleMonthPlanStatusSave() {
         message.textContent = error.message;
         message.classList.add('error');
         select.value = monthPlanStatus;
+    } finally {
+        button.disabled = false;
+    }
+}
+
+/** Lädt die teamweit gespeicherte Anrechnungsregel; gilt für Leitung und Beschäftigte. */
+async function loadTeamSettings(teamId) {
+    const settings = await fetchTeamSettings(teamId);
+    nightShiftCreditPercent = Number(settings.night_shift_credit_percent);
+    if (!Number.isFinite(nightShiftCreditPercent)) nightShiftCreditPercent = 12.5;
+    const input = document.querySelector('#night-shift-credit-percent');
+    if (input) input.value = String(nightShiftCreditPercent);
+}
+
+/** Speichert den Bereitschafts-Anrechnungsanteil und berechnet die sichtbaren Kennzahlen neu. */
+async function handleNightShiftCreditSubmit(event) {
+    event.preventDefault();
+    if (!activeTeamId) return;
+    const form = event.currentTarget;
+    const input = form.querySelector('#night-shift-credit-percent');
+    const value = Number(String(input.value).replace(',', '.'));
+    const message = form.querySelector('#night-shift-credit-message');
+    const button = form.querySelector('button[type="submit"]');
+    if (!Number.isFinite(value) || value < 0 || value > 100) {
+        message.textContent = 'Bitte einen Wert zwischen 0 und 100 Prozent eingeben.';
+        message.classList.add('error');
+        return;
+    }
+    button.disabled = true;
+    try {
+        const settings = await saveTeamSettings(activeTeamId, { night_shift_credit_percent: value });
+        nightShiftCreditPercent = Number(settings.night_shift_credit_percent);
+        input.value = String(nightShiftCreditPercent);
+        renderApp();
+        message.textContent = 'Vergütungsregel gespeichert. Die Stundenübersicht wurde neu berechnet.';
+        message.classList.remove('error');
+    } catch (error) {
+        message.textContent = error.message;
+        message.classList.add('error');
     } finally {
         button.disabled = false;
     }
@@ -1767,6 +1816,8 @@ async function initializeApplication(user) {
     document.querySelector('#shift-type').addEventListener('change', applySelectedShiftType);
     document.querySelector('#shift-type-form').addEventListener('submit', handleShiftTypeSubmit);
     document.querySelector('#monthly-hours-form').addEventListener('submit', handleMonthlyHoursSubmit);
+    const nightCreditForm = document.querySelector('#night-shift-credit-form');
+    if (nightCreditForm) nightCreditForm.addEventListener('submit', handleNightShiftCreditSubmit);
     document.querySelector('#hours-effective-month').value = getCurrentMonthKey();
     document.querySelector('#shift-types-body').addEventListener('click', handleShiftTypeAdminClick);
     renderShiftTypeOptions();
@@ -1865,6 +1916,8 @@ async function initializeApplication(user) {
         document.querySelector('#shift-type-admin-panel').hidden = isOwnScheduleView;
         document.querySelector('#employee-hours-admin-panel').hidden = isOwnScheduleView;
         document.querySelector('#rotation-admin-panel').hidden = isOwnScheduleView;
+        const nightCreditPanel = document.querySelector('#night-shift-credit-panel');
+        if (nightCreditPanel) nightCreditPanel.hidden = isOwnScheduleView;
         document.querySelector('#team-members-body').addEventListener('click', handleTeamMemberAdminClick);
         document.querySelector('#team-members-body').addEventListener('change', handleMemberColorChange);
         document.querySelector('#team-member-form').addEventListener('submit', (event) => {
@@ -1882,6 +1935,7 @@ async function initializeApplication(user) {
     // Die zentrale MySQL-Datenbank ist die einzige Quelle für den Dienstplan.
 
     try {
+        await loadTeamSettings(activeTeamId);
         state.shifts = await fetchTeamShifts(activeTeamId, getCurrentMonthKey());
         await loadMonthPlanStatus();
         await loadFreeRequests(activeTeamId);
