@@ -554,14 +554,14 @@ final class ShiftService
                     return ($nextFamilyByEmployee[$employeeId][$date] ?? null) === $slot['family'];
                 };
 
-                // Für einen abwesenden Rotationsinhaber gibt es keinen Ersatz
-                // ohne Anschluss an eine gleichartige Dienstfolge.
-                if ($isAbsent($baseEmployeeId, $date)) {
-                    $candidates = array_values(array_filter(
-                        $candidates,
-                        static fn (int $employeeId): bool => $hasMatchingSequence($employeeId)
-                    ));
-                }
+                // Der ursprüngliche Rotationsinhaber bleibt bevorzugt. Jeder andere
+                // Mitarbeiter darf einen Dienst nur übernehmen, wenn er damit eine
+                // gleichartige Dienstfolge fortsetzt oder unmittelbar früher beginnt.
+                $candidates = array_values(array_filter(
+                    $candidates,
+                    static fn (int $employeeId): bool =>
+                        $employeeId === $baseEmployeeId || $hasMatchingSequence($employeeId)
+                ));
 
                 usort($candidates, function (int $left, int $right) use (
                     $slot, $date, $monthKey, $assignedByEmployee, $quotas, $nextFamilyByEmployee
