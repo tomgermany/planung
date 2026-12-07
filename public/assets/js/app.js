@@ -2208,6 +2208,7 @@ async function handleAbsenceSubmit(event) {
         document.querySelector('#absence-cancel-edit').hidden = true;
         await refreshAbsences();
         await loadMonthPlanStatus();
+        renderApp();
         message.textContent = 'Die Abwesenheit wurde gespeichert. Der Kalender wurde aktualisiert.';
     } catch (error) {
         message.textContent = error.message;
@@ -2245,6 +2246,7 @@ async function handleAbsenceManagementClick(event) {
             await deleteTeamAbsence(activeTeamId, absence.id);
             await refreshAbsences();
             await loadMonthPlanStatus();
+            renderApp();
             document.querySelector('#absence-message').textContent = 'Die Abwesenheit wurde gelöscht.';
         } catch (error) {
             const message = document.querySelector('#absence-message');
