@@ -490,7 +490,9 @@ function exportCurrentMonthIcal() {
         if (end <= start) end.setDate(end.getDate() + 1);
 
         const employeeName = getEmployeeName(shift.employeeId, shift);
-        const typeLabel = [shift.typeCode, shift.typeName].filter(Boolean).join(' – ');
+        const typeLabel = ['ND', 'ND-WE'].includes(shift.typeCode)
+            ? (shift.typeCode === 'ND' ? 'ND – Nachtdienst' : 'ND-WE – Nachtdienst Wochenende')
+            : [shift.typeCode, shift.typeName].filter(Boolean).join(' – ');
         const summary = [typeLabel || 'Dienst', employeeName].filter(Boolean).join(' · ');
         const description = [
             `Mitarbeiter: ${employeeName}`,
