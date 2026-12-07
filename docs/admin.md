@@ -72,21 +72,18 @@ Vor jedem Update:
 
 Migrationen sind nicht beliebig wiederholbar. Nicht nochmals `database/schema.sql` über eine bestehende Datenbank importieren.
 
-### Aktuelle Migrationen
+### Datenbankupdates im aktuellen Arbeitsmodell
+
+Für eine neue, leere Datenbank wird ausschließlich das vollständige `database/schema.sql` importiert.
+
+Für die bestehende Testdatenbank im Mehrteam-/Poolmodell werden – jeweils nach einer Sicherung und nur einmal – diese Dateien in der Reihenfolge ausgeführt:
 
 | Datei | Zweck |
 |---|---|
-| `001_create_shifts.sql` | Zentrale Diensttabelle |
-| `002_link_shifts_to_users.sql` | Zuordnung von Diensten zu echten Benutzerkonten |
-| `003_team_member_management.sql` | Passwortwechselpflicht, Aktivierungsstatus, Kalenderfarben und Audit-Identitätsschnappschüsse |
-| `004_create_free_requests.sql` | Frei-Anträge und deren Status/Historie |
-| `005_create_monthly_plan_statuses.sql` | Monatsstatus je Team |
-| `006_create_shift_swap_offers.sql` | Tauschangebote, Zustimmung und Umsetzung |
+| `database/update-pool-model.sql` | Ergänzt Team-Dienstplanmodell und offene Pooldienste |
+| `database/update-contract-hours.sql` | Legt die zentrale Historie der Vertragssollstunden an |
 
-Für eine frisch angelegte Datenbank enthält `database/schema.sql` diese Tabellen bereits. Dann werden die Einzelmigrationen nicht zusätzlich ausgeführt.
-
-Für die aktuelle Mehrteam-/Poolmodell-Testdatenbank sind die separaten Updates `database/update-pool-model.sql` und danach `database/update-contract-hours.sql` vorgesehen. Vor Ausführung ein Backup erstellen und jedes Skript nur einmal ausführen. Das zweite Skript legt die zentrale Tabelle `employee_contract_hours` an. Bei einer vollständig neuen Datenbank stattdessen das aktuelle `database/schema.sql` importieren.
-
+Die früheren Einzelmigrationen 001 bis 006 sind im aktuellen Arbeitsmodell nicht mehr enthalten. `schema.sql` darf nicht über eine bestehende Datenbank importiert werden.
 ## 6. Konfiguration und Geheimnisse
 
 Die lokale Konfiguration wird außerhalb des Webroots gespeichert. Sie darf nicht in GitHub, Tickets, Screenshots oder Chatnachrichten veröffentlicht werden.
