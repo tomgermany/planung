@@ -21,11 +21,11 @@ Die Teamleitungs-Verwaltungsseite `public/verwaltung.php` prüft die angemeldete
 
 ## 3. Datenbank
 
-Das vollständige Schema für eine neue, leere Datenbank liegt in `database/schema.sql`. Für die bestehende Testdatenbank wird das einmalige, datenerhaltende Update `database/update-pool-model.sql` benötigt. Es ergänzt das Dienstplanmodell je Team und die Kennzeichnung offener Pooldienste; vorhandene Dienste bleiben erhalten. Das Update darf nur einmal auf eine Datenbank angewendet werden, die diese Spalten noch nicht enthält.
+Das vollständige Schema für eine neue, leere Datenbank liegt in `database/schema.sql`. Für die bestehende Testdatenbank werden die einmaligen, datenerhaltenden Updates `database/update-pool-model.sql` und anschließend `database/update-contract-hours.sql` benötigt. Sie ergänzen das Dienstplanmodell, offene Pooldienste und die zentrale Vertragssollstundenhistorie; vorhandene Dienste bleiben erhalten. Jedes Update darf nur einmal ausgeführt werden.
 
 Konten, Rollen, Mitgliedschaften, Dienstzeiten, Frei-Anträge, Tauschangebote, Monatsstatus und Audit-Ereignisse werden zentral in MySQL geführt. Teams besitzen ein Dienstplanmodell (`rotation` oder `pool`); offene Pooldienste werden als nicht zugeordnete Einträge in `shifts` gekennzeichnet. Die Teamleitung kann weitere Teams anlegen und zwischen ihren Teamansichten wechseln.
 
-Dienstart-Vorlagen und die Historie monatlicher Sollstunden werden im aktuellen Frontend weiterhin im Browser-Speicher gehalten. Sie sind nicht teamweit synchronisiert. Die Rotation 2027 verwendet eine serverseitige feste Matrix und echte Benutzerkonten.
+Die Vertragssollstunden werden teamweit in `employee_contract_hours` gespeichert. Wochenstunden liegen als ganzzahlige Hundertstelstunden vor (z. B. 20,00 h = 2000); Monatswerte werden erst bei der Berechnung mit 52/12 umgerechnet. Es wird intern nicht auf zwei Nachkommastellen gerundet. Abweichende Monatssollwerte können zusätzlich zeitlich gestaffelt hinterlegt werden. Dienstart-Vorlagen liegen weiterhin lokal im Browser. Die Rotation 2027 verwendet eine serverseitige feste Matrix und echte Benutzerkonten.
 
 Dienstzeiten werden aktuell serverseitig im Klartext verarbeitet. Clientseitige Verschlüsselung und Schlüsselverwaltung sind noch nicht implementiert.
 
@@ -58,6 +58,8 @@ Alle API-Routen liegen unter `/api/v1/`.
 | POST | `/auth/update-profile` | Eigenen Namen, E-Mail und optional Passwort ändern |
 | POST | `/auth/change-password` | Eigenes Passwort ändern |
 | GET | `/team/members?team_id=...` | Teammitglieder für Teamleitung |
+| GET | `/team/contract-hours?team_id=...` | Zentrale Vertragssollstundenhistorie für Teamleitung |
+| POST | `/team/contract-hours` | Wochenstunden oder abweichendes Monatssoll speichern |
 | POST | `/team/members` | Teammitglied anlegen |
 | POST | `/team/members/manage` | Aktivieren, deaktivieren, Passwort-Reset, Farbe setzen, löschen |
 | GET | `/team/shifts?team_id=...&month=YYYY-MM` | Dienste des Monats abrufen |
@@ -88,6 +90,7 @@ Schreibende Anfragen benötigen den Header `X-CSRF-Token`. Sitzungen werden serv
 - `FreeRequestService`: Frei-Anträge, Entscheidungen und abgelehnte Anträge.
 - `ShiftSwapService`: Tauschangebote, Zustimmung/Ablehnung und transaktionale Umsetzung.
 - `PoolService`: offene Pooldienste mit festen Dienstzeiten bereitstellen und durch Mitarbeiter transaktional übernehmen.
+- `ContractHoursService`: teamweite Sollstundenhistorie, Speicherung als Hundertstelstunden und Auditierung.
 
 Die Dienste verwenden Datenbanktransaktionen für zusammengehörige Änderungen. Audit-Ereignisse werden in derselben Anwendungsdatenbank gespeichert.
 
@@ -97,11 +100,7 @@ Im Poolteam legt die Teamleitung offene Dienste mit den fest hinterlegten Zeiten
 
 ## 9. Browserfunktionen ohne API-/Datenbankpersistenz
 
-Folgende Funktionen werden im aktuellen Stand lokal im Browser verwaltet:
-- Dienstart-Vorlagen;
-- monatliche Sollstunden-Historie.
-
-Diese Daten werden nicht zwischen Geräten synchronisiert und sind nicht als verbindliche zentrale Stammdaten zu verwenden.
+Dienstart-Vorlagen werden weiterhin lokal im Browser verwaltet. Die Vertragssollstunden sind davon ausdrücklich ausgenommen und werden zentral in MySQL gespeichert. Bei einer noch leeren zentralen Historie übernimmt die Anwendung passende alte lokale Monatssollwerte einmalig, sofern die Mitarbeiter-ID zu einem aktiven Konto des Teams gehört.
 
 Druck und iCal-Export werden clientseitig ausgeführt. Der iCal-Export erzeugt eine Momentaufnahme des aktuell geladenen Monats und keine Live-Abonnementadresse.
 
