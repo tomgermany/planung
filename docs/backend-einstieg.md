@@ -73,6 +73,9 @@ Alle API-Routen liegen unter `/api/v1/`.
 | POST | `/team/shifts` | Dienst anlegen |
 | POST | `/team/shifts/delete` | Dienst löschen |
 | POST | `/team/rotation/generate-2027` | Rotationsplan 2027 erzeugen |
+| POST | `/team/create` | Zusätzliches Team mit Dienstplanmodell anlegen |
+| POST | `/team/pool-shifts` | Offenen Pooldienst durch Teamleitung bereitstellen |
+| POST | `/team/pool-shifts/claim` | Offenen Pooldienst durch Mitarbeiter übernehmen |
 | POST | `/team/pool-shifts` | Offenen Pooldienst durch Teamleitung bereitstellen |
 | POST | `/team/pool-shifts/claim` | Offenen Pooldienst durch Mitarbeiter übernehmen |
 | GET | `/team/plan-status?team_id=...&month=YYYY-MM` | Monatsstatus abrufen |
