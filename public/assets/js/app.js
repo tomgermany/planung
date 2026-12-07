@@ -1,4 +1,4 @@
-import { createTeamMember, fetchTeamMembers, fetchTeamShifts, createTeamShift, deleteTeamShift, manageTeamMember, generateTeamRotation2027, generateTeamPoolYear, fetchMonthPlanStatus, updateMonthPlanStatus, fetchFreeRequests, createFreeRequest, decideFreeRequest, fetchShiftSwaps, createShiftSwap, respondShiftSwap, applyShiftSwap, initializeAuth, fetchTeamSettings, saveTeamSettings, createTeam, fetchTeamScheduleModelStatus, saveTeamScheduleModel, createPoolShift, claimPoolShift, assignPoolShift, fetchTeamContractHours, saveTeamContractHours } from './auth.js?v=20261207-08';
+import { createTeamMember, fetchTeamMembers, fetchTeamShifts, createTeamShift, deleteTeamShift, manageTeamMember, generateTeamRotation2027, generateTeamPoolYear, fetchMonthPlanStatus, updateMonthPlanStatus, fetchFreeRequests, createFreeRequest, decideFreeRequest, fetchShiftSwaps, createShiftSwap, respondShiftSwap, applyShiftSwap, initializeAuth, fetchTeamSettings, saveTeamSettings, createTeam, fetchTeamScheduleModelStatus, saveTeamScheduleModel, createPoolShift, claimPoolShift, assignPoolShift, releasePoolShift, fetchTeamContractHours, saveTeamContractHours } from './auth.js?v=20261207-09';
 import { calculateDayCoverage, calculateShiftDuration, compareShifts, isValidDateKey, shiftsOverlap, toDateKey, createShiftInterval } from './domain.js?v=20261205-8';
 
 const STORAGE_KEY = 'dienstplanung-prototyp-v1';
@@ -51,6 +51,7 @@ let currentMonth = requestedMonthMatch
 currentMonth.setDate(1);
 let state = { shifts: [] };
 let activeTeamId = null;
+let activeScheduleModel = null;
 let canManageShifts = false;
 let canRequestShiftSwap = false;
 let isOwnScheduleView = false;
@@ -670,6 +671,12 @@ function renderCalendarShift(shift, date) {
     const poolClaimAction = shift.isPoolOpen && !canManageShifts
         ? '<button class="pool-claim-button" type="button" data-claim-pool-id="' + escapeHtml(shift.id) + '">Dienst übernehmen</button>'
         : '';
+    // Teamleitungen können eine Mitarbeiterübernahme jederzeit rückgängig machen.
+    // Der Dienst bleibt dabei bestehen und wird wieder als offen markiert.
+    const poolReleaseAction = activeScheduleModel === 'pool' && canManageShifts && !isOwnScheduleView
+        && !shift.isPoolOpen && shift.employeeId !== 'pool'
+        ? '<button class="pool-release-button" type="button" data-pool-release-id="' + escapeHtml(shift.id) + '">Zuordnung aufheben</button>'
+        : '';
     const alreadyRequested = requestedFreeShiftIds.has(String(shift.id));
     const lastRejection = rejectedFreeRequests.find((request) => String(request.shiftId) === String(shift.id));
     const freeAction = isOwnShift && (!canManageShifts || isOwnScheduleView)
@@ -696,10 +703,11 @@ function renderCalendarShift(shift, date) {
         ${requestMarker}
         ${poolAssignAction}
         ${poolClaimAction}
+        ${poolReleaseAction}
         ${note}
         ${freeAction}
         ${swapAction}
-        ${canManageShifts && !isOwnScheduleView ? `<button class="calendar-delete" type="button" data-delete-id="${escapeHtml(shift.id)}" aria-label="Dienst von ${escapeHtml(getEmployeeName(shift.employeeId))} löschen">Löschen</button>` : ''}
+        ${canManageShifts && !isOwnScheduleView ? `<button class="calendar-delete" type="button" data-delete-id="${escapeHtml(shift.id)}" aria-label="Dienst von ${escapeHtml(getEmployeeName(shift.employeeId))} löschen">Dienst löschen</button>` : ''}
         ${!['ND', 'ND-WE', 'N1', 'N2'].includes(shift.typeCode) ? `<span class="calendar-shift-duration">${formatHours(duration)}</span>` : ''}
     </div>`;
 }
@@ -1844,6 +1852,39 @@ async function handlePoolAssign(event) {
 }
 
 /**
+ * Hebt auf Wunsch der Teamleitung die Mitarbeiterzuordnung eines Pooldienstes auf.
+ * Der Dienst bleibt im Pool erhalten und kann anschließend erneut übernommen werden.
+ * @param {MouseEvent} event Klickereignis im Monatskalender.
+ * @returns {Promise<boolean>} True, wenn ein Freigabeknopf verarbeitet wurde.
+ */
+async function handlePoolRelease(event) {
+    const button = event.target.closest('[data-pool-release-id]');
+    if (!button || !activeTeamId) return false;
+
+    const shift = state.shifts.find((item) => String(item.id) === button.dataset.poolReleaseId);
+    if (!shift) return true;
+    const employeeName = getEmployeeName(shift.employeeId, shift);
+    const confirmed = window.confirm(
+        `Die Zuordnung des Dienstes am ${shift.date} (${shift.start}–${shift.end}) von ${employeeName} aufheben? ` +
+        'Der Dienst bleibt im Pool bestehen und wird wieder für alle Mitarbeiter zur Übernahme freigegeben.'
+    );
+    if (!confirmed) return true;
+
+    button.disabled = true;
+    try {
+        await releasePoolShift(activeTeamId, button.dataset.poolReleaseId);
+        state.shifts = await fetchTeamShifts(activeTeamId, getCurrentMonthKey());
+        await loadMonthPlanStatus();
+        renderApp();
+        showFormMessage('Die Zuordnung wurde aufgehoben. Der Dienst ist wieder offen.');
+    } catch (error) {
+        window.alert(error.message);
+        button.disabled = false;
+    }
+    return true;
+}
+
+/**
  * Übernimmt einen offenen Pooldienst für den angemeldeten Mitarbeiter.
  * Die API prüft parallele Vergabe und zeitliche Überschneidungen serverseitig.
  * @param {MouseEvent} event Klickereignis im Monatskalender.
@@ -2319,6 +2360,7 @@ async function initializeApplication(user) {
     renderShiftTypeAdmin();
     document.querySelector('#shift-calendar').addEventListener('click', async (event) => {
         if (await handlePoolAssign(event)) return;
+        if (await handlePoolRelease(event)) return;
         if (await handlePoolClaim(event)) return;
         if (handleFreeRequestOpen(event)) return;
         if (handleShiftSwapOpen(event)) return;
@@ -2395,6 +2437,7 @@ async function initializeApplication(user) {
             // Die API liefert den Datenbankstand; damit funktionieren auch ältere Sitzungen,
             // deren gespeicherte Teamdaten noch kein schedule_model enthalten.
             activeTeam.schedule_model = scheduleModelStatus.schedule_model;
+            activeScheduleModel = scheduleModelStatus.schedule_model;
         } catch (error) {
             console.warn('Dienstplanmodell konnte nicht geladen werden.', error);
         }
