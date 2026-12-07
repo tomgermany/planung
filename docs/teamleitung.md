@@ -146,7 +146,9 @@ Im Poolteam erscheint im Bereich **Dienstplan – Vorlagen** die Funktion zur Er
 
 - Für jeden Kalendertag werden drei zunächst offene Dienste erzeugt: Frühdienst (06:00–14:00), Spätdienst (14:00–22:00) und Nachtdienst (22:00–06:00).
 - Samstag und Sonntag erhalten die Dienstarten mit dem Zusatz **Wochenende**. Ein am Freitag beginnender Nachtdienst bleibt ein regulärer ND, auch wenn er am Samstag endet.
-- Alle erzeugten Dienste bleiben zunächst unbesetzt. Mitarbeiter können sie anschließend selbst übernehmen; die Teamleitung kann sie ebenfalls zuweisen.
+- Alle erzeugten Dienste bleiben zunächst unbesetzt. Mitarbeiter können sie selbst übernehmen. Die Teamleitung kann offene Dienste im normalen Monatskalender ebenfalls gezielt einem Mitarbeiter zuweisen.
+- Bei bereits übernommenen Diensten kann die Teamleitung über **Zuordnung aufheben** die Mitarbeiterzuordnung entfernen. Der Dienst bleibt mit Datum und Uhrzeit bestehen und wird wieder als offen angezeigt. Der Vorgang wird protokolliert; ein bereits auf „Fertig“ gesetzter Monat wechselt bei der Änderung zurück auf „Bearbeitung“.
+- **Dienst löschen** entfernt dagegen den Pooldienst vollständig aus dem Kalender. Diese Aktion ist von der Freigabe einer Mitarbeiterzuordnung zu unterscheiden.
 - Die Jahreserzeugung wird abgebrochen, wenn im gewählten Jahr bereits Dienste im Team vorhanden sind. Vorhandene Einträge werden nicht überschrieben.
 - Für ein vollständiges Jahr entstehen 1.095 offene Dienste, in einem Schaltjahr 1.098.
 
