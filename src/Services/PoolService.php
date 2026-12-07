@@ -62,6 +62,8 @@ final class PoolService
         }
 
         [$name, $start, $end] = $types[$code];
+        $this->database->beginTransaction();
+        try {
         $insert = $this->database->prepare(
             'INSERT INTO shifts
                 (team_id, employee_id, employee_user_id, is_pool_open, date_value,
@@ -82,6 +84,12 @@ final class PoolService
         $id = (int) $this->database->lastInsertId();
 
         $this->writeAudit($teamId, $actorUserId, 'pool_shift.created', $id, ['date' => $date, 'type' => $code]);
+        $this->resetFinishedMonthAfterChange($teamId, $actorUserId, $date);
+        $this->database->commit();
+        } catch (\\Throwable $exception) {
+            if ($this->database->inTransaction()) $this->database->rollBack();
+            throw $exception;
+        }
         return [
             'id' => (string) $id, 'date' => $date, 'employeeId' => 'pool',
             'employeeName' => '', 'start' => substr($start, 0, 5), 'end' => substr($end, 0, 5),
@@ -163,6 +171,7 @@ final class PoolService
             $this->writeAudit($teamId, $employeeUserId, 'pool_shift.claimed', $shiftId, [
                 'date' => $shift['date_value'], 'type' => $shift['type_code'],
             ]);
+            $this->resetFinishedMonthAfterChange($teamId, $employeeUserId, $shift['date_value']);
             $this->database->commit();
             return ['shift_id' => $shiftId, 'employee_id' => $employeeUserId, 'is_pool_open' => false];
         } catch (\Throwable $exception) {
@@ -240,12 +249,49 @@ final class PoolService
                 'date' => $shift['date_value'], 'type' => $shift['type_code'],
                 'employee_user_id' => $memberUserId,
             ]);
+            $this->resetFinishedMonthAfterChange($teamId, $actorUserId, $shift['date_value']);
             $this->database->commit();
             return ['shift_id' => $shiftId, 'employee_id' => $memberUserId, 'is_pool_open' => false];
         } catch (\Throwable $exception) {
             if ($this->database->inTransaction()) $this->database->rollBack();
             throw $exception;
         }
+    }
+
+    /**
+     * Setzt einen bereits veröffentlichten Monat nach einer Pooländerung zurück auf Bearbeitung.
+     * So bleibt der Monatsstatus auch bei Selbstbelegung und Teamleiter-Eingriff konsistent.
+     */
+    private function resetFinishedMonthAfterChange(int $teamId, int $actorUserId, string $date): void
+    {
+        $month = substr($date, 0, 7);
+        $update = $this->database->prepare(
+            "UPDATE monthly_plan_statuses
+             SET status = 'bearbeitung', updated_by = :actor_id
+             WHERE team_id = :team_id AND month_key = :month_key AND status = 'fertig'"
+        );
+        $update->execute(['actor_id' => $actorUserId, 'team_id' => $teamId, 'month_key' => $month]);
+        if ($update->rowCount() !== 1) return;
+
+        $identity = $this->database->prepare('SELECT display_name, email FROM users WHERE id = :id LIMIT 1');
+        $identity->execute(['id' => $actorUserId]);
+        $actor = $identity->fetch(PDO::FETCH_ASSOC) ?: ['display_name' => 'Unbekannt', 'email' => ''];
+        $audit = $this->database->prepare(
+            "INSERT INTO audit_events
+                (team_id, actor_user_id, actor_display_name, actor_email, event_type,
+                 object_type, object_id, metadata_json)
+             VALUES (:team_id, :actor_id, :actor_name, :actor_email, 'month_plan.status_changed',
+                     'month_plan', :month_key, :metadata)"
+        );
+        $audit->execute([
+            'team_id' => $teamId, 'actor_id' => $actorUserId,
+            'actor_name' => $actor['display_name'], 'actor_email' => $actor['email'],
+            'month_key' => $month,
+            'metadata' => json_encode([
+                'from' => 'fertig', 'to' => 'bearbeitung',
+                'reason' => 'pool_shift_changed',
+            ], JSON_THROW_ON_ERROR),
+        ]);
     }
 
     /** Schreibt den Poolvorgang in das teambezogene Audit-Protokoll. */
