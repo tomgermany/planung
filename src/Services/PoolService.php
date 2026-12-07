@@ -171,6 +171,83 @@ final class PoolService
         }
     }
 
+    /**
+     * Weist einen offenen Pooldienst durch die Teamleitung einem Teammitglied zu.
+     * Die Prüfung entspricht der Selbstbelegung, wird aber durch die Teamleitung ausgelöst.
+     */
+    public function assignOpenShift(int $teamId, int $actorUserId, int $shiftId, int $memberUserId): array
+    {
+        $this->database->beginTransaction();
+        try {
+            $query = $this->database->prepare(
+                'SELECT id, date_value, start_time, end_time, type_code
+                 FROM shifts
+                 WHERE id = :shift_id AND team_id = :team_id AND is_pool_open = 1
+                 FOR UPDATE'
+            );
+            $query->execute(['shift_id' => $shiftId, 'team_id' => $teamId]);
+            $shift = $query->fetch(PDO::FETCH_ASSOC);
+            if (!$shift) throw new RuntimeException('Dieser Pooldienst ist nicht mehr offen.');
+
+            $member = $this->database->prepare(
+                'SELECT 1 FROM team_memberships tm
+                 INNER JOIN users u ON u.id = tm.user_id
+                 INNER JOIN user_roles ur ON ur.user_id = tm.user_id AND ur.team_id = tm.team_id
+                 WHERE tm.team_id = :team_id AND tm.user_id = :user_id
+                   AND tm.is_active = 1 AND u.is_active = 1 AND ur.role_key = \'employee\'
+                 LIMIT 1'
+            );
+            $member->execute(['team_id' => $teamId, 'user_id' => $memberUserId]);
+            if ($member->fetchColumn() === false) {
+                throw new RuntimeException('Der ausgewählte Mitarbeiter gehört nicht aktiv zu diesem Team.');
+            }
+
+            $newStart = new DateTimeImmutable($shift['date_value'] . ' ' . $shift['start_time']);
+            $newEnd = new DateTimeImmutable($shift['date_value'] . ' ' . $shift['end_time']);
+            if ($newEnd <= $newStart) $newEnd = $newEnd->modify('+1 day');
+            $overlap = $this->database->prepare(
+                'SELECT date_value, start_time, end_time
+                 FROM shifts
+                 WHERE team_id = :team_id AND employee_user_id = :user_id
+                   AND date_value BETWEEN :from_date AND :until_date'
+            );
+            $date = new DateTimeImmutable($shift['date_value']);
+            $overlap->execute([
+                'team_id' => $teamId, 'user_id' => $memberUserId,
+                'from_date' => $date->modify('-1 day')->format('Y-m-d'),
+                'until_date' => $date->modify('+1 day')->format('Y-m-d'),
+            ]);
+            foreach ($overlap->fetchAll(PDO::FETCH_ASSOC) as $existing) {
+                $oldStart = new DateTimeImmutable($existing['date_value'] . ' ' . $existing['start_time']);
+                $oldEnd = new DateTimeImmutable($existing['date_value'] . ' ' . $existing['end_time']);
+                if ($oldEnd <= $oldStart) $oldEnd = $oldEnd->modify('+1 day');
+                if ($newStart < $oldEnd && $newEnd > $oldStart) {
+                    throw new RuntimeException('Der ausgewählte Mitarbeiter ist zu dieser Zeit bereits eingeteilt.');
+                }
+            }
+
+            $update = $this->database->prepare(
+                'UPDATE shifts SET employee_id = :legacy_id, employee_user_id = :user_id, is_pool_open = 0
+                 WHERE id = :shift_id AND team_id = :team_id AND is_pool_open = 1'
+            );
+            $update->execute([
+                'legacy_id' => 'user-' . $memberUserId, 'user_id' => $memberUserId,
+                'shift_id' => $shiftId, 'team_id' => $teamId,
+            ]);
+            if ($update->rowCount() !== 1) throw new RuntimeException('Der Dienst konnte nicht zugewiesen werden.');
+
+            $this->writeAudit($teamId, $actorUserId, 'pool_shift.assigned_by_team_lead', $shiftId, [
+                'date' => $shift['date_value'], 'type' => $shift['type_code'],
+                'employee_user_id' => $memberUserId,
+            ]);
+            $this->database->commit();
+            return ['shift_id' => $shiftId, 'employee_id' => $memberUserId, 'is_pool_open' => false];
+        } catch (\\Throwable $exception) {
+            if ($this->database->inTransaction()) $this->database->rollBack();
+            throw $exception;
+        }
+    }
+
     /** Schreibt den Poolvorgang in das teambezogene Audit-Protokoll. */
     private function writeAudit(int $teamId, int $actorUserId, string $event, int $shiftId, array $metadata): void
     {
