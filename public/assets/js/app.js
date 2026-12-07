@@ -221,27 +221,28 @@ function getMonthlyContractHours(employee, monthKey) {
  */
 async function loadTeamContractHours(teamId) {
     let entries = await fetchTeamContractHours(teamId);
-    if (entries.length === 0) {
-        const legacy = loadMonthlyHoursHistory();
-        const validLegacy = legacy.filter((entry) =>
-            /^\\d+$/.test(String(entry.employeeId))
-            && teamMembers.some((member) => String(member.id) === String(entry.employeeId))
-            && /^\\d{4}-(0[1-9]|1[0-2])$/.test(String(entry.effectiveMonth))
-            && Number.isFinite(Number(entry.monthlyHours))
-            && Number(entry.monthlyHours) > 0
-            && Number(entry.monthlyHours) <= 300
-        );
-        for (const entry of validLegacy) {
-            await saveTeamContractHours(teamId, {
-                employee_id: Number(entry.employeeId),
-                effective_month: entry.effectiveMonth,
-                weekly_hundredths: null,
-                monthly_hundredths: Math.round(Number(entry.monthlyHours) * 100)
-            });
-        }
-        if (validLegacy.length) entries = await fetchTeamContractHours(teamId);
-        localStorage.removeItem(HOURS_HISTORY_KEY);
+    const legacy = loadMonthlyHoursHistory();
+    // Alte Browserwerte werden nur für Mitarbeiter/Monate übernommen, die zentral noch fehlen.
+    const existingKeys = new Set(entries.map((entry) => `${entry.employeeId}:${entry.effectiveMonth}`));
+    const validLegacy = legacy.filter((entry) =>
+        /^\\d+$/.test(String(entry.employeeId))
+        && teamMembers.some((member) => String(member.id) === String(entry.employeeId) && member.roles.includes('employee'))
+        && /^\\d{4}-(0[1-9]|1[0-2])$/.test(String(entry.effectiveMonth))
+        && Number.isFinite(Number(entry.monthlyHours))
+        && Number(entry.monthlyHours) > 0
+        && Number(entry.monthlyHours) <= 300
+        && !existingKeys.has(`${entry.employeeId}:${entry.effectiveMonth}`)
+    );
+    for (const entry of validLegacy) {
+        await saveTeamContractHours(teamId, {
+            employee_id: Number(entry.employeeId),
+            effective_month: entry.effectiveMonth,
+            weekly_hundredths: null,
+            monthly_hundredths: Math.round(Number(entry.monthlyHours) * 100)
+        });
     }
+    if (validLegacy.length) entries = await fetchTeamContractHours(teamId);
+    localStorage.removeItem(HOURS_HISTORY_KEY);
     monthlyHoursHistory = entries.map((entry) => ({
         employeeId: String(entry.employeeId),
         effectiveMonth: entry.effectiveMonth,
@@ -1940,10 +1941,11 @@ function renderShiftEmployeeOptions() {
     const hoursSelect = document.querySelector('#hours-employee');
     if (hoursSelect) {
         const previousHoursValue = hoursSelect.value;
-        hoursSelect.innerHTML = '<option value="">Mitarbeiter auswählen</option>' + teamMembers.map((member) =>
+        const eligibleEmployees = teamMembers.filter((member) => member.roles.includes('employee'));
+        hoursSelect.innerHTML = '<option value="">Mitarbeiter auswählen</option>' + eligibleEmployees.map((member) =>
             `<option value="${escapeHtml(member.id)}">${escapeHtml(member.display_name)}</option>`
         ).join('');
-        if (teamMembers.some((member) => String(member.id) === previousHoursValue)) hoursSelect.value = previousHoursValue;
+        if (eligibleEmployees.some((member) => String(member.id) === previousHoursValue)) hoursSelect.value = previousHoursValue;
     }
 }
 
