@@ -1032,11 +1032,12 @@ async function loadMonitoringData(teamId, year) {
 
             // Anrechenbare Stunden werden innerhalb der Quartalsgrenzen ermittelt.
             // Ein Dienst über Mitternacht oder eine Quartalsgrenze wird zeitlich korrekt aufgeteilt.
-            const quarterStart = new Date(year, quarterIndex * 3, 1);
-            const quarterEnd = new Date(year, (quarterIndex + 1) * 3, 1);
-            const creditedMinutes = getCreditedShiftMinutesInRange(shift, quarterStart, quarterEnd);
-            employee.quarterHours[quarterIndex] += creditedMinutes;
-            employee.totalHours += creditedMinutes;
+            for (let quarter = 0; quarter < 4; quarter += 1) {
+                const quarterStart = new Date(year, quarter * 3, 1);
+                const quarterEnd = new Date(year, (quarter + 1) * 3, 1);
+                employee.quarterHours[quarter] += getCreditedShiftMinutesInRange(shift, quarterStart, quarterEnd);
+            }
+            employee.totalHours = employee.quarterHours.reduce((sum, minutes) => sum + minutes, 0);
         });
 
         // Das Quartalssoll addiert die bereits in der Verwaltung gepflegten Monatswerte.
