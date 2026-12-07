@@ -5,7 +5,18 @@
 
 Teamleitungen haben zusätzlich zu den Mitarbeiterfunktionen Zugriff auf die Dienstplanung und die Verwaltungsseite. Es können mehrere Teamleitungen für ein Team eingerichtet werden. Jede Person meldet sich mit einem eigenen Konto an; gemeinsame Teamleiterkonten sind nicht vorgesehen.
 
-## 1. Anmeldung und Ansichten
+## 1. Teams und Dienstplanmodell
+
+Eine bestehende Teamleitung kann in der Verwaltung ein weiteres Team anlegen. Das neue Team wird zunächst ohne Dienstplanmodell angelegt. Anschließend kann die Teamleitung des neuen Teams unter **Verwaltung → Dienstplanmodell festlegen** zwischen diesen Varianten wählen:
+
+- **Rotationsmodell:** feste Sechs-Wochen-Rotation mit Jahresvorlage.
+- **Poolmodell:** offene Früh-, Spät- und Nachtdienste, die Mitarbeiter selbst übernehmen können.
+
+Die Auswahl kann geändert werden, solange im Team noch kein Dienst gespeichert wurde. Sobald mindestens ein Dienst vorhanden ist, sperrt das Backend einen Modellwechsel. Bestehende Teams behalten ihr bereits festgelegtes Modell.
+
+Die anlegende Teamleitung wird zunächst ebenfalls Teamleitung des neuen Teams. Sie kann als Vertretung im Team bleiben oder von einer anderen Teamleitung aus genau diesem Team entfernt werden. Dazu wird die neue Teamleitung als Mitglied mit Teamleiterrechten angelegt. Das Entfernen aus einem Team löscht kein Benutzerkonto, das noch anderen Teams angehört.
+
+## 2. Anmeldung und Ansichten
 
 Nach der Anmeldung öffnet sich die Teamleitungsansicht mit dem Monatskalender.
 
