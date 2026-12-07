@@ -281,7 +281,7 @@ final class ShiftService
      * Freitag, 01.01.2027, erzeugt. Ab Montag, 04.01.2027, ist die Woche vollständig.
      *
      * N1 umfasst Montag bis Donnerstag, N2 Freitag bis Sonntag. Beide sind
-     * Bereitschaftsdienste (22:00–06:00) und erzeugen keine regulären Sollstunden.
+     * Nachtdienste von 22:00 bis 06:00; ihre Anrechnung richtet sich nach der Teamregel.
      * Teamleitungen werden nicht auf die sechs Rotationsplätze verteilt.
      * Bestehende Dienste im Zieljahr verhindern eine erneute Erzeugung.
      *
@@ -346,7 +346,7 @@ final class ShiftService
         $typeNames = [
             'FD' => 'Frühdienst', 'SD' => 'Spätdienst',
             'FD-WE' => 'Frühdienst Wochenende', 'SD-WE' => 'Spätdienst Wochenende',
-            'ND' => 'Nachtdienst Bereitschaft', 'ND-WE' => 'Nachtdienst Wochenende Bereitschaft',
+            'ND' => 'Nachtdienst', 'ND-WE' => 'Nachtdienst Wochenende',
         ];
         $times = [
             'FD' => ['06:00:00', '14:00:00'], 'SD' => ['14:00:00', '22:00:00'],
