@@ -697,7 +697,7 @@ function handleApiRequest(): never
         if (!(new TeamService($database))->hasRole((int) $user['id'], $teamId, 'team_lead')) {
             JsonResponse::error('FORBIDDEN', 'Nur die Teamleitung darf Abwesenheitsgründe einsehen.', 403);
         }
-        JsonResponse::send(['success' => true, 'absences' => (new AbsenceService($database))->listForManagement($teamId)]);
+        JsonResponse::send(['success' => true, 'absences' => (new AbsenceService($database))->listForManagement($teamId, (int) $user['id'])]);
     }
 
     if ($method === 'POST' && $path === '/api/v1/team/absences') {
