@@ -11,6 +11,8 @@ use App\Services\ShiftService;
 use App\Services\MonthPlanService;
 use App\Services\FreeRequestService;
 use App\Services\ShiftSwapService;
+use App\Services\PoolService;
+use App\Services\ContractHoursService;
 
 require_once dirname(__DIR__, 2) . '/src/Http/JsonResponse.php';
 require_once dirname(__DIR__, 2) . '/src/Config/Database.php';
@@ -22,6 +24,8 @@ require_once dirname(__DIR__, 2) . '/src/Services/ShiftService.php';
 require_once dirname(__DIR__, 2) . '/src/Services/MonthPlanService.php';
 require_once dirname(__DIR__, 2) . '/src/Services/FreeRequestService.php';
 require_once dirname(__DIR__, 2) . '/src/Services/ShiftSwapService.php';
+require_once dirname(__DIR__, 2) . '/src/Services/PoolService.php';
+require_once dirname(__DIR__, 2) . '/src/Services/ContractHoursService.php';
 
 SessionManager::start();
 
@@ -202,6 +206,78 @@ function handleApiRequest(): never
         SessionManager::regenerate();
         $csrfToken = CsrfProtection::rotateToken();
         JsonResponse::send(['success' => true, 'csrf_token' => $csrfToken]);
+    }
+
+    // Eine bestehende Teamleitung kann ein weiteres Team mit eigenem Dienstplanmodell anlegen.
+    if ($method === 'POST' && $path === '/api/v1/team/create') {
+        $user = requireAuthenticatedUser();
+        $input = readJsonBody();
+        $name = isset($input['name']) && is_string($input['name']) ? $input['name'] : '';
+        $database = Database::connect();
+        $teamService = new TeamService($database);
+        $leadCheck = $database->prepare(
+            "SELECT 1 FROM user_roles ur
+             INNER JOIN team_memberships tm ON tm.team_id = ur.team_id AND tm.user_id = ur.user_id
+             WHERE ur.user_id = :user_id AND ur.role_key = 'team_lead'
+               AND tm.is_active = 1 LIMIT 1"
+        );
+        $leadCheck->execute(['user_id' => (int) $user['id']]);
+        if ($leadCheck->fetchColumn() === false) {
+            JsonResponse::error('FORBIDDEN', 'Nur eine bestehende Teamleitung darf ein weiteres Team anlegen.', 403);
+        }
+        try {
+            $newTeamId = $teamService->createTeam((int) $user['id'], $name);
+        } catch (RuntimeException $exception) {
+            JsonResponse::error('TEAM_CREATE_FAILED', $exception->getMessage(), 422);
+        }
+
+        // Die Sitzung muss das neu angelegte Team sofort kennen, damit der
+        // anschließende Aufruf mit ?team_id=... tatsächlich dieses Team öffnet.
+        $sessionUser = $_SESSION['user'];
+        $sessionUser['teams'] = (new AuthService($database))->getUserTeams((int) $user['id']);
+        $_SESSION['user'] = $sessionUser;
+
+        JsonResponse::send(['success' => true, 'team_id' => $newTeamId], 201);
+    }
+
+    // Modellstatus und Modellentscheidung sind ausschließlich für Teamleitungen verfügbar.
+    if ($method === 'GET' && $path === '/api/v1/team/schedule-model') {
+        $user = requireAuthenticatedUser();
+        $teamId = filter_input(INPUT_GET, 'team_id', FILTER_VALIDATE_INT);
+        if (!is_int($teamId) || $teamId < 1) {
+            JsonResponse::error('INVALID_TEAM', 'Die Team-ID ist ungültig.', 400);
+        }
+
+        $teamService = new TeamService(Database::connect());
+        if (!$teamService->hasRole((int) $user['id'], $teamId, 'team_lead')) {
+            JsonResponse::error('FORBIDDEN', 'Für diese Aktion ist eine Teamleiterrolle erforderlich.', 403);
+        }
+
+        JsonResponse::send(['success' => true] + $teamService->getScheduleModelStatus($teamId));
+    }
+
+    if ($method === 'POST' && $path === '/api/v1/team/schedule-model') {
+        $user = requireAuthenticatedUser();
+        $input = readJsonBody();
+        $teamId = isset($input['team_id']) && is_numeric($input['team_id']) ? (int) $input['team_id'] : 0;
+        $scheduleModel = isset($input['schedule_model']) && is_string($input['schedule_model'])
+            ? $input['schedule_model'] : '';
+        if ($teamId < 1) {
+            JsonResponse::error('INVALID_TEAM', 'Die Team-ID ist ungültig.', 400);
+        }
+
+        $teamService = new TeamService(Database::connect());
+        if (!$teamService->hasRole((int) $user['id'], $teamId, 'team_lead')) {
+            JsonResponse::error('FORBIDDEN', 'Für diese Aktion ist eine Teamleiterrolle erforderlich.', 403);
+        }
+
+        try {
+            $teamService->setScheduleModel($teamId, (int) $user['id'], $scheduleModel);
+        } catch (RuntimeException $exception) {
+            JsonResponse::error('SCHEDULE_MODEL_FAILED', $exception->getMessage(), 422);
+        }
+
+        JsonResponse::send(['success' => true] + $teamService->getScheduleModelStatus($teamId));
     }
 
     if ($method === 'GET' && $path === '/api/v1/team/members') {
@@ -446,6 +522,102 @@ function handleApiRequest(): never
         JsonResponse::send(['success' => true, 'offer' => $result]);
     }
 
+    // Teamweite Vergütungsregel für Bereitschaftsdienste.
+    // Vertragliche Sollstunden werden zentral pro Team mit zeitlicher Gültigkeit verwaltet.
+    if ($method === 'GET' && $path === '/api/v1/team/contract-hours') {
+        $user = requireAuthenticatedUser();
+        $teamId = filter_input(INPUT_GET, 'team_id', FILTER_VALIDATE_INT);
+        if (!is_int($teamId) || $teamId < 1) {
+            JsonResponse::error('INVALID_TEAM', 'Die Team-ID ist ungültig.', 400);
+        }
+        $database = Database::connect();
+        if (!(new TeamService($database))->hasRole((int) $user['id'], $teamId, 'team_lead')) {
+            JsonResponse::error('FORBIDDEN', 'Nur die Teamleitung darf die Vertragssollstunden verwalten.', 403);
+        }
+        $entries = (new ContractHoursService($database))->listForTeam($teamId);
+        JsonResponse::send(['success' => true, 'entries' => $entries]);
+    }
+
+    if ($method === 'POST' && $path === '/api/v1/team/contract-hours') {
+        $user = requireAuthenticatedUser();
+        $input = readJsonBody();
+        $teamId = isset($input['team_id']) && is_numeric($input['team_id']) ? (int) $input['team_id'] : 0;
+        $employeeId = isset($input['employee_id']) && is_numeric($input['employee_id']) ? (int) $input['employee_id'] : 0;
+        $effectiveMonth = isset($input['effective_month']) && is_string($input['effective_month'])
+            ? $input['effective_month'] : '';
+        $weekly = $input['weekly_hundredths'] ?? null;
+        $monthly = $input['monthly_hundredths'] ?? null;
+        $isValidInteger = static fn ($value): bool => $value === null
+            || (is_int($value) && $value >= 1);
+        if ($teamId < 1 || $employeeId < 1 || !$isValidInteger($weekly) || !$isValidInteger($monthly)) {
+            JsonResponse::error('INVALID_CONTRACT_HOURS', 'Team, Mitarbeiter oder Stundenwert ist ungültig.', 400);
+        }
+        $database = Database::connect();
+        if (!(new TeamService($database))->hasRole((int) $user['id'], $teamId, 'team_lead')) {
+            JsonResponse::error('FORBIDDEN', 'Nur die Teamleitung darf Vertragssollstunden ändern.', 403);
+        }
+        try {
+            $entry = (new ContractHoursService($database))->save(
+                $teamId,
+                (int) $user['id'],
+                $employeeId,
+                $effectiveMonth,
+                $weekly,
+                $monthly
+            );
+        } catch (RuntimeException $exception) {
+            JsonResponse::error('CONTRACT_HOURS_FAILED', $exception->getMessage(), 422);
+        }
+        JsonResponse::send(['success' => true, 'entry' => $entry]);
+    }
+
+    if ($method === 'GET' && $path === '/api/v1/team/settings') {
+        $user = requireAuthenticatedUser();
+        $teamId = filter_input(INPUT_GET, 'team_id', FILTER_VALIDATE_INT);
+        if (!is_int($teamId) || $teamId < 1) JsonResponse::error('INVALID_TEAM', 'Die Team-ID ist ungültig.', 400);
+        $teamService = new TeamService(Database::connect());
+        if (!$teamService->hasRole((int) $user['id'], $teamId, 'employee')
+            && !$teamService->hasRole((int) $user['id'], $teamId, 'team_lead')) {
+            JsonResponse::error('FORBIDDEN', 'Sie gehören nicht zu diesem Team.', 403);
+        }
+        $database = Database::connect();
+        $statement = $database->prepare('SELECT night_shift_credit_percent FROM team_settings WHERE team_id = :team_id');
+        $statement->execute(['team_id' => $teamId]);
+        $value = $statement->fetchColumn();
+        JsonResponse::send(['success' => true, 'settings' => [
+            'night_shift_credit_percent' => $value === false ? 12.5 : (float) $value,
+        ]]);
+    }
+
+    if ($method === 'POST' && $path === '/api/v1/team/settings') {
+        $user = requireAuthenticatedUser();
+        $input = readJsonBody();
+        $teamId = isset($input['team_id']) && is_numeric($input['team_id']) ? (int) $input['team_id'] : 0;
+        $creditPercent = $input['night_shift_credit_percent'] ?? null;
+        if ($teamId < 1 || !is_numeric($creditPercent) || !is_finite((float) $creditPercent)
+            || (float) $creditPercent < 0 || (float) $creditPercent > 100) {
+            JsonResponse::error('INVALID_TEAM_SETTING', 'Bitte einen Anrechnungsanteil zwischen 0 und 100 Prozent angeben.', 400);
+        }
+        $database = Database::connect();
+        if (!(new TeamService($database))->hasRole((int) $user['id'], $teamId, 'team_lead')) {
+            JsonResponse::error('FORBIDDEN', 'Nur die Teamleitung darf Vergütungsregeln ändern.', 403);
+        }
+        $statement = $database->prepare(
+            'INSERT INTO team_settings (team_id, night_shift_credit_percent, updated_by)
+             VALUES (:team_id, :credit_percent, :updated_by)
+             ON DUPLICATE KEY UPDATE night_shift_credit_percent = VALUES(night_shift_credit_percent),
+                                     updated_by = VALUES(updated_by)'
+        );
+        $statement->execute([
+            'team_id' => $teamId,
+            'credit_percent' => round((float) $creditPercent, 2),
+            'updated_by' => (int) $user['id'],
+        ]);
+        JsonResponse::send(['success' => true, 'settings' => [
+            'night_shift_credit_percent' => round((float) $creditPercent, 2),
+        ]]);
+    }
+
     // Monatsstatus: Teammitglieder dürfen ihn lesen, ändern darf ihn nur die Teamleitung.
     if ($method === 'GET' && $path === '/api/v1/team/plan-status') {
         $user = requireAuthenticatedUser();
@@ -538,6 +710,95 @@ function handleApiRequest(): never
     }
 
 
+    // Poolmodell: Die Teamleitung stellt offene Dienste bereit; Beschäftigte übernehmen sie selbst.
+    if ($method === 'POST' && $path === '/api/v1/team/pool-shifts') {
+        $user = requireAuthenticatedUser();
+        $input = readJsonBody();
+        $teamId = isset($input['team_id']) && is_numeric($input['team_id']) ? (int) $input['team_id'] : 0;
+        if ($teamId < 1) JsonResponse::error('INVALID_TEAM', 'Die Team-ID ist ungültig.', 400);
+        $database = Database::connect();
+        if (!(new TeamService($database))->hasRole((int) $user['id'], $teamId, 'team_lead')) {
+            JsonResponse::error('FORBIDDEN', 'Nur die Teamleitung darf offene Pooldienste bereitstellen.', 403);
+        }
+        try {
+            $shift = (new PoolService($database))->createOpenShift($teamId, (int) $user['id'], $input);
+        } catch (RuntimeException $exception) {
+            JsonResponse::error('POOL_SHIFT_INVALID', $exception->getMessage(), 422);
+        }
+        JsonResponse::send(['success' => true, 'shift' => $shift], 201);
+    }
+
+    // Die Teamleitung kann einen offenen Dienst gezielt einem Mitarbeiter zuweisen.
+    if ($method === 'POST' && $path === '/api/v1/team/pool-shifts/assign') {
+        $user = requireAuthenticatedUser();
+        $input = readJsonBody();
+        $teamId = isset($input['team_id']) && is_numeric($input['team_id']) ? (int) $input['team_id'] : 0;
+        $shiftId = isset($input['shift_id']) && is_numeric($input['shift_id']) ? (int) $input['shift_id'] : 0;
+        $memberId = isset($input['member_id']) && is_numeric($input['member_id']) ? (int) $input['member_id'] : 0;
+        if ($teamId < 1 || $shiftId < 1 || $memberId < 1) {
+            JsonResponse::error('INVALID_POOL_ASSIGNMENT', 'Team-, Dienst- oder Mitarbeiter-ID ist ungültig.', 400);
+        }
+        $database = Database::connect();
+        if (!(new TeamService($database))->hasRole((int) $user['id'], $teamId, 'team_lead')) {
+            JsonResponse::error('FORBIDDEN', 'Nur die Teamleitung darf Pooldienste zuweisen.', 403);
+        }
+        try {
+            $result = (new PoolService($database))->assignOpenShift(
+                $teamId, (int) $user['id'], $shiftId, $memberId
+            );
+        } catch (RuntimeException $exception) {
+            JsonResponse::error('POOL_ASSIGNMENT_FAILED', $exception->getMessage(), 422);
+        }
+        JsonResponse::send(['success' => true, 'assignment' => $result]);
+    }
+
+    // Die Teamleitung kann die Zuordnung eines übernommenen Pooldienstes aufheben.
+    // Der Dienst bleibt erhalten und wird wieder für alle Mitarbeiter zur Übernahme freigegeben.
+    if ($method === 'POST' && $path === '/api/v1/team/pool-shifts/release') {
+        $user = requireAuthenticatedUser();
+        $input = readJsonBody();
+        $teamId = isset($input['team_id']) && is_numeric($input['team_id']) ? (int) $input['team_id'] : 0;
+        $shiftId = isset($input['shift_id']) && is_numeric($input['shift_id']) ? (int) $input['shift_id'] : 0;
+        if ($teamId < 1 || $shiftId < 1) {
+            JsonResponse::error('INVALID_POOL_SHIFT', 'Team- oder Dienst-ID ist ungültig.', 400);
+        }
+
+        $database = Database::connect();
+        if (!(new TeamService($database))->hasRole((int) $user['id'], $teamId, 'team_lead')) {
+            JsonResponse::error('FORBIDDEN', 'Nur die Teamleitung darf Dienstzuordnungen aufheben.', 403);
+        }
+        try {
+            $result = (new PoolService($database))->releaseAssignedShift(
+                $teamId, (int) $user['id'], $shiftId
+            );
+        } catch (RuntimeException $exception) {
+            JsonResponse::error('POOL_RELEASE_FAILED', $exception->getMessage(), 422);
+        }
+        JsonResponse::send(['success' => true, 'release' => $result]);
+    }
+
+    // Mitarbeiter übernehmen einen offenen Dienst. Die Datenbank sperrt den Eintrag
+    // während der Zuteilung, damit parallele Übernahmen ausgeschlossen sind.
+    if ($method === 'POST' && $path === '/api/v1/team/pool-shifts/claim') {
+        $user = requireAuthenticatedUser();
+        $input = readJsonBody();
+        $teamId = isset($input['team_id']) && is_numeric($input['team_id']) ? (int) $input['team_id'] : 0;
+        $shiftId = isset($input['shift_id']) && is_numeric($input['shift_id']) ? (int) $input['shift_id'] : 0;
+        if ($teamId < 1 || $shiftId < 1) {
+            JsonResponse::error('INVALID_POOL_SHIFT', 'Team- oder Dienst-ID ist ungültig.', 400);
+        }
+        $database = Database::connect();
+        if (!(new TeamService($database))->hasRole((int) $user['id'], $teamId, 'employee')) {
+            JsonResponse::error('FORBIDDEN', 'Nur Mitarbeiter dieses Teams können einen Dienst übernehmen.', 403);
+        }
+        try {
+            $result = (new PoolService($database))->claimShift($teamId, (int) $user['id'], $shiftId);
+        } catch (RuntimeException $exception) {
+            JsonResponse::error('POOL_CLAIM_FAILED', $exception->getMessage(), 422);
+        }
+        JsonResponse::send(['success' => true, 'claim' => $result]);
+    }
+
     // Erzeugt den festen Sechs-Wochen-Rotationsplan für das Kalenderjahr 2027.
     if ($method === 'POST' && $path === '/api/v1/team/rotation/generate-2027') {
         $user = requireAuthenticatedUser();
@@ -555,6 +816,28 @@ function handleApiRequest(): never
             $result = (new ShiftService($database))->generateRotation2027($teamId, (int) $user['id']);
         } catch (RuntimeException $exception) {
             JsonResponse::error('ROTATION_GENERATION_FAILED', $exception->getMessage(), 422);
+        }
+        JsonResponse::send(['success' => true] + $result, 201);
+    }
+
+    // Erzeugt für ein Poolteam alle offenen Dienste eines Kalenderjahres.
+    if ($method === 'POST' && $path === '/api/v1/team/pool/generate-year') {
+        $user = requireAuthenticatedUser();
+        $input = readJsonBody();
+        $teamId = isset($input['team_id']) && is_numeric($input['team_id']) ? (int) $input['team_id'] : 0;
+        $year = isset($input['year']) && is_numeric($input['year']) ? (int) $input['year'] : 0;
+        if ($teamId < 1) JsonResponse::error('INVALID_TEAM', 'Die Team-ID ist ungültig.', 400);
+        if ($year < 2027 || $year > 2035) JsonResponse::error('INVALID_YEAR', 'Bitte ein Kalenderjahr zwischen 2027 und 2035 auswählen.', 400);
+
+        $database = Database::connect();
+        if (!(new TeamService($database))->hasRole((int) $user['id'], $teamId, 'team_lead')) {
+            JsonResponse::error('FORBIDDEN', 'Nur die Teamleitung darf den Poolplan erzeugen.', 403);
+        }
+
+        try {
+            $result = (new PoolService($database))->generateYear($teamId, (int) $user['id'], $year);
+        } catch (RuntimeException $exception) {
+            JsonResponse::error('POOL_PLAN_GENERATION_FAILED', $exception->getMessage(), 422);
         }
         JsonResponse::send(['success' => true] + $result, 201);
     }

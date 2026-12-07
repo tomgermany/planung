@@ -26,11 +26,11 @@ function renderPrototypePage(): void
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="Interaktiver Prototyp einer teamweiten Dienstplanung">
 <title>Dienstplanung – Arbeitsmodell</title>
-<link rel="stylesheet" href="/assets/css/app.css?v=20261206-15">
-<script type="module" src="/assets/js/app.js?v=20261206-15"></script>
+<link rel="stylesheet" href="/assets/css/app.css?v=20261207-06">
+<script type="module" src="/assets/js/app.js?v=20261207-22"></script>
 </head>
 <body class="dashboard-page">
-<header class="topbar"><strong>Dienstplanung</strong><div class="topbar-account"><span id="current-user"></span><button id="password-toggle" class="button secondary" type="button" hidden>Kontoeinstellungen</button><a id="management-link" class="button secondary" href="/verwaltung.php" hidden>Verwaltung</a><a id="own-schedule-link" class="button secondary" href="/?view=own" hidden>Eigener Dienstplan</a><a id="team-lead-view-link" class="button secondary" href="/" hidden>Zur Teamleitungsansicht</a><button id="logout-button" class="button secondary" type="button" hidden>Abmelden</button></div></header>
+<header class="topbar"><strong>Dienstplanung</strong><div class="topbar-account"><select id="team-selector" class="team-selector" aria-label="Aktives Team" hidden></select><span id="current-user"></span><button id="password-toggle" class="button secondary" type="button" hidden>Kontoeinstellungen</button><a id="management-link" class="button secondary" href="/verwaltung.php" hidden>Verwaltung</a><a id="monitoring-link" class="button secondary" href="/monitoring.php" hidden>Monitoring</a><a id="own-schedule-link" class="button secondary" href="/?view=own" hidden>Eigener Dienstplan</a><a id="team-lead-view-link" class="button secondary" href="/" hidden>Zur Teamleitungsansicht</a><button id="logout-button" class="button secondary" type="button" hidden>Abmelden</button></div></header>
 <main class="page-shell">
 <section id="login-view" class="login-panel panel" hidden>
 <h1>Anmeldung</h1>
@@ -109,6 +109,19 @@ function renderPrototypePage(): void
 </form>
 </section>
 
+<section id="pool-shift-entry-panel" class="panel shift-entry-panel" hidden>
+ <div class="panel-heading"><div><h2>Dienste für den Pool bereitstellen</h2><p class="muted">Die offenen Dienste werden von den Mitarbeitern selbst übernommen. Die Dienstzeiten sind verbindlich hinterlegt.</p></div></div>
+ <form id="pool-shift-form" class="member-form">
+  <label for="pool-shift-date">Diensttag</label><input id="pool-shift-date" name="date" type="date" required>
+  <label for="pool-shift-type">Offenen Dienst</label>
+  <select id="pool-shift-type" name="typeCode" required>
+   <option value="">Dienstart auswählen</option><option value="FD">Frühdienst (Mo–Fr)</option><option value="SD">Spätdienst (Mo–Fr)</option><option value="ND">Nachtdienst (Mo–Fr, auch Fr auf Sa)</option><option value="FD-WE">Frühdienst Wochenende (Sa/So)</option><option value="SD-WE">Spätdienst Wochenende (Sa/So)</option><option value="ND-WE">Nachtdienst Wochenende (Sa/So)</option>
+  </select>
+  <button class="button primary" type="submit">Offenen Dienst bereitstellen</button>
+  <p id="pool-shift-message" class="form-message" role="status" aria-live="polite"></p>
+ </form>
+</section>
+
 <section id="coverage-panel" class="panel coverage-panel">
 <div class="panel-heading calendar-panel-heading"><div><h2>Besetzungsprüfung</h2><p class="muted">Jeder Kalendertag wird minutengenau gegen mindestens eine Person Besetzung geprüft. Rot markierte Tage zeigen die fehlenden Zeiten.</p></div><button class="button secondary small calendar-print-button" type="button" data-print-calendar="coverage-calendar">Drucken</button></div>
 <div id="coverage-calendar" class="calendar-grid coverage-calendar" aria-label="Kalender der Besetzungsprüfung"></div>
@@ -123,12 +136,12 @@ function renderPrototypePage(): void
 <div class="panel-heading"><div><h2>Monatliche Sollstunden festlegen</h2><p class="muted">Eine Änderung gilt ab dem ausgewählten Monat dauerhaft, bis eine weitere Änderung eingetragen wird. Frühere Monate bleiben unverändert.</p></div></div>
 <form id="monthly-hours-form" class="member-form">
 <label for="hours-employee">Mitarbeiter</label>
-<select id="hours-employee" name="employeeId" required>
-<option value="demo-1">Mitarbeiter A</option><option value="demo-2">Mitarbeiter B</option><option value="demo-3">Mitarbeiter C</option>
-<option value="demo-4">Mitarbeiter D</option><option value="demo-5">Mitarbeiter E</option><option value="demo-6">Mitarbeiter F</option>
-<option value="demo-7">Mitarbeiter G</option><option value="demo-8">Mitarbeiter H</option></select>
+<select id="hours-employee" name="employeeId" required><option value="">Mitarbeiter auswählen</option></select>
 <label for="hours-effective-month">Gültig ab Monat</label><input id="hours-effective-month" name="effectiveMonth" type="month" required>
-<label for="hours-monthly-target">Monatliche Sollstunden</label><input id="hours-monthly-target" name="monthlyHours" type="number" min="0.1" max="300" step="0.1" placeholder="z. B. 80 oder 140" required>
+<label for="hours-unit">Vertragsgrundlage</label>
+<select id="hours-unit" name="hoursUnit"><option value="weekly">Wochenstunden (vertraglich)</option><option value="monthly">Abweichendes Monatssoll</option></select>
+<label id="hours-value-label" for="hours-value">Vertragliche Wochenstunden</label>
+<input id="hours-value" name="hoursValue" type="number" min="0.01" max="100" step="0.01" placeholder="z. B. 20,00" required>
 <button class="button primary" type="submit">Sollstunden speichern</button>
 <p id="monthly-hours-message" class="form-message" role="status" aria-live="polite"></p>
 </form>
@@ -156,7 +169,7 @@ function renderPrototypePage(): void
 
 <section id="rotation-admin-panel" class="panel team-admin-panel" hidden>
 <div class="panel-heading"><div><h2>Rotationsplan 2027</h2><p class="muted">Sechs-Wochen-Rotation nach deiner Blockmatrix und ISO-Kalenderwochen (Montag bis Sonntag). Rotationswoche 1 beginnt am Montag, 28.12.2026; im Kalenderjahr werden davon nur der 01.–03.01.2027 erzeugt. Ab Montag, 04.01.2027, läuft der vollständige Wochenrhythmus. TeamA, TeamB, TeamC, TeamD, TeamF und teamG werden automatisch den Plätzen A–F zugeordnet; die Teamleitung bleibt außerhalb der festen Rotation.</p></div></div>
-<p class="muted">ND und ND-WE werden als Bereitschaft mit 22:00–06:00 angezeigt, zählen aber mit 0 regulären Sollstunden. Tatsächliche Einsätze sind separat als Überstunden zu erfassen.</p>
+
 <button id="generate-rotation-2027" class="button primary" type="button">Rotationsplan 2027 erzeugen</button>
 <p id="rotation-message" class="form-message" role="status" aria-live="polite"></p>
 </section>

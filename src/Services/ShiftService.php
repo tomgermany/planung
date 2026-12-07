@@ -82,7 +82,7 @@ final class ShiftService
         $until = $firstDay->modify('last day of this month')->format('Y-m-d');
 
         $statement = $this->database->prepare(
-            "SELECT s.id, s.date_value, s.employee_id, s.employee_user_id,
+            "SELECT s.id, s.date_value, s.employee_id, s.employee_user_id, s.is_pool_open,
                     u.display_name AS employee_name,
                     CASE WHEN tm.calendar_color IS NULL OR UPPER(tm.calendar_color) = '#3971B9'
                          THEN CASE MOD(u.id, 8)
@@ -116,6 +116,7 @@ final class ShiftService
             'employeeId' => $row['employee_user_id'] !== null
                 ? (string) $row['employee_user_id']
                 : (string) $row['employee_id'],
+            'isPoolOpen' => (bool) $row['is_pool_open'],
             'employeeName' => $row['employee_name'] !== null
                 ? (string) $row['employee_name']
                 : '',
@@ -123,8 +124,12 @@ final class ShiftService
             'start' => substr((string) $row['start_time'], 0, 5),
             'end' => substr((string) $row['end_time'], 0, 5),
             'typeCode' => (string) ($row['type_code'] ?? ''),
-            'typeName' => (string) ($row['type_name'] ?? ''),
-            'note' => (string) ($row['note'] ?? ''),
+            'typeName' => in_array((string) ($row['type_code'] ?? ''), ['ND', 'ND-WE', 'N1', 'N2'], true)
+                ? (in_array((string) $row['type_code'], ['ND', 'N1'], true) ? 'Nachtdienst' : 'Nachtdienst Wochenende')
+                : (string) ($row['type_name'] ?? ''),
+            // Alte Rotationshinweise zu Nachtdiensten werden in der Oberfläche nicht mehr ausgegeben.
+            'note' => in_array((string) ($row['type_code'] ?? ''), ['ND', 'ND-WE', 'N1', 'N2'], true)
+                ? '' : (string) ($row['note'] ?? ''),
         ], $statement->fetchAll());
     }
 
@@ -281,7 +286,7 @@ final class ShiftService
      * Freitag, 01.01.2027, erzeugt. Ab Montag, 04.01.2027, ist die Woche vollständig.
      *
      * N1 umfasst Montag bis Donnerstag, N2 Freitag bis Sonntag. Beide sind
-     * Bereitschaftsdienste (22:00–06:00) und erzeugen keine regulären Sollstunden.
+     * Nachtdienste von 22:00 bis 06:00; ihre Anrechnung richtet sich nach der Teamregel.
      * Teamleitungen werden nicht auf die sechs Rotationsplätze verteilt.
      * Bestehende Dienste im Zieljahr verhindern eine erneute Erzeugung.
      *
@@ -346,7 +351,7 @@ final class ShiftService
         $typeNames = [
             'FD' => 'Frühdienst', 'SD' => 'Spätdienst',
             'FD-WE' => 'Frühdienst Wochenende', 'SD-WE' => 'Spätdienst Wochenende',
-            'ND' => 'Nachtdienst Bereitschaft', 'ND-WE' => 'Nachtdienst Wochenende Bereitschaft',
+            'ND' => 'Nachtdienst', 'ND-WE' => 'Nachtdienst Wochenende',
         ];
         $times = [
             'FD' => ['06:00:00', '14:00:00'], 'SD' => ['14:00:00', '22:00:00'],
@@ -394,7 +399,6 @@ final class ShiftService
                     if (!$isScheduledDay) continue;
 
                     [$startTime, $endTime] = $times[$code];
-                    $isStandby = str_starts_with($code, 'ND');
                     $insert->execute([
                         'team_id' => $teamId,
                         'employee_id' => 'user-' . $members[$slot],
@@ -404,7 +408,7 @@ final class ShiftService
                         'end_time' => $endTime,
                         'type_code' => $code,
                         'type_name' => $typeNames[$code],
-                        'note' => $isStandby ? 'Bereitschaft; tatsächliche Einsätze als Überstunden' : null,
+                        'note' => null,
                         'created_by' => $actorUserId,
                     ]);
                     $created++;

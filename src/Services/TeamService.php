@@ -300,36 +300,231 @@ final class TeamService
     }
 
     /**
-     * Löscht das Konto und seine zugeordneten Dienste. Audit-Einträge bleiben
-     * einschließlich Namens-/E-Mail-Schnappschuss und ursprünglicher Benutzer-ID erhalten.
+     * Entfernt ein Mitglied ausschließlich aus dem ausgewählten Team.
+     * Das globale Benutzerkonto und Mitgliedschaften in anderen Teams bleiben bestehen.
+     * Nur wenn danach keine weitere Teammitgliedschaft existiert, wird das Konto
+     * endgültig gelöscht. Audit-Einträge behalten den Personen-Schnappschuss.
      */
     public function deleteMember(int $teamId, int $actorUserId, int $memberId): void
     {
         if ($memberId === $actorUserId) {
-            throw new RuntimeException('Die eigene Teamleitung kann nicht gelöscht werden.');
+            throw new RuntimeException('Die eigene Teamleitung kann nicht aus dem Team entfernt werden.');
         }
         $member = $this->findMember($teamId, $memberId);
         if (!$member) throw new RuntimeException('Das Teammitglied wurde nicht gefunden.');
-        if ($this->isLastActiveTeamLeadInAnyTeam($memberId)) {
-            throw new RuntimeException('Dieses Konto ist die letzte aktive Teamleitung mindestens eines zugehörigen Teams und kann deshalb nicht gelöscht werden.');
+
+        // Eine Teamleitung darf nur entfernt werden, wenn im betroffenen Team
+        // mindestens eine weitere aktive Teamleitung verbleibt.
+        if (in_array('team_lead', $member['roles'], true) && $this->isLastActiveTeamLeadInTeam($teamId, $memberId)) {
+            throw new RuntimeException('Die letzte aktive Teamleitung dieses Teams kann nicht entfernt werden.');
         }
 
         $this->database->beginTransaction();
         try {
+            // Nur Dienste dieses Teams werden entfernt; Dienste anderer Teams bleiben erhalten.
             $removeShifts = $this->database->prepare(
-                'DELETE FROM shifts WHERE employee_user_id = :user_id'
+                'DELETE FROM shifts WHERE team_id = :team_id AND employee_user_id = :user_id'
             );
-            $removeShifts->execute(['user_id' => $memberId]);
+            $removeShifts->execute(['team_id' => $teamId, 'user_id' => $memberId]);
             $removedShiftCount = $removeShifts->rowCount();
 
-            $this->writeMemberAudit($teamId, $actorUserId, $member, 'team_member.deleted', [
+            $this->writeMemberAudit($teamId, $actorUserId, $member, 'team_member.removed_from_team', [
                 'deleted_assigned_shifts' => $removedShiftCount,
-                'deleted_member' => true,
+                'removed_from_team' => true,
             ]);
 
-            $delete = $this->database->prepare('DELETE FROM users WHERE id = :id');
-            $delete->execute(['id' => $memberId]);
-            if ($delete->rowCount() !== 1) throw new RuntimeException('Das Benutzerkonto konnte nicht gelöscht werden.');
+            // Rollen werden durch den Fremdschlüssel automatisch nur für dieses Team entfernt.
+            $removeMembership = $this->database->prepare(
+                'DELETE FROM team_memberships WHERE team_id = :team_id AND user_id = :user_id'
+            );
+            $removeMembership->execute(['team_id' => $teamId, 'user_id' => $memberId]);
+            if ($removeMembership->rowCount() !== 1) {
+                throw new RuntimeException('Die Teammitgliedschaft konnte nicht entfernt werden.');
+            }
+
+            // Ein Benutzerkonto ohne weitere Teamzugehörigkeit wird vollständig aufgeräumt.
+            $remainingMemberships = $this->database->prepare(
+                'SELECT COUNT(*) FROM team_memberships WHERE user_id = :user_id'
+            );
+            $remainingMemberships->execute(['user_id' => $memberId]);
+            if ((int) $remainingMemberships->fetchColumn() === 0) {
+                $deleteUser = $this->database->prepare('DELETE FROM users WHERE id = :user_id');
+                $deleteUser->execute(['user_id' => $memberId]);
+            }
+
+            $this->database->commit();
+        } catch (\Throwable $exception) {
+            if ($this->database->inTransaction()) $this->database->rollBack();
+            throw $exception;
+        }
+    }
+
+    /**
+     * Erstellt ein weiteres Team und ordnet die anlegende Teamleitung diesem zu.
+     * Das Team startet ohne festgelegtes Dienstplanmodell. Die Teamleitung des
+     * neuen Teams entscheidet später selbst zwischen Rotation und Pool.
+     *
+     * @param int $actorUserId Angemeldete Teamleitung.
+     * @param string $name Anzeigename des neuen Teams.
+     * @return int ID des neu angelegten Teams.
+     */
+    public function createTeam(int $actorUserId, string $name): int
+    {
+        $name = trim($name);
+        if ($name === '' || strlen($name) > 120) {
+            throw new RuntimeException('Bitte einen Teamnamen mit höchstens 120 Zeichen angeben.');
+        }
+
+        $this->database->beginTransaction();
+        try {
+            $insertTeam = $this->database->prepare(
+                "INSERT INTO teams (name, schedule_model) VALUES (:name, 'pending')"
+            );
+            $insertTeam->execute(['name' => $name]);
+            $teamId = (int) $this->database->lastInsertId();
+
+            $membership = $this->database->prepare(
+                'INSERT INTO team_memberships (team_id, user_id) VALUES (:team_id, :user_id)'
+            );
+            $membership->execute(['team_id' => $teamId, 'user_id' => $actorUserId]);
+
+            $role = $this->database->prepare(
+                'INSERT INTO user_roles (user_id, team_id, role_key)
+                 VALUES (:user_id, :team_id, :role_key)'
+            );
+            foreach (['team_lead'] as $roleKey) {
+                $role->execute([
+                    'user_id' => $actorUserId,
+                    'team_id' => $teamId,
+                    'role_key' => $roleKey,
+                ]);
+            }
+
+            $settings = $this->database->prepare(
+                'INSERT INTO team_settings (team_id) VALUES (:team_id)'
+            );
+            $settings->execute(['team_id' => $teamId]);
+
+            $identity = $this->database->prepare('SELECT display_name, email FROM users WHERE id = :id');
+            $identity->execute(['id' => $actorUserId]);
+            $actor = $identity->fetch(PDO::FETCH_ASSOC) ?: ['display_name' => 'Unbekannt', 'email' => ''];
+            $audit = $this->database->prepare(
+                "INSERT INTO audit_events
+                    (team_id, actor_user_id, actor_display_name, actor_email, event_type,
+                     object_type, object_id, metadata_json)
+                 VALUES (:team_id, :actor_id, :actor_name, :actor_email, 'team.created',
+                         'team', :object_id, :metadata)"
+            );
+            $audit->execute([
+                'team_id' => $teamId,
+                'actor_id' => $actorUserId,
+                'actor_name' => $actor['display_name'],
+                'actor_email' => $actor['email'],
+                'object_id' => (string) $teamId,
+                'metadata' => json_encode([
+                    'name' => $name,
+                    'schedule_model' => 'pending',
+                ], JSON_THROW_ON_ERROR),
+            ]);
+
+            $this->database->commit();
+            return $teamId;
+        } catch (\Throwable $exception) {
+            if ($this->database->inTransaction()) $this->database->rollBack();
+            throw $exception;
+        }
+    }
+
+    /**
+     * Liefert den aktuellen Modellstatus. Die Dienste werden teamweit geprüft,
+     * nicht nur für den aktuell angezeigten Monat.
+     *
+     * @return array{schedule_model:string,has_shifts:bool,shift_count:int}
+     */
+    public function getScheduleModelStatus(int $teamId): array
+    {
+        $teamQuery = $this->database->prepare(
+            'SELECT schedule_model FROM teams WHERE id = :team_id AND is_active = 1 LIMIT 1'
+        );
+        $teamQuery->execute(['team_id' => $teamId]);
+        $scheduleModel = $teamQuery->fetchColumn();
+        if (!is_string($scheduleModel)) {
+            throw new RuntimeException('Das Team wurde nicht gefunden oder ist nicht aktiv.');
+        }
+
+        $shiftQuery = $this->database->prepare(
+            'SELECT COUNT(*) FROM shifts WHERE team_id = :team_id'
+        );
+        $shiftQuery->execute(['team_id' => $teamId]);
+        $shiftCount = (int) $shiftQuery->fetchColumn();
+
+        return [
+            'schedule_model' => $scheduleModel,
+            'has_shifts' => $shiftCount > 0,
+            'shift_count' => $shiftCount,
+        ];
+    }
+
+    /**
+     * Speichert die Modellentscheidung der Teamleitung.
+     * Ein Wechsel bleibt nur möglich, solange im Team noch kein einziger Dienst existiert.
+     * Die Prüfung erfolgt serverseitig innerhalb einer Transaktion.
+     */
+    public function setScheduleModel(int $teamId, int $actorUserId, string $scheduleModel): void
+    {
+        if (!in_array($scheduleModel, ['rotation', 'pool'], true)) {
+            throw new RuntimeException('Bitte Rotationsmodell oder Poolmodell auswählen.');
+        }
+
+        $this->database->beginTransaction();
+        try {
+            // Die Teamzeile wird gesperrt, damit zwei parallele Modelländerungen nicht kollidieren.
+            $teamQuery = $this->database->prepare(
+                'SELECT schedule_model FROM teams WHERE id = :team_id AND is_active = 1 FOR UPDATE'
+            );
+            $teamQuery->execute(['team_id' => $teamId]);
+            $previousModel = $teamQuery->fetchColumn();
+            if (!is_string($previousModel)) {
+                throw new RuntimeException('Das Team wurde nicht gefunden oder ist nicht aktiv.');
+            }
+
+            $shiftQuery = $this->database->prepare(
+                'SELECT COUNT(*) FROM shifts WHERE team_id = :team_id'
+            );
+            $shiftQuery->execute(['team_id' => $teamId]);
+            if ((int) $shiftQuery->fetchColumn() > 0) {
+                throw new RuntimeException(
+                    'Das Dienstplanmodell ist gesperrt, weil in diesem Team bereits Dienste angelegt wurden.'
+                );
+            }
+
+            $update = $this->database->prepare(
+                'UPDATE teams SET schedule_model = :schedule_model WHERE id = :team_id'
+            );
+            $update->execute(['schedule_model' => $scheduleModel, 'team_id' => $teamId]);
+
+            $identity = $this->database->prepare('SELECT display_name, email FROM users WHERE id = :id');
+            $identity->execute(['id' => $actorUserId]);
+            $actor = $identity->fetch(PDO::FETCH_ASSOC) ?: ['display_name' => 'Unbekannt', 'email' => ''];
+            $audit = $this->database->prepare(
+                "INSERT INTO audit_events
+                    (team_id, actor_user_id, actor_display_name, actor_email, event_type,
+                     object_type, object_id, metadata_json)
+                 VALUES (:team_id, :actor_id, :actor_name, :actor_email, 'team.schedule_model_updated',
+                         'team', :object_id, :metadata)"
+            );
+            $audit->execute([
+                'team_id' => $teamId,
+                'actor_id' => $actorUserId,
+                'actor_name' => $actor['display_name'],
+                'actor_email' => $actor['email'],
+                'object_id' => (string) $teamId,
+                'metadata' => json_encode([
+                    'previous_model' => (string) $previousModel,
+                    'new_model' => $scheduleModel,
+                ], JSON_THROW_ON_ERROR),
+            ]);
+
             $this->database->commit();
         } catch (\Throwable $exception) {
             if ($this->database->inTransaction()) $this->database->rollBack();
@@ -394,6 +589,44 @@ final class TeamService
         ]);
     }
 
+
+    /**
+     * Prüft, ob ein Mitglied die letzte aktive Teamleitung des angegebenen Teams ist.
+     */
+    private function isLastActiveTeamLeadInTeam(int $teamId, int $memberId): bool
+    {
+        $query = $this->database->prepare(
+            "SELECT COUNT(*)
+             FROM team_memberships target_membership
+             INNER JOIN users target_user
+                 ON target_user.id = target_membership.user_id AND target_user.is_active = 1
+             INNER JOIN user_roles target_role
+                 ON target_role.user_id = target_membership.user_id
+                AND target_role.team_id = target_membership.team_id
+                AND target_role.role_key = 'team_lead'
+             WHERE target_membership.team_id = :team_id
+               AND target_membership.user_id = :member_id
+               AND target_membership.is_active = 1
+               AND (
+                   SELECT COUNT(*)
+                   FROM team_memberships active_membership
+                   INNER JOIN users active_user
+                       ON active_user.id = active_membership.user_id AND active_user.is_active = 1
+                   INNER JOIN user_roles active_role
+                       ON active_role.user_id = active_membership.user_id
+                      AND active_role.team_id = active_membership.team_id
+                      AND active_role.role_key = 'team_lead'
+                   WHERE active_membership.team_id = :count_team_id
+                     AND active_membership.is_active = 1
+               ) <= 1"
+        );
+        $query->execute([
+            'team_id' => $teamId,
+            'member_id' => $memberId,
+            'count_team_id' => $teamId,
+        ]);
+        return (int) $query->fetchColumn() > 0;
+    }
 
     /** Verhindert das Sperren/Löschen der letzten aktiven Teamleitung in irgendeinem zugehörigen Team. */
     private function isLastActiveTeamLeadInAnyTeam(int $memberId): bool

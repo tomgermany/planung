@@ -6,14 +6,14 @@
 .month-controls{display:flex;gap:8px}.button{border:0;border-radius:7px;padding:10px 15px;font-weight:650;cursor:pointer}.primary{background:#2457a6;color:#fff}.primary:hover{background:#194782}.secondary{background:#e7ebf1;color:#27344a}.secondary:hover{background:#dce2eb}.full{width:100%;margin-top:18px}
 .summary-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:18px}.summary-card,.panel{background:#fff;border:1px solid #e1e6ed;border-radius:10px;box-shadow:0 2px 8px rgba(20,35,60,.035)}.summary-card{padding:16px 18px}.summary-card span{display:block;color:#68758a;font-size:.84rem;margin-bottom:8px}.summary-card strong{font-size:1.5rem;font-variant-numeric:tabular-nums}
 .panel{padding:20px;margin-bottom:18px}.panel-heading{margin-bottom:16px}.status-pill{border-radius:20px;padding:5px 10px;color:#775a13;background:#fff2c6;font-size:.78rem;font-weight:700}
-.calendar-panel{padding-bottom:16px}.calendar-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));border-top:1px solid #dfe5ed;border-left:1px solid #dfe5ed;border-radius:7px;overflow:hidden}.calendar-weekday{padding:10px 8px;text-align:center;background:#f1f4f8;color:#52617a;font-size:.8rem;font-weight:700;border-right:1px solid #dfe5ed;border-bottom:1px solid #dfe5ed}.calendar-day{min-width:0;min-height:142px;padding:8px;background:#fff;border-right:1px solid #dfe5ed;border-bottom:1px solid #dfe5ed}.calendar-day-empty{background:#f7f8fa}.calendar-day-heading{display:flex;align-items:center;justify-content:space-between;gap:4px;margin-bottom:7px}.calendar-day-number{font-size:.9rem;font-weight:750;color:#27344a}.calendar-day-count{font-size:.68rem;color:#7a8495}.calendar-day-content{display:flex;flex-direction:column;gap:5px}.calendar-no-shifts{font-size:.74rem;color:#a0a8b5}.calendar-shift{position:relative;padding:6px 6px 5px;border-left:3px solid #3971b9;background:#edf3fb;border-radius:4px;font-size:.72rem;line-height:1.3;overflow-wrap:anywhere}.calendar-shift-time{font-weight:750;color:#244b7d;font-variant-numeric:tabular-nums}.calendar-shift-name{font-weight:650;color:#29384e}.shift-next-day{color:#805b13;font-size:.65rem}.calendar-shift-note{display:block;color:#68758a;font-size:.66rem}.calendar-shift-duration{display:inline-block;color:#68758a;font-size:.65rem;margin-top:2px}.calendar-delete{float:right;border:0;padding:0 0 0 5px;background:transparent;color:#9c3434;font-size:.65rem;cursor:pointer}.calendar-delete:hover{text-decoration:underline}
+.calendar-panel{padding-bottom:16px}.calendar-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));border-top:1px solid #dfe5ed;border-left:1px solid #dfe5ed;border-radius:7px;overflow:hidden}.calendar-weekday{padding:10px 8px;text-align:center;background:#f1f4f8;color:#52617a;font-size:.8rem;font-weight:700;border-right:1px solid #dfe5ed;border-bottom:1px solid #dfe5ed}.calendar-day{min-width:0;min-height:142px;padding:8px;background:#fff;border-right:1px solid #dfe5ed;border-bottom:1px solid #dfe5ed}.calendar-day-empty{background:#f7f8fa}.calendar-day-heading{display:flex;align-items:center;justify-content:space-between;gap:4px;margin-bottom:7px}.calendar-day-number{font-size:.9rem;font-weight:750;color:#27344a}.calendar-day-count{font-size:.68rem;color:#7a8495}.calendar-day-content{display:flex;flex-direction:column;gap:5px}.calendar-no-shifts{font-size:.74rem;color:#a0a8b5}.calendar-shift-pool-open{border-left-color:#9a6b18;background:#fff8e6}.pool-assign-controls{display:flex;align-items:center;gap:4px;margin-top:5px}.pool-assign-controls select{min-width:0;min-height:28px;padding:3px 4px;font-size:.62rem}.pool-assign-button{border:1px solid #2457a6;border-radius:4px;padding:3px 6px;background:#fff;color:#2457a6;font-size:.66rem;font-weight:700;cursor:pointer}.pool-assign-button:hover{background:#e8f0fc}.pool-claim-button{display:inline-block;margin-top:5px;border:1px solid #9a6b18;border-radius:4px;padding:3px 6px;background:#fff;color:#76510c;font-size:.66rem;font-weight:700;cursor:pointer}.pool-claim-button:hover{background:#ffefc2}.calendar-shift{position:relative;padding:6px 6px 5px;border-left:3px solid #3971b9;background:#edf3fb;border-radius:4px;font-size:.72rem;line-height:1.3;overflow-wrap:anywhere}.calendar-shift-time{font-weight:750;color:#244b7d;font-variant-numeric:tabular-nums}.calendar-shift-name{font-weight:650;color:#29384e}.shift-next-day{color:#805b13;font-size:.65rem}.calendar-shift-note{display:block;color:#68758a;font-size:.66rem}.calendar-shift-duration{display:inline-block;color:#68758a;font-size:.65rem;margin-top:2px}.calendar-delete{float:right;border:0;padding:0 0 0 5px;background:transparent;color:#9c3434;font-size:.65rem;cursor:pointer}.calendar-delete:hover{text-decoration:underline}
 .shift-entry-panel .panel-heading{margin-bottom:8px}.shift-form-fields{display:grid;grid-template-columns:1.1fr 1.2fr .8fr .8fr 1.4fr auto;align-items:end;gap:12px}.shift-form-fields label{display:block;margin:0 0 6px}.shift-form-fields input,.shift-form-fields select{width:100%}.shift-form-fields .button{white-space:nowrap;min-height:42px}.shift-form-fields .full{margin:0}
 form{display:flex;flex-direction:column}label{font-size:.84rem;font-weight:650;margin:14px 0 6px}input,select{width:100%;border:1px solid #ccd4df;border-radius:7px;padding:10px 11px;color:#172033;background:#fff;min-height:42px}input:focus,select:focus,button:focus-visible{outline:3px solid rgba(36,87,166,.2);outline-offset:1px;border-color:#2457a6}.form-message{min-height:20px;margin:10px 0 0;font-size:.83rem;color:#27623e}.form-message.error{color:#a42e2e}
 .coverage-panel{margin-top:0}.coverage-day{min-height:112px}.coverage-day.is-covered{background:#f8fbf9}.coverage-day.has-gap{background:#fff0f0;box-shadow:inset 0 0 0 2px #c94343}.coverage-day.has-gap .calendar-day-number{color:#a32626}.coverage-day-detail{display:flex;flex-direction:column;gap:5px;font-size:.73rem;line-height:1.35}.coverage-gap-hours{color:#a32626;font-weight:800}.coverage-gap-times{color:#8f3030;overflow-wrap:anywhere}.coverage-ok{color:#267047;font-weight:700}
 .table-wrap{overflow-x:auto}table{width:100%;border-collapse:collapse;text-align:left;font-size:.9rem}th{color:#657187;font-size:.78rem;font-weight:650;padding:10px 9px;border-bottom:1px solid #e4e8ee;white-space:nowrap}td{padding:13px 9px;border-bottom:1px solid #edf0f4;white-space:nowrap}tbody tr:last-child td{border-bottom:0}.gap{color:#a33131}.covered{color:#267047}
 .employee-hours-panel{margin-top:28px}.employee-hours-panel td:last-child{font-variant-numeric:tabular-nums;font-weight:650}
 .team-admin-panel{margin-top:18px}.team-admin-panel h3{margin:24px 0 0;font-size:1rem}.member-form{max-width:560px}.checkbox-label{display:flex;align-items:center;gap:9px;font-weight:500}.checkbox-label input{width:auto;min-height:auto}
-.password-panel{max-width:560px;margin-bottom:18px}.topbar-account{display:flex;align-items:center;gap:14px;flex-wrap:wrap}.topbar-account .button{padding:7px 12px;color:#172033}
+.password-panel{max-width:560px;margin-bottom:18px}.team-selector{max-width:260px;min-width:150px}.topbar-account{display:flex;align-items:center;gap:14px;flex-wrap:wrap}.topbar-account .button{padding:7px 12px;color:#172033}
 .page-footer{display:flex;justify-content:space-between;gap:16px;color:#748095;font-size:.78rem;margin-top:18px}.text-button{border:0;padding:0;color:#2457a6;background:transparent;cursor:pointer;text-decoration:underline}
 .login-panel{width:min(440px,100%);margin:7vh auto;padding:26px}.login-panel h1{margin-top:0}
 [hidden]{display:none!important}
@@ -454,4 +454,37 @@ body.dashboard-page.employee-view .calendar-delete {
         width: 100%;
         justify-content: flex-start;
     }
+}
+
+
+/* Quartals- und Jahresmonitoring */
+.monitoring-panel { margin-top: 0; }
+.monitoring-panel .panel-heading { display:flex; align-items:flex-end; justify-content:space-between; gap:16px; }
+.monitoring-year-control { min-width:150px; }
+.monitoring-year-control label { display:block; margin:0 0 6px; }
+.monitoring-table { min-width:1250px; }
+.monitoring-table th, .monitoring-table td { text-align:center; font-variant-numeric:tabular-nums; }
+.monitoring-table th:first-child, .monitoring-table td:first-child,
+.monitoring-table th:nth-child(2), .monitoring-table td:nth-child(2) { text-align:left; }
+.monitoring-total-row td { font-weight:750; background:#f2f5f8; border-top:2px solid #d5dce5; }
+body.monitoring-page #page-heading,
+body.monitoring-page #summary-grid,
+body.monitoring-page .calendar-panel,
+body.monitoring-page #free-requests-panel,
+body.monitoring-page #employee-shift-swaps-panel,
+body.monitoring-page #team-shift-swaps-panel,
+body.monitoring-page #shift-entry-panel,
+body.monitoring-page #coverage-panel,
+body.monitoring-page #employee-hours-panel,
+body.monitoring-page #employee-hours-admin-panel,
+body.monitoring-page #shift-type-admin-panel,
+body.monitoring-page #night-shift-credit-panel,
+body.monitoring-page #rotation-admin-panel,
+body.monitoring-page #team-admin-panel {
+    display:none !important;
+}
+body.monitoring-page #monitoring-panel { display:block !important; }
+@media(max-width:760px) {
+    .monitoring-panel .panel-heading { align-items:flex-start; flex-direction:column; }
+    .monitoring-year-control { width:100%; }
 }

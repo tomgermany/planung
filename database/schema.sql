@@ -7,9 +7,11 @@
 CREATE TABLE teams (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
     name VARCHAR(120) NOT NULL,
+    schedule_model VARCHAR(20) NOT NULL DEFAULT 'pending',
     is_active TINYINT(1) NOT NULL DEFAULT 1,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    PRIMARY KEY (id)
+    PRIMARY KEY (id),
+    CONSTRAINT chk_teams_schedule_model CHECK (schedule_model IN ('pending', 'rotation', 'pool'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE users (
@@ -24,6 +26,19 @@ CREATE TABLE users (
     PRIMARY KEY (id),
     UNIQUE KEY uq_users_email (email)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Teamweite Vergütungsregeln: Bereitschaftsdienst wird anteilig auf Sollstunden angerechnet.
+CREATE TABLE team_settings (
+    team_id BIGINT UNSIGNED NOT NULL,
+    night_shift_credit_percent DECIMAL(5,2) NOT NULL DEFAULT 12.50,
+    updated_by BIGINT UNSIGNED NULL,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (team_id),
+    CONSTRAINT chk_team_settings_night_credit CHECK (night_shift_credit_percent >= 0 AND night_shift_credit_percent <= 100),
+    CONSTRAINT fk_team_settings_team FOREIGN KEY (team_id) REFERENCES teams (id) ON DELETE CASCADE,
+    CONSTRAINT fk_team_settings_user FOREIGN KEY (updated_by) REFERENCES users (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 
 CREATE TABLE team_memberships (
     team_id BIGINT UNSIGNED NOT NULL,
@@ -69,6 +84,31 @@ CREATE TABLE audit_events (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 
+-- Zeitlich gestaffelte Vertragssollstunden je Mitarbeiter und Team.
+-- Hundertstelstunden verhindern Float-Rundungen: 20,00 h/Woche bleiben exakt 2000.
+-- Entweder Wochenstunden oder ein abweichendes festes Monatssoll wird hinterlegt.
+CREATE TABLE employee_contract_hours (
+    team_id BIGINT UNSIGNED NOT NULL,
+    employee_user_id BIGINT UNSIGNED NOT NULL,
+    effective_month CHAR(7) NOT NULL,
+    weekly_hundredths INT UNSIGNED NULL,
+    monthly_hundredths INT UNSIGNED NULL,
+    updated_by BIGINT UNSIGNED NULL,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (team_id, employee_user_id, effective_month),
+    KEY idx_contract_hours_effective (team_id, effective_month),
+    CONSTRAINT chk_contract_hours_one_basis CHECK (
+        (weekly_hundredths IS NOT NULL AND monthly_hundredths IS NULL)
+        OR (weekly_hundredths IS NULL AND monthly_hundredths IS NOT NULL)
+    ),
+    CONSTRAINT chk_contract_hours_weekly CHECK (weekly_hundredths IS NULL OR weekly_hundredths BETWEEN 1 AND 10000),
+    CONSTRAINT chk_contract_hours_monthly CHECK (monthly_hundredths IS NULL OR monthly_hundredths BETWEEN 1 AND 30000),
+    CONSTRAINT fk_contract_hours_team FOREIGN KEY (team_id) REFERENCES teams (id) ON DELETE CASCADE,
+    CONSTRAINT fk_contract_hours_employee FOREIGN KEY (employee_user_id) REFERENCES users (id) ON DELETE CASCADE,
+    CONSTRAINT fk_contract_hours_updated_by FOREIGN KEY (updated_by) REFERENCES users (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+
 -- Teambezogene Dienstzeiten für den gemeinsamen Dienstplan.
 -- Neue Dienste werden über employee_user_id echten Benutzerkonten zugeordnet.
 -- employee_id bleibt als Legacy-Feld für bereits vorhandene Demodienste erhalten.
@@ -77,6 +117,7 @@ CREATE TABLE shifts (
     team_id BIGINT UNSIGNED NOT NULL,
     employee_id VARCHAR(40) NOT NULL,
     employee_user_id BIGINT UNSIGNED NULL,
+    is_pool_open TINYINT(1) NOT NULL DEFAULT 0,
     date_value DATE NOT NULL,
     start_time TIME NOT NULL,
     end_time TIME NOT NULL,

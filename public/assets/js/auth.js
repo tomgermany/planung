@@ -296,6 +296,43 @@ export async function initializeAuth(onAuthenticated) {
 
 
 /**
+ * Erstellt ein neues Team ohne vorab festgelegtes Dienstplanmodell.
+ * Die Teamleitung des neuen Teams wählt das Modell anschließend in der Verwaltung.
+ * @param {string} name Name des neuen Teams.
+ * @returns {Promise<number>} ID des neu angelegten Teams.
+ */
+export async function createTeam(name) {
+    const payload = await apiRequest('team/create', {
+        method: 'POST',
+        body: { name }
+    });
+    return Number(payload.team_id);
+}
+
+/**
+ * Lädt den Modellstatus einschließlich einer teamweiten Prüfung auf vorhandene Dienste.
+ * @param {number} teamId ID des Teams.
+ * @returns {Promise<{schedule_model:string,has_shifts:boolean,shift_count:number}>}
+ */
+export async function fetchTeamScheduleModelStatus(teamId) {
+    return apiRequest(`team/schedule-model?team_id=${encodeURIComponent(teamId)}`);
+}
+
+/**
+ * Speichert die Modellentscheidung der angemeldeten Teamleitung.
+ * Der Server verweigert Änderungen, sobald Dienste im Team existieren.
+ * @param {number} teamId ID des Teams.
+ * @param {'rotation'|'pool'} scheduleModel Gewähltes Dienstplanmodell.
+ * @returns {Promise<object>} Aktualisierter Modellstatus.
+ */
+export async function saveTeamScheduleModel(teamId, scheduleModel) {
+    return apiRequest('team/schedule-model', {
+        method: 'POST',
+        body: { team_id: teamId, schedule_model: scheduleModel }
+    });
+}
+
+/**
  * Lädt die Mitgliederliste eines Teams über den geschützten Teamleiter-Endpunkt.
  *
  * @param {number} teamId ID des ausgewählten Teams.
@@ -399,6 +436,77 @@ export async function assignLegacyTeamShifts(teamId) {
 
 
 /**
+ * Stellt einen offenen Dienst im Pool des ausgewählten Teams bereit.
+ * Die PHP-API setzt dafür die fest vereinbarten Dienst- und Ablösezeiten.
+ * @param {number} teamId Team-ID.
+ * @param {{date:string,typeCode:string}} shift Datum und Dienstkürzel.
+ * @returns {Promise<object>} Neu angelegter offener Pooldienst.
+ */
+export async function createPoolShift(teamId, shift) {
+    const payload = await apiRequest('team/pool-shifts', {
+        method: 'POST',
+        body: { team_id: teamId, ...shift }
+    });
+    return payload.shift;
+}
+
+/**
+ * Weist einen offenen Pooldienst durch die Teamleitung einem Teammitglied zu.
+ * @param {number} teamId Team-ID.
+ * @param {string|number} shiftId ID des offenen Dienstes.
+ * @param {string|number} memberId Zielkonto.
+ * @returns {Promise<object>} Ergebnis der Zuweisung.
+ */
+export async function assignPoolShift(teamId, shiftId, memberId) {
+    const payload = await apiRequest('team/pool-shifts/assign', {
+        method: 'POST',
+        body: { team_id: teamId, shift_id: shiftId, member_id: memberId }
+    });
+    return payload.assignment;
+}
+
+/**
+ * Hebt eine bestehende Mitarbeiterzuordnung auf; der Pooldienst wird wieder offen.
+ * @param {number} teamId ID des Teams.
+ * @param {string|number} shiftId ID des Pooldienstes.
+ * @returns {Promise<object>} Ergebnis der Freigabe.
+ */
+export async function releasePoolShift(teamId, shiftId) {
+    const payload = await apiRequest('team/pool-shifts/release', {
+        method: 'POST',
+        body: { team_id: teamId, shift_id: shiftId }
+    });
+    return payload.release;
+}
+
+/**
+ * Übernimmt einen offenen Pooldienst für den angemeldeten Mitarbeiter.
+ * @param {number} teamId Team-ID.
+ * @param {string|number} shiftId ID des offenen Dienstes.
+ * @returns {Promise<object>} Ergebnis der erfolgreichen Zuteilung.
+ */
+export async function claimPoolShift(teamId, shiftId) {
+    const payload = await apiRequest('team/pool-shifts/claim', {
+        method: 'POST',
+        body: { team_id: teamId, shift_id: shiftId }
+    });
+    return payload.claim;
+}
+
+/**
+ * Erzeugt einen vollständigen Jahres-Poolplan mit zunächst unbesetzten Diensten.
+ * @param {number} teamId ID des Poolteams.
+ * @param {number} year Kalenderjahr.
+ * @returns {Promise<object>} Ergebnis mit Anzahl der erzeugten offenen Dienste.
+ */
+export async function generateTeamPoolYear(teamId, year) {
+    return apiRequest('team/pool/generate-year', {
+        method: 'POST',
+        body: { team_id: teamId, year }
+    });
+}
+
+/**
  * Erzeugt den festen Rotationsplan 2027 serverseitig und speichert ihn in MySQL.
  * @param {number} teamId ID des Teams.
  * @returns {Promise<object>} Ergebnis mit Anzahl der Dienste und Rotationszuordnung.
@@ -480,4 +588,45 @@ export async function updateMonthPlanStatus(teamId, month, status) {
         body: { team_id: teamId, month, status }
     });
     return payload.plan_status;
+}
+
+
+/**
+ * Lädt die zentrale Historie der Vertragssollstunden eines Teams.
+ * @param {number} teamId Team-ID.
+ * @returns {Promise<Array<object>>} Zeitlich gestaffelte Sollstundenwerte.
+ */
+export async function fetchTeamContractHours(teamId) {
+    const payload = await apiRequest(`team/contract-hours?team_id=${encodeURIComponent(teamId)}`);
+    return payload.entries;
+}
+
+/**
+ * Speichert eine zentrale Sollstundenänderung ab dem gewählten Monat.
+ * Die Werte werden als ganzzahlige Hundertstelstunden übertragen, nicht als Fließkommazahlen.
+ * @param {number} teamId Team-ID.
+ * @param {object} entry Mitarbeiter, Gültigkeitsmonat und genau eine Stundenbasis.
+ * @returns {Promise<object>} Gespeicherter Historieneintrag.
+ */
+export async function saveTeamContractHours(teamId, entry) {
+    const payload = await apiRequest('team/contract-hours', {
+        method: 'POST',
+        body: { team_id: teamId, ...entry }
+    });
+    return payload.entry;
+}
+
+/** Lädt die teamweit gespeicherten Vergütungseinstellungen. */
+export async function fetchTeamSettings(teamId) {
+    const payload = await apiRequest(`team/settings?team_id=${encodeURIComponent(teamId)}`);
+    return payload.settings;
+}
+
+/** Speichert den Anrechnungsanteil für Bereitschaftsdienste (nur Teamleitung). */
+export async function saveTeamSettings(teamId, settings) {
+    const payload = await apiRequest('team/settings', {
+        method: 'POST',
+        body: { team_id: teamId, ...settings }
+    });
+    return payload.settings;
 }

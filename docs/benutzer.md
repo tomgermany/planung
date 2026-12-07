@@ -1,6 +1,6 @@
 # Benutzerhandbuch – Mitarbeiter
 
-**Geltungsbereich:** Webanwendung im Entwicklungsstand auf dem Branch `working-model-manitu`  
+**Geltungsbereich:** Webanwendung im Entwicklungsstand auf dem Branch `finetuning`  
 **Zielgruppe:** Mitarbeiterinnen und Mitarbeiter mit einem persönlichen Benutzerkonto
 
 Dieses Handbuch beschreibt die Funktionen, die einem normalen Teammitglied zur Verfügung stehen. Die Darstellung kann sich mit weiteren Ausbaustufen ändern.
@@ -45,7 +45,18 @@ Wenn du ausschließlich die Mitarbeiteransicht verwendest, ist der persönliche 
 
 Besitzt du zusätzlich Teamleiterrechte, kannst du über **Eigener Dienstplan** zur Mitarbeiteransicht wechseln. Dort siehst du deine eigenen Dienste und kannst die Mitarbeiterfunktionen Frei-Antrag und Diensttausch nutzen. Über **Zur Teamleitungsansicht** kehrst du zur Teamleitungsoberfläche zurück.
 
-## 5. Antrag auf Frei
+## 5. Offene Dienste im Poolmodell übernehmen
+
+Wenn dein Team das **Poolmodell** verwendet, zeigt der Monatskalender offene Früh-, Spät- und Nachtdienste an. Bei einem offenen Dienst kannst du **Dienst übernehmen** auswählen.
+
+- Nach erfolgreicher Übernahme wird der Dienst deinem persönlichen Dienstplan zugeordnet.
+- Die Übernahme wird zentral gespeichert und ist nach dem Neuladen auch für die Teamleitung sichtbar.
+- Das System prüft, ob der Dienst noch offen ist, du aktives Mitglied des Teams bist und keine zeitliche Überschneidung mit einem deiner bereits zugeordneten Dienste entsteht.
+- Die Teamleitung kann offene Dienste selbst zuweisen und bereits übernommene Dienste wieder freigeben. Beim Freigeben bleibt der Dienst im Kalender bestehen und wird erneut zur Übernahme angeboten.
+
+Die Übernahme ist keine Frei-Anfrage und benötigt keine vorherige Genehmigung der Teamleitung. Die Teamleitung kann die Zuordnung später organisatorisch korrigieren.
+
+## 6. Antrag auf Frei
 
 Du kannst für einen dir zugeordneten Dienst einen Frei-Antrag stellen.
 
@@ -65,7 +76,7 @@ Unter **Deine abgelehnten Frei-Anträge** kannst du frühere Ablehnungen einschl
 
 Bei Genehmigung entfernt die Anwendung den betroffenen Dienst aus dem Plan und setzt den Monatsstatus auf **Bearbeitung**. Die Teamleitung muss anschließend die entstandene Lücke neu planen.
 
-## 6. Diensttausch anbieten
+## 7. Diensttausch anbieten
 
 Du kannst einen eigenen Dienst zum Tausch anbieten und einen konkreten Gegendienst eines anderen Teammitglieds auswählen.
 
@@ -86,7 +97,7 @@ Die Teamleitung entscheidet nicht über die Zustimmung zum Tausch. Sie führt de
 
 Neue Hinweise werden bei geöffneter Anwendung ungefähr alle 30 Sekunden nachgeladen. Das ist keine E-Mail- oder Push-Benachrichtigung. Prüfe die Tauschübersicht daher bei Bedarf erneut.
 
-## 7. Kalender drucken und iCal exportieren
+## 8. Kalender drucken und iCal exportieren
 
 ### Drucken
 
@@ -105,20 +116,20 @@ Mit **iCal exportieren** kannst du die Dienste des aktuell ausgewählten Monats 
 
 Die Datei kann in Apple Kalender, Google Kalender, Outlook und andere iCalendar-kompatible Kalender importiert werden. Der Export ist eine einmalige Momentaufnahme. Spätere Änderungen im Dienstplan werden nicht automatisch in einen bereits importierten Kalender übertragen. Bei Änderungen musst du einen neuen Export erstellen und den alten Import gegebenenfalls ersetzen.
 
-## 8. Was derzeit noch nicht zur Verfügung steht
+## 9. Was derzeit noch nicht zur Verfügung steht
 
 Die folgenden Funktionen sind noch nicht Bestandteil des aktuellen Mitarbeiterumfangs oder noch nicht produktiv umgesetzt:
 
 - Urlaub, Fortbildung und sonstige Abwesenheitsanträge;
 - persönliche Blocktage;
-- direkte Bearbeitung des Dienstplans durch Mitarbeiter;
+- freie Bearbeitung oder Änderung bereits zugeordneter Dienste durch Mitarbeiter (die Übernahme offener Pooldienste ist davon zu unterscheiden);
 - automatische E-Mail- oder Push-Mitteilungen;
 - ein integriertes Arbeitszeitkonto und die Erfassung tatsächlicher Einsätze während einer Nachtbereitschaft;
 - eine native Android- oder iOS-App.
 
 Bitte melde fachliche Fehler oder fehlende Dienste an die Teamleitung. Ändere einen Dienst nicht eigenständig außerhalb der vorgesehenen Antrags- und Tauschfunktionen.
 
-## 9. Datenschutz und sichere Nutzung
+## 10. Datenschutz und sichere Nutzung
 
 - Gib deine Zugangsdaten nicht weiter.
 - Melde dich auf gemeinsam genutzten Geräten nach der Nutzung ab.

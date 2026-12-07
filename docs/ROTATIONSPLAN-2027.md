@@ -34,10 +34,10 @@ Teamleitungen gehören nicht zu den sechs festen Rotationsplätzen. Sie können 
 | SW | Spätdienst Montag–Freitag | täglich 14:00–22:00 |
 | FE | Frühdienst Samstag–Sonntag | täglich 06:00–14:00 |
 | SE | Spätdienst Samstag–Sonntag | täglich 14:00–22:00 |
-| N1 | Nachtbereitschaft Montag–Donnerstag | jeweils 22:00–06:00 am Folgetag |
-| N2 | Nachtbereitschaft Freitag–Sonntag | jeweils 22:00–06:00 am Folgetag |
+| N1 | Nachtdienst Montag–Donnerstag | jeweils 22:00–06:00 am Folgetag |
+| N2 | Nachtdienst Freitag–Sonntag | jeweils 22:00–06:00 am Folgetag |
 
-N1 und N2 sind Bereitschaftsdienste. Sie werden im Kalender angezeigt, zählen aber mit **0 regulären Sollstunden**. Tatsächliche Einsätze während der Bereitschaft sind gesondert als Überstunden zu erfassen; diese Funktion ist nicht Bestandteil der Rotationserzeugung.
+N1 und N2 sind Nachtdienste von 22:00 bis 06:00. Für die Monatsstunden und die Wochenprüfung wird die Dienstzeit mit dem in der Verwaltung festgelegten teamweiten Anrechnungsanteil berücksichtigt. Die Standardeinstellung beträgt **12,5 % (1/8)**. Die volle Zeit bleibt für die Besetzungsprüfung maßgeblich.
 
 ## Kalenderbeginn und Zyklus
 
@@ -53,6 +53,10 @@ N1 und N2 sind Bereitschaftsdienste. Sie werden im Kalender angezeigt, zählen a
 Die Erzeugung erfolgt serverseitig in einer MySQL-Transaktion. Alle Dienste werden echten Benutzerkonten zugeordnet (employee_user_id). Die Teamleitung wird als Ersteller protokolliert. Ein Audit-Ereignis dokumentiert die Erzeugung.
 
 Die Erzeugung wird abgebrochen, wenn im Team bereits Dienste im Kalenderjahr 2027 vorhanden sind. Vor einer erneuten Erzeugung müssen diese Dienste daher bewusst entfernt werden. Benutzerkonten, Teammitgliedschaften und Kalenderfarben bleiben davon unberührt.
+
+## Abgrenzung zum Poolmodell
+
+Dieser Rotationsplan beschreibt ausschließlich das feste Rotationsmodell für 2027. Teams, die das Poolmodell wählen, verwenden stattdessen den Jahres-Poolplan aus **Verwaltung → Dienstplan – Vorlagen**. Dort werden offene Früh-, Spät- und Nachtdienste für das gewählte Kalenderjahr erzeugt; Mitarbeiter können diese selbst übernehmen. Die Poolplanung verändert die hier dokumentierte Rotationsmatrix nicht.
 
 ## Für eine spätere Ausbaustufe vorgemerkt
 

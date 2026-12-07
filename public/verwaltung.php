@@ -96,12 +96,12 @@ function renderPrototypePage(): void
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="Interaktiver Prototyp einer teamweiten Dienstplanung">
-<title>Verwaltung – Dienstplanung</title>
-<link rel="stylesheet" href="/assets/css/app.css?v=20261206-15">
-<script type="module" src="/assets/js/app.js?v=20261206-15"></script>
+<title><?= ($_GET['monitoring'] ?? '') === '1' ? 'Monitoring – Dienstplanung' : 'Verwaltung – Dienstplanung' ?></title>
+<link rel="stylesheet" href="/assets/css/app.css?v=20261207-06">
+<script type="module" src="/assets/js/app.js?v=20261207-22"></script>
 </head>
-<body class="admin-page">
-<header class="topbar"><strong>Dienstplanung</strong><div class="topbar-account"><span id="current-user"></span><button id="password-toggle" class="button secondary" type="button" hidden>Kontoeinstellungen</button><a id="dashboard-link" class="button secondary" href="/" hidden>Zur Dienstplanübersicht</a><button id="logout-button" class="button secondary" type="button" hidden>Abmelden</button></div></header>
+<body class="<?= ($_GET['monitoring'] ?? '') === '1' ? 'monitoring-page' : 'admin-page' ?>">
+<header class="topbar"><strong>Dienstplanung</strong><div class="topbar-account"><select id="team-selector" class="team-selector" aria-label="Aktives Team" hidden></select><span id="current-user"></span><button id="password-toggle" class="button secondary" type="button" hidden>Kontoeinstellungen</button><a id="monitoring-link" class="button secondary" href="/monitoring.php" hidden>Monitoring</a><a id="dashboard-link" class="button secondary" href="<?= ($_GET['monitoring'] ?? '') === '1' ? '/verwaltung.php' : '/' ?>" hidden><?= ($_GET['monitoring'] ?? '') === '1' ? 'Zur Verwaltung' : 'Zur Dienstplanübersicht' ?></a><button id="logout-button" class="button secondary" type="button" hidden>Abmelden</button></div></header>
 <main class="page-shell">
 <section id="login-view" class="login-panel panel" hidden>
 <h1>Anmeldung</h1>
@@ -114,7 +114,7 @@ function renderPrototypePage(): void
 </form>
 </section>
 <div id="app-content" hidden>
-<section id="admin-page-heading" class="page-heading"><div><p class="eyebrow">Teamleitung</p><h1>Verwaltung</h1><p class="muted">Einstellungen und administrative Funktionen für den gemeinsamen Dienstplan.</p></div></section>
+<section id="admin-page-heading" class="page-heading"><div><p class="eyebrow">Teamleitung</p><h1><?= ($_GET['monitoring'] ?? '') === '1' ? 'Monitoring' : 'Verwaltung' ?></h1><p class="muted"><?= ($_GET['monitoring'] ?? '') === '1' ? 'Quartals- und Jahresübersicht der Dienste je Mitarbeiter.' : 'Einstellungen und administrative Funktionen für den gemeinsamen Dienstplan.' ?></p></div></section>
 <section id="admin-access-denied" class="panel" hidden><h1>Kein Zugriff</h1><p>Die Verwaltungsseite ist ausschließlich für Teamleitungen vorgesehen.</p><a class="button secondary" href="/">Zur Dienstplanübersicht</a></section>
 <section id="password-panel" class="panel password-panel" hidden>
 <h2>Eigene Kontoeinstellungen</h2>
@@ -129,7 +129,24 @@ function renderPrototypePage(): void
 <p id="password-message" class="form-message" role="status" aria-live="polite"></p>
 </form>
 </section>
-<section id="page-heading" class="page-heading"><div><p class="eyebrow">Dienstplanübersicht</p><h1 id="month-heading">Dienstplan</h1><p id="management-heading-note" class="muted">Mindestbesetzung: mindestens eine Person zu jeder Zeit</p></div><div class="month-controls"><button class="button secondary" id="previous-month" type="button">Zurück</button><button class="button secondary" id="next-month" type="button">Weiter</button></div></section>
+<section id="team-create-panel" class="panel team-admin-panel" hidden>
+ <div class="panel-heading"><div><h2>Weiteres Team einrichten</h2><p class="muted">Ein Benutzerkonto kann mehrere Teams verwalten. Jedes Team besitzt eine getrennte Mitgliedsliste und entscheidet selbst über sein Dienstplanmodell.</p></div></div>
+ <form id="team-create-form" class="member-form">
+  <label for="team-create-name">Teamname</label><input id="team-create-name" name="name" maxlength="120" required>
+  <p class="muted">Das neue Team wird zunächst ohne Dienstplanmodell angelegt. Die Teamleitung des neuen Teams entscheidet später selbst über Rotation oder Pool.</p>
+  <button class="button primary" type="submit">Team anlegen</button>
+  <p id="team-create-message" class="form-message" role="status" aria-live="polite"></p>
+ </form>
+</section>
+<section id="monitoring-panel" class="panel monitoring-panel" hidden>
+ <div class="panel-heading"><div><h2>Dienstverteilung je Mitarbeiter</h2><p class="muted">Gezählt wird nach dem Startdatum des Dienstes. Montag bis Freitag gelten als Tagdienste, Samstag und Sonntag als Wochenenddienste. Ein Nachtdienst von Freitag auf Samstag zählt daher als Tagdienst – Nachtdienst.</p></div><div class="monitoring-year-control"><label for="monitoring-year">Kalenderjahr</label><select id="monitoring-year"></select></div></div>
+ <p class="muted">Sollstunden werden aus den unter Verwaltung hinterlegten Monatswerten addiert. Ist-Stunden berücksichtigen die Anrechnungsregel für Nachtdienste. Die Sollstunden stammen aus der zentralen Vertragshistorie des Teams; Wochenverträge werden ungerundet mit 52/12 auf Quartale und Jahr verteilt.</p>
+ <div class="table-wrap"><table class="monitoring-table"><thead><tr>
+ <th>Mitarbeiter</th><th>Zeitraum</th><th>Sollstunden</th><th>Iststunden</th><th>Differenz</th><th>Tagdienste gesamt</th><th>Früh</th><th>Spät</th><th>Nacht</th><th>Wochenenddienste gesamt</th><th>Früh</th><th>Spät</th><th>Nacht</th>
+ </tr></thead><tbody id="monitoring-body"><tr><td colspan="13">Auswertung wird vorbereitet …</td></tr></tbody></table></div>
+ <p id="monitoring-message" class="form-message" role="status" aria-live="polite"></p>
+ </section>
+ <section id="page-heading" class="page-heading"><div><p class="eyebrow">Dienstplanübersicht</p><h1 id="month-heading">Dienstplan</h1><p id="management-heading-note" class="muted">Mindestbesetzung: mindestens eine Person zu jeder Zeit</p></div><div class="month-controls"><button class="button secondary" id="previous-month" type="button">Zurück</button><button class="button secondary" id="next-month" type="button">Weiter</button></div></section>
 <section id="summary-grid" class="summary-grid" aria-label="Monatsübersicht">
 <article class="summary-card"><span>Geplante Dienste</span><strong id="summary-shifts">0</strong></article>
 <article class="summary-card"><span>Geplante Stunden</span><strong id="summary-hours">0,0 h</strong></article>
@@ -142,10 +159,7 @@ function renderPrototypePage(): void
 <div id="shift-calendar" class="calendar-grid" aria-label="Kalender der geplanten Dienste"></div>
 </section>
 
-<section id="open-services-panel" class="panel open-services-panel" hidden>
-<div class="panel-heading"><div><h2>Noch offene Dienste</h2><p class="muted">Alle Zeiträume, in denen im ausgewählten Monat noch keine Besetzung vorhanden ist.</p></div></div>
-<div id="open-services-calendar" class="calendar-grid open-services-calendar" aria-label="Kalender der noch offenen Dienste"></div>
-</section>
+
 
 <section id="free-requests-panel" class="panel free-requests-panel" hidden>
 <div class="panel-heading"><div><h2>Offene Anträge auf Frei</h2><p class="muted">Anträge aus allen Monaten. Genehmigung entfernt den betroffenen Dienst und setzt den Monat auf „Bearbeitung“; bei Ablehnung bleibt der Dienst bestehen.</p></div></div>
@@ -185,7 +199,7 @@ function renderPrototypePage(): void
 
 <section id="employee-hours-panel" class="panel employee-hours-panel">
 <div class="panel-heading"><div><h2>Monatsstunden je Mitarbeiter</h2><p class="muted">Monatssumme plus höchste Wochenarbeitszeit in den Kalenderwochen des ausgewählten Monats. Überschreitungen des Wochen-Solls werden markiert.</p></div></div>
-<div class="table-wrap"><table><thead><tr><th>Mitarbeiter</th><th>Vertragliches Soll</th><th>Monatliches Soll</th><th>Geplant</th><th>Differenz</th><th>Höchste Wochenzeit / Prüfung</th></tr></thead><tbody id="employee-hours-body"></tbody></table></div>
+<div class="table-wrap"><table><thead><tr><th>Mitarbeiter</th><th>Vertragliches Soll</th><th>Monatliches Soll</th><th>Geplant</th><th>Frühdienste</th><th>Spätdienste</th><th>Nachtdienste</th><th>Differenz</th><th>Höchste Wochenzeit / Prüfung</th></tr></thead><tbody id="employee-hours-body"></tbody></table></div>
 </section>
 
 <section id="employee-hours-admin-panel" class="panel team-admin-panel" hidden>
@@ -193,14 +207,21 @@ function renderPrototypePage(): void
 <form id="monthly-hours-form" class="member-form">
 <label for="hours-employee">Mitarbeiter</label>
 <select id="hours-employee" name="employeeId" required>
-<option value="demo-1">Mitarbeiter A</option><option value="demo-2">Mitarbeiter B</option><option value="demo-3">Mitarbeiter C</option>
-<option value="demo-4">Mitarbeiter D</option><option value="demo-5">Mitarbeiter E</option><option value="demo-6">Mitarbeiter F</option>
-<option value="demo-7">Mitarbeiter G</option><option value="demo-8">Mitarbeiter H</option></select>
+<option value="">Mitarbeiter auswählen</option></select>
 <label for="hours-effective-month">Gültig ab Monat</label><input id="hours-effective-month" name="effectiveMonth" type="month" required>
-<label for="hours-monthly-target">Monatliche Sollstunden</label><input id="hours-monthly-target" name="monthlyHours" type="number" min="0.1" max="300" step="0.1" placeholder="z. B. 80 oder 140" required>
+<label for="hours-unit">Vertragsgrundlage</label>
+<select id="hours-unit" name="hoursUnit">
+<option value="weekly">Wochenstunden (vertraglich)</option>
+<option value="monthly">Abweichendes Monatssoll</option>
+</select>
+<label id="hours-value-label" for="hours-value">Vertragliche Wochenstunden</label>
+<input id="hours-value" name="hoursValue" type="number" min="0.01" max="100" step="0.01" placeholder="z. B. 20,00" required>
 <button class="button primary" type="submit">Sollstunden speichern</button>
 <p id="monthly-hours-message" class="form-message" role="status" aria-live="polite"></p>
 </form>
+<h3>Bisher hinterlegte Änderungen</h3>
+<div class="table-wrap"><table><thead><tr><th>Mitarbeiter</th><th>Gültig ab</th><th>Vertragsgrundlage / Monatssoll</th></tr></thead><tbody id="monthly-hours-history-body"></tbody></table></div>
+<p class="muted">Wochenstunden werden exakt gespeichert. Das Monatssoll wird mit Wochenstunden × 52 ÷ 12 berechnet; erst die Anzeige rundet auf zwei Nachkommastellen. Bei abweichenden Monatsverträgen kann stattdessen ein festes Monatssoll eingetragen werden. Die Daten gelten teamweit auf allen Geräten.</p>
 <h3>Bisher hinterlegte Änderungen</h3>
 <div class="table-wrap"><table><thead><tr><th>Mitarbeiter</th><th>Gültig ab</th><th>Monatliches Soll</th></tr></thead><tbody id="monthly-hours-history-body"></tbody></table></div>
 <p class="muted">Die Wochenprüfung verwendet aus dem Monatssoll abgeleitete durchschnittliche Wochenstunden.</p>
@@ -223,11 +244,56 @@ function renderPrototypePage(): void
 </form>
 </section>
 
+<section id="night-shift-credit-panel" class="panel team-admin-panel" hidden>
+<div class="panel-heading"><div><h2>Vergütung des Nachtdienstes</h2><p class="muted">Anrechnungsanteil der Bereitschaftsdienstzeit für Monatsstunden und Wochenprüfung. Standardmäßig werden 12,5 % (1/8) angerechnet.</p></div></div>
+<form id="night-shift-credit-form" class="member-form">
+<label for="night-shift-credit-percent">Anzurechnender Anteil in Prozent</label>
+<input id="night-shift-credit-percent" name="night_shift_credit_percent" type="number" min="0" max="100" step="0.1" value="12.5" required>
+<p class="muted">Beispiel: 12,5 % bedeutet, dass acht Stunden Nachtdienst mit einer Stunde angerechnet werden. Die gesamte Dienstzeit bleibt für die Besetzungsprüfung erhalten.</p>
+<button class="button primary" type="submit">Vergütungsregel speichern</button>
+<p id="night-shift-credit-message" class="form-message" role="status" aria-live="polite"></p>
+</form>
+</section>
+
+<section id="schedule-model-panel" class="panel team-admin-panel" hidden>
+<div class="panel-heading"><div><h2>Dienstplanmodell festlegen</h2><p class="muted">Die Teamleitung entscheidet, ob dieses Team nach einem festen Rotationsplan oder im Poolmodell arbeitet. Solange noch keine Dienste angelegt wurden, kann die Auswahl geändert werden.</p></div></div>
+<form id="schedule-model-form" class="member-form">
+<label for="schedule-model-select">Dienstplanmodell</label>
+<select id="schedule-model-select" name="schedule_model" required>
+<option value="">Bitte auswählen</option>
+<option value="rotation">Rotationsmodell – feste Sechs-Wochen-Rotation</option>
+<option value="pool">Poolmodell – Mitarbeiter übernehmen offene Dienste selbst</option>
+</select>
+<button class="button primary" type="submit">Dienstplanmodell speichern</button>
+<p id="schedule-model-message" class="form-message" role="status" aria-live="polite"></p>
+</form>
+<p id="schedule-model-locked-note" class="muted" hidden></p>
+</section>
+
 <section id="rotation-admin-panel" class="panel team-admin-panel" hidden>
-<div class="panel-heading"><div><h2>Rotationsplan 2027</h2><p class="muted">Sechs-Wochen-Rotation nach deiner Blockmatrix und ISO-Kalenderwochen (Montag bis Sonntag). Rotationswoche 1 beginnt am Montag, 28.12.2026; im Kalenderjahr werden davon nur der 01.–03.01.2027 erzeugt. Ab Montag, 04.01.2027, läuft der vollständige Wochenrhythmus. TeamA, TeamB, TeamC, TeamD, TeamF und teamG werden automatisch den Plätzen A–F zugeordnet; die Teamleitung bleibt außerhalb der festen Rotation.</p></div></div>
-<p class="muted">ND und ND-WE werden als Bereitschaft mit 22:00–06:00 angezeigt, zählen aber mit 0 regulären Sollstunden. Tatsächliche Einsätze sind separat als Überstunden zu erfassen.</p>
+<div class="panel-heading"><div><h2>Dienstplan – Vorlagen</h2><p class="muted">Jahresvorlage für das feste Rotationsmodell. Die sechs Mitarbeiterplätze werden nach der hinterlegten Sechs-Wochen-Matrix zugeordnet; die Teamleitung bleibt außerhalb der festen Rotation.</p></div></div>
+<p class="muted">Die erste Rotationswoche beginnt am Montag, 28.12.2026. Für 2027 werden daraus nur der 01.–03.01. erzeugt; ab 04.01. läuft der vollständige Wochenrhythmus.</p>
 <button id="generate-rotation-2027" class="button primary" type="button">Rotationsplan 2027 erzeugen</button>
 <p id="rotation-message" class="form-message" role="status" aria-live="polite"></p>
+</section>
+
+<section id="pool-plan-admin-panel" class="panel team-admin-panel" hidden>
+<div class="panel-heading"><div><h2>Dienstplan – Vorlagen</h2><p class="muted">Jahresvorlage für das Poolmodell. Für jeden Kalendertag werden Früh-, Spät- und Nachtdienst als offene Dienste angelegt. Mitarbeiter können diese anschließend selbst übernehmen.</p></div></div>
+<label for="pool-plan-year">Kalenderjahr</label>
+<select id="pool-plan-year">
+<option value="2027" selected>2027</option>
+<option value="2028">2028</option>
+<option value="2029">2029</option>
+<option value="2030">2030</option>
+<option value="2031">2031</option>
+<option value="2032">2032</option>
+<option value="2033">2033</option>
+<option value="2034">2034</option>
+<option value="2035">2035</option>
+</select>
+<p class="muted">Montag bis Freitag: FD 06:00–14:00, SD 14:00–22:00, ND 22:00–06:00. Samstag und Sonntag werden die entsprechenden Wochenenddienste verwendet. Ein Nachtdienst am Freitag zählt zum Freitag und erhält deshalb das Kürzel ND ohne Wochenendzusatz.</p>
+<button id="generate-pool-year" class="button primary" type="button">Poolplan für das Jahr erzeugen</button>
+<p id="pool-plan-message" class="form-message" role="status" aria-live="polite"></p>
 </section>
 
 <section id="team-admin-panel" class="panel team-admin-panel" hidden>

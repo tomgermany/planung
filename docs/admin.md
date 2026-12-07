@@ -1,6 +1,6 @@
 # Administrationshandbuch – Betrieb und technische Administration
 
-**Geltungsbereich:** Branch `working-model-manitu`, PHP/MySQL-Variante für Manitu Shared Hosting  
+**Geltungsbereich:** Branch `finetuning`, PHP/MySQL-Variante für Manitu Shared Hosting  
 **Zielgruppe:** Personen, die Installation, Datenbank, Webspace und technische Wartung verantworten
 
 Dieses Handbuch beschreibt die technische Administration der Anwendung. Die fachliche Bedienung durch Teamleitungen ist in [teamleitung.md](teamleitung.md) beschrieben.
@@ -46,7 +46,7 @@ Die Datei `config.local.php` darf weder in `public/` liegen noch in Git eingeche
 
 Die vollständige Upload-Anleitung mit Bildschirmablauf befindet sich in [manitu-installation.md](manitu-installation.md). Kurzfassung:
 
-1. Branch `working-model-manitu` als ZIP beziehen und Verzeichnisstruktur erhalten.
+1. Branch `finetuning` als ZIP beziehen und Verzeichnisstruktur erhalten.
 2. Dateien per SFTP/FTP hochladen.
 3. DocumentRoot auf `public/` setzen.
 4. Eigene MySQL-Datenbank und Datenbankbenutzer anlegen.
@@ -72,19 +72,23 @@ Vor jedem Update:
 
 Migrationen sind nicht beliebig wiederholbar. Nicht nochmals `database/schema.sql` über eine bestehende Datenbank importieren.
 
-### Aktuelle Migrationen
+### Datenbankupdates im aktuellen Arbeitsmodell
+
+Für eine neue, leere Datenbank wird ausschließlich das vollständige `database/schema.sql` importiert.
+
+Für die bestehende Testdatenbank im Mehrteam-/Poolmodell werden – jeweils nach einer Sicherung und nur einmal – diese Dateien in der Reihenfolge ausgeführt:
 
 | Datei | Zweck |
 |---|---|
-| `001_create_shifts.sql` | Zentrale Diensttabelle |
-| `002_link_shifts_to_users.sql` | Zuordnung von Diensten zu echten Benutzerkonten |
-| `003_team_member_management.sql` | Passwortwechselpflicht, Aktivierungsstatus, Kalenderfarben und Audit-Identitätsschnappschüsse |
-| `004_create_free_requests.sql` | Frei-Anträge und deren Status/Historie |
-| `005_create_monthly_plan_statuses.sql` | Monatsstatus je Team |
-| `006_create_shift_swap_offers.sql` | Tauschangebote, Zustimmung und Umsetzung |
+| `database/update-pool-model.sql` | Ergänzt Team-Dienstplanmodell und offene Pooldienste |
+| `database/update-contract-hours.sql` | Legt die zentrale Historie der Vertragssollstunden an |
+| `database/update-team-model-selection.sql` | Ermöglicht den zunächst offenen Modellstatus; die Teamleitung wählt Rotation oder Pool |
 
-Für eine frisch angelegte Datenbank enthält `database/schema.sql` diese Tabellen bereits. Dann werden die Einzelmigrationen nicht zusätzlich ausgeführt.
+Die Dateien werden bei einer bestehenden Datenbank in dieser Reihenfolge jeweils einmal ausgeführt. Die letzte Migration lässt vorhandene Teams unverändert und setzt nur den Standard für künftig neu angelegte Teams auf `pending`. Neue Teams werden erst nach der Modellwahl durch ihre Teamleitung für die Dienstplanung freigeschaltet. Ein Wechsel ist serverseitig gesperrt, sobald mindestens ein Dienst im Team gespeichert wurde.
 
+Für eine neue, leere Datenbank ist keine zusätzliche Migration erforderlich; alle Änderungen sind bereits in `schema.sql` enthalten.
+
+Die früheren Einzelmigrationen 001 bis 006 sind im aktuellen Arbeitsmodell nicht mehr enthalten. `schema.sql` darf nicht über eine bestehende Datenbank importiert werden.
 ## 6. Konfiguration und Geheimnisse
 
 Die lokale Konfiguration wird außerhalb des Webroots gespeichert. Sie darf nicht in GitHub, Tickets, Screenshots oder Chatnachrichten veröffentlicht werden.
@@ -119,11 +123,11 @@ Mögliche Teamleitungsaktionen:
 - Konto aktivieren/deaktivieren;
 - temporäres Passwort setzen;
 - Kalenderfarbe festlegen;
-- Konto endgültig löschen.
+- Mitglied aus dem aktuell verwalteten Team entfernen. Das globale Benutzerkonto bleibt bestehen, solange es noch Mitgliedschaften in anderen Teams besitzt; erst ohne weitere Teammitgliedschaften wird das Konto vollständig entfernt.
 
 Ein Initial- oder temporäres Passwort muss mindestens 14 Zeichen lang sein. Es ist über einen getrennten sicheren Kanal zu übermitteln. Beim ersten Login wird eine Änderung erzwungen.
 
-Die letzte aktive Teamleitung kann nicht deaktiviert oder gelöscht werden. Das eigene Teamleiterkonto kann sich nicht selbst deaktivieren oder löschen.
+Die letzte aktive Teamleitung kann innerhalb des betroffenen Teams nicht entfernt oder deaktiviert werden. Beim Entfernen eines Mitglieds wird nur die Mitgliedschaft im ausgewählten Team beendet; andere Teammitgliedschaften bleiben bestehen. Das eigene Teamleiterkonto kann sich nicht selbst aus dem Team entfernen.
 
 ## 8. Datenbank und Wartung
 
@@ -169,7 +173,7 @@ Der aktuelle Stand ist ein Entwicklungsprototyp. Insbesondere gilt:
 - Rate-Limiting und Schutz gegen automatisierte Anmeldeversuche fehlen.
 - Ein automatisierter sicherer Passwort-Reset-Versand fehlt.
 - Audit-Protokolle sind nicht manipulationsgeschützt und nicht unabhängig gesichert.
-- Dienstart-Vorlagen und monatliche Sollstunden sind browserlokal gespeichert und nicht zentral synchronisiert.
+- Dienstart-Vorlagen bleiben browserlokal und werden nicht zentral synchronisiert. Vertragliche Sollstunden werden dagegen zentral in MySQL gespeichert und teambezogen historisiert.
 - Es gibt keine automatische E-Mail- oder Push-Benachrichtigung.
 - Es gibt keine vollständige arbeitszeitrechtliche Prüfung.
 - Es gibt noch keine native Android-/iOS-App.
