@@ -542,6 +542,31 @@ export async function updateMonthPlanStatus(teamId, month, status) {
 }
 
 
+/**
+ * Lädt die zentrale Historie der Vertragssollstunden eines Teams.
+ * @param {number} teamId Team-ID.
+ * @returns {Promise<Array<object>>} Zeitlich gestaffelte Sollstundenwerte.
+ */
+export async function fetchTeamContractHours(teamId) {
+    const payload = await apiRequest(`team/contract-hours?team_id=${encodeURIComponent(teamId)}`);
+    return payload.entries;
+}
+
+/**
+ * Speichert eine zentrale Sollstundenänderung ab dem gewählten Monat.
+ * Die Werte werden als ganzzahlige Hundertstelstunden übertragen, nicht als Fließkommazahlen.
+ * @param {number} teamId Team-ID.
+ * @param {object} entry Mitarbeiter, Gültigkeitsmonat und genau eine Stundenbasis.
+ * @returns {Promise<object>} Gespeicherter Historieneintrag.
+ */
+export async function saveTeamContractHours(teamId, entry) {
+    const payload = await apiRequest('team/contract-hours', {
+        method: 'POST',
+        body: { team_id: teamId, ...entry }
+    });
+    return payload.entry;
+}
+
 /** Lädt die teamweit gespeicherten Vergütungseinstellungen. */
 export async function fetchTeamSettings(teamId) {
     const payload = await apiRequest(`team/settings?team_id=${encodeURIComponent(teamId)}`);
