@@ -82,7 +82,7 @@ final class ShiftService
         $until = $firstDay->modify('last day of this month')->format('Y-m-d');
 
         $statement = $this->database->prepare(
-            "SELECT s.id, s.date_value, s.employee_id, s.employee_user_id,
+            "SELECT s.id, s.date_value, s.employee_id, s.employee_user_id, s.is_pool_open,
                     u.display_name AS employee_name,
                     CASE WHEN tm.calendar_color IS NULL OR UPPER(tm.calendar_color) = '#3971B9'
                          THEN CASE MOD(u.id, 8)
@@ -116,6 +116,7 @@ final class ShiftService
             'employeeId' => $row['employee_user_id'] !== null
                 ? (string) $row['employee_user_id']
                 : (string) $row['employee_id'],
+            'isPoolOpen' => (bool) $row['is_pool_open'],
             'employeeName' => $row['employee_name'] !== null
                 ? (string) $row['employee_name']
                 : '',
