@@ -213,8 +213,6 @@ function handleApiRequest(): never
         $user = requireAuthenticatedUser();
         $input = readJsonBody();
         $name = isset($input['name']) && is_string($input['name']) ? $input['name'] : '';
-        $scheduleModel = isset($input['schedule_model']) && is_string($input['schedule_model'])
-            ? $input['schedule_model'] : '';
         $database = Database::connect();
         $teamService = new TeamService($database);
         $leadCheck = $database->prepare(
@@ -228,11 +226,51 @@ function handleApiRequest(): never
             JsonResponse::error('FORBIDDEN', 'Nur eine bestehende Teamleitung darf ein weiteres Team anlegen.', 403);
         }
         try {
-            $newTeamId = $teamService->createTeam((int) $user['id'], $name, $scheduleModel);
+            $newTeamId = $teamService->createTeam((int) $user['id'], $name);
         } catch (RuntimeException $exception) {
             JsonResponse::error('TEAM_CREATE_FAILED', $exception->getMessage(), 422);
         }
         JsonResponse::send(['success' => true, 'team_id' => $newTeamId], 201);
+    }
+
+    // Modellstatus und Modellentscheidung sind ausschließlich für Teamleitungen verfügbar.
+    if ($method === 'GET' && $path === '/api/v1/team/schedule-model') {
+        $user = requireAuthenticatedUser();
+        $teamId = filter_input(INPUT_GET, 'team_id', FILTER_VALIDATE_INT);
+        if (!is_int($teamId) || $teamId < 1) {
+            JsonResponse::error('INVALID_TEAM', 'Die Team-ID ist ungültig.', 400);
+        }
+
+        $teamService = new TeamService(Database::connect());
+        if (!$teamService->hasRole((int) $user['id'], $teamId, 'team_lead')) {
+            JsonResponse::error('FORBIDDEN', 'Für diese Aktion ist eine Teamleiterrolle erforderlich.', 403);
+        }
+
+        JsonResponse::send(['success' => true] + $teamService->getScheduleModelStatus($teamId));
+    }
+
+    if ($method === 'POST' && $path === '/api/v1/team/schedule-model') {
+        $user = requireAuthenticatedUser();
+        $input = readJsonBody();
+        $teamId = isset($input['team_id']) && is_numeric($input['team_id']) ? (int) $input['team_id'] : 0;
+        $scheduleModel = isset($input['schedule_model']) && is_string($input['schedule_model'])
+            ? $input['schedule_model'] : '';
+        if ($teamId < 1) {
+            JsonResponse::error('INVALID_TEAM', 'Die Team-ID ist ungültig.', 400);
+        }
+
+        $teamService = new TeamService(Database::connect());
+        if (!$teamService->hasRole((int) $user['id'], $teamId, 'team_lead')) {
+            JsonResponse::error('FORBIDDEN', 'Für diese Aktion ist eine Teamleiterrolle erforderlich.', 403);
+        }
+
+        try {
+            $teamService->setScheduleModel($teamId, (int) $user['id'], $scheduleModel);
+        } catch (RuntimeException $exception) {
+            JsonResponse::error('SCHEDULE_MODEL_FAILED', $exception->getMessage(), 422);
+        }
+
+        JsonResponse::send(['success' => true] + $teamService->getScheduleModelStatus($teamId));
     }
 
     if ($method === 'GET' && $path === '/api/v1/team/members') {
