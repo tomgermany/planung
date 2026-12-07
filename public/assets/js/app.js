@@ -2159,7 +2159,7 @@ function renderAbsenceManagement() {
     const body = document.querySelector('#team-absences-body');
     const section = document.querySelector('#absence-admin-panel');
     if (!body || !section) return;
-    section.hidden = !canManageShifts || isOwnScheduleView;
+    section.hidden = !canManageShifts || isOwnScheduleView || document.body.classList.contains('monitoring-page');
     if (section.hidden) return;
     body.innerHTML = managedTeamAbsences.length ? managedTeamAbsences.map((absence) => `
         <tr>
@@ -2702,7 +2702,7 @@ async function initializeApplication(user) {
         document.querySelector('#plan-status-admin').hidden = isOwnScheduleView || modelPending;
         document.querySelector('#team-admin-panel').hidden = isOwnScheduleView;
         const absencePanel = document.querySelector('#absence-admin-panel');
-        if (absencePanel) absencePanel.hidden = isOwnScheduleView;
+        if (absencePanel) absencePanel.hidden = isOwnScheduleView || document.body.classList.contains('monitoring-page');
         document.querySelector('#shift-type-admin-panel').hidden = isOwnScheduleView || modelPending;
         document.querySelector('#employee-hours-admin-panel').hidden = isOwnScheduleView || modelPending;
         const rotationAdminPanel = document.querySelector('#rotation-admin-panel');
