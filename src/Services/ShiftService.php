@@ -394,7 +394,6 @@ final class ShiftService
                     if (!$isScheduledDay) continue;
 
                     [$startTime, $endTime] = $times[$code];
-                    $isStandby = str_starts_with($code, 'ND');
                     $insert->execute([
                         'team_id' => $teamId,
                         'employee_id' => 'user-' . $members[$slot],
@@ -404,7 +403,7 @@ final class ShiftService
                         'end_time' => $endTime,
                         'type_code' => $code,
                         'type_name' => $typeNames[$code],
-                        'note' => $isStandby ? 'Bereitschaft; tatsächliche Einsätze als Überstunden' : null,
+                        'note' => null,
                         'created_by' => $actorUserId,
                     ]);
                     $created++;
