@@ -583,7 +583,8 @@ function renderCalendarShift(shift, date) {
     const timeLabel = (value) => `${String(value.getHours()).padStart(2, '0')}:${String(value.getMinutes()).padStart(2, '0')}`;
     const duration = Math.round((visibleEnd - visibleStart) / 60000);
     const continues = interval.start < dayStart;
-    const note = shift.note && !continues ? `<span class="calendar-shift-note">${escapeHtml(shift.note)}</span>` : '';
+    const note = shift.note && !continues && !['ND', 'ND-WE'].includes(shift.typeCode)
+        ? `<span class="calendar-shift-note">${escapeHtml(shift.note)}</span>` : '';
     const isOwnShift = currentUserId !== null && String(shift.employeeId) === String(currentUserId);
     const employeeName = getEmployeeName(shift.employeeId, shift);
     // Teamleitungen sehen die Mitarbeiterfarben; Beschäftigte sehen fremde Dienste neutral grau.
