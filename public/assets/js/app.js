@@ -36,13 +36,18 @@ const EMPLOYEES = [
 const WEEKDAY_LABELS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
 // Der ausgewählte Monat wird auch über Seitenwechsel hinweg in der URL geführt.
 // So öffnet die Verwaltung exakt denselben Monat wie die Dienstplanübersicht.
-const requestedMonth = new URLSearchParams(window.location.search).get('month');
+const requestedParameters = new URLSearchParams(window.location.search);
+const requestedMonth = requestedParameters.get('month');
+const requestedYear = requestedParameters.get('year');
 const requestedMonthMatch = typeof requestedMonth === 'string'
     ? requestedMonth.match(/^(\d{4})-(0[1-9]|1[0-2])$/)
     : null;
+const requestedYearMatch = typeof requestedYear === 'string' ? requestedYear.match(/^\d{4}$/) : null;
 let currentMonth = requestedMonthMatch
     ? new Date(Number(requestedMonthMatch[1]), Number(requestedMonthMatch[2]) - 1, 1)
-    : new Date();
+    : requestedYearMatch
+        ? new Date(Number(requestedYearMatch[0]), 0, 1)
+        : new Date();
 currentMonth.setDate(1);
 let state = { shifts: [] };
 let activeTeamId = null;
@@ -2071,7 +2076,7 @@ async function initializeApplication(user) {
     const managementLink = document.querySelector('#management-link');
     if (managementLink) managementLink.hidden = !leadTeam || isOwnScheduleView;
     const monitoringLink = document.querySelector('#monitoring-link');
-    if (monitoringLink) monitoringLink.hidden = !leadTeam || isOwnScheduleView;
+    if (monitoringLink) monitoringLink.hidden = !leadTeam || isOwnScheduleView || document.body.classList.contains('monitoring-page');
     const ownScheduleLink = document.querySelector('#own-schedule-link');
     if (ownScheduleLink) ownScheduleLink.hidden = !leadTeam || isOwnScheduleView;
     const teamLeadViewLink = document.querySelector('#team-lead-view-link');
@@ -2129,6 +2134,13 @@ async function initializeApplication(user) {
         await loadMonthPlanStatus();
         await loadFreeRequests(activeTeamId);
         renderApp();
+
+        // Die Monitoringseite lädt unabhängig vom aktuell angezeigten Monat alle
+        // zwölf Monate des ausgewählten Kalenderjahres.
+        const monitoringYear = document.querySelector('#monitoring-year');
+        if (monitoringYear && document.body.classList.contains('monitoring-page')) {
+            await loadMonitoringData(activeTeamId, Number(monitoringYear.value));
+        }
     } catch (error) {
         showFormMessage(error.message, true);
     }
