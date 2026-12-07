@@ -1,4 +1,4 @@
-import { createTeamMember, fetchTeamMembers, fetchTeamShifts, createTeamShift, deleteTeamShift, manageTeamMember, generateTeamRotation2027, fetchMonthPlanStatus, updateMonthPlanStatus, fetchFreeRequests, createFreeRequest, decideFreeRequest, fetchShiftSwaps, createShiftSwap, respondShiftSwap, applyShiftSwap, initializeAuth, fetchTeamSettings, saveTeamSettings, createTeam } from './auth.js?v=20261207-04';
+import { createTeamMember, fetchTeamMembers, fetchTeamShifts, createTeamShift, deleteTeamShift, manageTeamMember, generateTeamRotation2027, fetchMonthPlanStatus, updateMonthPlanStatus, fetchFreeRequests, createFreeRequest, decideFreeRequest, fetchShiftSwaps, createShiftSwap, respondShiftSwap, applyShiftSwap, initializeAuth, fetchTeamSettings, saveTeamSettings, createTeam, createPoolShift, claimPoolShift } from './auth.js?v=20261207-04';
 import { calculateDayCoverage, calculateShiftDuration, compareShifts, isValidDateKey, shiftsOverlap, toDateKey, createShiftInterval } from './domain.js?v=20261205-8';
 
 const STORAGE_KEY = 'dienstplanung-prototyp-v1';
@@ -503,7 +503,7 @@ function exportCurrentMonthIcal() {
         end.setHours(endHour, endMinute, 0, 0);
         if (end <= start) end.setDate(end.getDate() + 1);
 
-        const employeeName = getEmployeeName(shift.employeeId, shift);
+        const employeeName = shift.isPoolOpen ? 'Offener Dienst' : getEmployeeName(shift.employeeId, shift);
         const typeLabel = ['ND', 'ND-WE', 'N1', 'N2'].includes(shift.typeCode)
             ? (['ND', 'N1'].includes(shift.typeCode) ? 'ND – Nachtdienst' : 'ND-WE – Nachtdienst Wochenende')
             : [shift.typeCode, shift.typeName].filter(Boolean).join(' – ');
@@ -610,9 +610,13 @@ function renderCalendarShift(shift, date) {
     const rawEmployeeColor = assignedMember?.calendar_color || shift.employeeColor || '#3971B9';
     const colorIndex = CALENDAR_COLORS.findIndex((color) => color.value === rawEmployeeColor.toUpperCase());
     const colorClass = ` calendar-shift-color-${colorIndex >= 0 ? colorIndex + 1 : 1}`;
-    const shiftClass = isOwnShift
-        ? ' calendar-shift-own'
-        : (canManageShifts && !isOwnScheduleView ? ` calendar-shift-colored${colorClass}` : ' calendar-shift-neutral');
+    const shiftClass = shift.isPoolOpen
+        ? ' calendar-shift-pool-open'
+        : (isOwnShift ? ' calendar-shift-own'
+            : (canManageShifts && !isOwnScheduleView ? ` calendar-shift-colored${colorClass}` : ' calendar-shift-neutral'));
+    const poolClaimAction = shift.isPoolOpen && !canManageShifts
+        ? '<button class="pool-claim-button" type="button" data-claim-pool-id="' + escapeHtml(shift.id) + '">Dienst übernehmen</button>'
+        : '';
     const alreadyRequested = requestedFreeShiftIds.has(String(shift.id));
     const lastRejection = rejectedFreeRequests.find((request) => String(request.shiftId) === String(shift.id));
     const freeAction = isOwnShift && (!canManageShifts || isOwnScheduleView)
@@ -637,6 +641,7 @@ function renderCalendarShift(shift, date) {
         <div class="calendar-shift-time">${timeLabel(visibleStart)}–${timeLabel(visibleEnd)}${continues ? ' <span class="shift-next-day">Fortsetzung</span>' : ''}</div>
         <div class="calendar-shift-name">${shift.typeCode ? `<strong>${escapeHtml(shift.typeCode)}</strong> · ` : ''}${escapeHtml(employeeName)}${isOwnShift ? ' <strong class="own-shift-label">· Dein Dienst</strong>' : ''}</div>
         ${requestMarker}
+        ${poolClaimAction}
         ${note}
         ${freeAction}
         ${swapAction}
@@ -1721,6 +1726,27 @@ async function handleFreeRequestDecision(event) {
 }
 
 /**
+ * Übernimmt einen offenen Pooldienst für den angemeldeten Mitarbeiter.
+ * Die API prüft parallele Vergabe und zeitliche Überschneidungen serverseitig.
+ * @param {MouseEvent} event Klickereignis im Monatskalender.
+ * @returns {Promise<boolean>} True, wenn ein Poolknopf verarbeitet wurde.
+ */
+async function handlePoolClaim(event) {
+    const button = event.target.closest('[data-claim-pool-id]');
+    if (!button || !activeTeamId) return false;
+    button.disabled = true;
+    try {
+        await claimPoolShift(activeTeamId, button.dataset.claimPoolId);
+        state.shifts = await fetchTeamShifts(activeTeamId, getCurrentMonthKey());
+        renderApp();
+    } catch (error) {
+        window.alert(error.message);
+        button.disabled = false;
+    }
+    return true;
+}
+
+/**
  * Löscht einen Dienst nach serverseitiger Berechtigungsprüfung aus der Datenbank.
  * @param {MouseEvent} event Klickereignis aus einem Kalendereintrag.
  * @returns {Promise<void>} Wird nach der Rückmeldung und Aktualisierung abgeschlossen.
@@ -2062,6 +2088,31 @@ async function initializeApplication(user) {
         });
     }
 
+    const poolShiftForm = document.querySelector('#pool-shift-form');
+    if (poolShiftForm) {
+        poolShiftForm.addEventListener('submit', async (event) => {
+            event.preventDefault();
+            if (!activeTeamId) return;
+            const data = new FormData(poolShiftForm);
+            const message = document.querySelector('#pool-shift-message');
+            const button = poolShiftForm.querySelector('button[type="submit"]');
+            button.disabled = true;
+            message.textContent = 'Offener Dienst wird gespeichert …';
+            try {
+                await createPoolShift(activeTeamId, { date: String(data.get('date')), typeCode: String(data.get('typeCode')) });
+                state.shifts = await fetchTeamShifts(activeTeamId, getCurrentMonthKey());
+                renderApp();
+                message.textContent = 'Der Dienst wurde im Pool bereitgestellt.';
+                poolShiftForm.reset();
+                document.querySelector('#pool-shift-date').value = toDateKey(new Date());
+            } catch (error) {
+                message.textContent = error.message;
+                message.classList.add('error');
+            } finally {
+                button.disabled = false;
+            }
+        });
+    }
     document.querySelector('#shift-form').addEventListener('submit', handleShiftSubmit);
     document.querySelector('#shift-type').addEventListener('change', applySelectedShiftType);
     document.querySelector('#shift-type-form').addEventListener('submit', handleShiftTypeSubmit);
@@ -2088,6 +2139,7 @@ async function initializeApplication(user) {
     renderShiftTypeOptions();
     renderShiftTypeAdmin();
     document.querySelector('#shift-calendar').addEventListener('click', (event) => {
+        if (handlePoolClaim(event)) return;
         if (handleFreeRequestOpen(event)) return;
         if (handleShiftSwapOpen(event)) return;
         handleDeleteShift(event);
@@ -2182,6 +2234,8 @@ async function initializeApplication(user) {
     const adminAccessDenied = document.querySelector('#admin-access-denied');
     if (adminAccessDenied && !leadTeam) adminAccessDenied.hidden = false;
     document.querySelector('#shift-entry-panel').hidden = !leadTeam || isOwnScheduleView;
+    const poolPanel = document.querySelector('#pool-shift-entry-panel');
+    if (poolPanel) poolPanel.hidden = !leadTeam || activeTeam?.schedule_model !== 'pool' || isOwnScheduleView;
     document.querySelector('#calendar-description').textContent = isOwnScheduleView
         ? 'Dein persönlicher Dienstplan. Eigene Dienste sind rot hervorgehoben; die übrigen Dienste werden neutral angezeigt.'
         : 'Monatsübersicht des gemeinsamen Team-Dienstplans. Eigene Dienste sind rot hervorgehoben.';
