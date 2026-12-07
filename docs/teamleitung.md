@@ -187,3 +187,8 @@ Es handelt sich um einen einmaligen Export, nicht um ein abonnierbares Live-Kale
 Die Teamleitung ist für die fachliche Prüfung des Plans verantwortlich. Die Anwendung unterstützt die Planung, ersetzt aber keine Prüfung gesetzlicher, tariflicher oder betrieblicher Arbeitszeitvorgaben.
 
 Der aktuelle Stand ist ein Entwicklungsprototyp. Die zentrale Dienstspeicherung und die getesteten Antrags-/Tauschabläufe bedeuten keine Produktivfreigabe. Insbesondere fehlen clientseitige Verschlüsselung, vollständige serverseitige Berechtigungsprüfungen für alle Aktionen, unabhängige Audit-Sicherung, Rate-Limiting und eine vollständige Sicherheitsprüfung. Bis zur Freigabe ausschließlich Testdaten verwenden.
+
+
+## Vertragliche Sollstunden
+
+Unter Verwaltung → Monatsstunden je Mitarbeiter kann die Teamleitung eine Vertragsgrundlage ab einem bestimmten Monat hinterlegen. Bei regulären Verträgen werden die Wochenstunden eingetragen (zum Beispiel 20,00 Stunden pro Woche bei 50 % einer 40-Stunden-Woche). Die Anwendung berechnet daraus das Monatssoll mit Wochenstunden × 52 ÷ 12. Bei abweichenden Monatswerten kann stattdessen ein festes Monatssoll eingetragen werden. Änderungen werden zentral gespeichert und gelten auf allen Geräten ab dem ausgewählten Monat bis zur nächsten Änderung. Intern werden Hundertstelstunden verwendet; gerundet wird nur die Anzeige.
