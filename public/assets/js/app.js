@@ -1978,6 +1978,7 @@ async function changeMonth(offset) {
     try {
         if (activeTeamId) {
             state.shifts = await fetchTeamShifts(activeTeamId, getCurrentMonthKey());
+            teamAbsences = await fetchTeamAbsences(activeTeamId, getCurrentMonthKey());
             await loadMonthPlanStatus();
         }
         renderApp();
@@ -2337,6 +2338,7 @@ async function handleGenerateRotation2027() {
         const result = await generateTeamRotation2027(activeTeamId);
         currentMonth = new Date(2027, 0, 1);
         state.shifts = await fetchTeamShifts(activeTeamId, getCurrentMonthKey());
+        teamAbsences = await fetchTeamAbsences(activeTeamId, getCurrentMonthKey());
         await loadMonthPlanStatus();
         renderApp();
         message.textContent =
@@ -2374,6 +2376,7 @@ async function handleGeneratePoolYear() {
         const result = await generateTeamPoolYear(activeTeamId, year);
         currentMonth = new Date(year, 0, 1);
         state.shifts = await fetchTeamShifts(activeTeamId, getCurrentMonthKey());
+        teamAbsences = await fetchTeamAbsences(activeTeamId, getCurrentMonthKey());
         await loadMonthPlanStatus();
         renderApp();
         message.textContent =
@@ -2738,6 +2741,8 @@ async function initializeApplication(user) {
     try {
         await loadTeamSettings(activeTeamId);
         state.shifts = await fetchTeamShifts(activeTeamId, getCurrentMonthKey());
+        teamAbsences = await fetchTeamAbsences(activeTeamId, getCurrentMonthKey());
+        if (canManageShifts && !isOwnScheduleView) managedTeamAbsences = await fetchManagedTeamAbsences(activeTeamId);
         await loadMonthPlanStatus();
         await loadFreeRequests(activeTeamId);
         renderApp();
