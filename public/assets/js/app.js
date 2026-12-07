@@ -1,4 +1,4 @@
-import { createTeamMember, fetchTeamMembers, fetchTeamShifts, createTeamShift, deleteTeamShift, manageTeamMember, generateTeamRotation2027, fetchMonthPlanStatus, updateMonthPlanStatus, fetchFreeRequests, createFreeRequest, decideFreeRequest, fetchShiftSwaps, createShiftSwap, respondShiftSwap, applyShiftSwap, initializeAuth, fetchTeamSettings, saveTeamSettings } from './auth.js?v=20261207-03';
+import { createTeamMember, fetchTeamMembers, fetchTeamShifts, createTeamShift, deleteTeamShift, manageTeamMember, generateTeamRotation2027, fetchMonthPlanStatus, updateMonthPlanStatus, fetchFreeRequests, createFreeRequest, decideFreeRequest, fetchShiftSwaps, createShiftSwap, respondShiftSwap, applyShiftSwap, initializeAuth, fetchTeamSettings, saveTeamSettings, createTeam } from './auth.js?v=20261207-04';
 import { calculateDayCoverage, calculateShiftDuration, compareShifts, isValidDateKey, shiftsOverlap, toDateKey, createShiftInterval } from './domain.js?v=20261205-8';
 
 const STORAGE_KEY = 'dienstplanung-prototyp-v1';
@@ -2035,6 +2035,33 @@ async function initializeApplication(user) {
     document.querySelectorAll('[data-print-calendar]').forEach((button) => {
         button.addEventListener('click', handleCalendarPrint);
     });
+    const teamCreateForm = document.querySelector('#team-create-form');
+    if (teamCreateForm) {
+        const teamCreatePanel = document.querySelector('#team-create-panel');
+        teamCreatePanel.hidden = !user?.teams?.some((team) => team.roles.includes('team_lead'));
+        teamCreateForm.addEventListener('submit', async (event) => {
+            event.preventDefault();
+            const data = new FormData(teamCreateForm);
+            const message = document.querySelector('#team-create-message');
+            const button = teamCreateForm.querySelector('button[type="submit"]');
+            button.disabled = true;
+            message.textContent = 'Team wird angelegt …';
+            try {
+                const teamId = await createTeam(
+                    String(data.get('name')).trim(),
+                    String(data.get('schedule_model'))
+                );
+                message.textContent = 'Team wurde angelegt. Die neue Teamansicht wird geöffnet …';
+                window.location.href = `/verwaltung.php?team_id=${encodeURIComponent(teamId)}`;
+            } catch (error) {
+                message.textContent = error.message;
+                message.classList.add('error');
+            } finally {
+                button.disabled = false;
+            }
+        });
+    }
+
     document.querySelector('#shift-form').addEventListener('submit', handleShiftSubmit);
     document.querySelector('#shift-type').addEventListener('change', applySelectedShiftType);
     document.querySelector('#shift-type-form').addEventListener('submit', handleShiftTypeSubmit);
@@ -2110,14 +2137,35 @@ async function initializeApplication(user) {
     isOwnScheduleView = new URLSearchParams(window.location.search).get('view') === 'own';
     document.body.classList.toggle('employee-view', isOwnScheduleView);
 
-    // Für die erste Ausbaustufe wird das erste Team des Kontos als aktiver Dienstplan verwendet.
-    // Teamleitungen dürfen Dienste pflegen; alle Teammitglieder können den Plan lesen.
+    // Das aktive Team kann über den Teamwähler oder den URL-Parameter team_id gewählt werden.
+    // Jede Teamrolle wird separat ausgewertet, damit Rechte nicht zwischen Teams übertragen werden.
     currentUserId = user?.id !== undefined && user?.id !== null ? String(user.id) : null;
-    const leadTeam = user?.teams?.find((team) => team.roles.includes('team_lead'));
-    const activeTeam = leadTeam ?? user?.teams?.[0] ?? null;
+    const availableTeams = Array.isArray(user?.teams) ? user.teams : [];
+    const requestedTeamId = new URLSearchParams(window.location.search).get('team_id');
+    const activeTeam = availableTeams.find((team) => String(team.id) === String(requestedTeamId))
+        ?? availableTeams.find((team) => team.roles.includes('team_lead'))
+        ?? availableTeams[0]
+        ?? null;
+    const leadTeam = activeTeam?.roles?.includes('team_lead') ? activeTeam : null;
     activeTeamId = activeTeam ? Number(activeTeam.id) : null;
     canManageShifts = Boolean(leadTeam);
     canRequestShiftSwap = Boolean(activeTeam?.roles?.includes('employee'));
+
+    // Bei mehreren Teammitgliedschaften kann ohne erneute Anmeldung umgeschaltet werden.
+    const teamSelector = document.querySelector('#team-selector');
+    if (teamSelector && availableTeams.length > 1) {
+        teamSelector.innerHTML = availableTeams.map((team) =>
+            `<option value="${escapeHtml(team.id)}">${escapeHtml(team.name)} – ${team.schedule_model === 'pool' ? 'Poolmodell' : 'Rotation'}</option>`
+        ).join('');
+        teamSelector.value = String(activeTeamId ?? '');
+        teamSelector.hidden = false;
+        teamSelector.addEventListener('change', () => {
+            const parameters = new URLSearchParams(window.location.search);
+            parameters.set('team_id', teamSelector.value);
+            parameters.delete('view');
+            window.location.href = `${window.location.pathname}?${parameters.toString()}`;
+        });
+    }
     // Der Verwaltungslink ist ausschließlich für Teamleitungen sichtbar.
     const managementLink = document.querySelector('#management-link');
     if (managementLink) managementLink.hidden = !leadTeam || isOwnScheduleView;
