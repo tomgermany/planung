@@ -711,7 +711,7 @@ final class ShiftService
             'unfilled' => count($unfilled),
             'absenceAffected' => $absenceAffectedSlots,
             'absenceReplacements' => $replacementSlots,
-            'conflicts => array_slice($unfilled, 0, 100),
+            'conflicts' => array_slice($unfilled, 0, 100),
             'monthlyDistribution' => $monthlySummary,
             'employees' => array_combine(array_keys($names), array_values($names)),
             'from' => '2027-01-01',
