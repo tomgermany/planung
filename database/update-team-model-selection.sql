@@ -4,7 +4,7 @@
 -- Danach können Teamleitungen das Modell ändern, solange im Team noch keine Dienste existieren.
 
 ALTER TABLE teams
-    DROP CHECK chk_teams_schedule_model;
+    DROP CONSTRAINT chk_teams_schedule_model;
 
 ALTER TABLE teams
     ADD CONSTRAINT chk_teams_schedule_model
