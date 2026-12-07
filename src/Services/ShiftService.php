@@ -534,6 +534,32 @@ final class ShiftService
                     $members,
                     static fn (int $employeeId): bool => !$isAbsent($employeeId, $date)
                 ));
+
+                // Ersatzdienste dürfen nur eine bestehende passende Dienstfolge
+                // fortsetzen oder unmittelbar vor einer solchen Folge beginnen.
+                // Ein beliebiges Verschieben auf einen Mitarbeiter mit anderer
+                // Dienstart würde die Rotationsmatrix unnötig verfälschen.
+                $previousDay = (new DateTimeImmutable($date))->modify('-1 day')->format('Y-m-d');
+                $hasMatchingSequence = static function (int $employeeId) use (
+                    $assignedByEmployee, $nextFamily, $previousDay, $date, $slot
+                ): bool {
+                    foreach ($assignedByEmployee[$employeeId] ?? [] as $previous) {
+                        if ($previous['date'] === $previousDay && $previous['family'] === $slot['family']) {
+                            return true;
+                        }
+                    }
+                    return ($nextFamily[$employeeId][$date] ?? null) === $slot['family'];
+                };
+
+                // Für einen abwesenden Rotationsinhaber gibt es keinen Ersatz
+                // ohne Anschluss an eine gleichartige Dienstfolge.
+                if ($isAbsent($baseEmployeeId, $date)) {
+                    $candidates = array_values(array_filter(
+                        $candidates,
+                        static fn (int $employeeId): bool => $hasMatchingSequence($employeeId)
+                    ));
+                }
+
                 usort($candidates, function (int $left, int $right) use (
                     $slot, $date, $monthKey, $assignedByEmployee, $quotas, $nextFamily
                 ): int {
