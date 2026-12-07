@@ -22,4 +22,4 @@ Die beiden Dateien `reset-testdaten.sql` und `reset-rotation-2027.sql` sind auss
 
 ## Mehrtägige Abwesenheiten
 
-Die Tabelle `team_absences` ist Bestandteil des vollständigen `schema.sql`. Bei einer neu angelegten Testdatenbank genügt der Import des vollständigen Schemas. Für eine bereits bestehende Datenbank muss die neue Tabelle einmalig separat angelegt werden; das vollständige Schema darf nicht über eine bestehende Datenbank importiert werden. Das SQL dafür ist der Abschnitt `CREATE TABLE team_absences` am Ende von `schema.sql`.
+Die Tabelle `team_absences` ist Bestandteil des vollständigen `schema.sql`. Bei einer neu angelegten Testdatenbank genügt der Import des vollständigen Schemas. Für eine bereits bestehende Datenbank muss `update-team-absences.sql` nach einer Sicherung genau einmal importiert werden. Das Skript nicht erneut ausführen, wenn die Tabelle bereits existiert. Das vollständige Schema darf nicht über eine bestehende Datenbank importiert werden.
