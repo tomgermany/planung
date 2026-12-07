@@ -2228,7 +2228,8 @@ async function initializeApplication(user) {
     document.querySelector('#shift-type').addEventListener('change', applySelectedShiftType);
     document.querySelector('#shift-type-form').addEventListener('submit', handleShiftTypeSubmit);
     document.querySelector('#monthly-hours-form').addEventListener('submit', handleMonthlyHoursSubmit);
-    document.querySelector('#hours-unit').addEventListener('change', updateContractHoursInputLabel);
+    const hoursUnitSelect = document.querySelector('#hours-unit');
+    if (hoursUnitSelect) hoursUnitSelect.addEventListener('change', updateContractHoursInputLabel);
     const nightCreditForm = document.querySelector('#night-shift-credit-form');
     if (nightCreditForm) nightCreditForm.addEventListener('submit', handleNightShiftCreditSubmit);
     const monitoringYear = document.querySelector('#monitoring-year');
