@@ -466,6 +466,20 @@ export async function assignPoolShift(teamId, shiftId, memberId) {
 }
 
 /**
+ * Hebt eine bestehende Mitarbeiterzuordnung auf; der Pooldienst wird wieder offen.
+ * @param {number} teamId ID des Teams.
+ * @param {string|number} shiftId ID des Pooldienstes.
+ * @returns {Promise<object>} Ergebnis der Freigabe.
+ */
+export async function releasePoolShift(teamId, shiftId) {
+    const payload = await apiRequest('team/pool-shifts/release', {
+        method: 'POST',
+        body: { team_id: teamId, shift_id: shiftId }
+    });
+    return payload.release;
+}
+
+/**
  * Übernimmt einen offenen Pooldienst für den angemeldeten Mitarbeiter.
  * @param {number} teamId Team-ID.
  * @param {string|number} shiftId ID des offenen Dienstes.
