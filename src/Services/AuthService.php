@@ -70,7 +70,7 @@ final class AuthService
     public function getUserTeams(int $userId): array
     {
         $statement = $this->database->prepare(
-            'SELECT t.id, t.name
+            'SELECT t.id, t.name, t.schedule_model
              FROM teams t
              INNER JOIN team_memberships tm ON tm.team_id = t.id
              WHERE tm.user_id = :user_id AND tm.is_active = 1
@@ -84,6 +84,7 @@ final class AuthService
             $teams[] = [
                 'id' => $teamId,
                 'name' => (string) $team['name'],
+                'schedule_model' => (string) $team['schedule_model'],
                 'roles' => $this->getRolesForTeam($userId, $teamId),
             ];
         }
