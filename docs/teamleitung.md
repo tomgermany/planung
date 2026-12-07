@@ -33,7 +33,7 @@ Unter **Verwaltung → Mehrtägige Abwesenheiten** kannst du für jedes aktive T
 
 Optional kannst du eine interne Notiz hinterlegen. Grund und Notiz sind ausschließlich in der Teamleitungsverwaltung abrufbar. Im gemeinsamen Dienstplan sehen Teamleitung und Beschäftigte auf jedem betroffenen Tag nur die Markierung **Abwesend: Name** in der Mitarbeiterfarbe.
 
-Ein Eintrag kann nachträglich geändert oder gelöscht werden. Für denselben Mitarbeiter sind sich überschneidende Abwesenheitseinträge nicht zulässig. Eine Abwesenheit löscht keine bereits geplanten Dienste. Ein Dienst, der während einer Abwesenheit liegt, bleibt sichtbar, wird aber in der Besetzungsprüfung als Abwesenheitskonflikt markiert und nicht als verfügbare Besetzung gewertet. Betroffene Monate, die bereits auf „Fertig“ standen, wechseln bei einer Änderung automatisch zurück auf „Bearbeitung“.
+Ein Eintrag kann nachträglich geändert oder gelöscht werden. Für denselben Mitarbeiter sind sich überschneidende Abwesenheitseinträge nicht zulässig. Eine Abwesenheit löscht keine bereits geplanten Dienste. Ein Dienst, der während einer Abwesenheit liegt, bleibt sichtbar, wird aber in der Besetzungsprüfung als Abwesenheitskonflikt markiert und nicht als verfügbare Besetzung gewertet. Im Poolmodell können Beschäftigte offene Dienste während einer eingetragenen Abwesenheit nicht selbst übernehmen. Die Teamleitung kann weiterhin bewusst einen Dienst zuweisen; der Konflikt bleibt dann sichtbar. Betroffene Monate, die bereits auf „Fertig“ standen, wechseln bei einer Änderung automatisch zurück auf „Bearbeitung“.
 
 ## 3. Monatskalender und Dienste eintragen
 
