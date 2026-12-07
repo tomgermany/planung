@@ -636,7 +636,7 @@ final class ShiftService
                     $unfilled[] = [
                         'date' => $date,
                         'type' => $slot['code'],
-                        'reason' => 'Kein verfügbarer Mitarbeiter innerhalb der Monats-Toleranz und Ruhezeit gefunden.',
+                        'reason' => 'Kein Mitarbeiter mit passender Dienstfolge innerhalb der Monats-Toleranz und Ruhezeit gefunden.',
                     ];
                     continue;
                 }
