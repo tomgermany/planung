@@ -1,6 +1,6 @@
 # Handbuch für Teamleitungen
 
-**Geltungsbereich:** Webanwendung im Entwicklungsstand auf dem Branch `working-model-manitu`  
+**Geltungsbereich:** Webanwendung im Entwicklungsstand auf dem Branch `finetuning`  
 **Zielgruppe:** Benutzerkonten mit der Teamrolle `team_lead`
 
 Teamleitungen haben zusätzlich zu den Mitarbeiterfunktionen Zugriff auf die Dienstplanung und die Verwaltungsseite. Es können mehrere Teamleitungen für ein Team eingerichtet werden. Jede Person meldet sich mit einem eigenen Konto an; gemeinsame Teamleiterkonten sind nicht vorgesehen.
@@ -177,13 +177,13 @@ Die Teamverwaltung bietet folgende Funktionen:
 - Konten aktivieren oder deaktivieren;
 - temporäres Passwort setzen und beim nächsten Login eine Passwortänderung erzwingen;
 - Kalenderfarbe ändern;
-- Konto endgültig löschen.
+- Mitglied aus dem aktuell verwalteten Team entfernen. Bestehende Mitgliedschaften in anderen Teams bleiben erhalten; ein globales Benutzerkonto wird nur entfernt, wenn keine weiteren Teammitgliedschaften bestehen.
 
 Initial- und temporäre Passwörter müssen mindestens 14 Zeichen lang sein. Übermittle sie dem Mitarbeiter über einen getrennten sicheren Kanal. Das bisherige Passwort kann nicht ausgelesen werden.
 
 Beim Deaktivieren wird das Benutzerkonto gesperrt. Die letzte aktive Teamleitung kann nicht deaktiviert oder gelöscht werden. Das eigene Teamleiterkonto kann sich nicht selbst deaktivieren oder löschen.
 
-Beim endgültigen Löschen werden dem Konto zugeordnete Dienste entfernt. Audit-Einträge bleiben mit den gespeicherten Identitäts-Schnappschüssen erhalten. Die Löschung ist nicht als reversible Archivierung zu verstehen.
+Beim Entfernen aus einem Team werden nur die Mitgliedschaft und die diesem Team zugeordneten Dienste entfernt. Mitgliedschaften in anderen Teams bleiben erhalten. Nur wenn das Konto danach keiner weiteren Teammitgliedschaft angehört, wird auch das globale Benutzerkonto gelöscht. Audit-Einträge bleiben mit den gespeicherten Identitäts-Schnappschüssen erhalten.
 
 ## 12. Drucken und iCal-Export
 
