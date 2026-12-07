@@ -296,6 +296,21 @@ export async function initializeAuth(onAuthenticated) {
 
 
 /**
+ * Erstellt ein weiteres Team und weist die aktuelle Teamleitung diesem als Mitarbeiter
+ * und Teamleitung zu. Die vorhandenen Kontodaten bleiben unverändert.
+ * @param {string} name Name des neuen Teams.
+ * @param {'rotation'|'pool'} scheduleModel Dienstplanmodell.
+ * @returns {Promise<number>} ID des neu angelegten Teams.
+ */
+export async function createTeam(name, scheduleModel) {
+    const payload = await apiRequest('team/create', {
+        method: 'POST',
+        body: { name, schedule_model: scheduleModel }
+    });
+    return Number(payload.team_id);
+}
+
+/**
  * Lädt die Mitgliederliste eines Teams über den geschützten Teamleiter-Endpunkt.
  *
  * @param {number} teamId ID des ausgewählten Teams.
