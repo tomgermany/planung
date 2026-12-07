@@ -567,7 +567,7 @@ final class ShiftService
                     $slot, $date, $monthKey, $assignedByEmployee, $quotas, $nextFamilyByEmployee
                 ): int {
                     $sequenceScore = function (int $employeeId) use (
-                        $slot, $date, $monthKey, $assignedByEmployee, $nextFamily
+                        $slot, $date, $monthKey, $assignedByEmployee, $nextFamilyByEmployee
                     ): int {
                         $previousDay = (new DateTimeImmutable($date))->modify('-1 day')->format('Y-m-d');
                         foreach ($assignedByEmployee[$employeeId] ?? [] as $previous) {
