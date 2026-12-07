@@ -200,7 +200,7 @@ final class PoolService
 
             $this->database->commit();
             return ['created' => $created, 'from' => $from, 'until' => $until, 'year' => $year];
-        } catch (\\Throwable $exception) {
+        } catch (\Throwable $exception) {
             if ($this->database->inTransaction()) $this->database->rollBack();
             throw $exception;
         }
