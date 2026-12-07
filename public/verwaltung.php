@@ -97,8 +97,8 @@ function renderPrototypePage(): void
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="Interaktiver Prototyp einer teamweiten Dienstplanung">
 <title><?= ($_GET['monitoring'] ?? '') === '1' ? 'Monitoring – Dienstplanung' : 'Verwaltung – Dienstplanung' ?></title>
-<link rel="stylesheet" href="/assets/css/app.css?v=20261207-06">
-<script type="module" src="/assets/js/app.js?v=20261207-22"></script>
+<link rel="stylesheet" href="/assets/css/app.css?v=20261207-07">
+<script type="module" src="/assets/js/app.js?v=20261207-23"></script>
 </head>
 <body class="<?= ($_GET['monitoring'] ?? '') === '1' ? 'monitoring-page' : 'admin-page' ?>">
 <header class="topbar"><strong>Dienstplanung</strong><div class="topbar-account"><select id="team-selector" class="team-selector" aria-label="Aktives Team" hidden></select><span id="current-user"></span><button id="password-toggle" class="button secondary" type="button" hidden>Kontoeinstellungen</button><a id="monitoring-link" class="button secondary" href="/monitoring.php" hidden>Monitoring</a><a id="dashboard-link" class="button secondary" href="<?= ($_GET['monitoring'] ?? '') === '1' ? '/verwaltung.php' : '/' ?>" hidden><?= ($_GET['monitoring'] ?? '') === '1' ? 'Zur Verwaltung' : 'Zur Dienstplanübersicht' ?></a><button id="logout-button" class="button secondary" type="button" hidden>Abmelden</button></div></header>
@@ -294,6 +294,31 @@ function renderPrototypePage(): void
 <p class="muted">Montag bis Freitag: FD 06:00–14:00, SD 14:00–22:00, ND 22:00–06:00. Samstag und Sonntag werden die entsprechenden Wochenenddienste verwendet. Ein Nachtdienst am Freitag zählt zum Freitag und erhält deshalb das Kürzel ND ohne Wochenendzusatz.</p>
 <button id="generate-pool-year" class="button primary" type="button">Poolplan für das Jahr erzeugen</button>
 <p id="pool-plan-message" class="form-message" role="status" aria-live="polite"></p>
+</section>
+
+<section id="absence-admin-panel" class="panel team-admin-panel" hidden>
+<div class="panel-heading"><div><h2>Mehr­tägige Abwesenheiten</h2><p class="muted">Urlaub, Krankheit, Fortbildung, Kur/Reha, unbezahlter Urlaub und weitere Gründe. Der Grund und die interne Notiz sind nur in dieser Verwaltung sichtbar; im Dienstplan erscheint ausschließlich „Abwesend: Name“.</p></div></div>
+<form id="team-absence-form" class="member-form">
+<input id="absence-id" type="hidden" value="">
+<label for="absence-employee">Mitarbeiter</label>
+<select id="absence-employee" name="employee_id" required><option value="">Mitarbeiter auswählen</option></select>
+<div class="shift-type-time-fields">
+<div><label for="absence-start">Erster Abwesenheitstag</label><input id="absence-start" name="start_date" type="date" required></div>
+<div><label for="absence-end">Letzter Abwesenheitstag (einschließlich)</label><input id="absence-end" name="end_date" type="date" required></div>
+</div>
+<label for="absence-type">Abwesenheitsgrund</label>
+<input id="absence-type" name="absence_type" maxlength="120" required placeholder="z. B. Urlaub, Krankheit, Kur/Reha, unbezahlter Urlaub">
+<label for="absence-note">Interne Notiz (optional)</label>
+<textarea id="absence-note" name="internal_note" maxlength="500" rows="2" placeholder="Nur für die Teamleitung sichtbar"></textarea>
+<div class="dialog-actions">
+<button id="absence-submit" class="button primary" type="submit">Abwesenheit speichern</button>
+<button id="absence-cancel-edit" class="button secondary" type="button" hidden>Bearbeitung abbrechen</button>
+</div>
+<p id="absence-message" class="form-message" role="status" aria-live="polite"></p>
+</form>
+<h3>Hinterlegte Abwesenheiten</h3>
+<div class="table-wrap"><table><thead><tr><th>Mitarbeiter</th><th>Zeitraum</th><th>Grund</th><th>Interne Notiz</th><th>Aktionen</th></tr></thead><tbody id="team-absences-body"><tr><td colspan="5">Abwesenheiten werden geladen …</td></tr></tbody></table></div>
+<p class="muted">Abwesenheiten werden über mehrere Tage automatisch auf jedem betroffenen Kalendertag angezeigt. Eine Abwesenheit löscht keine bereits eingetragenen Dienste. Solche Dienste werden in der Besetzungsprüfung als Konflikt ausgewiesen und zählen dort nicht als verfügbare Besetzung.</p>
 </section>
 
 <section id="team-admin-panel" class="panel team-admin-panel" hidden>
