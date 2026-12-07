@@ -54,6 +54,10 @@ Die Erzeugung erfolgt serverseitig in einer MySQL-Transaktion. Alle Dienste werd
 
 Die Erzeugung wird abgebrochen, wenn im Team bereits Dienste im Kalenderjahr 2027 vorhanden sind. Vor einer erneuten Erzeugung müssen diese Dienste daher bewusst entfernt werden. Benutzerkonten, Teammitgliedschaften und Kalenderfarben bleiben davon unberührt.
 
+## Abgrenzung zum Poolmodell
+
+Dieser Rotationsplan beschreibt ausschließlich das feste Rotationsmodell für 2027. Teams, die das Poolmodell wählen, verwenden stattdessen den Jahres-Poolplan aus **Verwaltung → Dienstplan – Vorlagen**. Dort werden offene Früh-, Spät- und Nachtdienste für das gewählte Kalenderjahr erzeugt; Mitarbeiter können diese selbst übernehmen. Die Poolplanung verändert die hier dokumentierte Rotationsmatrix nicht.
+
 ## Für eine spätere Ausbaustufe vorgemerkt
 
 Eine zusätzliche Kontrollausgabe soll später vor der Erzeugung bzw. Veröffentlichung die Rotation auswerten. Vorgesehen sind insbesondere Blockvollständigkeit, Wochenendverteilung, Ruhezeiten zwischen den Blöcken und die Zuordnung aller sechs Mitarbeiter. Diese Kontrollen sind in der aktuellen Umsetzung ausdrücklich noch nicht enthalten.
