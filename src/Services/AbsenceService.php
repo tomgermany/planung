@@ -265,11 +265,12 @@ final class AbsenceService
                 'absence_type' => $type, 'internal_note' => $note !== '' ? $note : null,
                 'actor_id' => $actorUserId, 'id' => $absenceId, 'team_id' => $teamId,
             ]);
+            // Nur die tatsächlich alten und neuen Abwesenheitsmonate erneut öffnen.
+            // Eine große Spanne zwischen zwei weit auseinanderliegenden Zeiträumen bleibt unberührt.
             $this->reopenAffectedMonths(
-                $teamId, $actorUserId,
-                min((string) $old['start_date'], $start),
-                max((string) $old['end_date'], $end)
+                $teamId, $actorUserId, (string) $old['start_date'], (string) $old['end_date']
             );
+            $this->reopenAffectedMonths($teamId, $actorUserId, $start, $end);
             $this->audit($teamId, $actorUserId, 'absence.updated', $absenceId, $employeeName, $start, $end);
             $this->database->commit();
         } catch (\Throwable $exception) {
