@@ -1,14 +1,14 @@
 # Sicherheitsarchitektur – Dienstplanung
 
 **Status:** Zielkonzept und Bedrohungsmodell; die beschriebenen Verschlüsselungsmechanismen sind noch nicht implementiert.  
-**Stand:** 06.12.2026  
+**Stand:** 07.12.2026  
 **Geltungsbereich:** Webanwendung mit JavaScript-Frontend, PHP-Backend und MySQL
 
 ## 0. Tatsächlicher Sicherheitsstand
 
 Dieses Dokument beschreibt sowohl Sicherheitsziele als auch offene Architekturarbeiten. Die Zielmaßnahmen dürfen nicht als bereits umgesetzt verstanden werden.
 
-Im aktuellen Branch `working-model-manitu` gilt:
+Im aktuellen Branch `finetuning` gilt:
 
 - Anmeldung mit PHP-Sitzung und Argon2id-Passwort-Hashing;
 - CSRF-Schutz für schreibende API-Aufrufe;
