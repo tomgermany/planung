@@ -19,7 +19,7 @@ Das bevorzugte Webroot ist ausschließlich `public/`. Die Ordner `src/`, `databa
 
 Die Teamleitungs-Verwaltungsseite `public/verwaltung.php` prüft die angemeldete Sitzung, den aktiven Kontostatus, einen erzwungenen Passwortwechsel und die aktive Teamleiterrolle serverseitig. Bei fehlender Berechtigung antwortet sie mit HTTP 403; bei nicht möglicher Prüfung wird der Zugriff geschlossen (HTTP 503).
 
-## 3. Datenbank und Migrationen
+## 3. Datenbank
 
 Das vollständige Schema für eine neue, leere Datenbank liegt in `database/schema.sql`. Für die bestehende Testdatenbank wird das einmalige, datenerhaltende Update `database/update-pool-model.sql` benötigt. Es ergänzt das Dienstplanmodell je Team und die Kennzeichnung offener Pooldienste; vorhandene Dienste bleiben erhalten. Das Update darf nur einmal auf eine Datenbank angewendet werden, die diese Spalten noch nicht enthält.
 
@@ -65,8 +65,6 @@ Alle API-Routen liegen unter `/api/v1/`.
 | POST | `/team/shifts/delete` | Dienst löschen |
 | POST | `/team/rotation/generate-2027` | Rotationsplan 2027 erzeugen |
 | POST | `/team/create` | Zusätzliches Team mit Dienstplanmodell anlegen |
-| POST | `/team/pool-shifts` | Offenen Pooldienst durch Teamleitung bereitstellen |
-| POST | `/team/pool-shifts/claim` | Offenen Pooldienst durch Mitarbeiter übernehmen |
 | POST | `/team/pool-shifts` | Offenen Pooldienst durch Teamleitung bereitstellen |
 | POST | `/team/pool-shifts/claim` | Offenen Pooldienst durch Mitarbeiter übernehmen |
 | GET | `/team/plan-status?team_id=...&month=YYYY-MM` | Monatsstatus abrufen |
