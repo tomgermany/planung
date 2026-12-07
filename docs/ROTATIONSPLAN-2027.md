@@ -34,10 +34,10 @@ Teamleitungen gehören nicht zu den sechs festen Rotationsplätzen. Sie können 
 | SW | Spätdienst Montag–Freitag | täglich 14:00–22:00 |
 | FE | Frühdienst Samstag–Sonntag | täglich 06:00–14:00 |
 | SE | Spätdienst Samstag–Sonntag | täglich 14:00–22:00 |
-| N1 | Nachtbereitschaft Montag–Donnerstag | jeweils 22:00–06:00 am Folgetag |
-| N2 | Nachtbereitschaft Freitag–Sonntag | jeweils 22:00–06:00 am Folgetag |
+| N1 | Nachtdienst Montag–Donnerstag | jeweils 22:00–06:00 am Folgetag |
+| N2 | Nachtdienst Freitag–Sonntag | jeweils 22:00–06:00 am Folgetag |
 
-N1 und N2 sind Bereitschaftsdienste. Sie werden im Kalender angezeigt, zählen aber mit **0 regulären Sollstunden**. Tatsächliche Einsätze während der Bereitschaft sind gesondert als Überstunden zu erfassen; diese Funktion ist nicht Bestandteil der Rotationserzeugung.
+N1 und N2 sind Nachtdienste von 22:00 bis 06:00. Für die Monatsstunden und die Wochenprüfung wird die Dienstzeit mit dem in der Verwaltung festgelegten teamweiten Anrechnungsanteil berücksichtigt. Die Standardeinstellung beträgt **12,5 % (1/8)**. Die volle Zeit bleibt für die Besetzungsprüfung maßgeblich.
 
 ## Kalenderbeginn und Zyklus
 
