@@ -458,6 +458,19 @@ export async function claimPoolShift(teamId, shiftId) {
 }
 
 /**
+ * Erzeugt einen vollständigen Jahres-Poolplan mit zunächst unbesetzten Diensten.
+ * @param {number} teamId ID des Poolteams.
+ * @param {number} year Kalenderjahr.
+ * @returns {Promise<object>} Ergebnis mit Anzahl der erzeugten offenen Dienste.
+ */
+export async function generateTeamPoolYear(teamId, year) {
+    return apiRequest('team/pool/generate-year', {
+        method: 'POST',
+        body: { team_id: teamId, year }
+    });
+}
+
+/**
  * Erzeugt den festen Rotationsplan 2027 serverseitig und speichert ihn in MySQL.
  * @param {number} teamId ID des Teams.
  * @returns {Promise<object>} Ergebnis mit Anzahl der Dienste und Rotationszuordnung.
