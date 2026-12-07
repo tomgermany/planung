@@ -424,7 +424,7 @@ final class PoolService
                 'previous_employee_id' => (int) $shift['employee_user_id'],
                 'is_pool_open' => true,
             ];
-        } catch (\\Throwable $exception) {
+        } catch (\Throwable $exception) {
             if ($this->database->inTransaction()) $this->database->rollBack();
             throw $exception;
         }
