@@ -242,7 +242,7 @@ final class PoolService
             ]);
             $this->database->commit();
             return ['shift_id' => $shiftId, 'employee_id' => $memberUserId, 'is_pool_open' => false];
-        } catch (\\Throwable $exception) {
+        } catch (\Throwable $exception) {
             if ($this->database->inTransaction()) $this->database->rollBack();
             throw $exception;
         }
