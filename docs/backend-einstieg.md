@@ -67,6 +67,7 @@ Alle API-Routen liegen unter `/api/v1/`.
 | POST | `/team/create` | Zusätzliches Team mit Dienstplanmodell anlegen |
 | POST | `/team/pool-shifts` | Offenen Pooldienst durch Teamleitung bereitstellen |
 | POST | `/team/pool-shifts/claim` | Offenen Pooldienst durch Mitarbeiter übernehmen |
+| POST | `/team/pool-shifts/assign` | Offenen Pooldienst durch Teamleitung zuweisen |
 | GET | `/team/plan-status?team_id=...&month=YYYY-MM` | Monatsstatus abrufen |
 | POST | `/team/plan-status` | Monatsstatus ändern |
 | GET | `/team/free-requests?team_id=...` | Offene Anträge für Teamleitung bzw. eigene Antragsstatus |
