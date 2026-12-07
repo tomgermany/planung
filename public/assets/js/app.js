@@ -866,7 +866,14 @@ function renderCoverageCalendar() {
     const results = new Map(calculateMonthCoverage().map((result) => [result.date, result]));
     document.querySelector('#coverage-calendar').innerHTML = renderCalendar((cell) => {
         const result = results.get(cell.date);
-        const conflicts = state.shifts.filter((shift) => !shift.isPoolOpen && isEmployeeAbsentOnDate(shift.employeeId, cell.date));
+        const dayStart = new Date(`${cell.date}T00:00:00`);
+        const dayEnd = new Date(dayStart);
+        dayEnd.setDate(dayEnd.getDate() + 1);
+        const conflicts = state.shifts.filter((shift) => {
+            const interval = createShiftInterval(shift);
+            return !shift.isPoolOpen && interval.start < dayEnd && interval.end > dayStart
+                && isEmployeeAbsentOnDate(shift.employeeId, cell.date);
+        });
         const hasGap = result.uncoveredMinutes > 0;
         const ranges = result.gaps.map((gap) =>
             `${formatMinuteTime(gap.start)}–${formatMinuteTime(gap.end)}`
