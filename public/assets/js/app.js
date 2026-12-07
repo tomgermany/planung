@@ -1993,7 +1993,7 @@ async function initializeApplication(user) {
     const monitoringYear = document.querySelector('#monitoring-year');
     if (monitoringYear) {
         const queryYear = new URLSearchParams(window.location.search).get('year');
-        const selectedYear = /^\\d{4}$/.test(queryYear || '') ? Number(queryYear) : currentMonth.getFullYear();
+        const selectedYear = /^\d{4}$/.test(queryYear || '') ? Number(queryYear) : currentMonth.getFullYear();
         const firstYear = Math.min(new Date().getFullYear() - 3, selectedYear);
         const lastYear = Math.max(new Date().getFullYear() + 5, selectedYear);
         monitoringYear.innerHTML = Array.from({ length: lastYear - firstYear + 1 }, (_, index) => firstYear + index)
