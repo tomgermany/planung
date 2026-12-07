@@ -211,14 +211,21 @@ function renderPrototypePage(): void
 <form id="monthly-hours-form" class="member-form">
 <label for="hours-employee">Mitarbeiter</label>
 <select id="hours-employee" name="employeeId" required>
-<option value="demo-1">Mitarbeiter A</option><option value="demo-2">Mitarbeiter B</option><option value="demo-3">Mitarbeiter C</option>
-<option value="demo-4">Mitarbeiter D</option><option value="demo-5">Mitarbeiter E</option><option value="demo-6">Mitarbeiter F</option>
-<option value="demo-7">Mitarbeiter G</option><option value="demo-8">Mitarbeiter H</option></select>
+<option value="">Mitarbeiter auswählen</option></select>
 <label for="hours-effective-month">Gültig ab Monat</label><input id="hours-effective-month" name="effectiveMonth" type="month" required>
-<label for="hours-monthly-target">Monatliche Sollstunden</label><input id="hours-monthly-target" name="monthlyHours" type="number" min="0.1" max="300" step="0.1" placeholder="z. B. 80 oder 140" required>
+<label for="hours-unit">Vertragsgrundlage</label>
+<select id="hours-unit" name="hoursUnit">
+<option value="weekly">Wochenstunden (vertraglich)</option>
+<option value="monthly">Abweichendes Monatssoll</option>
+</select>
+<label id="hours-value-label" for="hours-value">Vertragliche Wochenstunden</label>
+<input id="hours-value" name="hoursValue" type="number" min="0.01" max="100" step="0.01" placeholder="z. B. 20,00" required>
 <button class="button primary" type="submit">Sollstunden speichern</button>
 <p id="monthly-hours-message" class="form-message" role="status" aria-live="polite"></p>
 </form>
+<h3>Bisher hinterlegte Änderungen</h3>
+<div class="table-wrap"><table><thead><tr><th>Mitarbeiter</th><th>Gültig ab</th><th>Vertragsgrundlage / Monatssoll</th></tr></thead><tbody id="monthly-hours-history-body"></tbody></table></div>
+<p class="muted">Wochenstunden werden exakt gespeichert. Das Monatssoll wird mit Wochenstunden × 52 ÷ 12 berechnet; erst die Anzeige rundet auf zwei Nachkommastellen. Bei abweichenden Monatsverträgen kann stattdessen ein festes Monatssoll eingetragen werden. Die Daten gelten teamweit auf allen Geräten.</p>
 <h3>Bisher hinterlegte Änderungen</h3>
 <div class="table-wrap"><table><thead><tr><th>Mitarbeiter</th><th>Gültig ab</th><th>Monatliches Soll</th></tr></thead><tbody id="monthly-hours-history-body"></tbody></table></div>
 <p class="muted">Die Wochenprüfung verwendet aus dem Monatssoll abgeleitete durchschnittliche Wochenstunden.</p>
