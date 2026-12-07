@@ -98,7 +98,7 @@ function renderPrototypePage(): void
 <meta name="description" content="Interaktiver Prototyp einer teamweiten Dienstplanung">
 <title><?= ($_GET['monitoring'] ?? '') === '1' ? 'Monitoring – Dienstplanung' : 'Verwaltung – Dienstplanung' ?></title>
 <link rel="stylesheet" href="/assets/css/app.css?v=20261207-02">
-<script type="module" src="/assets/js/app.js?v=20261207-09"></script>
+<script type="module" src="/assets/js/app.js?v=20261207-10"></script>
 </head>
 <body class="<?= ($_GET['monitoring'] ?? '') === '1' ? 'monitoring-page' : 'admin-page' ?>">
 <header class="topbar"><strong>Dienstplanung</strong><div class="topbar-account"><span id="current-user"></span><button id="password-toggle" class="button secondary" type="button" hidden>Kontoeinstellungen</button><a id="monitoring-link" class="button secondary" href="/monitoring.php" hidden>Monitoring</a><a id="dashboard-link" class="button secondary" href="<?= ($_GET['monitoring'] ?? '') === '1' ? '/verwaltung.php' : '/' ?>" hidden><?= ($_GET['monitoring'] ?? '') === '1' ? 'Zur Verwaltung' : 'Zur Dienstplanübersicht' ?></a><button id="logout-button" class="button secondary" type="button" hidden>Abmelden</button></div></header>
@@ -131,9 +131,10 @@ function renderPrototypePage(): void
 </section>
 <section id="monitoring-panel" class="panel monitoring-panel" hidden>
  <div class="panel-heading"><div><h2>Dienstverteilung je Mitarbeiter</h2><p class="muted">Gezählt wird nach dem Startdatum des Dienstes. Montag bis Freitag gelten als Tagdienste, Samstag und Sonntag als Wochenenddienste. Ein Nachtdienst von Freitag auf Samstag zählt daher als Tagdienst – Nachtdienst.</p></div><div class="monitoring-year-control"><label for="monitoring-year">Kalenderjahr</label><select id="monitoring-year"></select></div></div>
+ <p class="muted">Sollstunden werden aus den unter Verwaltung hinterlegten Monatswerten addiert. Ist-Stunden berücksichtigen die Anrechnungsregel für Nachtdienste. Die Sollstunden-Historie liegt derzeit noch lokal im Browser; zentrale Speicherung folgt als eigener Entwicklungsschritt.</p>
  <div class="table-wrap"><table class="monitoring-table"><thead><tr>
- <th>Mitarbeiter</th><th>Zeitraum</th><th>Tagdienste gesamt</th><th>Früh</th><th>Spät</th><th>Nacht</th><th>Wochenenddienste gesamt</th><th>Früh</th><th>Spät</th><th>Nacht</th>
- </tr></thead><tbody id="monitoring-body"><tr><td colspan="10">Auswertung wird vorbereitet …</td></tr></tbody></table></div>
+ <th>Mitarbeiter</th><th>Zeitraum</th><th>Sollstunden</th><th>Iststunden</th><th>Differenz</th><th>Tagdienste gesamt</th><th>Früh</th><th>Spät</th><th>Nacht</th><th>Wochenenddienste gesamt</th><th>Früh</th><th>Spät</th><th>Nacht</th>
+ </tr></thead><tbody id="monitoring-body"><tr><td colspan="13">Auswertung wird vorbereitet …</td></tr></tbody></table></div>
  <p id="monitoring-message" class="form-message" role="status" aria-live="polite"></p>
  </section>
  <section id="page-heading" class="page-heading"><div><p class="eyebrow">Dienstplanübersicht</p><h1 id="month-heading">Dienstplan</h1><p id="management-heading-note" class="muted">Mindestbesetzung: mindestens eine Person zu jeder Zeit</p></div><div class="month-controls"><button class="button secondary" id="previous-month" type="button">Zurück</button><button class="button secondary" id="next-month" type="button">Weiter</button></div></section>
