@@ -22,6 +22,7 @@ require_once dirname(__DIR__, 2) . '/src/Services/ShiftService.php';
 require_once dirname(__DIR__, 2) . '/src/Services/MonthPlanService.php';
 require_once dirname(__DIR__, 2) . '/src/Services/FreeRequestService.php';
 require_once dirname(__DIR__, 2) . '/src/Services/ShiftSwapService.php';
+require_once dirname(__DIR__, 2) . '/src/Services/PoolService.php';
 
 SessionManager::start();
 
@@ -585,6 +586,46 @@ function handleApiRequest(): never
         JsonResponse::send(['success' => true, 'shift' => $shift], 201);
     }
 
+
+    // Poolmodell: Die Teamleitung stellt offene Dienste bereit; Beschäftigte übernehmen sie selbst.
+    if ($method === 'POST' && $path === '/api/v1/team/pool-shifts') {
+        $user = requireAuthenticatedUser();
+        $input = readJsonBody();
+        $teamId = isset($input['team_id']) && is_numeric($input['team_id']) ? (int) $input['team_id'] : 0;
+        if ($teamId < 1) JsonResponse::error('INVALID_TEAM', 'Die Team-ID ist ungültig.', 400);
+        $database = Database::connect();
+        if (!(new TeamService($database))->hasRole((int) $user['id'], $teamId, 'team_lead')) {
+            JsonResponse::error('FORBIDDEN', 'Nur die Teamleitung darf offene Pooldienste bereitstellen.', 403);
+        }
+        try {
+            $shift = (new PoolService($database))->createOpenShift($teamId, (int) $user['id'], $input);
+        } catch (RuntimeException $exception) {
+            JsonResponse::error('POOL_SHIFT_INVALID', $exception->getMessage(), 422);
+        }
+        JsonResponse::send(['success' => true, 'shift' => $shift], 201);
+    }
+
+    // Mitarbeiter übernehmen einen offenen Dienst. Die Datenbank sperrt den Eintrag
+    // während der Zuteilung, damit parallele Übernahmen ausgeschlossen sind.
+    if ($method === 'POST' && $path === '/api/v1/team/pool-shifts/claim') {
+        $user = requireAuthenticatedUser();
+        $input = readJsonBody();
+        $teamId = isset($input['team_id']) && is_numeric($input['team_id']) ? (int) $input['team_id'] : 0;
+        $shiftId = isset($input['shift_id']) && is_numeric($input['shift_id']) ? (int) $input['shift_id'] : 0;
+        if ($teamId < 1 || $shiftId < 1) {
+            JsonResponse::error('INVALID_POOL_SHIFT', 'Team- oder Dienst-ID ist ungültig.', 400);
+        }
+        $database = Database::connect();
+        if (!(new TeamService($database))->hasRole((int) $user['id'], $teamId, 'employee')) {
+            JsonResponse::error('FORBIDDEN', 'Nur Mitarbeiter dieses Teams können einen Dienst übernehmen.', 403);
+        }
+        try {
+            $result = (new PoolService($database))->claimShift($teamId, (int) $user['id'], $shiftId);
+        } catch (RuntimeException $exception) {
+            JsonResponse::error('POOL_CLAIM_FAILED', $exception->getMessage(), 422);
+        }
+        JsonResponse::send(['success' => true, 'claim' => $result]);
+    }
 
     // Erzeugt den festen Sechs-Wochen-Rotationsplan für das Kalenderjahr 2027.
     if ($method === 'POST' && $path === '/api/v1/team/rotation/generate-2027') {
