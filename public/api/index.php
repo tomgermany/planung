@@ -24,6 +24,7 @@ require_once dirname(__DIR__, 2) . '/src/Services/MonthPlanService.php';
 require_once dirname(__DIR__, 2) . '/src/Services/FreeRequestService.php';
 require_once dirname(__DIR__, 2) . '/src/Services/ShiftSwapService.php';
 require_once dirname(__DIR__, 2) . '/src/Services/PoolService.php';
+require_once dirname(__DIR__, 2) . '/src/Services/ContractHoursService.php';
 
 SessionManager::start();
 
@@ -476,6 +477,54 @@ function handleApiRequest(): never
     }
 
     // Teamweite Vergütungsregel für Bereitschaftsdienste.
+    // Vertragliche Sollstunden werden zentral pro Team mit zeitlicher Gültigkeit verwaltet.
+    if ($method === 'GET' && $path === '/api/v1/team/contract-hours') {
+        $user = requireAuthenticatedUser();
+        $teamId = filter_input(INPUT_GET, 'team_id', FILTER_VALIDATE_INT);
+        if (!is_int($teamId) || $teamId < 1) {
+            JsonResponse::error('INVALID_TEAM', 'Die Team-ID ist ungültig.', 400);
+        }
+        $database = Database::connect();
+        if (!(new TeamService($database))->hasRole((int) $user['id'], $teamId, 'team_lead')) {
+            JsonResponse::error('FORBIDDEN', 'Nur die Teamleitung darf die Vertragssollstunden verwalten.', 403);
+        }
+        $entries = (new ContractHoursService($database))->listForTeam($teamId);
+        JsonResponse::send(['success' => true, 'entries' => $entries]);
+    }
+
+    if ($method === 'POST' && $path === '/api/v1/team/contract-hours') {
+        $user = requireAuthenticatedUser();
+        $input = readJsonBody();
+        $teamId = isset($input['team_id']) && is_numeric($input['team_id']) ? (int) $input['team_id'] : 0;
+        $employeeId = isset($input['employee_id']) && is_numeric($input['employee_id']) ? (int) $input['employee_id'] : 0;
+        $effectiveMonth = isset($input['effective_month']) && is_string($input['effective_month'])
+            ? $input['effective_month'] : '';
+        $weekly = $input['weekly_hundredths'] ?? null;
+        $monthly = $input['monthly_hundredths'] ?? null;
+        $isValidInteger = static fn ($value): bool => $value === null
+            || (is_int($value) && $value >= 1);
+        if ($teamId < 1 || $employeeId < 1 || !$isValidInteger($weekly) || !$isValidInteger($monthly)) {
+            JsonResponse::error('INVALID_CONTRACT_HOURS', 'Team, Mitarbeiter oder Stundenwert ist ungültig.', 400);
+        }
+        $database = Database::connect();
+        if (!(new TeamService($database))->hasRole((int) $user['id'], $teamId, 'team_lead')) {
+            JsonResponse::error('FORBIDDEN', 'Nur die Teamleitung darf Vertragssollstunden ändern.', 403);
+        }
+        try {
+            $entry = (new ContractHoursService($database))->save(
+                $teamId,
+                (int) $user['id'],
+                $employeeId,
+                $effectiveMonth,
+                $weekly,
+                $monthly
+            );
+        } catch (RuntimeException $exception) {
+            JsonResponse::error('CONTRACT_HOURS_FAILED', $exception->getMessage(), 422);
+        }
+        JsonResponse::send(['success' => true, 'entry' => $entry]);
+    }
+
     if ($method === 'GET' && $path === '/api/v1/team/settings') {
         $user = requireAuthenticatedUser();
         $teamId = filter_input(INPUT_GET, 'team_id', FILTER_VALIDATE_INT);
