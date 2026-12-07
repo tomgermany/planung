@@ -2454,7 +2454,7 @@ async function initializeApplication(user) {
     if (leadTeam) {
         const scheduleModelPanel = document.querySelector('#schedule-model-panel');
         if (scheduleModelPanel && scheduleModelStatus) {
-            scheduleModelPanel.hidden = isOwnScheduleView;
+            scheduleModelPanel.hidden = isOwnScheduleView || document.body.classList.contains('monitoring-page');
             const modelForm = document.querySelector('#schedule-model-form');
             const modelSelect = document.querySelector('#schedule-model-select');
             const lockedNote = document.querySelector('#schedule-model-locked-note');
