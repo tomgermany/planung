@@ -1,7 +1,7 @@
 # Installation bei manitu (Shared Hosting)
 
-**Ziel:** Den Entwicklungsstand im Branch `working-model-manitu` auf einem manitu-Webhosting-Paket betreiben, ohne Node.js auf dem Server.  
-**Stand:** 06.12.2026  
+**Ziel:** Den Entwicklungsstand im Branch `finetuning` auf einem manitu-Webhosting-Paket betreiben, ohne Node.js auf dem Server.  
+**Stand:** 07.12.2026  
 **Wichtig:** Die Anwendung ist weiterhin ein Entwicklungsprototyp und nicht für echte Mitarbeiter- oder Dienstplandaten freigegeben.
 
 ## 1. Voraussetzungen
@@ -16,9 +16,9 @@ SSH ist für die hier beschriebene Ersteinrichtung nicht erforderlich. Der erste
 
 ## 2. Branch herunterladen
 
-Für diese Variante den Branch `working-model-manitu` verwenden:
+Für diese Variante den Branch `finetuning` verwenden:
 
-https://github.com/tomgermany/planung/archive/refs/heads/working-model-manitu.zip
+https://github.com/tomgermany/planung/archive/refs/heads/finetuning.zip
 
 ZIP lokal entpacken und den Inhalt per SFTP/FTP auf den Webspace übertragen. Die Verzeichnisstruktur muss erhalten bleiben.
 
@@ -55,16 +55,13 @@ Falls das Paket keinen frei konfigurierbaren DocumentRoot erlaubt, kann die Repo
 3. Das vollständige Schema aus `database/schema.sql` über phpMyAdmin in diese Datenbank importieren.
 4. Keine Zugangsdaten in die SQL-Datei oder ins Git-Repository eintragen.
 
-**Bei einer bereits eingerichteten Datenbank:** Die Migrationen in dieser Reihenfolge jeweils einmalig ausführen, sofern sie noch nicht angewendet wurden:
+**Bei einer bereits eingerichteten Datenbank im aktuellen Arbeitsmodell:** Nach vollständiger Datenbanksicherung sind – jeweils genau einmal und nur wenn noch nicht angewendet – folgende datenerhaltende Updates in dieser Reihenfolge auszuführen:
 
-1. `database/migrations/001_create_shifts.sql` – Tabelle für zentrale Dienstzeiten.
-2. `database/migrations/002_link_shifts_to_users.sql` – Verknüpfung von Diensten mit echten Benutzerkonten.
-3. `database/migrations/003_team_member_management.sql` – Aktivierungsstatus, Passwortwechselpflicht, Kalenderfarben und Audit-Identitätsschnappschüsse.
-4. `database/migrations/004_create_free_requests.sql` – zentrale Frei-Anträge und Status.
-5. `database/migrations/005_create_monthly_plan_statuses.sql` – Monatsstatus je Team (Entwurf, Bearbeitung, Fertig).
-6. `database/migrations/006_create_shift_swap_offers.sql` – Tauschangebote, Zustimmung und Umsetzung.
+1. `database/update-pool-model.sql` – ergänzt Team-Dienstplanmodell und offene Pooldienste.
+2. `database/update-contract-hours.sql` – legt die zentrale Historie der vertraglichen Sollstunden an.
+3. `database/update-team-model-selection.sql` – ermöglicht neu angelegten Teams, ihr Dienstplanmodell selbst festzulegen.
 
-Bei einer vollständig neuen Datenbank sind diese Strukturen bereits in `database/schema.sql` enthalten. Die Einzelmigrationen dürfen dann nicht zusätzlich ausgeführt werden. Migrationen nicht blind wiederholen und nicht das vollständige Schema über eine bestehende Datenbank importieren.
+Die Updates erhalten bestehende Dienste und bestehende Teammodelle. Bei einer vollständig neuen, leeren Datenbank wird ausschließlich das aktuelle `database/schema.sql` importiert; zusätzliche Update-Skripte sind dann nicht erforderlich. Die früheren Einzelmigrationen 001 bis 006 sind im aktuellen Arbeitsmodell nicht mehr enthalten. Niemals das vollständige Schema über eine bestehende Datenbank importieren und keine Updates blind wiederholen.
 
 Manitu stellt phpMyAdmin unter https://phpmyadmin.manitu.de/ bereit.
 
@@ -125,11 +122,14 @@ Nur synthetische Testdaten verwenden.
 - Monatsstatus wird je Team und Monat in MySQL gespeichert.
 - Frei-Anträge und Tauschangebote werden zentral gespeichert und protokolliert.
 - Teamkonten, Rollen, Aktivierungsstatus und Kalenderfarben liegen in MySQL.
-- Die Teamleitung kann Konten anlegen, deaktivieren, reaktivieren, temporäre Passwörter setzen und löschen.
-- Die Teamleitung kann den Rotationsplan 2027 für die fest hinterlegten sechs Konten erzeugen. Die Funktion bricht ab, wenn für 2027 bereits Dienste vorhanden sind.
+- Teamleitungen können Teams anlegen; die Teamleitung des neuen Teams wählt zwischen Rotations- und Poolmodell. Nach dem ersten gespeicherten Dienst ist der Modellwechsel gesperrt.
+- Im Rotationsmodell kann die festgelegte Sechs-Wochen-Rotation 2027 erzeugt werden.
+- Im Poolmodell kann ein vollständiger Jahresplan mit offenen Früh-, Spät- und Nachtdiensten erzeugt werden. Mitarbeiter können offene Dienste selbst übernehmen; die Teamleitung kann Dienste zuweisen und Zuordnungen wieder aufheben.
+- Teamleitungen können Mitglieder aus dem ausgewählten Team entfernen. Weitere Teammitgliedschaften desselben Benutzerkontos bleiben bestehen.
+- Vertragliche Sollstunden werden zentral in MySQL geführt; Wochenstunden oder feste Monatssollwerte können mit Gültig-ab-Monat gepflegt werden.
 - Kalender können gedruckt und als iCalendar-Datei exportiert werden.
 
-**Noch nicht zentral gespeichert:** Dienstart-Vorlagen und die Historie monatlicher Sollstunden werden derzeit im Browser-Speicher verwaltet. Sie sind nicht automatisch zwischen Geräten synchronisiert.
+**Weiterhin browserlokal:** Dienstart-Vorlagen und individuelle Vorlageneinstellungen werden im Browser gespeichert und nicht automatisch zwischen Geräten synchronisiert.
 
 ## 9. Frei-Anträge
 
