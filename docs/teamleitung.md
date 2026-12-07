@@ -141,7 +141,7 @@ Im Poolteam erscheint im Bereich **Dienstplan – Vorlagen** die Funktion zur Er
 
 Die Erzeugung erfolgt in einer Datenbanktransaktion und wird als zusammenfassendes Audit-Ereignis protokolliert.
 
-## 13. Verwaltungsseite
+## 10. Verwaltungsseite
 
 Die Verwaltungsseite bündelt selten benötigte Teamfunktionen. Sie ist über den Link **Verwaltung** erreichbar.
 
@@ -172,7 +172,7 @@ Beim Deaktivieren wird das Benutzerkonto gesperrt. Die letzte aktive Teamleitung
 
 Beim endgültigen Löschen werden dem Konto zugeordnete Dienste entfernt. Audit-Einträge bleiben mit den gespeicherten Identitäts-Schnappschüssen erhalten. Die Löschung ist nicht als reversible Archivierung zu verstehen.
 
-## 10. Drucken und iCal-Export
+## 11. Drucken und iCal-Export
 
 Am Kalender stehen Druckfunktionen zur Verfügung. Die Druckschaltfläche druckt gezielt den ausgewählten Kalender statt der gesamten Verwaltungsseite. Der Browserdruckdialog ermöglicht auch die Ausgabe als PDF.
 
@@ -182,7 +182,7 @@ Der iCal-Export lädt die Dienste des aktuell ausgewählten Monats als `.ics`-Da
 
 Es handelt sich um einen einmaligen Export, nicht um ein abonnierbares Live-Kalenderfeed. Nach Änderungen muss erneut exportiert werden.
 
-## 11. Empfohlener monatlicher Ablauf
+## 12. Empfohlener monatlicher Ablauf
 
 1. Den gewünschten Monat öffnen.
 2. Bestehende Dienste und Monatsstatus prüfen.
@@ -194,7 +194,7 @@ Es handelt sich um einen einmaligen Export, nicht um ein abonnierbares Live-Kale
 8. Status auf **Fertig** setzen, wenn der Monat organisatorisch abgeschlossen ist.
 9. Bei Bedarf drucken oder iCal exportieren.
 
-## 12. Grenzen und Verantwortlichkeit
+## 13. Grenzen und Verantwortlichkeit
 
 Die Teamleitung ist für die fachliche Prüfung des Plans verantwortlich. Die Anwendung unterstützt die Planung, ersetzt aber keine Prüfung gesetzlicher, tariflicher oder betrieblicher Arbeitszeitvorgaben.
 
