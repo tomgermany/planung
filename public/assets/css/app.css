@@ -488,3 +488,39 @@ body.monitoring-page #monitoring-panel { display:block !important; }
     .monitoring-panel .panel-heading { align-items:flex-start; flex-direction:column; }
     .monitoring-year-control { width:100%; }
 }
+
+
+/* Mehrtägige Abwesenheiten: schmale farbige Markierung oberhalb der Dienste. */
+.calendar-absence {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+    padding: 3px 5px;
+    border-left: 3px solid #3971B9;
+    border-radius: 3px;
+    background: #edf3fb;
+    color: #26384d;
+    font-size: .68rem;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+}
+.calendar-absence-label { font-weight: 700; }
+.calendar-absence-color-1 { border-left-color:#3971B9; background:#edf3fb; }
+.calendar-absence-color-2 { border-left-color:#26856B; background:#eaf5f1; }
+.calendar-absence-color-3 { border-left-color:#9A6B18; background:#f7f0df; }
+.calendar-absence-color-4 { border-left-color:#8055A3; background:#f3edf8; }
+.calendar-absence-color-5 { border-left-color:#B65C32; background:#f9eee8; }
+.calendar-absence-color-6 { border-left-color:#547A34; background:#eff4e9; }
+.calendar-absence-color-7 { border-left-color:#A04468; background:#f8edf1; }
+.calendar-absence-color-8 { border-left-color:#4D697D; background:#edf2f4; }
+.coverage-absence-conflict {
+    display: block;
+    margin-top: 3px;
+    color: #a32626;
+    font-weight: 700;
+    font-size: .68rem;
+}
+#team-absence-form textarea { width:100%; min-height:64px; resize:vertical; }
+#team-absence-form .dialog-actions { justify-content:flex-start; margin-top:12px; }
+#team-absences-body td { vertical-align:middle; }
