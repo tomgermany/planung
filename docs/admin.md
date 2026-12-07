@@ -82,6 +82,11 @@ Für die bestehende Testdatenbank im Mehrteam-/Poolmodell werden – jeweils nac
 |---|---|
 | `database/update-pool-model.sql` | Ergänzt Team-Dienstplanmodell und offene Pooldienste |
 | `database/update-contract-hours.sql` | Legt die zentrale Historie der Vertragssollstunden an |
+| `database/update-team-model-selection.sql` | Ermöglicht den zunächst offenen Modellstatus; die Teamleitung wählt Rotation oder Pool |
+
+Die Dateien werden bei einer bestehenden Datenbank in dieser Reihenfolge jeweils einmal ausgeführt. Die letzte Migration lässt vorhandene Teams unverändert und setzt nur den Standard für künftig neu angelegte Teams auf `pending`. Neue Teams werden erst nach der Modellwahl durch ihre Teamleitung für die Dienstplanung freigeschaltet. Ein Wechsel ist serverseitig gesperrt, sobald mindestens ein Dienst im Team gespeichert wurde.
+
+Für eine neue, leere Datenbank ist keine zusätzliche Migration erforderlich; alle Änderungen sind bereits in `schema.sql` enthalten.
 
 Die früheren Einzelmigrationen 001 bis 006 sind im aktuellen Arbeitsmodell nicht mehr enthalten. `schema.sql` darf nicht über eine bestehende Datenbank importiert werden.
 ## 6. Konfiguration und Geheimnisse
