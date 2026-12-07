@@ -249,12 +249,13 @@ final class AbsenceService
             $insert = $this->database->prepare(
                 'INSERT INTO team_absences
                     (team_id, employee_user_id, start_date, end_date, absence_type, internal_note, created_by, updated_by)
-                 VALUES (:team_id, :employee_id, :start_date, :end_date, :absence_type, :internal_note, :actor_id, :actor_id)'
+                 VALUES (:team_id, :employee_id, :start_date, :end_date, :absence_type, :internal_note, :created_by, :updated_by)'
             );
             $insert->execute([
                 'team_id' => $teamId, 'employee_id' => $employeeId,
                 'start_date' => $start, 'end_date' => $end, 'absence_type' => $type,
-                'internal_note' => $note !== '' ? $note : null, 'actor_id' => $actorUserId,
+                'internal_note' => $note !== '' ? $note : null,
+                'created_by' => $actorUserId, 'updated_by' => $actorUserId,
             ]);
             $id = (int) $this->database->lastInsertId();
             $this->reopenAffectedMonths($teamId, $actorUserId, $start, $end);
