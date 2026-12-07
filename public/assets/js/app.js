@@ -976,16 +976,14 @@ async function loadMonitoringData(teamId, year) {
     const message = document.querySelector('#monitoring-message');
     if (!body || !message) return;
 
-    body.innerHTML = '<tr><td colspan="10">Auswertung wird geladen …</td></tr>';
+    body.innerHTML = '<tr><td colspan="13">Auswertung wird geladen …</td></tr>';
     message.textContent = 'Die zwölf Monatspläne werden geladen …';
     message.classList.remove('error');
 
     try {
         const yearShifts = [];
-        // Die API liefert jeweils die Dienste eines Monats. Zwölf Monatsabfragen
-        // stellen sicher, dass auch Dienste aus allen vier Quartalen einfließen.
         for (let month = 1; month <= 12; month += 1) {
-            const monthKey = `${year}-${String(month).padStart(2, '0')}`;
+            const monthKey = year + '-' + String(month).padStart(2, '0');
             const monthlyShifts = await fetchTeamShifts(teamId, monthKey);
             yearShifts.push(...monthlyShifts);
         }
@@ -997,31 +995,32 @@ async function loadMonitoringData(teamId, year) {
                     id: String(member.id),
                     name: member.display_name,
                     quarters: Array.from({ length: 4 }, () => createMonitoringCounter()),
-                    total: createMonitoringCounter()
+                    total: createMonitoringCounter(),
+                    quarterHours: [0, 0, 0, 0],
+                    totalHours: 0
                 });
             }
         });
 
         yearShifts.forEach((shift) => {
-            if (!shift.date || !shift.date.startsWith(`${year}-`)) return;
-
+            if (!shift.date || !shift.date.startsWith(year + '-')) return;
             const employeeId = String(shift.employeeId ?? shift.employee_id ?? '');
             if (!employeeId) return;
 
-            // Auch Konten, die nicht in der aktiven Mitgliederliste stehen,
-            // bleiben sichtbar, wenn ihnen tatsächlich Dienste zugeordnet sind.
             if (!employees.has(employeeId)) {
                 employees.set(employeeId, {
                     id: employeeId,
                     name: shift.employeeName || 'Unbekannt',
                     quarters: Array.from({ length: 4 }, () => createMonitoringCounter()),
-                    total: createMonitoringCounter()
+                    total: createMonitoringCounter(),
+                    quarterHours: [0, 0, 0, 0],
+                    totalHours: 0
                 });
             }
 
             const month = Number(shift.date.slice(5, 7));
             const quarterIndex = Math.floor((month - 1) / 3);
-            const dayOfWeek = new Date(`${shift.date}T12:00:00`).getDay();
+            const dayOfWeek = new Date(shift.date + 'T12:00:00').getDay();
             const group = dayOfWeek === 0 || dayOfWeek === 6 ? 'weekend' : 'weekday';
             const kind = getMonitoringShiftKind(shift);
             const employee = employees.get(employeeId);
@@ -1030,6 +1029,29 @@ async function loadMonitoringData(teamId, year) {
                 counter[group].total += 1;
                 if (kind) counter[group][kind] += 1;
             });
+
+            // Anrechenbare Stunden werden innerhalb der Quartalsgrenzen ermittelt.
+            // Ein Dienst über Mitternacht oder eine Quartalsgrenze wird zeitlich korrekt aufgeteilt.
+            const quarterStart = new Date(year, quarterIndex * 3, 1);
+            const quarterEnd = new Date(year, (quarterIndex + 1) * 3, 1);
+            const creditedMinutes = getCreditedShiftMinutesInRange(shift, quarterStart, quarterEnd);
+            employee.quarterHours[quarterIndex] += creditedMinutes;
+            employee.totalHours += creditedMinutes;
+        });
+
+        // Das Quartalssoll addiert die bereits in der Verwaltung gepflegten Monatswerte.
+        // Eine Änderung gilt ab ihrem Gültigkeitsmonat bis zur nächsten Änderung.
+        employees.forEach((employee) => {
+            employee.quarterTargets = [0, 0, 0, 0];
+            for (let month = 1; month <= 12; month += 1) {
+                const quarterIndex = Math.floor((month - 1) / 3);
+                const monthKey = year + '-' + String(month).padStart(2, '0');
+                employee.quarterTargets[quarterIndex] += getMonthlyContractHours(
+                    { id: employee.id, weeklyHours: 0 },
+                    monthKey
+                );
+            }
+            employee.totalTarget = employee.quarterTargets.reduce((sum, hours) => sum + hours, 0);
         });
 
         const columns = (counter) => [
@@ -1038,32 +1060,53 @@ async function loadMonitoringData(teamId, year) {
         ];
         const rows = [...employees.values()].sort((a, b) => a.name.localeCompare(b.name, 'de'));
         if (!rows.length) {
-            body.innerHTML = '<tr><td colspan="10">Keine aktiven Teammitglieder gefunden.</td></tr>';
-            message.textContent = `Keine Mitarbeiterkonten für ${year} gefunden.`;
+            body.innerHTML = '<tr><td colspan="13">Keine aktiven Teammitglieder gefunden.</td></tr>';
+            message.textContent = 'Keine Mitarbeiterkonten für ' + year + ' gefunden.';
             return;
         }
 
         body.innerHTML = rows.map((employee) => {
             const quarterRows = employee.quarters.map((counter, index) => {
                 const values = columns(counter);
-                return `<tr>
-                    <td>${escapeHtml(employee.name)}</td>
-                    <td>${index + 1}. Quartal</td>
-                    ${values.map((value) => `<td>${value}</td>`).join('')}
-                </tr>`;
+                const targetMinutes = employee.quarterTargets[index] * 60;
+                const actualMinutes = employee.quarterHours[index];
+                const differenceMinutes = actualMinutes - targetMinutes;
+                const differenceClass = targetMinutes > 0
+                    ? (differenceMinutes > 0 ? 'gap' : 'covered')
+                    : '';
+                return '<tr>' +
+                    '<td>' + escapeHtml(employee.name) + '</td>' +
+                    '<td>' + (index + 1) + '. Quartal</td>' +
+                    '<td>' + (targetMinutes > 0 ? formatHours(targetMinutes) : 'Nicht hinterlegt') + '</td>' +
+                    '<td>' + formatHours(actualMinutes) + '</td>' +
+                    '<td class="' + differenceClass + '">' + (targetMinutes > 0 ? formatSignedHours(differenceMinutes) : '–') + '</td>' +
+                    values.map((value) => '<td>' + value + '</td>').join('') +
+                    '</tr>';
             }).join('');
+
             const totals = columns(employee.total);
-            return quarterRows + `<tr class="monitoring-total-row">
-                <td>${escapeHtml(employee.name)}</td>
-                <td>Jahressumme</td>
-                ${totals.map((value) => `<td>${value}</td>`).join('')}
-            </tr>`;
+            const totalTargetMinutes = employee.totalTarget * 60;
+            const totalDifference = employee.totalHours - totalTargetMinutes;
+            const totalDifferenceClass = totalTargetMinutes > 0
+                ? (totalDifference > 0 ? 'gap' : 'covered')
+                : '';
+            return quarterRows + '<tr class="monitoring-total-row">' +
+                '<td>' + escapeHtml(employee.name) + '</td><td>Jahressumme</td>' +
+                '<td>' + (totalTargetMinutes > 0 ? formatHours(totalTargetMinutes) : 'Nicht hinterlegt') + '</td>' +
+                '<td>' + formatHours(employee.totalHours) + '</td>' +
+                '<td class="' + totalDifferenceClass + '">' + (totalTargetMinutes > 0 ? formatSignedHours(totalDifference) : '–') + '</td>' +
+                totals.map((value) => '<td>' + value + '</td>').join('') +
+                '</tr>';
         }).join('');
 
-        const shiftCount = yearShifts.filter((shift) => shift.date?.startsWith(`${year}-`)).length;
-        message.textContent = `Auswertung ${year}: ${rows.length} Mitarbeiterkonten und ${shiftCount} Dienste berücksichtigt.`;
+        const shiftCount = yearShifts.filter((shift) => shift.date && shift.date.startsWith(year + '-')).length;
+        const hasTargets = rows.some((employee) => employee.totalTarget > 0);
+        message.textContent = 'Auswertung ' + year + ': ' + rows.length + ' Mitarbeiterkonten und ' + shiftCount +
+            ' Dienste berücksichtigt. ' + (hasTargets
+                ? 'Das Vertragssoll stammt aus der vorhandenen Sollstunden-Historie dieses Browsers.'
+                : 'Für dieses Jahr sind in der vorhandenen Sollstunden-Historie keine Vertragssollwerte hinterlegt.');
     } catch (error) {
-        body.innerHTML = '<tr><td colspan="10">Die Monitoringdaten konnten nicht geladen werden.</td></tr>';
+        body.innerHTML = '<tr><td colspan="13">Die Monitoringdaten konnten nicht geladen werden.</td></tr>';
         message.textContent = error.message;
         message.classList.add('error');
     }
