@@ -750,6 +750,28 @@ function handleApiRequest(): never
         JsonResponse::send(['success' => true] + $result, 201);
     }
 
+    // Erzeugt für ein Poolteam alle offenen Dienste eines Kalenderjahres.
+    if ($method === 'POST' && $path === '/api/v1/team/pool/generate-year') {
+        $user = requireAuthenticatedUser();
+        $input = readJsonBody();
+        $teamId = isset($input['team_id']) && is_numeric($input['team_id']) ? (int) $input['team_id'] : 0;
+        $year = isset($input['year']) && is_numeric($input['year']) ? (int) $input['year'] : 0;
+        if ($teamId < 1) JsonResponse::error('INVALID_TEAM', 'Die Team-ID ist ungültig.', 400);
+        if ($year < 2027 || $year > 2035) JsonResponse::error('INVALID_YEAR', 'Bitte ein Kalenderjahr zwischen 2027 und 2035 auswählen.', 400);
+
+        $database = Database::connect();
+        if (!(new TeamService($database))->hasRole((int) $user['id'], $teamId, 'team_lead')) {
+            JsonResponse::error('FORBIDDEN', 'Nur die Teamleitung darf den Poolplan erzeugen.', 403);
+        }
+
+        try {
+            $result = (new PoolService($database))->generateYear($teamId, (int) $user['id'], $year);
+        } catch (RuntimeException $exception) {
+            JsonResponse::error('POOL_PLAN_GENERATION_FAILED', $exception->getMessage(), 422);
+        }
+        JsonResponse::send(['success' => true] + $result, 201);
+    }
+
     // Übernimmt einmalig bisherige lokale Dienste aus dem Browser in die Teamdatenbank.
     if ($method === 'POST' && $path === '/api/v1/team/shifts/import') {
         $user = requireAuthenticatedUser();
