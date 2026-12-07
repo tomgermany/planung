@@ -1,6 +1,6 @@
 # Administrationshandbuch – Betrieb und technische Administration
 
-**Geltungsbereich:** Branch `working-model-manitu`, PHP/MySQL-Variante für Manitu Shared Hosting  
+**Geltungsbereich:** Branch `finetuning`, PHP/MySQL-Variante für Manitu Shared Hosting  
 **Zielgruppe:** Personen, die Installation, Datenbank, Webspace und technische Wartung verantworten
 
 Dieses Handbuch beschreibt die technische Administration der Anwendung. Die fachliche Bedienung durch Teamleitungen ist in [teamleitung.md](teamleitung.md) beschrieben.
@@ -123,11 +123,11 @@ Mögliche Teamleitungsaktionen:
 - Konto aktivieren/deaktivieren;
 - temporäres Passwort setzen;
 - Kalenderfarbe festlegen;
-- Konto endgültig löschen.
+- Mitglied aus dem aktuell verwalteten Team entfernen. Das globale Benutzerkonto bleibt bestehen, solange es noch Mitgliedschaften in anderen Teams besitzt; erst ohne weitere Teammitgliedschaften wird das Konto vollständig entfernt.
 
 Ein Initial- oder temporäres Passwort muss mindestens 14 Zeichen lang sein. Es ist über einen getrennten sicheren Kanal zu übermitteln. Beim ersten Login wird eine Änderung erzwungen.
 
-Die letzte aktive Teamleitung kann nicht deaktiviert oder gelöscht werden. Das eigene Teamleiterkonto kann sich nicht selbst deaktivieren oder löschen.
+Die letzte aktive Teamleitung kann innerhalb des betroffenen Teams nicht entfernt oder deaktiviert werden. Beim Entfernen eines Mitglieds wird nur die Mitgliedschaft im ausgewählten Team beendet; andere Teammitgliedschaften bleiben bestehen. Das eigene Teamleiterkonto kann sich nicht selbst aus dem Team entfernen.
 
 ## 8. Datenbank und Wartung
 
@@ -173,7 +173,7 @@ Der aktuelle Stand ist ein Entwicklungsprototyp. Insbesondere gilt:
 - Rate-Limiting und Schutz gegen automatisierte Anmeldeversuche fehlen.
 - Ein automatisierter sicherer Passwort-Reset-Versand fehlt.
 - Audit-Protokolle sind nicht manipulationsgeschützt und nicht unabhängig gesichert.
-- Dienstart-Vorlagen und monatliche Sollstunden sind browserlokal gespeichert und nicht zentral synchronisiert.
+- Dienstart-Vorlagen bleiben browserlokal und werden nicht zentral synchronisiert. Vertragliche Sollstunden werden dagegen zentral in MySQL gespeichert und teambezogen historisiert.
 - Es gibt keine automatische E-Mail- oder Push-Benachrichtigung.
 - Es gibt keine vollständige arbeitszeitrechtliche Prüfung.
 - Es gibt noch keine native Android-/iOS-App.
