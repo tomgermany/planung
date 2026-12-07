@@ -7,11 +7,11 @@
 CREATE TABLE teams (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
     name VARCHAR(120) NOT NULL,
-    schedule_model VARCHAR(20) NOT NULL DEFAULT 'rotation',
+    schedule_model VARCHAR(20) NOT NULL DEFAULT 'pending',
     is_active TINYINT(1) NOT NULL DEFAULT 1,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (id),
-    CONSTRAINT chk_teams_schedule_model CHECK (schedule_model IN ('rotation', 'pool'))
+    CONSTRAINT chk_teams_schedule_model CHECK (schedule_model IN ('pending', 'rotation', 'pool'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE users (
