@@ -2269,7 +2269,6 @@ async function loadTeamMembers(teamId) {
         const absenceEmployee = document.querySelector('#absence-employee');
         if (absenceEmployee) {
             absenceEmployee.innerHTML = '<option value="">Mitarbeiter auswählen</option>' + teamMembers
-                .filter((member) => member.roles.includes('employee'))
                 .map((member) => `<option value="${escapeHtml(member.id)}">${escapeHtml(member.display_name)}</option>`)
                 .join('');
         }
