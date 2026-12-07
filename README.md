@@ -38,7 +38,7 @@ Der Funktionsumfang ist noch nicht produktionsreif. Insbesondere:
 
 - Dienstzeiten werden derzeit serverseitig verarbeitet und in MySQL im Klartext gespeichert; clientseitige Ende-zu-Ende-Verschlüsselung ist nicht implementiert.
 - Vollständige serverseitige Rollen- und Objektberechtigungen für sämtliche fachlichen API-Aktionen müssen noch geprüft und vervollständigt werden.
-- Dienstart-Vorlagen und monatliche Sollstunden-Historie liegen derzeit im lokalen Browser-Speicher und sind nicht teamweit synchronisiert.
+- Dienstart-Vorlagen liegen weiterhin lokal im Browser. Vertragliche Sollstunden werden zentral in MySQL gespeichert; Wochenstunden werden als Hundertstelstunden geführt und erst bei der Monatsberechnung mit 52/12 umgerechnet.
 - Es gibt kein integriertes Arbeitszeitkonto und keine Erfassung tatsächlicher Einsätze während Nachtbereitschaften.
 - Urlaub, Fortbildung und Blocktage sind noch nicht umgesetzt.
 - Audit-Ereignisse sind nicht manipulationsgeschützt und nicht unabhängig gesichert.
