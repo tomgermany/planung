@@ -60,6 +60,7 @@ Falls das Paket keinen frei konfigurierbaren DocumentRoot erlaubt, kann die Repo
 1. `database/update-pool-model.sql` – ergänzt Team-Dienstplanmodell und offene Pooldienste.
 2. `database/update-contract-hours.sql` – legt die zentrale Historie der vertraglichen Sollstunden an.
 3. `database/update-team-model-selection.sql` – ermöglicht neu angelegten Teams, ihr Dienstplanmodell selbst festzulegen.
+4. `database/update-team-absences.sql` – legt die Tabelle für mehrtägige Abwesenheiten an.
 
 Die Updates erhalten bestehende Dienste und bestehende Teammodelle. Bei einer vollständig neuen, leeren Datenbank wird ausschließlich das aktuelle `database/schema.sql` importiert; zusätzliche Update-Skripte sind dann nicht erforderlich. Die früheren Einzelmigrationen 001 bis 006 sind im aktuellen Arbeitsmodell nicht mehr enthalten. Niemals das vollständige Schema über eine bestehende Datenbank importieren und keine Updates blind wiederholen.
 
