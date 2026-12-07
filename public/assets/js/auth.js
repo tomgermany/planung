@@ -399,6 +399,35 @@ export async function assignLegacyTeamShifts(teamId) {
 
 
 /**
+ * Stellt einen offenen Dienst im Pool des ausgewählten Teams bereit.
+ * Die PHP-API setzt dafür die fest vereinbarten Dienst- und Ablösezeiten.
+ * @param {number} teamId Team-ID.
+ * @param {{date:string,typeCode:string}} shift Datum und Dienstkürzel.
+ * @returns {Promise<object>} Neu angelegter offener Pooldienst.
+ */
+export async function createPoolShift(teamId, shift) {
+    const payload = await apiRequest('team/pool-shifts', {
+        method: 'POST',
+        body: { team_id: teamId, ...shift }
+    });
+    return payload.shift;
+}
+
+/**
+ * Übernimmt einen offenen Pooldienst für den angemeldeten Mitarbeiter.
+ * @param {number} teamId Team-ID.
+ * @param {string|number} shiftId ID des offenen Dienstes.
+ * @returns {Promise<object>} Ergebnis der erfolgreichen Zuteilung.
+ */
+export async function claimPoolShift(teamId, shiftId) {
+    const payload = await apiRequest('team/pool-shifts/claim', {
+        method: 'POST',
+        body: { team_id: teamId, shift_id: shiftId }
+    });
+    return payload.claim;
+}
+
+/**
  * Erzeugt den festen Rotationsplan 2027 serverseitig und speichert ihn in MySQL.
  * @param {number} teamId ID des Teams.
  * @returns {Promise<object>} Ergebnis mit Anzahl der Dienste und Rotationszuordnung.
