@@ -260,10 +260,29 @@ function renderPrototypePage(): void
 </section>
 
 <section id="rotation-admin-panel" class="panel team-admin-panel" hidden>
-<div class="panel-heading"><div><h2>Rotationsplan 2027</h2><p class="muted">Sechs-Wochen-Rotation nach deiner Blockmatrix und ISO-Kalenderwochen (Montag bis Sonntag). Rotationswoche 1 beginnt am Montag, 28.12.2026; im Kalenderjahr werden davon nur der 01.–03.01.2027 erzeugt. Ab Montag, 04.01.2027, läuft der vollständige Wochenrhythmus. TeamA, TeamB, TeamC, TeamD, TeamF und teamG werden automatisch den Plätzen A–F zugeordnet; die Teamleitung bleibt außerhalb der festen Rotation.</p></div></div>
-
+<div class="panel-heading"><div><h2>Dienstplan – Vorlagen</h2><p class="muted">Jahresvorlage für das feste Rotationsmodell. Die sechs Mitarbeiterplätze werden nach der hinterlegten Sechs-Wochen-Matrix zugeordnet; die Teamleitung bleibt außerhalb der festen Rotation.</p></div></div>
+<p class="muted">Die erste Rotationswoche beginnt am Montag, 28.12.2026. Für 2027 werden daraus nur der 01.–03.01. erzeugt; ab 04.01. läuft der vollständige Wochenrhythmus.</p>
 <button id="generate-rotation-2027" class="button primary" type="button">Rotationsplan 2027 erzeugen</button>
 <p id="rotation-message" class="form-message" role="status" aria-live="polite"></p>
+</section>
+
+<section id="pool-plan-admin-panel" class="panel team-admin-panel" hidden>
+<div class="panel-heading"><div><h2>Dienstplan – Vorlagen</h2><p class="muted">Jahresvorlage für das Poolmodell. Für jeden Kalendertag werden Früh-, Spät- und Nachtdienst als offene Dienste angelegt. Mitarbeiter können diese anschließend selbst übernehmen.</p></div></div>
+<label for="pool-plan-year">Kalenderjahr</label>
+<select id="pool-plan-year">
+<option value="2027" selected>2027</option>
+<option value="2028">2028</option>
+<option value="2029">2029</option>
+<option value="2030">2030</option>
+<option value="2031">2031</option>
+<option value="2032">2032</option>
+<option value="2033">2033</option>
+<option value="2034">2034</option>
+<option value="2035">2035</option>
+</select>
+<p class="muted">Montag bis Freitag: FD 06:00–14:00, SD 14:00–22:00, ND 22:00–06:00. Samstag und Sonntag werden die entsprechenden Wochenenddienste verwendet. Ein Nachtdienst am Freitag zählt zum Freitag und erhält deshalb das Kürzel ND ohne Wochenendzusatz.</p>
+<button id="generate-pool-year" class="button primary" type="button">Poolplan für das Jahr erzeugen</button>
+<p id="pool-plan-message" class="form-message" role="status" aria-live="polite"></p>
 </section>
 
 <section id="team-admin-panel" class="panel team-admin-panel" hidden>
