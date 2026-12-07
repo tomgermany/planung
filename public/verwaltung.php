@@ -98,7 +98,7 @@ function renderPrototypePage(): void
 <meta name="description" content="Interaktiver Prototyp einer teamweiten Dienstplanung">
 <title><?= ($_GET['monitoring'] ?? '') === '1' ? 'Monitoring – Dienstplanung' : 'Verwaltung – Dienstplanung' ?></title>
 <link rel="stylesheet" href="/assets/css/app.css?v=20261207-06">
-<script type="module" src="/assets/js/app.js?v=20261207-20"></script>
+<script type="module" src="/assets/js/app.js?v=20261207-21"></script>
 </head>
 <body class="<?= ($_GET['monitoring'] ?? '') === '1' ? 'monitoring-page' : 'admin-page' ?>">
 <header class="topbar"><strong>Dienstplanung</strong><div class="topbar-account"><select id="team-selector" class="team-selector" aria-label="Aktives Team" hidden></select><span id="current-user"></span><button id="password-toggle" class="button secondary" type="button" hidden>Kontoeinstellungen</button><a id="monitoring-link" class="button secondary" href="/monitoring.php" hidden>Monitoring</a><a id="dashboard-link" class="button secondary" href="<?= ($_GET['monitoring'] ?? '') === '1' ? '/verwaltung.php' : '/' ?>" hidden><?= ($_GET['monitoring'] ?? '') === '1' ? 'Zur Verwaltung' : 'Zur Dienstplanübersicht' ?></a><button id="logout-button" class="button secondary" type="button" hidden>Abmelden</button></div></header>
@@ -130,14 +130,10 @@ function renderPrototypePage(): void
 </form>
 </section>
 <section id="team-create-panel" class="panel team-admin-panel" hidden>
- <div class="panel-heading"><div><h2>Weiteres Team einrichten</h2><p class="muted">Ein Benutzerkonto kann mehrere Teams verwalten. Das neue Team erhält ein eigenes Dienstplanmodell und eine getrennte Mitgliedsliste.</p></div></div>
+ <div class="panel-heading"><div><h2>Weiteres Team einrichten</h2><p class="muted">Ein Benutzerkonto kann mehrere Teams verwalten. Jedes Team besitzt eine getrennte Mitgliedsliste und entscheidet selbst über sein Dienstplanmodell.</p></div></div>
  <form id="team-create-form" class="member-form">
   <label for="team-create-name">Teamname</label><input id="team-create-name" name="name" maxlength="120" required>
-  <label for="team-create-model">Dienstplanmodell</label>
-  <select id="team-create-model" name="schedule_model" required>
-   <option value="pool">Poolmodell – Mitarbeiter belegen offene Dienste selbst</option>
-   <option value="rotation">Festes Rotationsmodell</option>
-  </select>
+  <p class="muted">Das neue Team wird zunächst ohne Dienstplanmodell angelegt. Die Teamleitung des neuen Teams entscheidet später selbst über Rotation oder Pool.</p>
   <button class="button primary" type="submit">Team anlegen</button>
   <p id="team-create-message" class="form-message" role="status" aria-live="polite"></p>
  </form>
@@ -257,6 +253,21 @@ function renderPrototypePage(): void
 <button class="button primary" type="submit">Vergütungsregel speichern</button>
 <p id="night-shift-credit-message" class="form-message" role="status" aria-live="polite"></p>
 </form>
+</section>
+
+<section id="schedule-model-panel" class="panel team-admin-panel" hidden>
+<div class="panel-heading"><div><h2>Dienstplanmodell festlegen</h2><p class="muted">Die Teamleitung entscheidet, ob dieses Team nach einem festen Rotationsplan oder im Poolmodell arbeitet. Solange noch keine Dienste angelegt wurden, kann die Auswahl geändert werden.</p></div></div>
+<form id="schedule-model-form" class="member-form">
+<label for="schedule-model-select">Dienstplanmodell</label>
+<select id="schedule-model-select" name="schedule_model" required>
+<option value="">Bitte auswählen</option>
+<option value="rotation">Rotationsmodell – feste Sechs-Wochen-Rotation</option>
+<option value="pool">Poolmodell – Mitarbeiter übernehmen offene Dienste selbst</option>
+</select>
+<button class="button primary" type="submit">Dienstplanmodell speichern</button>
+<p id="schedule-model-message" class="form-message" role="status" aria-live="polite"></p>
+</form>
+<p id="schedule-model-locked-note" class="muted" hidden></p>
 </section>
 
 <section id="rotation-admin-panel" class="panel team-admin-panel" hidden>
