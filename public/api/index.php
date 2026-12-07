@@ -205,6 +205,33 @@ function handleApiRequest(): never
         JsonResponse::send(['success' => true, 'csrf_token' => $csrfToken]);
     }
 
+    // Eine bestehende Teamleitung kann ein weiteres Team mit eigenem Dienstplanmodell anlegen.
+    if ($method === 'POST' && $path === '/api/v1/team/create') {
+        $user = requireAuthenticatedUser();
+        $input = readJsonBody();
+        $name = isset($input['name']) && is_string($input['name']) ? $input['name'] : '';
+        $scheduleModel = isset($input['schedule_model']) && is_string($input['schedule_model'])
+            ? $input['schedule_model'] : '';
+        $database = Database::connect();
+        $teamService = new TeamService($database);
+        $leadCheck = $database->prepare(
+            "SELECT 1 FROM user_roles ur
+             INNER JOIN team_memberships tm ON tm.team_id = ur.team_id AND tm.user_id = ur.user_id
+             WHERE ur.user_id = :user_id AND ur.role_key = 'team_lead'
+               AND tm.is_active = 1 LIMIT 1"
+        );
+        $leadCheck->execute(['user_id' => (int) $user['id']]);
+        if ($leadCheck->fetchColumn() === false) {
+            JsonResponse::error('FORBIDDEN', 'Nur eine bestehende Teamleitung darf ein weiteres Team anlegen.', 403);
+        }
+        try {
+            $newTeamId = $teamService->createTeam((int) $user['id'], $name, $scheduleModel);
+        } catch (RuntimeException $exception) {
+            JsonResponse::error('TEAM_CREATE_FAILED', $exception->getMessage(), 422);
+        }
+        JsonResponse::send(['success' => true, 'team_id' => $newTeamId], 201);
+    }
+
     if ($method === 'GET' && $path === '/api/v1/team/members') {
         $user = requireAuthenticatedUser();
         $teamId = filter_input(INPUT_GET, 'team_id', FILTER_VALIDATE_INT);
