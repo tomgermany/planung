@@ -294,6 +294,7 @@ final class ShiftService
      */
     public function generateRotation2027(int $teamId, int $actorUserId): array
     {
+        // Die sechs Rotationsplätze bleiben die Ausgangsbasis der bisherigen Jahresmatrix.
         $names = ['A' => 'TeamA', 'B' => 'TeamB', 'C' => 'TeamC',
             'D' => 'TeamD', 'E' => 'TeamF', 'F' => 'teamG'];
 
@@ -310,6 +311,7 @@ final class ShiftService
              LIMIT 2"
         );
         $members = [];
+        $displayNames = [];
         foreach ($names as $slot => $displayName) {
             $memberQuery->execute(['team_id' => $teamId, 'display_name' => $displayName]);
             $matches = $memberQuery->fetchAll(PDO::FETCH_ASSOC);
@@ -320,6 +322,7 @@ final class ShiftService
                 );
             }
             $members[$slot] = (int) $matches[0]['id'];
+            $displayNames[$members[$slot]] = (string) $matches[0]['display_name'];
         }
 
         $countQuery = $this->database->prepare(
@@ -338,9 +341,7 @@ final class ShiftService
         }
 
         // Verbindliche Matrix aus der Teamvorlage: Zeilen = Wochen 1–6, Spalten = A–F.
-        // N1 = Nacht Mo–Do; N2 = Nacht Fr–So. Die Kürzel FD/SD kennzeichnen Früh/Spät.
         $rotation = [
-            //          A        B        C      D     E     F
             /* Wo 1 */ ['ND-WE', 'FD-WE', 'ND',  'FD', 'SD', 'SD-WE'],
             /* Wo 2 */ ['FD-WE', 'ND',    'FD',  'SD', 'SD-WE', 'ND-WE'],
             /* Wo 3 */ ['ND',    'FD',    'SD',  'SD-WE', 'ND-WE', 'FD-WE'],
@@ -359,6 +360,90 @@ final class ShiftService
             'ND' => ['22:00:00', '06:00:00'], 'ND-WE' => ['22:00:00', '06:00:00'],
         ];
 
+        // Vertragssollstunden werden zunächst nur als relatives Einsatzgewicht genutzt.
+        // 40 Wochenstunden bzw. 173,33 Monatsstunden entsprechen vorläufig 100 %.
+        $placeholders = [];
+        $contractParams = ['team_id' => $teamId];
+        foreach (array_values($members) as $index => $employeeId) {
+            $key = 'employee_' . $index;
+            $placeholders[] = ':' . $key;
+            $contractParams[$key] = $employeeId;
+        }
+        $contractQuery = $this->database->prepare(
+            'SELECT employee_user_id, effective_month, weekly_hundredths, monthly_hundredths
+             FROM employee_contract_hours
+             WHERE team_id = :team_id
+               AND employee_user_id IN (' . implode(',', $placeholders) . ')
+               AND effective_month <= :last_month
+             ORDER BY employee_user_id, effective_month'
+        );
+        $contractParams['last_month'] = '2027-12';
+        $contractQuery->execute($contractParams);
+        $contractHistory = [];
+        foreach ($contractQuery->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $contractHistory[(int) $row['employee_user_id']][] = $row;
+        }
+
+        // Abwesenheiten werden nur intern zur Planung gelesen; Grund und Notiz gelangen nicht in den Dienstplan.
+        $absenceQuery = $this->database->prepare(
+            'SELECT employee_user_id, start_date, end_date
+             FROM team_absences
+             WHERE team_id = :team_id
+               AND start_date <= :last_day AND end_date >= :first_day'
+        );
+        $absenceQuery->execute([
+            'team_id' => $teamId,
+            'first_day' => '2027-01-01',
+            'last_day' => '2027-12-31',
+        ]);
+        $absenceRanges = [];
+        foreach ($absenceQuery->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $absenceRanges[(int) $row['employee_user_id']][] = [
+                'start' => (string) $row['start_date'],
+                'end' => (string) $row['end_date'],
+            ];
+        }
+        $isAbsent = static function (int $employeeId, string $date) use ($absenceRanges): bool {
+            foreach ($absenceRanges[$employeeId] ?? [] as $range) {
+                if ($date >= $range['start'] && $date <= $range['end']) return true;
+            }
+            return false;
+        };
+
+        // Zunächst werden alle Soll-Dienstplätze der unveränderten Matrix erzeugt.
+        $slotsByMonth = [];
+        $first = new DateTimeImmutable('2027-01-01');
+        $last = new DateTimeImmutable('2027-12-31');
+        $firstRotationMonday = new DateTimeImmutable('2026-12-28');
+        for ($day = $first; $day <= $last; $day = $day->modify('+1 day')) {
+            $date = $day->format('Y-m-d');
+            $monthKey = $day->format('Y-m');
+            $daysFromRotationMonday = (int) $firstRotationMonday->diff($day)->format('%a');
+            $weekIndex = intdiv($daysFromRotationMonday, 7) % 6;
+            $weekday = (int) $day->format('N');
+
+            foreach (array_values($members) as $slotIndex => $employeeId) {
+                $code = $rotation[$weekIndex][$slotIndex];
+                $isScheduledDay = match ($code) {
+                    'FD', 'SD' => $weekday >= 1 && $weekday <= 5,
+                    'FD-WE', 'SD-WE' => $weekday >= 6,
+                    'ND' => $weekday >= 1 && $weekday <= 4,
+                    'ND-WE' => $weekday >= 5,
+                    default => false,
+                };
+                if (!$isScheduledDay) continue;
+                [$startTime, $endTime] = $times[$code];
+                $family = str_starts_with($code, 'FD') ? 'FD'
+                    : (str_starts_with($code, 'SD') ? 'SD' : 'ND');
+                $slotsByMonth[$monthKey][] = [
+                    'date' => $date, 'base_employee_id' => $employeeId,
+                    'code' => $code, 'family' => $family,
+                    'type_name' => $typeNames[$code],
+                    'start_time' => $startTime, 'end_time' => $endTime,
+                ];
+            }
+        }
+
         $actorQuery = $this->database->prepare('SELECT display_name, email FROM users WHERE id = :id');
         $actorQuery->execute(['id' => $actorUserId]);
         $actor = $actorQuery->fetch(PDO::FETCH_ASSOC);
@@ -370,51 +455,191 @@ final class ShiftService
                  type_code, type_name, note, created_by)
              VALUES
                 (:team_id, :employee_id, :employee_user_id, :date_value, :start_time, :end_time,
-                 :type_code, :type_name, :note, :created_by)'
+                 :type_code, :type_name, NULL, :created_by)'
         );
 
+        $assignedByEmployee = [];
+        $plannedShifts = [];
         $created = 0;
-        $first = new DateTimeImmutable('2027-01-01');
-        $last = new DateTimeImmutable('2027-12-31');
-        // Der Zyklus ist an ISO-Wochen (Montag bis Sonntag) ausgerichtet.
-        // 01.–03.01.2027 gehören zur verkürzten Rotationswoche 1.
-        $firstRotationMonday = new DateTimeImmutable('2026-12-28');
-        $this->database->beginTransaction();
-        try {
-            for ($day = $first; $day <= $last; $day = $day->modify('+1 day')) {
-                // Ab Montag, 04.01.2027, beginnt die vollständige Rotationswoche 2.
-                $daysFromRotationMonday = (int) $firstRotationMonday->diff($day)->format('%a');
-                $weekIndex = intdiv($daysFromRotationMonday, 7) % 6;
-                $weekday = (int) $day->format('N');
+        $unfilled = [];
+        $monthlySummary = [];
 
-                foreach (array_keys($members) as $slotIndex => $slot) {
-                    $code = $rotation[$weekIndex][$slotIndex];
-                    $isScheduledDay = match ($code) {
-                        'FD', 'SD' => $weekday >= 1 && $weekday <= 5,
-                        'FD-WE', 'SD-WE' => $weekday >= 6,
-                        'ND' => $weekday >= 1 && $weekday <= 4,
-                        'ND-WE' => $weekday >= 5,
-                        default => false,
-                    };
-                    if (!$isScheduledDay) continue;
+        // Monate werden getrennt verteilt, damit die vereinbarte Toleranz von zwei Diensten
+        // tatsächlich je Kalendermonat gilt und nicht über das Jahr ausgeglichen wird.
+        foreach ($slotsByMonth as $monthKey => $monthSlots) {
+            $monthStart = new DateTimeImmutable($monthKey . '-01');
+            $daysInMonth = (int) $monthStart->format('t');
+            $monthEnd = $monthStart->modify('last day of this month')->format('Y-m-d');
 
-                    [$startTime, $endTime] = $times[$code];
-                    $insert->execute([
-                        'team_id' => $teamId,
-                        'employee_id' => 'user-' . $members[$slot],
-                        'employee_user_id' => $members[$slot],
-                        'date_value' => $day->format('Y-m-d'),
-                        'start_time' => $startTime,
-                        'end_time' => $endTime,
-                        'type_code' => $code,
-                        'type_name' => $typeNames[$code],
-                        'note' => null,
-                        'created_by' => $actorUserId,
-                    ]);
-                    $created++;
+            $weights = [];
+            foreach (array_values($members) as $employeeId) {
+                $contractWeight = 1.0;
+                foreach ($contractHistory[$employeeId] ?? [] as $contract) {
+                    if ((string) $contract['effective_month'] > $monthKey) break;
+                    $contractWeight = $contract['weekly_hundredths'] !== null
+                        ? ((int) $contract['weekly_hundredths'] / 4000)
+                        : ((int) $contract['monthly_hundredths'] / 17333.333333);
+                }
+
+                $absentDays = 0;
+                foreach ($absenceRanges[$employeeId] ?? [] as $range) {
+                    $rangeStart = max($monthKey . '-01', $range['start']);
+                    $rangeEnd = min($monthEnd, $range['end']);
+                    if ($rangeStart > $rangeEnd) continue;
+                    $from = new DateTimeImmutable($rangeStart);
+                    $to = new DateTimeImmutable($rangeEnd);
+                    $absentDays += (int) $from->diff($to)->format('%a') + 1;
+                }
+                $availableFraction = max(0.0, ($daysInMonth - $absentDays) / $daysInMonth);
+                $weights[$employeeId] = max(0.0, $contractWeight) * $availableFraction;
+            }
+
+            $weightTotal = array_sum($weights);
+            $quotas = array_fill_keys(array_values($members), 0);
+            if ($weightTotal > 0) {
+                $remainders = [];
+                $quotaTotal = 0;
+                foreach ($weights as $employeeId => $weight) {
+                    $exact = count($monthSlots) * $weight / $weightTotal;
+                    $quotas[$employeeId] = (int) floor($exact);
+                    $quotaTotal += $quotas[$employeeId];
+                    $remainders[$employeeId] = $exact - $quotas[$employeeId];
+                }
+                arsort($remainders, SORT_NUMERIC);
+                foreach (array_keys($remainders) as $employeeId) {
+                    if ($quotaTotal >= count($monthSlots)) break;
+                    $quotas[$employeeId]++;
+                    $quotaTotal++;
                 }
             }
 
+            // Für die Erkennung einer passenden Dienstfolge werden die ursprünglichen
+            // Folgedienste des Mitarbeiters am nächsten Kalendertag berücksichtigt.
+            $nextFamily = [];
+            foreach ($monthSlots as $slot) {
+                $nextDate = (new DateTimeImmutable($slot['date']))->modify('-1 day')->format('Y-m-d');
+                $nextFamily[$slot['base_employee_id']][$nextDate] = $slot['family'];
+            }
+
+            foreach ($monthSlots as $slot) {
+                $date = $slot['date'];
+                $baseEmployeeId = (int) $slot['base_employee_id'];
+                $candidates = array_values($members);
+                usort($candidates, function (int $left, int $right) use (
+                    $slot, $date, $assignedByEmployee, $quotas, $nextFamily
+                ): int {
+                    $sequenceScore = function (int $employeeId) use (
+                        $slot, $date, $assignedByEmployee, $nextFamily
+                    ): int {
+                        $previousDay = (new DateTimeImmutable($date))->modify('-1 day')->format('Y-m-d');
+                        foreach ($assignedByEmployee[$employeeId] ?? [] as $previous) {
+                            if ($previous['date'] === $previousDay && $previous['family'] === $slot['family']) return 0;
+                        }
+                        return (($nextFamily[$employeeId][$date] ?? null) === $slot['family']) ? 0 : 1;
+                    };
+                    $loadScore = function (int $employeeId) use ($assignedByEmployee, $quotas): float {
+                        $quota = max(1, (int) ($quotas[$employeeId] ?? 0));
+                        return count($assignedByEmployee[$employeeId] ?? []) / $quota;
+                    };
+                    return ($sequenceScore($left) <=> $sequenceScore($right))
+                        ?: ($loadScore($left) <=> $loadScore($right))
+                        ?: ($left <=> $right);
+                });
+
+                // Den ursprünglichen Rotationsmitarbeiter bevorzugen, solange er verfügbar ist
+                // und innerhalb seiner anteiligen Monatslast plus zwei Diensten bleibt.
+                if (in_array($baseEmployeeId, $candidates, true)) {
+                    usort($candidates, static fn (int $a, int $b): int =>
+                        ($a === $baseEmployeeId ? -1 : 0) <=> ($b === $baseEmployeeId ? -1 : 0)
+                    );
+                }
+
+                $slotStart = new DateTimeImmutable($date . ' ' . $slot['start_time']);
+                $slotEnd = new DateTimeImmutable($date . ' ' . $slot['end_time']);
+                if ($slotEnd <= $slotStart) $slotEnd = $slotEnd->modify('+1 day');
+                $selectedEmployeeId = null;
+
+                foreach ($candidates as $candidateId) {
+                    if ($isAbsent($candidateId, $date)) continue;
+                    $currentCount = count($assignedByEmployee[$candidateId] ?? []);
+                    if ($currentCount >= ((int) ($quotas[$candidateId] ?? 0) + 2)) continue;
+
+                    // Keine zwei Dienste am selben Tag und mindestens elf Stunden Ruhezeit
+                    // zwischen bereits zugeteilten Diensten desselben Mitarbeiters.
+                    $hasRestConflict = false;
+                    foreach ($assignedByEmployee[$candidateId] ?? [] as $existing) {
+                        if ($slotStart < $existing['end'] && $slotEnd > $existing['start']) {
+                            $hasRestConflict = true;
+                            break;
+                        }
+                        $gapBefore = $slotStart->getTimestamp() - $existing['end']->getTimestamp();
+                        $gapAfter = $existing['start']->getTimestamp() - $slotEnd->getTimestamp();
+                        if (($gapBefore >= 0 && $gapBefore < 11 * 3600)
+                            || ($gapAfter >= 0 && $gapAfter < 11 * 3600)) {
+                            $hasRestConflict = true;
+                            break;
+                        }
+                    }
+                    if ($hasRestConflict) continue;
+
+                    $selectedEmployeeId = $candidateId;
+                    break;
+                }
+
+                if ($selectedEmployeeId === null) {
+                    $unfilled[] = [
+                        'date' => $date,
+                        'type' => $slot['code'],
+                        'reason' => 'Kein verfügbarer Mitarbeiter innerhalb der Monats-Toleranz und Ruhezeit gefunden.',
+                    ];
+                    continue;
+                }
+
+                $assignedByEmployee[$selectedEmployeeId][] = [
+                    'date' => $date, 'family' => $slot['family'],
+                    'start' => $slotStart, 'end' => $slotEnd,
+                ];
+                $plannedShifts[] = [
+                    'employee_id' => $selectedEmployeeId,
+                    'date' => $date,
+                    'start_time' => $slot['start_time'],
+                    'end_time' => $slot['end_time'],
+                    'code' => $slot['code'],
+                    'type_name' => $slot['type_name'],
+                ];
+                $created++;
+            }
+
+            foreach ($quotas as $employeeId => $quota) {
+                $monthCount = 0;
+                foreach ($assignedByEmployee[$employeeId] ?? [] as $assigned) {
+                    if (substr($assigned['date'], 0, 7) === $monthKey) $monthCount++;
+                }
+                $monthlySummary[$monthKey][$displayNames[$employeeId]] = [
+                    'target_shifts' => $quota,
+                    'assigned_shifts' => $monthCount,
+                    'difference' => $monthCount - $quota,
+                ];
+            }
+        }
+
+        $this->database->beginTransaction();
+        try {
+            foreach ($plannedShifts as $planned) {
+                $insert->execute([
+                    'team_id' => $teamId,
+                    'employee_id' => 'user-' . $planned['employee_id'],
+                    'employee_user_id' => $planned['employee_id'],
+                    'date_value' => $planned['date'],
+                    'start_time' => $planned['start_time'],
+                    'end_time' => $planned['end_time'],
+                    'type_code' => $planned['code'],
+                    'type_name' => $planned['type_name'],
+                    'created_by' => $actorUserId,
+                ]);
+            }
+            // Die Einfügungen erfolgen erst nach der vollständigen Planung in einer Transaktion.
+            // Vorab eingefügte Dienste werden im Fehlerfall vollständig zurückgerollt.
             $audit = $this->database->prepare(
                 "INSERT INTO audit_events
                     (team_id, actor_user_id, actor_display_name, actor_email, event_type,
@@ -430,12 +655,18 @@ final class ShiftService
                 'actor_email' => $actor['email'],
                 'metadata' => json_encode([
                     'start' => '2027-01-01', 'end' => '2027-12-31',
-                    'cycle_days' => 42, 'week_anchor' => 'Monday', 'first_rotation_monday' => '2026-12-28',
+                    'cycle_days' => 42, 'week_anchor' => 'Monday',
+                    'first_rotation_monday' => '2026-12-28',
                     'employee_slots' => array_combine(array_keys($names), array_values($names)),
                     'created_shifts' => $created,
-                    'night_standby_regular_minutes' => 0,
+                    'unfilled_slots' => count($unfilled),
+                    'contract_weighted' => true,
+                    'absence_aware' => true,
+                    'monthly_tolerance_shifts' => 2,
+                    'monthly_distribution' => $monthlySummary,
                 ], JSON_THROW_ON_ERROR),
             ]);
+
             $this->database->commit();
         } catch (\Throwable $exception) {
             if ($this->database->inTransaction()) $this->database->rollBack();
@@ -444,6 +675,9 @@ final class ShiftService
 
         return [
             'created' => $created,
+            'unfilled' => count($unfilled),
+            'conflicts' => array_slice($unfilled, 0, 100),
+            'monthlyDistribution' => $monthlySummary,
             'employees' => array_combine(array_keys($names), array_values($names)),
             'from' => '2027-01-01',
             'until' => '2027-12-31',
