@@ -144,7 +144,7 @@ function renderPrototypePage(): void
 </section>
 <section id="monitoring-panel" class="panel monitoring-panel" hidden>
  <div class="panel-heading"><div><h2>Dienstverteilung je Mitarbeiter</h2><p class="muted">Gezählt wird nach dem Startdatum des Dienstes. Montag bis Freitag gelten als Tagdienste, Samstag und Sonntag als Wochenenddienste. Ein Nachtdienst von Freitag auf Samstag zählt daher als Tagdienst – Nachtdienst.</p></div><div class="monitoring-year-control"><label for="monitoring-year">Kalenderjahr</label><select id="monitoring-year"></select></div></div>
- <p class="muted">Sollstunden werden aus den unter Verwaltung hinterlegten Monatswerten addiert. Ist-Stunden berücksichtigen die Anrechnungsregel für Nachtdienste. Die Sollstunden-Historie liegt derzeit noch lokal im Browser; zentrale Speicherung folgt als eigener Entwicklungsschritt.</p>
+ <p class="muted">Sollstunden werden aus den unter Verwaltung hinterlegten Monatswerten addiert. Ist-Stunden berücksichtigen die Anrechnungsregel für Nachtdienste. Die Sollstunden stammen aus der zentralen Vertragshistorie des Teams; Wochenverträge werden ungerundet mit 52/12 auf Quartale und Jahr verteilt.</p>
  <div class="table-wrap"><table class="monitoring-table"><thead><tr>
  <th>Mitarbeiter</th><th>Zeitraum</th><th>Sollstunden</th><th>Iststunden</th><th>Differenz</th><th>Tagdienste gesamt</th><th>Früh</th><th>Spät</th><th>Nacht</th><th>Wochenenddienste gesamt</th><th>Früh</th><th>Spät</th><th>Nacht</th>
  </tr></thead><tbody id="monitoring-body"><tr><td colspan="13">Auswertung wird vorbereitet …</td></tr></tbody></table></div>
