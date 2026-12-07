@@ -230,6 +230,13 @@ function handleApiRequest(): never
         } catch (RuntimeException $exception) {
             JsonResponse::error('TEAM_CREATE_FAILED', $exception->getMessage(), 422);
         }
+
+        // Die Sitzung muss das neu angelegte Team sofort kennen, damit der
+        // anschließende Aufruf mit ?team_id=... tatsächlich dieses Team öffnet.
+        $sessionUser = $_SESSION['user'];
+        $sessionUser['teams'] = (new AuthService($database))->getUserTeams((int) $user['id']);
+        $_SESSION['user'] = $sessionUser;
+
         JsonResponse::send(['success' => true, 'team_id' => $newTeamId], 201);
     }
 
