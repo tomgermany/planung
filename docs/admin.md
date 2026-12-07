@@ -46,7 +46,7 @@ Die Datei `config.local.php` darf weder in `public/` liegen noch in Git eingeche
 
 Die vollständige Upload-Anleitung mit Bildschirmablauf befindet sich in [manitu-installation.md](manitu-installation.md). Kurzfassung:
 
-1. Branch `working-model-manitu` als ZIP beziehen und Verzeichnisstruktur erhalten.
+1. Branch `finetuning` als ZIP beziehen und Verzeichnisstruktur erhalten.
 2. Dateien per SFTP/FTP hochladen.
 3. DocumentRoot auf `public/` setzen.
 4. Eigene MySQL-Datenbank und Datenbankbenutzer anlegen.
