@@ -466,6 +466,17 @@ final class ShiftService
         $unfilled = [];
         $monthlySummary = [];
 
+        // Die ursprüngliche Folgedienstfolge wird über das ganze Jahr ermittelt.
+        // So kann ein Ersatzdienst am Monatsende auch an einen Dienst am Monatsersten
+        // anschließen, obwohl die Monatsverteilung getrennt berechnet wird.
+        $nextFamilyByEmployee = [];
+        foreach ($slotsByMonth as $monthSlots) {
+            foreach ($monthSlots as $slot) {
+                $previousDate = (new DateTimeImmutable($slot['date']))->modify('-1 day')->format('Y-m-d');
+                $nextFamilyByEmployee[$slot['base_employee_id']][$previousDate] = $slot['family'];
+            }
+        }
+
         // Monate werden getrennt verteilt, damit die vereinbarte Toleranz von zwei Diensten
         // tatsächlich je Kalendermonat gilt und nicht über das Jahr ausgeglichen wird.
         foreach ($slotsByMonth as $monthKey => $monthSlots) {
@@ -515,14 +526,6 @@ final class ShiftService
                 }
             }
 
-            // Für die Erkennung einer passenden Dienstfolge werden die ursprünglichen
-            // Folgedienste des Mitarbeiters am nächsten Kalendertag berücksichtigt.
-            $nextFamily = [];
-            foreach ($monthSlots as $slot) {
-                $nextDate = (new DateTimeImmutable($slot['date']))->modify('-1 day')->format('Y-m-d');
-                $nextFamily[$slot['base_employee_id']][$nextDate] = $slot['family'];
-            }
-
             foreach ($monthSlots as $slot) {
                 $date = $slot['date'];
                 $baseEmployeeId = (int) $slot['base_employee_id'];
@@ -541,14 +544,14 @@ final class ShiftService
                 // Dienstart würde die Rotationsmatrix unnötig verfälschen.
                 $previousDay = (new DateTimeImmutable($date))->modify('-1 day')->format('Y-m-d');
                 $hasMatchingSequence = static function (int $employeeId) use (
-                    $assignedByEmployee, $nextFamily, $previousDay, $date, $slot
+                    $assignedByEmployee, $nextFamilyByEmployee, $previousDay, $date, $slot
                 ): bool {
                     foreach ($assignedByEmployee[$employeeId] ?? [] as $previous) {
                         if ($previous['date'] === $previousDay && $previous['family'] === $slot['family']) {
                             return true;
                         }
                     }
-                    return ($nextFamily[$employeeId][$date] ?? null) === $slot['family'];
+                    return ($nextFamilyByEmployee[$employeeId][$date] ?? null) === $slot['family'];
                 };
 
                 // Für einen abwesenden Rotationsinhaber gibt es keinen Ersatz
@@ -561,7 +564,7 @@ final class ShiftService
                 }
 
                 usort($candidates, function (int $left, int $right) use (
-                    $slot, $date, $monthKey, $assignedByEmployee, $quotas, $nextFamily
+                    $slot, $date, $monthKey, $assignedByEmployee, $quotas, $nextFamilyByEmployee
                 ): int {
                     $sequenceScore = function (int $employeeId) use (
                         $slot, $date, $monthKey, $assignedByEmployee, $nextFamily
@@ -570,7 +573,7 @@ final class ShiftService
                         foreach ($assignedByEmployee[$employeeId] ?? [] as $previous) {
                             if ($previous['date'] === $previousDay && $previous['family'] === $slot['family']) return 0;
                         }
-                        return (($nextFamily[$employeeId][$date] ?? null) === $slot['family']) ? 0 : 1;
+                        return (($nextFamilyByEmployee[$employeeId][$date] ?? null) === $slot['family']) ? 0 : 1;
                     };
                     $loadScore = function (int $employeeId) use ($assignedByEmployee, $quotas, $monthKey): float {
                         $quota = max(1, (int) ($quotas[$employeeId] ?? 0));
