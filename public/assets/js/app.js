@@ -225,9 +225,9 @@ async function loadTeamContractHours(teamId) {
     // Alte Browserwerte werden nur für Mitarbeiter/Monate übernommen, die zentral noch fehlen.
     const existingKeys = new Set(entries.map((entry) => `${entry.employeeId}:${entry.effectiveMonth}`));
     const validLegacy = legacy.filter((entry) =>
-        /^\\d+$/.test(String(entry.employeeId))
+        /^\d+$/.test(String(entry.employeeId))
         && teamMembers.some((member) => String(member.id) === String(entry.employeeId) && member.roles.includes('employee'))
-        && /^\\d{4}-(0[1-9]|1[0-2])$/.test(String(entry.effectiveMonth))
+        && /^\d{4}-(0[1-9]|1[0-2])$/.test(String(entry.effectiveMonth))
         && Number.isFinite(Number(entry.monthlyHours))
         && Number(entry.monthlyHours) > 0
         && Number(entry.monthlyHours) <= 300
@@ -1203,7 +1203,7 @@ async function handleMonthlyHoursSubmit(event) {
     const enteredHours = Number(String(data.get('hoursValue')).replace(',', '.'));
     const hundredths = Math.round(enteredHours * 100);
     if (!teamMembers.some((member) => String(member.id) === employeeId)
-        || !/^\\d{4}-(0[1-9]|1[0-2])$/.test(effectiveMonth)
+        || !/^\d{4}-(0[1-9]|1[0-2])$/.test(effectiveMonth)
         || !Number.isFinite(enteredHours) || hundredths < 1
         || (unit === 'weekly' && hundredths > 10000)
         || (unit === 'monthly' && hundredths > 30000)
