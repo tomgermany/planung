@@ -25,6 +25,19 @@ CREATE TABLE users (
     UNIQUE KEY uq_users_email (email)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- Teamweite Vergütungsregeln: Bereitschaftsdienst wird anteilig auf Sollstunden angerechnet.
+CREATE TABLE team_settings (
+    team_id BIGINT UNSIGNED NOT NULL,
+    night_shift_credit_percent DECIMAL(5,2) NOT NULL DEFAULT 12.50,
+    updated_by BIGINT UNSIGNED NULL,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (team_id),
+    CONSTRAINT chk_team_settings_night_credit CHECK (night_shift_credit_percent >= 0 AND night_shift_credit_percent <= 100),
+    CONSTRAINT fk_team_settings_team FOREIGN KEY (team_id) REFERENCES teams (id) ON DELETE CASCADE,
+    CONSTRAINT fk_team_settings_user FOREIGN KEY (updated_by) REFERENCES users (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+
 CREATE TABLE team_memberships (
     team_id BIGINT UNSIGNED NOT NULL,
     user_id BIGINT UNSIGNED NOT NULL,
