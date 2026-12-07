@@ -300,36 +300,58 @@ final class TeamService
     }
 
     /**
-     * Löscht das Konto und seine zugeordneten Dienste. Audit-Einträge bleiben
-     * einschließlich Namens-/E-Mail-Schnappschuss und ursprünglicher Benutzer-ID erhalten.
+     * Entfernt ein Mitglied ausschließlich aus dem ausgewählten Team.
+     * Das globale Benutzerkonto und Mitgliedschaften in anderen Teams bleiben bestehen.
+     * Nur wenn danach keine weitere Teammitgliedschaft existiert, wird das Konto
+     * endgültig gelöscht. Audit-Einträge behalten den Personen-Schnappschuss.
      */
     public function deleteMember(int $teamId, int $actorUserId, int $memberId): void
     {
         if ($memberId === $actorUserId) {
-            throw new RuntimeException('Die eigene Teamleitung kann nicht gelöscht werden.');
+            throw new RuntimeException('Die eigene Teamleitung kann nicht aus dem Team entfernt werden.');
         }
         $member = $this->findMember($teamId, $memberId);
         if (!$member) throw new RuntimeException('Das Teammitglied wurde nicht gefunden.');
-        if ($this->isLastActiveTeamLeadInAnyTeam($memberId)) {
-            throw new RuntimeException('Dieses Konto ist die letzte aktive Teamleitung mindestens eines zugehörigen Teams und kann deshalb nicht gelöscht werden.');
+
+        // Eine Teamleitung darf nur entfernt werden, wenn im betroffenen Team
+        // mindestens eine weitere aktive Teamleitung verbleibt.
+        if (in_array('team_lead', $member['roles'], true) && $this->isLastActiveTeamLeadInTeam($teamId, $memberId)) {
+            throw new RuntimeException('Die letzte aktive Teamleitung dieses Teams kann nicht entfernt werden.');
         }
 
         $this->database->beginTransaction();
         try {
+            // Nur Dienste dieses Teams werden entfernt; Dienste anderer Teams bleiben erhalten.
             $removeShifts = $this->database->prepare(
-                'DELETE FROM shifts WHERE employee_user_id = :user_id'
+                'DELETE FROM shifts WHERE team_id = :team_id AND employee_user_id = :user_id'
             );
-            $removeShifts->execute(['user_id' => $memberId]);
+            $removeShifts->execute(['team_id' => $teamId, 'user_id' => $memberId]);
             $removedShiftCount = $removeShifts->rowCount();
 
-            $this->writeMemberAudit($teamId, $actorUserId, $member, 'team_member.deleted', [
+            $this->writeMemberAudit($teamId, $actorUserId, $member, 'team_member.removed_from_team', [
                 'deleted_assigned_shifts' => $removedShiftCount,
-                'deleted_member' => true,
+                'removed_from_team' => true,
             ]);
 
-            $delete = $this->database->prepare('DELETE FROM users WHERE id = :id');
-            $delete->execute(['id' => $memberId]);
-            if ($delete->rowCount() !== 1) throw new RuntimeException('Das Benutzerkonto konnte nicht gelöscht werden.');
+            // Rollen werden durch den Fremdschlüssel automatisch nur für dieses Team entfernt.
+            $removeMembership = $this->database->prepare(
+                'DELETE FROM team_memberships WHERE team_id = :team_id AND user_id = :user_id'
+            );
+            $removeMembership->execute(['team_id' => $teamId, 'user_id' => $memberId]);
+            if ($removeMembership->rowCount() !== 1) {
+                throw new RuntimeException('Die Teammitgliedschaft konnte nicht entfernt werden.');
+            }
+
+            // Ein Benutzerkonto ohne weitere Teamzugehörigkeit wird vollständig aufgeräumt.
+            $remainingMemberships = $this->database->prepare(
+                'SELECT COUNT(*) FROM team_memberships WHERE user_id = :user_id'
+            );
+            $remainingMemberships->execute(['user_id' => $memberId]);
+            if ((int) $remainingMemberships->fetchColumn() === 0) {
+                $deleteUser = $this->database->prepare('DELETE FROM users WHERE id = :user_id');
+                $deleteUser->execute(['user_id' => $memberId]);
+            }
+
             $this->database->commit();
         } catch (\Throwable $exception) {
             if ($this->database->inTransaction()) $this->database->rollBack();
