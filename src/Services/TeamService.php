@@ -374,7 +374,7 @@ final class TeamService
                 'INSERT INTO user_roles (user_id, team_id, role_key)
                  VALUES (:user_id, :team_id, :role_key)'
             );
-            foreach (['employee', 'team_lead'] as $roleKey) {
+            foreach (['team_lead'] as $roleKey) {
                 $role->execute([
                     'user_id' => $actorUserId,
                     'team_id' => $teamId,
