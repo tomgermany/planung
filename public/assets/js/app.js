@@ -1,4 +1,4 @@
-import { createTeamMember, fetchTeamMembers, fetchTeamShifts, createTeamShift, deleteTeamShift, manageTeamMember, generateTeamRotation2027, fetchMonthPlanStatus, updateMonthPlanStatus, fetchFreeRequests, createFreeRequest, decideFreeRequest, fetchShiftSwaps, createShiftSwap, respondShiftSwap, applyShiftSwap, initializeAuth, fetchTeamSettings, saveTeamSettings, createTeam, createPoolShift, claimPoolShift, assignPoolShift, fetchTeamContractHours, saveTeamContractHours } from './auth.js?v=20261207-06';
+import { createTeamMember, fetchTeamMembers, fetchTeamShifts, createTeamShift, deleteTeamShift, manageTeamMember, generateTeamRotation2027, generateTeamPoolYear, fetchMonthPlanStatus, updateMonthPlanStatus, fetchFreeRequests, createFreeRequest, decideFreeRequest, fetchShiftSwaps, createShiftSwap, respondShiftSwap, applyShiftSwap, initializeAuth, fetchTeamSettings, saveTeamSettings, createTeam, createPoolShift, claimPoolShift, assignPoolShift, fetchTeamContractHours, saveTeamContractHours } from './auth.js?v=20261207-07';
 import { calculateDayCoverage, calculateShiftDuration, compareShifts, isValidDateKey, shiftsOverlap, toDateKey, createShiftInterval } from './domain.js?v=20261205-8';
 
 const STORAGE_KEY = 'dienstplanung-prototyp-v1';
@@ -2144,6 +2144,42 @@ async function handleGenerateRotation2027() {
 }
 
 /**
+ * Erzeugt nach Bestätigung alle drei täglichen offenen Dienste für ein ganzes Pooljahr.
+ * Die API verhindert die Erzeugung, wenn im gewählten Jahr bereits Dienste existieren.
+ * @returns {Promise<void>}
+ */
+async function handleGeneratePoolYear() {
+    if (!activeTeamId) return;
+    const year = Number(document.querySelector('#pool-plan-year').value);
+    const confirmed = window.confirm(
+        `Den vollständigen Poolplan vom 01.01.${year} bis 31.12.${year} erzeugen? ` +
+        'Für jeden Tag werden Früh-, Spät- und Nachtdienst als offene Dienste angelegt. ' +
+        'Bereits vorhandene Dienste in diesem Jahr verhindern die Erzeugung.'
+    );
+    if (!confirmed) return;
+
+    const button = document.querySelector('#generate-pool-year');
+    const message = document.querySelector('#pool-plan-message');
+    button.disabled = true;
+    message.textContent = 'Poolplan wird erzeugt …';
+    message.classList.remove('error');
+    try {
+        const result = await generateTeamPoolYear(activeTeamId, year);
+        currentMonth = new Date(year, 0, 1);
+        state.shifts = await fetchTeamShifts(activeTeamId, getCurrentMonthKey());
+        await loadMonthPlanStatus();
+        renderApp();
+        message.textContent =
+            `Poolplan gespeichert: ${result.created} offene Dienste für ${year}. Januar ${year} wird jetzt im Kalender angezeigt.`;
+    } catch (error) {
+        message.textContent = error.message;
+        message.classList.add('error');
+    } finally {
+        button.disabled = false;
+    }
+}
+
+/**
  * Druckt genau den ausgewählten Monatskalender ohne Navigation und übrige Dashboard-Bereiche.
  * Der Browser bietet anschließend auch das Speichern als PDF an.
  * @param {MouseEvent} event Klick auf die Druckschaltfläche.
@@ -2304,6 +2340,7 @@ async function initializeApplication(user) {
     document.querySelector('#previous-month').addEventListener('click', showPreviousMonth);
     document.querySelector('#next-month').addEventListener('click', showNextMonth);
     document.querySelector('#generate-rotation-2027').addEventListener('click', handleGenerateRotation2027);
+    document.querySelector('#generate-pool-year').addEventListener('click', handleGeneratePoolYear);
     document.querySelector('#plan-status-save').addEventListener('click', handleMonthPlanStatusSave);
 
     document.querySelector('#shift-date').value = toDateKey(new Date());
@@ -2382,7 +2419,8 @@ async function initializeApplication(user) {
         document.querySelector('#team-admin-panel').hidden = isOwnScheduleView;
         document.querySelector('#shift-type-admin-panel').hidden = isOwnScheduleView;
         document.querySelector('#employee-hours-admin-panel').hidden = isOwnScheduleView;
-        document.querySelector('#rotation-admin-panel').hidden = isOwnScheduleView;
+        document.querySelector('#rotation-admin-panel').hidden = isOwnScheduleView || activeTeam?.schedule_model !== 'rotation';
+        document.querySelector('#pool-plan-admin-panel').hidden = isOwnScheduleView || activeTeam?.schedule_model !== 'pool';
         const nightCreditPanel = document.querySelector('#night-shift-credit-panel');
         if (nightCreditPanel) nightCreditPanel.hidden = isOwnScheduleView;
         document.querySelector('#team-members-body').addEventListener('click', handleTeamMemberAdminClick);
