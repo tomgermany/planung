@@ -80,7 +80,7 @@ Dienstart-Vorlagen werden nicht automatisch zwischen Geräten synchronisiert. Ve
 - Frei-Anträge mit Genehmigung/Ablehnung und Historie;
 - Diensttausch mit Zustimmung beider Mitarbeiter und anschließender administrativer Umsetzung;
 - teambezogene Auswahl zwischen Rotationsmodell und Poolmodell; neue Teams wählen das Modell vor dem ersten Dienst, nach Speicherung eines Dienstes ist ein Modellwechsel gesperrt;
-- mehrtägige teambezogene Abwesenheiten mit frei wählbarem Grund, vertraulicher Teamleitungsnotiz und datenschutzreduzierter Kalenderdarstellung;
+- mehrtägige teambezogene Abwesenheiten mit frei wählbarem Grund, vertraulicher Teamleitungsnotiz und datenschutzreduzierter Kalenderdarstellung; Pool-Selbstübernahmen während einer Abwesenheit werden serverseitig verhindert;
 - fest definierte Sechs-Wochen-Rotation 2027 für sechs konfigurierte Konten;
 - Jahres-Poolplan mit offenen Früh-, Spät- und Nachtdiensten; Mitarbeiter-Selbstübernahme, direkte Teamleiterzuweisung und Freigabe bereits zugewiesener Dienste;
 - Kalenderdruck und iCalendar-Monatsexport.
