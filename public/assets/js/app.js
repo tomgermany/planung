@@ -2138,8 +2138,8 @@ async function initializeApplication(user) {
     document.querySelector('#shift-types-body').addEventListener('click', handleShiftTypeAdminClick);
     renderShiftTypeOptions();
     renderShiftTypeAdmin();
-    document.querySelector('#shift-calendar').addEventListener('click', (event) => {
-        if (handlePoolClaim(event)) return;
+    document.querySelector('#shift-calendar').addEventListener('click', async (event) => {
+        if (await handlePoolClaim(event)) return;
         if (handleFreeRequestOpen(event)) return;
         if (handleShiftSwapOpen(event)) return;
         handleDeleteShift(event);
