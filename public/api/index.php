@@ -12,6 +12,7 @@ use App\Services\MonthPlanService;
 use App\Services\FreeRequestService;
 use App\Services\ShiftSwapService;
 use App\Services\PoolService;
+use App\Services\ContractHoursService;
 
 require_once dirname(__DIR__, 2) . '/src/Http/JsonResponse.php';
 require_once dirname(__DIR__, 2) . '/src/Config/Database.php';
