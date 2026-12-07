@@ -1233,7 +1233,6 @@ async function handleMonthlyHoursSubmit(event) {
         renderApp();
         form.reset();
         document.querySelector('#hours-effective-month').value = getCurrentMonthKey();
-    updateContractHoursInputLabel();
         updateContractHoursInputLabel();
         showMonthlyHoursMessage('Sollstunden zentral gespeichert. Sie gelten ab dem gewählten Monat bis zur nächsten Änderung.');
     } catch (error) {
@@ -2248,6 +2247,7 @@ async function initializeApplication(user) {
     const monitoringPanel = document.querySelector('#monitoring-panel');
     if (monitoringPanel) monitoringPanel.hidden = !document.body.classList.contains('monitoring-page');
     document.querySelector('#hours-effective-month').value = getCurrentMonthKey();
+    updateContractHoursInputLabel();
     document.querySelector('#shift-types-body').addEventListener('click', handleShiftTypeAdminClick);
     renderShiftTypeOptions();
     renderShiftTypeAdmin();
