@@ -38,7 +38,7 @@ const WEEKDAY_LABELS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
 // So öffnet die Verwaltung exakt denselben Monat wie die Dienstplanübersicht.
 const requestedMonth = new URLSearchParams(window.location.search).get('month');
 const requestedMonthMatch = typeof requestedMonth === 'string'
-    ? requestedMonth.match(/^(\\d{4})-(0[1-9]|1[0-2])$/)
+    ? requestedMonth.match(/^(\d{4})-(0[1-9]|1[0-2])$/)
     : null;
 let currentMonth = requestedMonthMatch
     ? new Date(Number(requestedMonthMatch[1]), Number(requestedMonthMatch[2]) - 1, 1)
