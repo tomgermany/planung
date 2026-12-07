@@ -101,7 +101,7 @@ function renderPrototypePage(): void
 <script type="module" src="/assets/js/app.js?v=20261207-10"></script>
 </head>
 <body class="<?= ($_GET['monitoring'] ?? '') === '1' ? 'monitoring-page' : 'admin-page' ?>">
-<header class="topbar"><strong>Dienstplanung</strong><div class="topbar-account"><span id="current-user"></span><button id="password-toggle" class="button secondary" type="button" hidden>Kontoeinstellungen</button><a id="monitoring-link" class="button secondary" href="/monitoring.php" hidden>Monitoring</a><a id="dashboard-link" class="button secondary" href="<?= ($_GET['monitoring'] ?? '') === '1' ? '/verwaltung.php' : '/' ?>" hidden><?= ($_GET['monitoring'] ?? '') === '1' ? 'Zur Verwaltung' : 'Zur Dienstplanübersicht' ?></a><button id="logout-button" class="button secondary" type="button" hidden>Abmelden</button></div></header>
+<header class="topbar"><strong>Dienstplanung</strong><div class="topbar-account"><select id="team-selector" class="team-selector" aria-label="Aktives Team" hidden></select><span id="current-user"></span><button id="password-toggle" class="button secondary" type="button" hidden>Kontoeinstellungen</button><a id="monitoring-link" class="button secondary" href="/monitoring.php" hidden>Monitoring</a><a id="dashboard-link" class="button secondary" href="<?= ($_GET['monitoring'] ?? '') === '1' ? '/verwaltung.php' : '/' ?>" hidden><?= ($_GET['monitoring'] ?? '') === '1' ? 'Zur Verwaltung' : 'Zur Dienstplanübersicht' ?></a><button id="logout-button" class="button secondary" type="button" hidden>Abmelden</button></div></header>
 <main class="page-shell">
 <section id="login-view" class="login-panel panel" hidden>
 <h1>Anmeldung</h1>
@@ -128,6 +128,19 @@ function renderPrototypePage(): void
 <button id="password-submit" class="button primary full" type="submit">Kontodaten speichern</button>
 <p id="password-message" class="form-message" role="status" aria-live="polite"></p>
 </form>
+</section>
+<section id="team-create-panel" class="panel team-admin-panel" hidden>
+ <div class="panel-heading"><div><h2>Weiteres Team einrichten</h2><p class="muted">Ein Benutzerkonto kann mehrere Teams verwalten. Das neue Team erhält ein eigenes Dienstplanmodell und eine getrennte Mitgliedsliste.</p></div></div>
+ <form id="team-create-form" class="member-form">
+  <label for="team-create-name">Teamname</label><input id="team-create-name" name="name" maxlength="120" required>
+  <label for="team-create-model">Dienstplanmodell</label>
+  <select id="team-create-model" name="schedule_model" required>
+   <option value="pool">Poolmodell – Mitarbeiter belegen offene Dienste selbst</option>
+   <option value="rotation">Festes Rotationsmodell</option>
+  </select>
+  <button class="button primary" type="submit">Team anlegen</button>
+  <p id="team-create-message" class="form-message" role="status" aria-live="polite"></p>
+ </form>
 </section>
 <section id="monitoring-panel" class="panel monitoring-panel" hidden>
  <div class="panel-heading"><div><h2>Dienstverteilung je Mitarbeiter</h2><p class="muted">Gezählt wird nach dem Startdatum des Dienstes. Montag bis Freitag gelten als Tagdienste, Samstag und Sonntag als Wochenenddienste. Ein Nachtdienst von Freitag auf Samstag zählt daher als Tagdienst – Nachtdienst.</p></div><div class="monitoring-year-control"><label for="monitoring-year">Kalenderjahr</label><select id="monitoring-year"></select></div></div>
