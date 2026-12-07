@@ -816,8 +816,7 @@ function getMaximumEmployeeWeek(employeeId) {
             weekEnd.setDate(weekEnd.getDate() + 7);
             // Nur Wochen berücksichtigen, die mindestens einen Tag im gewählten Monat haben.
             if (weekStart >= monthEnd || weekEnd <= monthStart) continue;
-            const start = Math.max(interval.start.getTime(), weekStart.getTime());
-            const end = Math.min(interval.end.getTime(), weekEnd.getTime());
+            // Die zentrale Hilfsfunktion begrenzt den Dienst auf diese Kalenderwoche.
             const key = toDateKey(weekStart);
             const creditedMinutes = getCreditedShiftMinutesInRange(shift, weekStart, weekEnd);
             weeklyMinutes.set(key, (weeklyMinutes.get(key) ?? 0) + creditedMinutes);
