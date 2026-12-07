@@ -5,6 +5,7 @@ on:
     branches:
       - working-model
       - working-model-manitu
+      - finetuning
   pull_request:
 
 jobs:
