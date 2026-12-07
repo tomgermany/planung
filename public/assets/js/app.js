@@ -233,7 +233,14 @@ function updateMonthNavigationLinks() {
     if (managementLink) managementLink.href = `/verwaltung.php?month=${monthParameter}`;
 
     const dashboardLink = document.querySelector('#dashboard-link');
-    if (dashboardLink) dashboardLink.href = `/?month=${monthParameter}`;
+    if (dashboardLink) {
+        dashboardLink.href = document.body.classList.contains('monitoring-page')
+            ? `/verwaltung.php?month=${monthParameter}`
+            : `/?month=${monthParameter}`;
+    }
+
+    const monitoringLink = document.querySelector('#monitoring-link');
+    if (monitoringLink) monitoringLink.href = `/monitoring.php?year=${currentMonth.getFullYear()}`;
 }
 
 /**
@@ -923,6 +930,141 @@ function renderEmployeeHours() {
 }
 
 /**
+ * Erstellt einen leeren Zähler für eine Quartals- oder Jahressumme.
+ * Tagdienste sind Dienste mit Startdatum Montag bis Freitag; Wochenenddienste
+ * beginnen am Samstag oder Sonntag. Die Startzeit des Dienstes ist maßgeblich.
+ * @returns {object} Zähler für Tag- und Wochenenddienste.
+ */
+function createMonitoringCounter() {
+    return {
+        weekday: { total: 0, early: 0, late: 0, night: 0 },
+        weekend: { total: 0, early: 0, late: 0, night: 0 }
+    };
+}
+
+/**
+ * Ordnet einen Dienst anhand seines Kürzels oder Namens einer Dienstart zu.
+ * Unbekannte Sonderdienste fließen in die Gesamtsumme, aber nicht in die drei
+ * ausdrücklich ausgewiesenen Früh-/Spät-/Nacht-Untergruppen ein.
+ * @param {object} shift Gespeicherter Dienst.
+ * @returns {'early'|'late'|'night'|null} Erkannte Dienstart.
+ */
+function getMonitoringShiftKind(shift) {
+    const code = String(shift.typeCode ?? shift.type_code ?? '').toUpperCase();
+    const name = String(shift.typeName ?? shift.type_name ?? '').toLocaleLowerCase('de-DE');
+
+    if (['FD', 'FD-WE', 'FW', 'FE'].includes(code) || name.includes('früh')) return 'early';
+    if (['SD', 'SD-WE', 'SW', 'SE'].includes(code) || name.includes('spät')) return 'late';
+    if (['ND', 'ND-WE', 'N1', 'N2'].includes(code) || name.includes('nacht')) return 'night';
+    return null;
+}
+
+/**
+ * Lädt sämtliche zwölf Monate eines Kalenderjahres und erstellt die Quartals-
+ * sowie Jahressummen für alle aktiven Teammitglieder.
+ * @param {number} teamId Team-ID.
+ * @param {number} year Auszuwertendes Kalenderjahr.
+ * @returns {Promise<void>}
+ */
+async function loadMonitoringData(teamId, year) {
+    const body = document.querySelector('#monitoring-body');
+    const message = document.querySelector('#monitoring-message');
+    if (!body || !message) return;
+
+    body.innerHTML = '<tr><td colspan="10">Auswertung wird geladen …</td></tr>';
+    message.textContent = 'Die zwölf Monatspläne werden geladen …';
+    message.classList.remove('error');
+
+    try {
+        const yearShifts = [];
+        // Die API liefert jeweils die Dienste eines Monats. Zwölf Monatsabfragen
+        // stellen sicher, dass auch Dienste aus allen vier Quartalen einfließen.
+        for (let month = 1; month <= 12; month += 1) {
+            const monthKey = `${year}-${String(month).padStart(2, '0')}`;
+            const monthlyShifts = await fetchTeamShifts(teamId, monthKey);
+            yearShifts.push(...monthlyShifts);
+        }
+
+        const employees = new Map();
+        teamMembers.forEach((member) => {
+            if (member.is_active) {
+                employees.set(String(member.id), {
+                    id: String(member.id),
+                    name: member.display_name,
+                    quarters: Array.from({ length: 4 }, () => createMonitoringCounter()),
+                    total: createMonitoringCounter()
+                });
+            }
+        });
+
+        yearShifts.forEach((shift) => {
+            if (!shift.date || !shift.date.startsWith(`${year}-`)) return;
+
+            const employeeId = String(shift.employeeId ?? shift.employee_id ?? '');
+            if (!employeeId) return;
+
+            // Auch Konten, die nicht in der aktiven Mitgliederliste stehen,
+            // bleiben sichtbar, wenn ihnen tatsächlich Dienste zugeordnet sind.
+            if (!employees.has(employeeId)) {
+                employees.set(employeeId, {
+                    id: employeeId,
+                    name: shift.employeeName || 'Unbekannt',
+                    quarters: Array.from({ length: 4 }, () => createMonitoringCounter()),
+                    total: createMonitoringCounter()
+                });
+            }
+
+            const month = Number(shift.date.slice(5, 7));
+            const quarterIndex = Math.floor((month - 1) / 3);
+            const dayOfWeek = new Date(`${shift.date}T12:00:00`).getDay();
+            const group = dayOfWeek === 0 || dayOfWeek === 6 ? 'weekend' : 'weekday';
+            const kind = getMonitoringShiftKind(shift);
+            const employee = employees.get(employeeId);
+
+            [employee.quarters[quarterIndex], employee.total].forEach((counter) => {
+                counter[group].total += 1;
+                if (kind) counter[group][kind] += 1;
+            });
+        });
+
+        const columns = (counter) => [
+            counter.weekday.total, counter.weekday.early, counter.weekday.late, counter.weekday.night,
+            counter.weekend.total, counter.weekend.early, counter.weekend.late, counter.weekend.night
+        ];
+        const rows = [...employees.values()].sort((a, b) => a.name.localeCompare(b.name, 'de'));
+        if (!rows.length) {
+            body.innerHTML = '<tr><td colspan="10">Keine aktiven Teammitglieder gefunden.</td></tr>';
+            message.textContent = `Keine Mitarbeiterkonten für ${year} gefunden.`;
+            return;
+        }
+
+        body.innerHTML = rows.map((employee) => {
+            const quarterRows = employee.quarters.map((counter, index) => {
+                const values = columns(counter);
+                return `<tr>
+                    <td>${escapeHtml(employee.name)}</td>
+                    <td>${index + 1}. Quartal</td>
+                    ${values.map((value) => `<td>${value}</td>`).join('')}
+                </tr>`;
+            }).join('');
+            const totals = columns(employee.total);
+            return quarterRows + `<tr class="monitoring-total-row">
+                <td>${escapeHtml(employee.name)}</td>
+                <td>Jahressumme</td>
+                ${totals.map((value) => `<td>${value}</td>`).join('')}
+            </tr>`;
+        }).join('');
+
+        const shiftCount = yearShifts.filter((shift) => shift.date?.startsWith(`${year}-`)).length;
+        message.textContent = `Auswertung ${year}: ${rows.length} Mitarbeiterkonten und ${shiftCount} Dienste berücksichtigt.`;
+    } catch (error) {
+        body.innerHTML = '<tr><td colspan="10">Die Monitoringdaten konnten nicht geladen werden.</td></tr>';
+        message.textContent = error.message;
+        message.classList.add('error');
+    }
+}
+
+/**
  * Rendert die gespeicherten Sollstundenänderungen chronologisch.
  * @returns {void}
  */
@@ -1418,6 +1560,10 @@ async function handleShiftSwapApply(event) {
         await loadMonthPlanStatus();
         await loadFreeRequests(activeTeamId);
         renderApp();
+        const monitoringYear = document.querySelector('#monitoring-year');
+        if (monitoringYear && document.body.classList.contains('monitoring-page')) {
+            await loadMonitoringData(activeTeamId, Number(monitoringYear.value));
+        }
     } catch (error) {
         window.alert(error.message);
         button.disabled = false;
@@ -1844,6 +1990,21 @@ async function initializeApplication(user) {
     document.querySelector('#monthly-hours-form').addEventListener('submit', handleMonthlyHoursSubmit);
     const nightCreditForm = document.querySelector('#night-shift-credit-form');
     if (nightCreditForm) nightCreditForm.addEventListener('submit', handleNightShiftCreditSubmit);
+    const monitoringYear = document.querySelector('#monitoring-year');
+    if (monitoringYear) {
+        const queryYear = new URLSearchParams(window.location.search).get('year');
+        const selectedYear = /^\\d{4}$/.test(queryYear || '') ? Number(queryYear) : currentMonth.getFullYear();
+        const firstYear = Math.min(new Date().getFullYear() - 3, selectedYear);
+        const lastYear = Math.max(new Date().getFullYear() + 5, selectedYear);
+        monitoringYear.innerHTML = Array.from({ length: lastYear - firstYear + 1 }, (_, index) => firstYear + index)
+            .map((year) => `<option value="${year}">${year}</option>`).join('');
+        monitoringYear.value = String(selectedYear);
+        monitoringYear.addEventListener('change', () => {
+            if (activeTeamId) loadMonitoringData(activeTeamId, Number(monitoringYear.value));
+        });
+    }
+    const monitoringPanel = document.querySelector('#monitoring-panel');
+    if (monitoringPanel) monitoringPanel.hidden = !document.body.classList.contains('monitoring-page');
     document.querySelector('#hours-effective-month').value = getCurrentMonthKey();
     document.querySelector('#shift-types-body').addEventListener('click', handleShiftTypeAdminClick);
     renderShiftTypeOptions();
@@ -1909,6 +2070,8 @@ async function initializeApplication(user) {
     // Der Verwaltungslink ist ausschließlich für Teamleitungen sichtbar.
     const managementLink = document.querySelector('#management-link');
     if (managementLink) managementLink.hidden = !leadTeam || isOwnScheduleView;
+    const monitoringLink = document.querySelector('#monitoring-link');
+    if (monitoringLink) monitoringLink.hidden = !leadTeam || isOwnScheduleView;
     const ownScheduleLink = document.querySelector('#own-schedule-link');
     if (ownScheduleLink) ownScheduleLink.hidden = !leadTeam || isOwnScheduleView;
     const teamLeadViewLink = document.querySelector('#team-lead-view-link');
