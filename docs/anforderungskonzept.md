@@ -1,7 +1,7 @@
 # Anforderungskonzept – Dienstplanung
 
 **Status:** Fachlicher Anforderungskatalog mit Umsetzungsabgleich  
-**Stand:** 06.12.2026  
+**Stand:** 07.12.2026  
 **Ziel:** Gemeinsame Grundlage für Fachkonzept, Architektur und weitere Entwicklung
 
 ## 1. Ziel und Gegenstand
@@ -33,13 +33,13 @@ Zielanforderungen:
 - Schichttausche vorschlagen und bestätigen;
 - Status eigener Anträge und Tausche verfolgen.
 
-**Aktuell umgesetzt:** Anmeldung, Kontoeinstellungen, persönlicher Kalender, Frei-Anträge und Diensttausch. Urlaub, Fortbildung, Blocktage und allgemeine Änderungsanträge sind noch nicht umgesetzt.
+**Aktuell umgesetzt:** Anmeldung, Kontoeinstellungen, persönlicher Kalender, Übernahme offener Dienste im Poolmodell, Frei-Anträge und Diensttausch. Urlaub, Fortbildung, Blocktage und allgemeine Änderungsanträge sind noch nicht umgesetzt.
 
 ### 3.2 Teamleitung
 
 Mehrere Personen können die Rolle `team_lead` besitzen. Jede Teamleitung nutzt ein eigenes Konto.
 
-**Aktuell umgesetzt:** Teammitglieder verwalten, Dienste eintragen/löschen, Kalenderfarben pflegen, Monatsstatus setzen, Frei-Anträge entscheiden, beidseitig bestätigte Tausche umsetzen und die festgelegte Rotation 2027 erzeugen.
+**Aktuell umgesetzt:** Teams anlegen und teambezogen verwalten, Dienstplanmodell festlegen, Teammitglieder verwalten, Dienste eintragen/löschen, Kalenderfarben pflegen, Monatsstatus setzen, Vertragssollstunden pflegen, Frei-Anträge entscheiden, beidseitig bestätigte Tausche umsetzen sowie Rotations- und Pooljahrespläne erzeugen.
 
 ### 3.3 Technische Administration
 
@@ -49,7 +49,7 @@ Es gibt derzeit keine separate globale Superadmin-Rolle in der Anwendung. Die te
 
 Schichtvorlagen enthalten Kürzel, Bezeichnung, Beginn und Ende. Die Uhrzeiten eines konkreten Dienstes können nach Auswahl einer Vorlage angepasst werden.
 
-**Aktuell umgesetzt:** FD, SD, FD-WE, SD-WE, ND und ND-WE als Standardwerte. Dienstart-Vorlagen werden im Browser-Speicher gehalten und sind nicht zentral synchronisiert. Neue und geänderte Dienstzeiten werden dagegen zentral in MySQL gespeichert.
+**Aktuell umgesetzt:** Es gibt ein festes Rotationsmodell für 2027 sowie ein Poolmodell. Im Poolmodell werden offene Früh-, Spät- und Nachtdienste für ein ganzes Kalenderjahr erzeugt. Mitarbeiter können offene Dienste selbst übernehmen; die Teamleitung kann Dienste zuweisen oder Übernahmen wieder aufheben. Dienstart-Vorlagen werden weiterhin im Browser-Speicher gehalten und sind nicht zentral synchronisiert. Dienstzeiten und Poolstatus werden zentral in MySQL gespeichert.
 
 Dienste über Mitternacht werden im Kalender auf Start- und Folgetag dargestellt. Die Stundenberechnung berücksichtigt Monatsgrenzen.
 
@@ -59,7 +59,7 @@ Die Mindestbesetzung beträgt mindestens eine Person. Die Anwendung zeigt fehlen
 
 **Aktuell umgesetzt:** Minutengenaue Lückenprüfung und Kalenderdarstellung der offenen Zeiträume. Die Prüfung ersetzt keine arbeitszeitrechtliche Bewertung und berücksichtigt nicht alle gesetzlichen, tariflichen, Pausen-, Ruhezeit- und Feiertagsregeln.
 
-Eine Monatsstundenübersicht und eine Wochenprüfung sind vorhanden. Die Historie monatlicher Sollstunden ist derzeit browserlokal gespeichert und noch nicht zuverlässig mit zentralen Mitarbeiterkonten verknüpft. Sie darf nicht als verbindliche Arbeitszeitabrechnung verwendet werden. Ein externes Arbeitszeitkonto ist nicht integriert.
+Eine Monatsstundenübersicht sowie Quartals- und Jahresauswertungen sind vorhanden. Vertragliche Sollstunden werden zentral in MySQL je Teammitglied mit Gültig-ab-Monat-Historie gespeichert. Wochenstunden werden als Hundertstelstunden gespeichert; die Monatsberechnung verwendet Wochenstunden × 52 ÷ 12 ohne vorzeitige Rundung. Alternativ kann ein festes Monatssoll hinterlegt werden. Die Auswertung ist kein integriertes Arbeitszeitkonto und keine verbindliche Arbeitszeitabrechnung; tatsächliche Einsätze während Nachtbereitschaften werden nicht erfasst.
 
 ## 6. Monatsstatus und Veröffentlichung
 
