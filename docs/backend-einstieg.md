@@ -1,7 +1,7 @@
 # PHP-Backend und API-Einstieg
 
 **Status:** Entwicklungsgrundlage, keine Produktivfreigabe.  
-**Stand:** 06.12.2026
+**Stand:** 07.12.2026
 
 ## 1. Voraussetzungen
 
@@ -21,7 +21,7 @@ Die Teamleitungs-Verwaltungsseite `public/verwaltung.php` prüft die angemeldete
 
 ## 3. Datenbank
 
-Das vollständige Schema für eine neue, leere Datenbank liegt in `database/schema.sql`. Für die bestehende Testdatenbank werden die einmaligen, datenerhaltenden Updates `database/update-pool-model.sql` und anschließend `database/update-contract-hours.sql` benötigt. Sie ergänzen das Dienstplanmodell, offene Pooldienste und die zentrale Vertragssollstundenhistorie; vorhandene Dienste bleiben erhalten. Jedes Update darf nur einmal ausgeführt werden.
+Das vollständige Schema für eine neue, leere Datenbank liegt in `database/schema.sql`. Für eine bestehende Testdatenbank werden – sofern noch nicht angewendet – die einmaligen Updates `database/update-pool-model.sql`, danach `database/update-contract-hours.sql` und anschließend `database/update-team-model-selection.sql` benötigt. Sie ergänzen das Poolmodell, die zentrale Vertragssollstundenhistorie und die Modellwahl für neu angelegte Teams. Vorhandene Dienste und bestehende Teammodelle bleiben erhalten. Jedes Update darf nur einmal und nur nach Datenbanksicherung ausgeführt werden.
 
 Konten, Rollen, Mitgliedschaften, Dienstzeiten, Frei-Anträge, Tauschangebote, Monatsstatus und Audit-Ereignisse werden zentral in MySQL geführt. Teams besitzen ein Dienstplanmodell (`rotation` oder `pool`); offene Pooldienste werden als nicht zugeordnete Einträge in `shifts` gekennzeichnet. Die Teamleitung kann weitere Teams anlegen und zwischen ihren Teamansichten wechseln.
 
@@ -61,15 +61,19 @@ Alle API-Routen liegen unter `/api/v1/`.
 | GET | `/team/contract-hours?team_id=...` | Zentrale Vertragssollstundenhistorie für Teamleitung |
 | POST | `/team/contract-hours` | Wochenstunden oder abweichendes Monatssoll speichern |
 | POST | `/team/members` | Teammitglied anlegen |
-| POST | `/team/members/manage` | Aktivieren, deaktivieren, Passwort-Reset, Farbe setzen, löschen |
+| POST | `/team/members/manage` | Aktivieren, deaktivieren, Passwort-Reset, Farbe setzen, Mitglied aus dem ausgewählten Team entfernen |
 | GET | `/team/shifts?team_id=...&month=YYYY-MM` | Dienste des Monats abrufen |
 | POST | `/team/shifts` | Dienst anlegen |
 | POST | `/team/shifts/delete` | Dienst löschen |
 | POST | `/team/rotation/generate-2027` | Rotationsplan 2027 erzeugen |
-| POST | `/team/create` | Zusätzliches Team mit Dienstplanmodell anlegen |
+| POST | `/team/create` | Zusätzliches Team anlegen; das Modell wird zunächst durch die Teamleitung festgelegt |
+| GET | `/team/schedule-model` | Dienstplanmodell und Auswahlstatus des Teams abrufen |
+| POST | `/team/schedule-model` | Rotations- oder Poolmodell festlegen; Wechsel nach dem ersten gespeicherten Dienst gesperrt |
 | POST | `/team/pool-shifts` | Offenen Pooldienst durch Teamleitung bereitstellen |
 | POST | `/team/pool-shifts/claim` | Offenen Pooldienst durch Mitarbeiter übernehmen |
 | POST | `/team/pool-shifts/assign` | Offenen Pooldienst durch Teamleitung zuweisen |
+| POST | `/team/pool-shifts/release` | Mitarbeiterzuordnung durch Teamleitung aufheben; der Dienst bleibt offen |
+| POST | `/team/pool/generate-year` | Vollständigen Jahres-Poolplan erzeugen |
 | GET | `/team/plan-status?team_id=...&month=YYYY-MM` | Monatsstatus abrufen |
 | POST | `/team/plan-status` | Monatsstatus ändern |
 | GET | `/team/free-requests?team_id=...` | Offene Anträge für Teamleitung bzw. eigene Antragsstatus |
@@ -96,11 +100,11 @@ Die Dienste verwenden Datenbanktransaktionen für zusammengehörige Änderungen.
 
 ## 8. Poolmodell
 
-Im Poolteam legt die Teamleitung offene Dienste mit den fest hinterlegten Zeiten an. Mitarbeiter mit Mitarbeiterrolle können diese selbst übernehmen. Die Übernahme erfolgt transaktional mit Zeilensperre; zeitliche Überschneidungen werden geprüft und der Vorgang wird protokolliert. Offene Dienste gelten in der Besetzungsprüfung ausdrücklich noch nicht als besetzte Arbeitszeit. Die Teamleitung kann weiterhin Dienste direkt zuweisen oder offene Dienste löschen.
+Im Poolteam kann die Teamleitung einen vollständigen Jahres-Poolplan erzeugen. Für jeden Tag werden offene Früh-, Spät- und Nachtdienste angelegt; am Wochenende werden die entsprechenden Wochenend-Dienstarten verwendet. Mitarbeiter können offene Dienste selbst übernehmen. Die Übernahme erfolgt transaktional mit Zeilensperre; der Server prüft den offenen Status, die aktive Teammitgliedschaft und zeitliche Überschneidungen. Die Teamleitung kann offene Dienste direkt zuweisen oder die Zuordnung eines bereits übernommenen Dienstes aufheben. Beim Aufheben bleibt der Dienst bestehen und wird wieder offen. Die Teamleitung kann einen Dienst alternativ vollständig löschen. Offene Dienste gelten in der Besetzungsprüfung nicht als besetzte Arbeitszeit.
 
 ## 9. Browserfunktionen ohne API-/Datenbankpersistenz
 
-Dienstart-Vorlagen werden weiterhin lokal im Browser verwaltet. Die Vertragssollstunden sind davon ausdrücklich ausgenommen und werden zentral in MySQL gespeichert. Bei einer noch leeren zentralen Historie übernimmt die Anwendung passende alte lokale Monatssollwerte einmalig, sofern die Mitarbeiter-ID zu einem aktiven Konto des Teams gehört.
+Dienstart-Vorlagen werden weiterhin lokal im Browser verwaltet. Die Vertragssollstunden sind davon ausdrücklich ausgenommen und werden zentral in MySQL gespeichert. Die zentrale Historie unterstützt Wochenstunden und feste Monatssollwerte mit Gültig-ab-Monat-Logik. Bei einer noch leeren zentralen Historie übernimmt die Anwendung passende alte lokale Monatssollwerte einmalig, sofern die Mitarbeiter-ID zu einem aktiven Konto des Teams gehört.
 
 Druck und iCal-Export werden clientseitig ausgeführt. Der iCal-Export erzeugt eine Momentaufnahme des aktuell geladenen Monats und keine Live-Abonnementadresse.
 
