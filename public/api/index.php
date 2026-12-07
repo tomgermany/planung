@@ -446,6 +446,54 @@ function handleApiRequest(): never
         JsonResponse::send(['success' => true, 'offer' => $result]);
     }
 
+    // Teamweite Vergütungsregel für Bereitschaftsdienste.
+    if ($method === 'GET' && $path === '/api/v1/team/settings') {
+        $user = requireAuthenticatedUser();
+        $teamId = filter_input(INPUT_GET, 'team_id', FILTER_VALIDATE_INT);
+        if (!is_int($teamId) || $teamId < 1) JsonResponse::error('INVALID_TEAM', 'Die Team-ID ist ungültig.', 400);
+        $teamService = new TeamService(Database::connect());
+        if (!$teamService->hasRole((int) $user['id'], $teamId, 'employee')
+            && !$teamService->hasRole((int) $user['id'], $teamId, 'team_lead')) {
+            JsonResponse::error('FORBIDDEN', 'Sie gehören nicht zu diesem Team.', 403);
+        }
+        $database = Database::connect();
+        $statement = $database->prepare('SELECT night_shift_credit_percent FROM team_settings WHERE team_id = :team_id');
+        $statement->execute(['team_id' => $teamId]);
+        $value = $statement->fetchColumn();
+        JsonResponse::send(['success' => true, 'settings' => [
+            'night_shift_credit_percent' => $value === false ? 12.5 : (float) $value,
+        ]]);
+    }
+
+    if ($method === 'POST' && $path === '/api/v1/team/settings') {
+        $user = requireAuthenticatedUser();
+        $input = readJsonBody();
+        $teamId = isset($input['team_id']) && is_numeric($input['team_id']) ? (int) $input['team_id'] : 0;
+        $creditPercent = $input['night_shift_credit_percent'] ?? null;
+        if ($teamId < 1 || !is_numeric($creditPercent) || !is_finite((float) $creditPercent)
+            || (float) $creditPercent < 0 || (float) $creditPercent > 100) {
+            JsonResponse::error('INVALID_TEAM_SETTING', 'Bitte einen Anrechnungsanteil zwischen 0 und 100 Prozent angeben.', 400);
+        }
+        $database = Database::connect();
+        if (!(new TeamService($database))->hasRole((int) $user['id'], $teamId, 'team_lead')) {
+            JsonResponse::error('FORBIDDEN', 'Nur die Teamleitung darf Vergütungsregeln ändern.', 403);
+        }
+        $statement = $database->prepare(
+            'INSERT INTO team_settings (team_id, night_shift_credit_percent, updated_by)
+             VALUES (:team_id, :credit_percent, :updated_by)
+             ON DUPLICATE KEY UPDATE night_shift_credit_percent = VALUES(night_shift_credit_percent),
+                                     updated_by = VALUES(updated_by)'
+        );
+        $statement->execute([
+            'team_id' => $teamId,
+            'credit_percent' => round((float) $creditPercent, 2),
+            'updated_by' => (int) $user['id'],
+        ]);
+        JsonResponse::send(['success' => true, 'settings' => [
+            'night_shift_credit_percent' => round((float) $creditPercent, 2),
+        ]]);
+    }
+
     // Monatsstatus: Teammitglieder dürfen ihn lesen, ändern darf ihn nur die Teamleitung.
     if ($method === 'GET' && $path === '/api/v1/team/plan-status') {
         $user = requireAuthenticatedUser();
