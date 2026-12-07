@@ -21,18 +21,9 @@ Die Teamleitungs-Verwaltungsseite `public/verwaltung.php` prüft die angemeldete
 
 ## 3. Datenbank und Migrationen
 
-Das vollständige Schema liegt in `database/schema.sql`. Für bestehende Installationen liegen die Migrationen 001 bis 006 in `database/migrations/`.
+Das vollständige Schema für eine neue, leere Datenbank liegt in `database/schema.sql`. Für die bestehende Testdatenbank wird das einmalige, datenerhaltende Update `database/update-pool-model.sql` benötigt. Es ergänzt das Dienstplanmodell je Team und die Kennzeichnung offener Pooldienste; vorhandene Dienste bleiben erhalten. Das Update darf nur einmal auf eine Datenbank angewendet werden, die diese Spalten noch nicht enthält.
 
-| Migration | Inhalt |
-|---|---|
-| 001 | Zentrale Diensttabelle |
-| 002 | Verknüpfung der Dienste mit Benutzerkonten |
-| 003 | Teammitgliedverwaltung, Aktivierungsstatus, Passwortwechselpflicht, Kalenderfarben und Audit-Schnappschüsse |
-| 004 | Frei-Anträge |
-| 005 | Monatsstatus je Team |
-| 006 | Diensttausch |
-
-Konten, Rollen, Mitgliedschaften, Dienstzeiten, Frei-Anträge, Tauschangebote, Monatsstatus und Audit-Ereignisse werden zentral in MySQL geführt. Teams besitzen ein Dienstplanmodell (`rotation` oder `pool`); offene Pooldienste werden als nicht zugeordnete Einträge in `shifts` gekennzeichnet.
+Konten, Rollen, Mitgliedschaften, Dienstzeiten, Frei-Anträge, Tauschangebote, Monatsstatus und Audit-Ereignisse werden zentral in MySQL geführt. Teams besitzen ein Dienstplanmodell (`rotation` oder `pool`); offene Pooldienste werden als nicht zugeordnete Einträge in `shifts` gekennzeichnet. Die Teamleitung kann weitere Teams anlegen und zwischen ihren Teamansichten wechseln.
 
 Dienstart-Vorlagen und die Historie monatlicher Sollstunden werden im aktuellen Frontend weiterhin im Browser-Speicher gehalten. Sie sind nicht teamweit synchronisiert. Die Rotation 2027 verwendet eine serverseitige feste Matrix und echte Benutzerkonten.
 
@@ -101,7 +92,11 @@ Schreibende Anfragen benötigen den Header `X-CSRF-Token`. Sitzungen werden serv
 
 Die Dienste verwenden Datenbanktransaktionen für zusammengehörige Änderungen. Audit-Ereignisse werden in derselben Anwendungsdatenbank gespeichert.
 
-## 8. Browserfunktionen ohne API-/Datenbankpersistenz
+## 8. Poolmodell
+
+Im Poolteam legt die Teamleitung offene Dienste mit den fest hinterlegten Zeiten an. Mitarbeiter mit Mitarbeiterrolle können diese selbst übernehmen. Die Übernahme erfolgt transaktional mit Zeilensperre; zeitliche Überschneidungen werden geprüft und der Vorgang wird protokolliert. Offene Dienste gelten in der Besetzungsprüfung ausdrücklich noch nicht als besetzte Arbeitszeit. Die Teamleitung kann weiterhin Dienste direkt zuweisen oder offene Dienste löschen.
+
+## 9. Browserfunktionen ohne API-/Datenbankpersistenz
 
 Folgende Funktionen werden im aktuellen Stand lokal im Browser verwaltet:
 - Dienstart-Vorlagen;
@@ -111,7 +106,7 @@ Diese Daten werden nicht zwischen Geräten synchronisiert und sind nicht als ver
 
 Druck und iCal-Export werden clientseitig ausgeführt. Der iCal-Export erzeugt eine Momentaufnahme des aktuell geladenen Monats und keine Live-Abonnementadresse.
 
-## 9. Noch offene Sicherheitsarbeiten
+## 10. Noch offene Sicherheitsarbeiten
 
 Vor einer Produktivfreigabe sind mindestens erforderlich:
 - Rate-Limiting und Schutz gegen automatisierte Anmeldeversuche;
