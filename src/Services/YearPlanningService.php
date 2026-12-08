@@ -837,11 +837,11 @@ final class YearPlanningService
             foreach ($absences as $absence) {
                 if ($absence['absence_status'] === 'vorlaeufig'
                     && $key >= $absence['start_date'] && $key <= $absence['end_date']) {
-                    $absent[(int) $absence['employee_user_id']] = true;
+                    $absent[(int) $absence['employee_user_id']] = (string) $absence['employee_name'];
                 }
             }
             if ($absent !== []) {
-                $result[] = ['date' => $key, 'absent_count' => count($absent)];
+                $result[] = ['date' => $key, 'absent_count' => count($absent), 'employee_names' => array_values($absent)];
             }
         }
         return $result;
