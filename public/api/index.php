@@ -5,6 +5,7 @@ use App\Config\Database;
 use App\Http\JsonResponse;
 use App\Security\CsrfProtection;
 use App\Security\SessionManager;
+use App\Security\LoginRateLimiter;
 use App\Services\AuthService;
 use App\Services\TeamService;
 use App\Services\ShiftService;
@@ -19,6 +20,7 @@ use App\Services\YearPlanningService;
 require_once dirname(__DIR__, 2) . '/src/Http/JsonResponse.php';
 require_once dirname(__DIR__, 2) . '/src/Config/Database.php';
 require_once dirname(__DIR__, 2) . '/src/Security/SessionManager.php';
+require_once dirname(__DIR__, 2) . '/src/Security/LoginRateLimiter.php';
 require_once dirname(__DIR__, 2) . '/src/Security/CsrfProtection.php';
 require_once dirname(__DIR__, 2) . '/src/Services/AuthService.php';
 require_once dirname(__DIR__, 2) . '/src/Services/TeamService.php';
@@ -116,16 +118,37 @@ function handleApiRequest(): never
         $email = isset($input['email']) && is_string($input['email']) ? trim($input['email']) : '';
         $password = isset($input['password']) && is_string($input['password']) ? $input['password'] : '';
 
+        $database = Database::connect();
+        $rateLimiter = new LoginRateLimiter($database);
+        // Ausschließlich REMOTE_ADDR verwenden: nicht vertrauenswürdige Forwarded-Header
+        // könnten von einem Angreifer frei gesetzt werden.
+        $clientIp = is_string($_SERVER['REMOTE_ADDR'] ?? null) ? $_SERVER['REMOTE_ADDR'] : 'unknown';
+        $retryAfter = $rateLimiter->retryAfter($email, $clientIp);
+        if ($retryAfter > 0) {
+            header('Retry-After: ' . $retryAfter);
+            JsonResponse::error(
+                'LOGIN_RATE_LIMITED',
+                'Zu viele fehlgeschlagene Anmeldeversuche. Bitte später erneut versuchen.',
+                429
+            );
+        }
+
         if ($email === '' || $password === '' || strlen($email) > 254 || strlen($password) > 1024) {
+            $rateLimiter->recordFailure($email, $clientIp);
             JsonResponse::error('LOGIN_FAILED', 'E-Mail-Adresse oder Passwort ist nicht korrekt.', 401);
         }
 
-        $auth = new AuthService(Database::connect());
+        $auth = new AuthService($database);
         $user = $auth->authenticate($email, $password);
 
         if ($user === null) {
+            $rateLimiter->recordFailure($email, $clientIp);
             JsonResponse::error('LOGIN_FAILED', 'E-Mail-Adresse oder Passwort ist nicht korrekt.', 401);
         }
+
+        // Ein erfolgreicher Login löscht nur den Zähler für diese Kombination
+        // aus Konto und IP, niemals den gemeinsamen IP-Zähler.
+        $rateLimiter->clearAccountIp($email, $clientIp);
 
         // Nach erfolgreicher Anmeldung wird die bisherige Sitzungskennung verworfen.
         SessionManager::regenerate();
