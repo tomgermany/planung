@@ -97,8 +97,8 @@ function renderPrototypePage(): void
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="Interaktiver Prototyp einer teamweiten Dienstplanung">
 <title><?= ($_GET['monitoring'] ?? '') === '1' ? 'Monitoring – Dienstplanung' : 'Verwaltung – Dienstplanung' ?></title>
-<link rel="stylesheet" href="/assets/css/app.css?v=20261208-03">
-<script type="module" src="/assets/js/app.js?v=20261208-04"></script>
+<link rel="stylesheet" href="/assets/css/app.css?v=20261208-04">
+<script type="module" src="/assets/js/app.js?v=20261208-05"></script>
 </head>
 <body class="<?= ($_GET['monitoring'] ?? '') === '1' ? 'monitoring-page' : 'admin-page' ?>">
 <header class="topbar"><strong>Dienstplanung</strong><div class="topbar-account"><select id="team-selector" class="team-selector" aria-label="Aktives Team" hidden></select><span id="current-user"></span><button id="password-toggle" class="button secondary" type="button" hidden>Kontoeinstellungen</button><a id="monitoring-link" class="button secondary" href="/monitoring.php" hidden>Monitoring</a><a class="button secondary" href="/jahresplanung.php?team_id=<?= (int) ($_GET['team_id'] ?? 0) ?>">Jahresplanung</a><a id="dashboard-link" class="button secondary" href="<?= ($_GET['monitoring'] ?? '') === '1' ? '/verwaltung.php' : '/' ?>" hidden><?= ($_GET['monitoring'] ?? '') === '1' ? 'Zur Verwaltung' : 'Zur Dienstplanübersicht' ?></a><button id="logout-button" class="button secondary" type="button" hidden>Abmelden</button></div></header>
@@ -139,11 +139,30 @@ function renderPrototypePage(): void
  </form>
 </section>
 <section id="monitoring-panel" class="panel monitoring-panel" hidden>
- <div class="panel-heading"><div><h2>Dienstverteilung je Mitarbeiter</h2><p class="muted">Gezählt wird nach dem Startdatum des Dienstes. Montag bis Freitag gelten als Tagdienste, Samstag und Sonntag als Wochenenddienste. Ein Nachtdienst von Freitag auf Samstag zählt daher als Tagdienst – Nachtdienst.</p></div><div class="monitoring-year-control"><label for="monitoring-year">Kalenderjahr</label><select id="monitoring-year"></select></div></div>
- <p class="muted">Sollstunden werden aus den unter Verwaltung hinterlegten Monatswerten addiert. Ist-Stunden berücksichtigen die Anrechnungsregel für Nachtdienste. Die Sollstunden stammen aus der zentralen Vertragshistorie des Teams; Wochenverträge werden ungerundet mit 52/12 auf Quartale und Jahr verteilt.</p>
- <div class="table-wrap"><table class="monitoring-table"><thead><tr>
- <th>Mitarbeiter</th><th>Zeitraum</th><th>Sollstunden</th><th>Iststunden</th><th>Differenz</th><th>Tagdienste gesamt</th><th>Früh</th><th>Spät</th><th>Nacht</th><th>Wochenenddienste gesamt</th><th>Früh</th><th>Spät</th><th>Nacht</th>
- </tr></thead><tbody id="monitoring-body"><tr><td colspan="13">Auswertung wird vorbereitet …</td></tr></tbody></table></div>
+ <div class="panel-heading"><div><h2>Dienstbelastung und Planungs-Stundenkonto</h2><p class="muted">Jeder Dienst zählt als eine Belastungseinheit – ein Nachtdienst also genauso als ein Dienst wie ein Früh- oder Spätdienst. Entscheidend ist das Startdatum: Freitag-Nachtdienste zählen zu den Werktagen, Samstag- und Sonntagsdienste zum Wochenende.</p></div><div class="monitoring-year-control"><label for="monitoring-year">Kalenderjahr</label><select id="monitoring-year"></select></div></div>
+ <p class="muted">Die Nachtdienst-Anrechnung von derzeit 12,5&nbsp;% beeinflusst ausschließlich das Planungs-Stundenkonto. Sie verändert nicht die Dienstbelastung. Das Stundenkonto ist ein Planungsrichtwert und keine minutengenaue Lohn- oder Arbeitszeitabrechnung. Vertragssollwerte stammen aus der zentralen Vertragshistorie des Teams.</p>
+ <div id="monitoring-charts" class="monitoring-charts" aria-label="Grafische Jahresübersicht"></div>
+ <section class="monitoring-detail-section">
+  <h3>Dienstbelastung</h3>
+  <p class="muted">Alle Dienste des Zeitraums, unabhängig davon, ob sie an Werktagen oder am Wochenende beginnen. Jeder Früh-, Spät- und Nachtdienst zählt genau einmal.</p>
+  <div class="table-wrap"><table class="monitoring-table monitoring-detail-table"><thead><tr>
+   <th>Mitarbeiter</th><th>Zeitraum</th><th>Frühdienste</th><th>Spätdienste</th><th>Nachtdienste</th><th>Sonstige</th><th>Dienste gesamt</th>
+  </tr></thead><tbody id="monitoring-duty-body"><tr><td colspan="7">Auswertung wird vorbereitet …</td></tr></tbody></table></div>
+ </section>
+ <section class="monitoring-detail-section">
+  <h3>Wochenendbelastung</h3>
+  <p class="muted">Wochenenddienste werden nach ihrem Starttag gezählt. Ein Wochenende ist vollständig frei, wenn weder am Samstag noch am Sonntag ein Dienst beginnt; teilweise frei bedeutet, dass nur an einem der beiden Tage gearbeitet wird.</p>
+  <div class="table-wrap"><table class="monitoring-table monitoring-detail-table"><thead><tr>
+   <th>Mitarbeiter</th><th>Zeitraum</th><th>WE-Früh</th><th>WE-Spät</th><th>WE-Nacht</th><th>WE-sonstige</th><th>WE-Dienste gesamt</th><th>Frei</th><th>Teilweise frei</th>
+  </tr></thead><tbody id="monitoring-weekend-body"><tr><td colspan="9">Auswertung wird vorbereitet …</td></tr></tbody></table></div>
+ </section>
+ <section class="monitoring-detail-section">
+  <h3>Planungs-Stundenkonto</h3>
+  <p class="muted">Sollstunden gegenüber den angerechneten Iststunden. Nachtdienste werden hier mit dem teamweit eingestellten Prozentsatz berücksichtigt; diese Werte dienen ausschließlich der Orientierung bei der Dienstplanung.</p>
+  <div class="table-wrap"><table class="monitoring-table monitoring-detail-table"><thead><tr>
+   <th>Mitarbeiter</th><th>Zeitraum</th><th>Sollstunden</th><th>Angerechnete Iststunden</th><th>Differenz</th>
+  </tr></thead><tbody id="monitoring-hours-body"><tr><td colspan="5">Auswertung wird vorbereitet …</td></tr></tbody></table></div>
+ </section>
  <p id="monitoring-message" class="form-message" role="status" aria-live="polite"></p>
  </section>
  <section id="page-heading" class="page-heading"><div><p class="eyebrow">Dienstplanübersicht</p><h1 id="month-heading">Dienstplan</h1><p id="management-heading-note" class="muted">Mindestbesetzung: mindestens eine Person zu jeder Zeit</p></div><div class="month-controls"><button class="button secondary" id="previous-month" type="button">Zurück</button><button class="button secondary" id="next-month" type="button">Weiter</button></div></section>
