@@ -58,7 +58,9 @@ final class TeamService
     public function listMembers(int $teamId): array
     {
         $statement = $this->database->prepare(
-            "SELECT u.id, u.email, u.display_name, u.is_active,
+            "SELECT u.id, u.email, u.display_name,
+                    u.is_active AS account_is_active,
+                    tm.is_active AS membership_is_active,
                     CASE WHEN tm.calendar_color IS NULL OR UPPER(tm.calendar_color) = '#3971B9'
                          THEN CASE MOD(u.id, 8)
                          WHEN 0 THEN '#3971B9'
@@ -75,8 +77,8 @@ final class TeamService
              FROM team_memberships tm
              INNER JOIN users u ON u.id = tm.user_id
              LEFT JOIN user_roles ur ON ur.user_id = tm.user_id AND ur.team_id = tm.team_id
-             WHERE tm.team_id = :team_id AND tm.is_active = 1
-             GROUP BY u.id, u.email, u.display_name, u.is_active, tm.calendar_color
+             WHERE tm.team_id = :team_id
+             GROUP BY u.id, u.email, u.display_name, u.is_active, tm.is_active, tm.calendar_color
              ORDER BY u.display_name"
         );
         $statement->execute(['team_id' => $teamId]);
@@ -86,7 +88,11 @@ final class TeamService
                 'id' => (int) $row['id'],
                 'email' => (string) $row['email'],
                 'display_name' => (string) $row['display_name'],
-                'is_active' => (bool) $row['is_active'],
+                // Der effektive Teamzugang hängt sowohl vom globalen Konto als auch
+                // von der Aktivierung dieser konkreten Teammitgliedschaft ab.
+                'is_active' => (bool) $row['account_is_active'] && (bool) $row['membership_is_active'],
+                'account_is_active' => (bool) $row['account_is_active'],
+                'membership_is_active' => (bool) $row['membership_is_active'],
                 'calendar_color' => (string) $row['calendar_color'],
                 'roles' => $row['roles'] === null || $row['roles'] === ''
                     ? []
@@ -231,15 +237,39 @@ final class TeamService
         if (!$member) {
             throw new RuntimeException('Das Teammitglied wurde nicht gefunden.');
         }
-        if (!$active && $this->isLastActiveTeamLeadInAnyTeam($memberId)) {
-            throw new RuntimeException('Dieses Konto ist die letzte aktive Teamleitung mindestens eines zugehörigen Teams und kann deshalb nicht deaktiviert werden.');
+        // Eine Teamleitung darf nur den Zugang im ausgewählten Team ändern.
+        // Ein global deaktiviertes Konto kann nicht durch eine Teamleitung reaktiviert werden.
+        if ($active && !$member['account_is_active']) {
+            throw new RuntimeException('Das Benutzerkonto ist global deaktiviert. Eine Teamleitung kann diese Kontosperre nicht aufheben.');
+        }
+        if ($member['membership_is_active'] === $active) {
+            return;
+        }
+        if (!$active && in_array('team_lead', $member['roles'], true)
+            && $this->isLastActiveTeamLeadInTeam($teamId, $memberId)) {
+            throw new RuntimeException('Die letzte aktive Teamleitung dieses Teams kann nicht deaktiviert werden.');
         }
 
         $this->database->beginTransaction();
         try {
-            $update = $this->database->prepare('UPDATE users SET is_active = :active WHERE id = :id');
-            $update->execute(['active' => $active ? 1 : 0, 'id' => $memberId]);
-            $this->writeMemberAudit($teamId, $actorUserId, $member, $active ? 'team_member.activated' : 'team_member.deactivated');
+            $update = $this->database->prepare(
+                'UPDATE team_memberships SET is_active = :active WHERE team_id = :team_id AND user_id = :id'
+            );
+            $update->execute([
+                'active' => $active ? 1 : 0,
+                'team_id' => $teamId,
+                'id' => $memberId,
+            ]);
+            if ($update->rowCount() !== 1) {
+                throw new RuntimeException('Die Teammitgliedschaft konnte nicht geändert werden.');
+            }
+            $this->writeMemberAudit(
+                $teamId,
+                $actorUserId,
+                $member,
+                $active ? 'team_member.activated' : 'team_member.deactivated',
+                ['scope' => 'team_membership']
+            );
             $this->database->commit();
         } catch (\Throwable $exception) {
             if ($this->database->inTransaction()) $this->database->rollBack();
@@ -536,13 +566,15 @@ final class TeamService
     private function findMember(int $teamId, int $memberId): ?array
     {
         $query = $this->database->prepare(
-            "SELECT u.id, u.email, u.display_name, u.is_active,
+            "SELECT u.id, u.email, u.display_name,
+                    u.is_active AS account_is_active,
+                    tm.is_active AS membership_is_active,
                     GROUP_CONCAT(ur.role_key ORDER BY ur.role_key SEPARATOR ',') AS roles
              FROM team_memberships tm
              INNER JOIN users u ON u.id = tm.user_id
              LEFT JOIN user_roles ur ON ur.user_id = tm.user_id AND ur.team_id = tm.team_id
              WHERE tm.team_id = :team_id AND tm.user_id = :user_id
-             GROUP BY u.id, u.email, u.display_name, u.is_active"
+             GROUP BY u.id, u.email, u.display_name, u.is_active, tm.is_active"
         );
         $query->execute(['team_id' => $teamId, 'user_id' => $memberId]);
         $row = $query->fetch();
@@ -551,7 +583,9 @@ final class TeamService
             'id' => (int) $row['id'],
             'email' => (string) $row['email'],
             'display_name' => (string) $row['display_name'],
-            'is_active' => (bool) $row['is_active'],
+            'is_active' => (bool) $row['account_is_active'] && (bool) $row['membership_is_active'],
+            'account_is_active' => (bool) $row['account_is_active'],
+            'membership_is_active' => (bool) $row['membership_is_active'],
             'roles' => $row['roles'] ? explode(',', (string) $row['roles']) : [],
         ];
     }
