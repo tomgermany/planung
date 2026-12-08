@@ -617,9 +617,11 @@ final class YearPlanningService
     private function loadAbsences(int $teamId, int $year): array
     {
         $statement = $this->db->prepare(
-            "SELECT employee_user_id, start_date, end_date, absence_status, absence_category
-             FROM team_absences
-             WHERE team_id = :team_id AND start_date <= :year_end AND end_date >= :year_start"
+            "SELECT a.employee_user_id, a.start_date, a.end_date, a.absence_status, a.absence_category,
+                    u.display_name AS employee_name
+             FROM team_absences a
+             INNER JOIN users u ON u.id = a.employee_user_id
+             WHERE a.team_id = :team_id AND a.start_date <= :year_end AND a.end_date >= :year_start"
         );
         $statement->execute([
             'team_id' => $teamId,
@@ -812,11 +814,11 @@ final class YearPlanningService
                 }
                 if ($absence['absence_status'] === 'fest'
                     || ($includeProvisional && $absence['absence_status'] === 'vorlaeufig')) {
-                    $absent[(int) $absence['employee_user_id']] = true;
+                    $absent[(int) $absence['employee_user_id']] = (string) $absence['employee_name'];
                 }
             }
             if (count($absent) > 1) {
-                $result[] = ['date' => $key, 'absent_count' => count($absent)];
+                $result[] = ['date' => $key, 'absent_count' => count($absent), 'employee_names' => array_values($absent)];
             }
         }
         return $result;
