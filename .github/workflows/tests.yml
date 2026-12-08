@@ -9,6 +9,7 @@ on:
       - abwesenheit
       - test
       - feintuning-2
+      - sicherheit
   pull_request:
 
 jobs:
