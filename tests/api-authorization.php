@@ -200,7 +200,7 @@ try {
     $db->exec('UPDATE users SET is_active = 0 WHERE id = 2');
     $disabled = $http('GET', '/api/v1/auth/me');
     $assertStatus($disabled, 401, 'Global deaktiviertes Konto sperrt laufende Sitzung');
-    if (($disabled['json']['error'] ?? '') !== 'ACCOUNT_DISABLED') {
+    if (($disabled['json']['error']['code'] ?? '') !== 'ACCOUNT_DISABLED') {
         throw new RuntimeException('Deaktiviertes Konto lieferte nicht ACCOUNT_DISABLED.');
     }
     $db->exec('UPDATE users SET is_active = 1 WHERE id = 2');
