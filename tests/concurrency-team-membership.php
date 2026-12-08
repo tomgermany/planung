@@ -48,9 +48,12 @@ if (($argv[1] ?? '') === 'worker') {
     $targetId = (int) ($argv[5] ?? 0);
     $readyFile = $argv[6] ?? '';
 
-    file_put_contents($readyFile, 'ready');
     try {
-        $service = new TeamService(concurrencyDatabase());
+        // Erst nach erfolgreichem Verbindungsaufbau signalisieren, damit der
+        // Elternprozess nicht auf einen noch nicht gestarteten Worker wartet.
+        $workerDatabase = concurrencyDatabase();
+        file_put_contents($readyFile, 'connected');
+        $service = new TeamService($workerDatabase);
         if ($action === 'deactivate') {
             $service->setMemberActive($teamId, $actorId, $targetId, false);
         } elseif ($action === 'delete') {
@@ -145,8 +148,25 @@ function runSerializedRace(
         }
         concurrencyAssert(is_file($readyFile), 'Zweiter Prozess hat sich nicht rechtzeitig gestartet.');
 
-        // Der Worker hat die Serviceaktion begonnen und wartet auf dieselbe Teamsperre.
-        usleep(300000);
+        // Nicht nur eine feste Wartezeit annehmen: Über performance_schema wird
+        // geprüft, dass die zweite Verbindung tatsächlich auf eine InnoDB-Sperre
+        // wartet. So testen wir den echten Parallelzugriff statt nur die Reihenfolge.
+        $waitDeadline = microtime(true) + 10;
+        $lockWaitDetected = false;
+        do {
+            $waitingLocks = (int) $db->query(
+                'SELECT COUNT(*) FROM performance_schema.data_lock_waits'
+            )->fetchColumn();
+            if ($waitingLocks > 0) {
+                $lockWaitDetected = true;
+                break;
+            }
+            usleep(20000);
+        } while (microtime(true) < $waitDeadline);
+        concurrencyAssert(
+            $lockWaitDetected,
+            'Zweiter Prozess muss nachweislich auf die gesperrte Teamzeile warten.'
+        );
 
         if ($action === 'deactivate') {
             $firstChange = $db->prepare(
