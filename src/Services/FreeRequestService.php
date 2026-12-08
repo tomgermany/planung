@@ -22,6 +22,9 @@ final class FreeRequestService
                  FROM shifts s
                  INNER JOIN users u ON u.id = s.employee_user_id
                  INNER JOIN team_memberships tm ON tm.team_id = s.team_id AND tm.user_id = u.id
+                 INNER JOIN teams t ON t.id = s.team_id AND t.is_active = 1
+                 INNER JOIN user_roles ur
+                     ON ur.team_id = s.team_id AND ur.user_id = u.id AND ur.role_key = 'employee'
                  WHERE s.id = :shift_id AND s.team_id = :team_id
                    AND s.employee_user_id = :employee_id AND tm.is_active = 1 AND u.is_active = 1
                  LIMIT 1 FOR UPDATE'
