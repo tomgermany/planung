@@ -391,6 +391,13 @@ final class YearPlanningService
                 $chosenId = $candidates[0]['id'];
                 $person = &$people[$chosenId];
                 $previous = $person['last_shift'];
+                // Die Fortsetzung für die tatsächlich ausgewählte Person neu bestimmen;
+                // die Kandidatenschleife kann zuletzt eine andere Person geprüft haben.
+                $sameShiftContinuation = YearPlanningRules::isSameShiftContinuation(
+                    $previous,
+                    $task['code'],
+                    $dateKey
+                );
                 $isNewBlock = !$sameShiftContinuation;
                 if ($isNewBlock) {
                     $person['blocks']++;
@@ -955,10 +962,30 @@ final class YearPlanningService
             if ($this->isAbsentForShift($absences, $employeeId, $startAt, $endAt, false)) {
                 $reasons[] = 'Der Dienst überschneidet sich mit einer festen Abwesenheit.';
             }
-            if ($previous !== null
-                && $startAt < $previous['end_at']->modify('+' . self::MIN_REST_HOURS . ' hours')) {
-                $rest = ($startAt->getTimestamp() - $previous['end_at']->getTimestamp()) / 3600;
-                $reasons[] = 'Die Ruhezeit zum vorherigen Dienst beträgt nur ' . round($rest, 1) . ' Stunden.';
+            if ($previous !== null) {
+                $sameContinuation = YearPlanningRules::isSameShiftContinuation(
+                    ['date' => $previous['date'], 'code' => $previous['code']],
+                    (string) ($shift['type_code'] ?? ''),
+                    (string) $shift['date_value']
+                );
+
+                if ($sameContinuation) {
+                    // Innerhalb eines fest definierten Shift-Blocks gilt weiterhin die reale Ruhezeit.
+                    if ($startAt < $previous['end_at']->modify('+' . self::MIN_REST_HOURS . ' hours')) {
+                        $rest = ($startAt->getTimestamp() - $previous['end_at']->getTimestamp()) / 3600;
+                        $reasons[] = 'Die Ruhezeit innerhalb des Shift-Blocks beträgt nur ' . round($rest, 1) . ' Stunden.';
+                    }
+                } else {
+                    $minimumFreeDays = YearPlanningRules::minimumFreeDaysAfter((string) $previous['code']);
+                    $earliestNextDate = $previous['end_at']->setTime(0, 0)
+                        ->modify('+' . ($minimumFreeDays + 1) . ' days');
+                    if ($startAt->setTime(0, 0) < $earliestNextDate) {
+                        $actualFreeDays = YearPlanningRules::fullFreeDaysBetween($previous['end_at'], $startAt);
+                        $reasons[] = 'Nach dem vorherigen Shift liegen nur ' . $actualFreeDays
+                            . ' vollständig dienstfreie Tage; erforderlich sind mindestens '
+                            . $minimumFreeDays . '.';
+                    }
+                }
             }
             if ($shift['date_value'] >= $yearStart->format('Y-m-d')
                 && $shift['date_value'] <= $yearEnd->format('Y-m-d')
@@ -1001,6 +1028,7 @@ final class YearPlanningService
                     'end_at' => $endAt,
                     'shift_id' => (int) $shift['id'],
                     'date' => (string) $shift['date_value'],
+                    'code' => (string) ($shift['type_code'] ?? ''),
                 ];
             }
         }
