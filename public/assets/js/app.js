@@ -2165,6 +2165,8 @@ async function handleAbsenceSubmit(event) {
         start_date: String(data.get('start_date')),
         end_date: String(data.get('end_date')),
         absence_type: String(data.get('absence_type')).trim(),
+        absence_category: String(data.get('absence_category')),
+        absence_status: String(data.get('absence_status')),
         internal_note: String(data.get('internal_note')).trim()
     };
     button.disabled = true;
@@ -2202,6 +2204,8 @@ async function handleAbsenceManagementClick(event) {
         document.querySelector('#absence-start').value = absence.startDate;
         document.querySelector('#absence-end').value = absence.endDate;
         document.querySelector('#absence-type').value = absence.absenceType;
+        document.querySelector('#absence-category').value = absence.absenceCategory || 'sonstiges';
+        document.querySelector('#absence-status').value = absence.absenceStatus || 'fest';
         document.querySelector('#absence-note').value = absence.internalNote;
         document.querySelector('#absence-submit').textContent = 'Änderungen speichern';
         document.querySelector('#absence-cancel-edit').hidden = false;
