@@ -649,9 +649,6 @@ body.monitoring-page #monitoring-panel { display:block !important; }
 .monitoring-detail-table td:nth-child(2) {
     text-align: left;
 }
-.monitoring-detail-section:nth-of-type(3) .monitoring-detail-table {
-    min-width: 640px;
-}
 @media(max-width:980px) {
     .monitoring-charts { grid-template-columns: 1fr; }
 }
