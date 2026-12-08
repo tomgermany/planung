@@ -170,7 +170,8 @@ final class AbsenceService
         int $absenceId,
         string $employeeName,
         string $startDate,
-        string $endDate
+        string $endDate,
+        array $details = []
     ): void {
         $actorQuery = $this->database->prepare('SELECT display_name, email FROM users WHERE id = :id LIMIT 1');
         $actorQuery->execute(['id' => $actorUserId]);
@@ -194,7 +195,7 @@ final class AbsenceService
             'event_type' => $eventType,
             'object_id' => (string) $absenceId,
             'subject_name' => $employeeName,
-            'metadata' => json_encode(['start_date' => $startDate, 'end_date' => $endDate], JSON_THROW_ON_ERROR),
+            'metadata' => json_encode(array_merge(['start_date' => $startDate, 'end_date' => $endDate], $details), JSON_THROW_ON_ERROR),
         ]);
     }
 
@@ -268,7 +269,7 @@ final class AbsenceService
             ]);
             $id = (int) $this->database->lastInsertId();
             $this->reopenAffectedMonths($teamId, $actorUserId, $start, $end);
-            $this->audit($teamId, $actorUserId, 'absence.created', $id, $employeeName, $start, $end);
+            $this->audit($teamId, $actorUserId, 'absence.created', $id, $employeeName, $start, $end, ['absence_category' => $category, 'absence_status' => $status]);
             $this->database->commit();
             return $id;
         } catch (\Throwable $exception) {
@@ -311,7 +312,7 @@ final class AbsenceService
                 $teamId, $actorUserId, (string) $old['start_date'], (string) $old['end_date']
             );
             $this->reopenAffectedMonths($teamId, $actorUserId, $start, $end);
-            $this->audit($teamId, $actorUserId, 'absence.updated', $absenceId, $employeeName, $start, $end);
+            $this->audit($teamId, $actorUserId, 'absence.updated', $absenceId, $employeeName, $start, $end, ['absence_category' => $category, 'absence_status' => $status]);
             $this->database->commit();
         } catch (\Throwable $exception) {
             if ($this->database->inTransaction()) $this->database->rollBack();
@@ -325,7 +326,7 @@ final class AbsenceService
         $this->database->beginTransaction();
         try {
             $query = $this->database->prepare(
-                'SELECT a.start_date, a.end_date, u.display_name
+                'SELECT a.start_date, a.end_date, a.absence_category, a.absence_status, u.display_name
                  FROM team_absences a INNER JOIN users u ON u.id = a.employee_user_id
                  WHERE a.id = :id AND a.team_id = :team_id LIMIT 1'
             );
