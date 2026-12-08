@@ -17,26 +17,6 @@ use Throwable;
  */
 final class YearPlanningService
 {
-    /** Sechs-Wochen-Matrix; die sechs Spalten sind die konfigurierbaren Rotationsplätze. */
-    private const MATRIX = [
-        ['ND-WE', 'FD-WE', 'ND', 'FD', 'SD', 'SD-WE'],
-        ['FD-WE', 'ND', 'FD', 'SD', 'SD-WE', 'ND-WE'],
-        ['ND', 'FD', 'SD', 'SD-WE', 'ND-WE', 'FD-WE'],
-        ['FD', 'SD', 'SD-WE', 'ND-WE', 'FD-WE', 'ND'],
-        ['SD', 'SD-WE', 'ND-WE', 'FD-WE', 'ND', 'FD'],
-        ['SD-WE', 'ND-WE', 'FD-WE', 'ND', 'FD', 'SD'],
-    ];
-
-    /** Schichtdaten: Code => Name, Beginn, Ende, Familie, ist Nachtdienst. */
-    private const SHIFT_TYPES = [
-        'FD'    => ['Frühdienst', '06:00:00', '14:00:00', 'FD', false],
-        'SD'    => ['Spätdienst', '14:00:00', '22:00:00', 'SD', false],
-        'ND'    => ['Nachtdienst', '22:00:00', '06:00:00', 'ND', true],
-        'FD-WE' => ['Frühdienst Wochenende', '06:00:00', '14:00:00', 'FD', false],
-        'SD-WE' => ['Spätdienst Wochenende', '14:00:00', '22:00:00', 'SD', false],
-        'ND-WE' => ['Nachtdienst Wochenende', '22:00:00', '06:00:00', 'ND', true],
-    ];
-
     /** Der gesetzliche Mindestabstand wird als Planungsuntergrenze verwendet. */
     private const MIN_REST_HOURS = 14;
 
@@ -248,44 +228,25 @@ final class YearPlanningService
             $weekday = (int) $date->format('N');
             $daysFromAnchor = (int) $anchor->diff($date)->format('%a');
             $matrixWeek = (int) floor($daysFromAnchor / 7);
-            $matrixRow = ($matrixWeek + $weekOffset) % 6;
+            $matrixRow = YearPlanningRules::matrixRow($matrixWeek, $weekOffset);
             $dailyTasks = [];
-
-            foreach ($slots as $slotIndex => $slot) {
-                $code = self::MATRIX[$matrixRow][$slotIndex];
-                $scheduled = match ($code) {
-                    'FD', 'SD', 'ND' => $weekday <= 5,
-                    'FD-WE', 'SD-WE', 'ND-WE' => $weekday >= 6,
-                    default => false,
-                };
-                if (!$scheduled) {
-                    continue;
-                }
-
-                [$name, $from, $to, $family, $isNight] = self::SHIFT_TYPES[$code];
-                $startAt = new DateTimeImmutable($dateKey . ' ' . $from);
-                $endAt = new DateTimeImmutable($dateKey . ' ' . $to);
-                if ($endAt <= $startAt) {
-                    $endAt = $endAt->modify('+1 day');
-                }
+            $dailyShifts = YearPlanningRules::dailyShifts($date, $matrixRow);
+            foreach ($dailyShifts as $shiftIndex => $shift) {
                 $dailyTasks[] = [
                     'date' => $dateKey,
-                    'code' => $code,
-                    'name' => $name,
-                    'family' => $family,
-                    'is_night' => $isNight,
-                    'start' => $from,
-                    'end' => $to,
-                    'start_at' => $startAt,
-                    'end_at' => $endAt,
-                    'base_employee_id' => (int) $slot['employee_user_id'],
+                    'code' => $shift['code'],
+                    'name' => $shift['name'],
+                    'family' => $shift['family'],
+                    'is_night' => $shift['is_night'],
+                    'start' => $shift['start'],
+                    'end' => $shift['end'],
+                    'start_at' => $shift['start_at'],
+                    'end_at' => $shift['end_at'],
+                    'base_employee_id' => (int) $slots[$this->slotIndexForCode($matrixRow, $shift['code'])]['employee_user_id'],
                     'weekend_start' => $weekendStartForDate($date),
-                    'credited_minutes' => $isNight ? $nightCreditMinutes : 480,
+                    'credited_minutes' => $shift['is_night'] ? $nightCreditMinutes : 480,
                 ];
             }
-
-            // Die Aufgaben werden chronologisch sortiert, damit Ruhezeiten zuverlässig geprüft werden.
-            usort($dailyTasks, static fn (array $a, array $b): int => $a['start_at'] <=> $b['start_at']);
 
             foreach ($dailyTasks as $task) {
                 $candidates = [];
