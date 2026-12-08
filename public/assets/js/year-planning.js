@@ -50,8 +50,8 @@ async function initialize() {
             const roles = Array.isArray(team.roles) ? team.roles : [];
             return roles.includes('team_lead') || team.role === 'team_lead' || team.is_team_lead === true;
         });
-        const available = leadTeams.length ? leadTeams : teams;
-        if (!available.length) throw new Error('Für dieses Konto ist kein Team hinterlegt.');
+        const available = leadTeams;
+        if (!available.length) throw new Error('Für dieses Konto ist kein Team mit Teamleitungsrechten hinterlegt.');
         byId('year-team').replaceChildren(...available.map((team) => {
             const option = document.createElement('option');
             option.value = String(team.id);
@@ -132,7 +132,9 @@ function renderPreview(result) {
         ['Kalenderjahr', String(result.year)],
         ['Geplante Schichten', String(result.shift_count)],
         ['Nicht besetzt', String(result.conflicts.length)],
-        ['ND-Anrechnung', Number(result.night_credit_percent).toLocaleString('de-DE') + ' %']
+        ['ND-Anrechnung', Number(result.night_credit_percent).toLocaleString('de-DE') + ' %'],
+        ['Optimierter Start', 'Matrixwoche ' + result.selected_start_week],
+        ['Ersatzzuweisungen', String(result.replacement_count)]
     ];
     items.forEach(([label, value]) => {
         const card = document.createElement('div');
@@ -190,7 +192,7 @@ function renderPreview(result) {
     const table = document.createElement('table');
     const head = document.createElement('thead');
     const header = document.createElement('tr');
-    ['Mitarbeiter', 'Wochenstunden', 'Sollstunden Jahr', 'Angerechnet', 'Abweichung', 'Dienste', 'Dienstblöcke'].forEach((value) => {
+    ['Mitarbeiter', 'Wochenstunden ab Januar', 'Sollstunden Jahr', 'Angerechnet', 'Abweichung', 'Dienste', 'Nachtdienste', 'Dienstblöcke', 'Max. Folgetage', 'Freie Wochenenden', 'Teilweise frei', 'Min. Ruhe nach ND'].forEach((value) => {
         const th = document.createElement('th'); th.textContent = value; header.append(th);
     });
     head.append(header);
@@ -199,7 +201,9 @@ function renderPreview(result) {
         const row = document.createElement('tr');
         [entry.employee_name, hours(entry.weekly_hours), hours(entry.target_hours),
             hours(entry.credited_hours), hours(entry.difference_hours),
-            String(entry.assignments), String(entry.duty_blocks)].forEach((value) => {
+            String(entry.assignments), String(entry.night_assignments), String(entry.duty_blocks),
+            String(entry.max_consecutive_days), String(entry.free_weekends), String(entry.partly_free_weekends),
+            entry.min_rest_after_night_hours === null ? '–' : hours(entry.min_rest_after_night_hours)].forEach((value) => {
             const td = document.createElement('td'); td.textContent = value; row.append(td);
         });
         body.append(row);
@@ -241,6 +245,7 @@ async function commitPlan() {
             body: {
                 team_id: activeTeamId,
                 year: previewResult.year,
+                preview_hash: previewResult.preview_hash,
                 include_provisional: byId('include-provisional').checked
             }
         });
