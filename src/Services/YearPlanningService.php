@@ -183,7 +183,17 @@ final class YearPlanningService
                 'score' => round($candidate['optimization_score'], 2),
                 'unfilled' => count($candidate['conflicts']),
             ];
-            if ($best === null || $candidate['optimization_score'] < $best['optimization_score']) {
+            // Auch zwischen den sechs Startphasen gilt dieselbe strikte Prioritätenfolge.
+            // Die numerische Anzeige-Score darf keine höhere Regel durch viele kleine Vorteile verdrängen.
+            if ($best === null
+                || $this->compareBlockObjectives(
+                    $candidate['optimization']['objective'],
+                    $best['optimization']['objective']
+                ) < 0
+                || ($this->compareBlockObjectives(
+                    $candidate['optimization']['objective'],
+                    $best['optimization']['objective']
+                ) === 0 && $candidate['optimization_score'] < $best['optimization_score'])) {
                 $best = $candidate;
             }
         }
