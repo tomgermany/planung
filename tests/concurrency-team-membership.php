@@ -172,7 +172,7 @@ function runSerializedRace(
 
         concurrencyAssert($exitCode === 0, 'Worker muss regulär enden: ' . $stderr);
         concurrencyAssert(
-            str_starts_with(trim((string) $stdout), 'BLOCKED:'),
+            str_contains(trim((string) $stdout), 'letzte aktive Teamleitung'),
             'Zweiter Vorgang muss die nun letzte Teamleitung schützen; Ausgabe: ' . trim((string) $stdout)
         );
     } finally {
