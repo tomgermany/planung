@@ -1,4 +1,4 @@
-import { createTeamMember, fetchTeamMembers, fetchTeamShifts, createTeamShift, deleteTeamShift, manageTeamMember, generateTeamRotation2027, generateTeamPoolYear, fetchMonthPlanStatus, updateMonthPlanStatus, fetchFreeRequests, createFreeRequest, decideFreeRequest, fetchShiftSwaps, createShiftSwap, respondShiftSwap, applyShiftSwap, initializeAuth, fetchTeamSettings, saveTeamSettings, createTeam, fetchTeamScheduleModelStatus, saveTeamScheduleModel, createPoolShift, claimPoolShift, assignPoolShift, releasePoolShift, fetchTeamContractHours, saveTeamContractHours, fetchTeamAbsences, fetchManagedTeamAbsences, createTeamAbsence, updateTeamAbsence, deleteTeamAbsence } from './auth.js?v=20261207-10';
+import { createTeamMember, fetchTeamMembers, fetchTeamShifts, createTeamShift, deleteTeamShift, manageTeamMember, generateTeamPoolYear, fetchMonthPlanStatus, updateMonthPlanStatus, fetchFreeRequests, createFreeRequest, decideFreeRequest, fetchShiftSwaps, createShiftSwap, respondShiftSwap, applyShiftSwap, initializeAuth, fetchTeamSettings, saveTeamSettings, createTeam, fetchTeamScheduleModelStatus, saveTeamScheduleModel, createPoolShift, claimPoolShift, assignPoolShift, releasePoolShift, fetchTeamContractHours, saveTeamContractHours, fetchTeamAbsences, fetchManagedTeamAbsences, createTeamAbsence, updateTeamAbsence, deleteTeamAbsence } from './auth.js?v=20261207-10';
 import { calculateDayCoverage, calculateShiftDuration, compareShifts, isValidDateKey, shiftsOverlap, toDateKey, createShiftInterval } from './domain.js?v=20261205-8';
 
 const STORAGE_KEY = 'dienstplanung-prototyp-v1';
@@ -2301,49 +2301,6 @@ async function handleTeamMemberSubmit(event, teamId) {
 }
 
 /**
- * Erzeugt nach ausdrücklicher Bestätigung die Jahresrotation 2027 und lädt Januar.
- * Die serverseitige API prüft, ob im Zieljahr bereits Dienste existieren.
- * @returns {Promise<void>}
- */
-async function handleGenerateRotation2027() {
-    if (!activeTeamId) return;
-    const confirmed = window.confirm(
-        'Den vollständigen Rotationsplan vom 01.01.2027 bis 31.12.2027 erzeugen? ' +
-        'Die sechs Mitarbeiter TeamA, TeamB, TeamC, TeamD, TeamF und teamG werden fest zugeordnet. ' +
-        'Die Teamleitung bleibt außerhalb der Rotation. Die erste Woche ist bis Sonntag, 03.01., verkürzt; ab 04.01. gilt Montag bis Sonntag. Bereits vorhandene Dienste in 2027 verhindern die Erzeugung.'
-    );
-    if (!confirmed) return;
-
-    const button = document.querySelector('#generate-rotation-2027');
-    const message = document.querySelector('#rotation-message');
-    button.disabled = true;
-    message.textContent = 'Rotationsplan wird erzeugt …';
-    message.classList.remove('error');
-    try {
-        const result = await generateTeamRotation2027(activeTeamId);
-        currentMonth = new Date(2027, 0, 1);
-        state.shifts = await fetchTeamShifts(activeTeamId, getCurrentMonthKey());
-        teamAbsences = await fetchTeamAbsences(activeTeamId, getCurrentMonthKey());
-        await loadMonthPlanStatus();
-        renderApp();
-        message.textContent =
-            `Rotation gespeichert: ${result.created} Dienste für 2027. Januar 2027 wird jetzt im Kalender angezeigt. ` +
-            (result.absenceAffected > 0
-                ? `${result.absenceAffected} Rotationsdienste fielen auf Abwesenheitstage; ${result.absenceReplacements} davon wurden durch andere Mitarbeiter mit passender Dienstart ersetzt. `
-                : 'Keine Rotationsdienste lagen auf eingetragenen Abwesenheitstagen. ') +
-            (result.unfilled > 0
-                ? `${result.unfilled} Dienst(e) konnten wegen Abwesenheiten, Ruhezeiten oder der monatlichen Toleranz nicht zugeteilt werden. Die betroffenen Zeitlücken werden in der Besetzungsprüfung rot angezeigt. `
-                : 'Alle geplanten Dienste konnten zugeteilt werden. ') +
-            'Die Verteilung berücksichtigt die hinterlegten Vertragssollstunden und Abwesenheiten. Die erste Rotationswoche ist vom 01. bis 03.01.2027 verkürzt; ab Montag, 04.01.2027, laufen die Rotationswochen vollständig von Montag bis Sonntag.';
-    } catch (error) {
-        message.textContent = error.message;
-        message.classList.add('error');
-    } finally {
-        button.disabled = false;
-    }
-}
-
-/**
  * Erzeugt nach Bestätigung alle drei täglichen offenen Dienste für ein ganzes Pooljahr.
  * Die API verhindert die Erzeugung, wenn im gewählten Jahr bereits Dienste existieren.
  * @returns {Promise<void>}
@@ -2575,10 +2532,7 @@ async function initializeApplication(user) {
     }
     document.querySelector('#previous-month').addEventListener('click', showPreviousMonth);
     document.querySelector('#next-month').addEventListener('click', showNextMonth);
-    // Die Jahresplan-Schaltflächen gibt es nur auf der jeweiligen Verwaltungsansicht.
-    // Auf der normalen Startseite dürfen fehlende Elemente die Initialisierung nicht abbrechen.
-    const generateRotationButton = document.querySelector('#generate-rotation-2027');
-    if (generateRotationButton) generateRotationButton.addEventListener('click', handleGenerateRotation2027);
+    // Der Rotationsjahresplan wird ausschließlich über die eigenständige Jahresplanungsseite erzeugt.
     const generatePoolButton = document.querySelector('#generate-pool-year');
     if (generatePoolButton) generatePoolButton.addEventListener('click', handleGeneratePoolYear);
     document.querySelector('#plan-status-save').addEventListener('click', handleMonthPlanStatusSave);
