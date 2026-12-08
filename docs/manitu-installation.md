@@ -1,7 +1,7 @@
 # Installation bei manitu (Shared Hosting)
 
 **Ziel:** Den Entwicklungsstand im Branch `sicherheit` auf einem manitu-Webhosting-Paket betreiben, ohne Node.js auf dem Server.  
-**Stand:** 07.12.2026  
+**Stand:** 08.12.2026  
 **Wichtig:** Die Anwendung ist weiterhin ein Entwicklungsprototyp und nicht für echte Mitarbeiter- oder Dienstplandaten freigegeben.
 
 ## 1. Voraussetzungen
@@ -61,6 +61,7 @@ Falls das Paket keinen frei konfigurierbaren DocumentRoot erlaubt, kann die Repo
 2. `database/update-contract-hours.sql` – legt die zentrale Historie der vertraglichen Sollstunden an.
 3. `database/update-team-model-selection.sql` – ermöglicht neu angelegten Teams, ihr Dienstplanmodell selbst festzulegen.
 4. `database/update-team-absences.sql` – legt die Tabelle für mehrtägige Abwesenheiten an.
+5. `database/add-login-rate-limits.sql` – ergänzt die Tabelle für Login-Rate-Limiting.
 
 Die Updates erhalten bestehende Dienste und bestehende Teammodelle. Bei einer vollständig neuen, leeren Datenbank wird ausschließlich das aktuelle `database/schema.sql` importiert; zusätzliche Update-Skripte sind dann nicht erforderlich. Die früheren Einzelmigrationen 001 bis 006 sind im aktuellen Arbeitsmodell nicht mehr enthalten. Niemals das vollständige Schema über eine bestehende Datenbank importieren und keine Updates blind wiederholen.
 
@@ -166,22 +167,15 @@ Eine Liste der aktuellen Migrationsdateien und Wartungshinweise steht in [admin.
 
 ## 12. Grenzen und Sicherheitsstatus
 
-Das Working Model ist nicht produktionsreif. Insbesondere fehlen weiterhin:
+Das Working Model ist nicht produktionsreif. Im Branch `sicherheit` sind Login-Rate-Limiting und erste Berechtigungsverbesserungen umgesetzt. Die vollständige Prüfung aller API-Objektberechtigungen, Negativtests und Datenbank-Integrationstests des Rate-Limitings stehen noch aus.
 
-- Ende-zu-Ende-Verschlüsselung gegen den Hoster (nicht vorgesehen); serverseitige Datenverarbeitung ist Teil des gewählten Vertrauensmodells;
-- systematische Prüfung und Negativtests sämtlicher serverseitiger Rollen- und Objektberechtigungen;
-- Datenbank-Integrationstests und Sicherheitsabnahme des implementierten Login-Rate-Limitings;
-- sicherer automatisierter Passwort-Reset-Versand;
-- manipulationsgeschützte und unabhängig gesicherte Audit-Protokolle;
-- automatisierte Backups und getestete Wiederherstellung;
-- zentrale Speicherung von Dienstart-Vorlagen und monatlicher Sollstunden-Historie;
-- vollständige arbeitszeitrechtliche Prüfungen.
+Weitere offene Punkte sind:
+- sicherer Passwort-Reset- und Sitzungswiderrufsprozess;
+- unabhängige bzw. manipulationserschwerte Audit-Protokolle und vorgesehene Benachrichtigungen;
+- automatisierte Backups und erfolgreich getestete Wiederherstellung;
+- Prüfung der AVV, TOM und Hostingbedingungen;
+- vollständige arbeitszeitrechtliche Prüfungen und unabhängiger Sicherheitsreview.
 
-HTTPS, Argon2id, CSRF-Schutz und zentrale Speicherung allein stellen keine Produktivfreigabe dar. Bis zur unabhängigen Sicherheitsprüfung keine echten Beschäftigten-, Abwesenheits- oder Dienstplandaten eintragen.
+Eine Ende-zu-Ende-Verschlüsselung gegen den Hosting-Anbieter ist kein Projektziel. Manitu wird als vertrauenswürdiger, vertraglich gebundener Hosting-Anbieter betrachtet. Die serverseitige Verarbeitung fachlicher Daten ist Teil der Architektur. HTTPS, sicherer Speicherschutz, restriktive Berechtigungen, Protokollierung und Datenschutzmaßnahmen bleiben erforderlich.
 
-
-## Plattform- und Hostingentscheidung
-
-Die Browseranwendung bleibt der vollständige, installationsfreie Zugang. Native Apps für Android und iOS sind als spätere Clients vorgesehen und greifen auf dieselbe PHP-API und dieselbe MySQL-Datenbank zu. Für Windows wird keine EXE und keine installierbare Desktop-Anwendung entwickelt; Windows-Nutzer verwenden den Browser. Fachlogik und Berechtigungen werden ausschließlich zentral im PHP-Backend durchgesetzt.
-
-Manitu wird als vertrauenswürdiger, vertraglich gebundener Hosting-Anbieter betrachtet. Vor Produktivbetrieb sind AVV nach Art. 28 DSGVO, TOM, Hostingbedingungen sowie Speicher- und Backup-Regelungen zu prüfen. Eine Ende-zu-Ende-Verschlüsselung mit dem Ziel, den Hoster technisch vom Klartext auszuschließen, ist kein Projektziel. Das entbindet nicht von HTTPS, sicherer Speicherung, restriktiven Berechtigungen, Protokollierung und unabhängiger Sicherheitsprüfung.
+Vor Produktivbetrieb sind AVV nach Art. 28 DSGVO, TOM, Hostingbedingungen sowie Speicher- und Backup-Regelungen zu prüfen. Bis zur formellen Produktivfreigabe keine echten Beschäftigten-, Abwesenheits- oder Dienstplandaten eintragen.
