@@ -173,6 +173,7 @@ final class YearPlanningService
             'conflicts' => $best['conflicts'],
             'employee_report' => $best['employee_report'],
             'multiple_absences' => $best['multiple_absences'],
+            'provisional_absence_dates' => $best['provisional_absence_dates'],
             'provisional_warnings' => $best['provisional_warnings'],
             'replacement_count' => $best['replacement_count'],
             'include_provisional' => $includeProvisional,
@@ -496,6 +497,7 @@ final class YearPlanningService
         }
 
         $multipleAbsences = $this->buildAbsenceOverview($absences, $start, $end, $includeProvisional);
+        $provisionalAbsenceDates = $this->buildProvisionalAbsenceOverview($absences, $start, $end);
         return [
             'year' => $year,
             'selected_start_week' => $weekOffset + 1,
@@ -504,6 +506,7 @@ final class YearPlanningService
             'provisional_warnings' => $provisionalWarnings,
             'employee_report' => $report,
             'multiple_absences' => $multipleAbsences,
+            'provisional_absence_dates' => $provisionalAbsenceDates,
             'provisional_absences' => $includeProvisional,
             'shift_count' => count($shifts),
             'replacement_count' => $replacementCount,
@@ -806,6 +809,29 @@ final class YearPlanningService
                 }
             }
             if (count($absent) > 1) {
+                $result[] = ['date' => $key, 'absent_count' => count($absent)];
+            }
+        }
+        return $result;
+    }
+
+    /** Listet auch einzelne vorläufige Abwesenheiten als mögliche Einschränkungen auf. */
+    private function buildProvisionalAbsenceOverview(
+        array $absences,
+        DateTimeImmutable $start,
+        DateTimeImmutable $end
+    ): array {
+        $result = [];
+        for ($date = $start; $date <= $end; $date = $date->modify('+1 day')) {
+            $key = $date->format('Y-m-d');
+            $absent = [];
+            foreach ($absences as $absence) {
+                if ($absence['absence_status'] === 'vorlaeufig'
+                    && $key >= $absence['start_date'] && $key <= $absence['end_date']) {
+                    $absent[(int) $absence['employee_user_id']] = true;
+                }
+            }
+            if ($absent !== []) {
                 $result[] = ['date' => $key, 'absent_count' => count($absent)];
             }
         }
