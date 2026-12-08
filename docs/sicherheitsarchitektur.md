@@ -8,7 +8,7 @@
 
 Dieses Dokument beschreibt sowohl Sicherheitsziele als auch offene Architekturarbeiten. Die Zielmaßnahmen dürfen nicht als bereits umgesetzt verstanden werden.
 
-Im aktuellen Branch `finetuning` gilt:
+Im gemeinsamen Ausgangsstand `main` (Basis des Entwicklungsbranches `sicherheit`) gilt:
 
 - Anmeldung mit PHP-Sitzung und Argon2id-Passwort-Hashing;
 - CSRF-Schutz für schreibende API-Aufrufe;
@@ -145,6 +145,19 @@ Die Sicherheitsarchitektur sieht zusätzlich vor:
 - Rate-Limits gegen automatisierte Anmeldeversuche.
 
 Nicht alle Zielmaßnahmen sind derzeit vollständig implementiert oder unabhängig geprüft. Insbesondere fehlt Rate-Limiting.
+
+## 7.1 Erste Ergebnisse der Berechtigungsprüfung
+
+Die erste Prüfung des API-Einstiegs und der zugehörigen Services hat gezeigt, dass zahlreiche Teamrouten bereits eine serverseitige Rollenprüfung besitzen. Das allein reicht nicht aus: Jede Objekt-ID muss zusätzlich gegen das angegebene Team und – bei persönlichen Vorgängen – gegen den angemeldeten Benutzer geprüft werden.
+
+Ein konkreter teamübergreifender Fehler wurde im Branch `sicherheit` behoben:
+- Das bisherige Deaktivieren eines Mitglieds änderte `users.is_active` und sperrte damit das globale Konto auch in anderen Teams.
+- Die Deaktivierung wirkt jetzt auf `team_memberships.is_active` des ausgewählten Teams.
+- Die Prüfung der letzten aktiven Teamleitung bezieht sich auf genau dieses Team.
+- Die Mitgliederverwaltung zeigt deaktivierte Teammitgliedschaften weiterhin an, damit sie reaktiviert werden können.
+- Ein global deaktiviertes Benutzerkonto kann eine Teamleitung nicht durch Aktivieren einer einzelnen Mitgliedschaft wieder freischalten.
+
+Diese Korrektur ist zunächst nur im Branch `sicherheit` enthalten. Die vollständige Prüfung aller Objektzugriffe und automatisierte Negativtests sind weiterhin offen.
 
 ## 7. API und Datenbank
 
