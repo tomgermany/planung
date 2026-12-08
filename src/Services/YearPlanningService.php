@@ -217,6 +217,7 @@ final class YearPlanningService
         }
 
         $contracts = $this->loadContracts($teamId, $ids, $year);
+        $this->seedPriorAssignments($teamId, $ids, $start, $people);
         $absences = $this->loadAbsences($teamId, $year);
         $nightPercent = $this->loadNightCreditPercent($teamId);
         $nightCreditMinutes = (int) round(480 * $nightPercent / 100);
@@ -431,15 +432,24 @@ final class YearPlanningService
             }
 
             $monthlyWeekendShortfall = 0;
+            $thirdPartlyFreeShortfall = 0;
             foreach ($this->monthWeekendCounts($year) as $month => $count) {
                 $worked = 0;
-                foreach (array_keys($person['weekends']) as $weekendKey) {
-                    if (str_starts_with($weekendKey, $month . '|')) {
-                        $worked++;
+                $partlyFree = 0;
+                foreach ($person['weekends'] as $weekendKey => $days) {
+                    if (!str_starts_with($weekendKey, $month . '|')) {
+                        continue;
+                    }
+                    $worked++;
+                    if (!$days['saturday'] || !$days['sunday']) {
+                        $partlyFree++;
                     }
                 }
                 $free = $count - $worked;
                 $monthlyWeekendShortfall += max(0, 2 - $free);
+                if ($free >= 2 && $partlyFree < 1) {
+                    $thirdPartlyFreeShortfall++;
+                }
             }
 
             $targetHours = $targetMinutes / 60;
@@ -447,6 +457,8 @@ final class YearPlanningService
             $differenceHours = $difference / 60;
             $optimizationScore += abs($difference) / max(600.0, $targetMinutes) * 30.0;
             $optimizationScore += $monthlyWeekendShortfall * 4.0;
+            $optimizationScore += $thirdPartlyFreeShortfall * 1.5;
+            $optimizationScore += $person['blocks'] * 0.3;
             $optimizationScore += max(0, $person['max_consecutive_days'] - 5) * 2.0;
 
             $report[] = [
@@ -486,6 +498,70 @@ final class YearPlanningService
             'total_days' => $totalDays,
             'min_rest_hours' => self::MIN_REST_HOURS,
         ];
+    }
+
+    /**
+     * Berücksichtigt vorhandene Dienste unmittelbar vor dem Planungsjahr.
+     * Das ist insbesondere für Nachtdienste wichtig, die am 1. Januar noch laufen
+     * oder deren Ruhezeit in den ersten Planungstag hineinreicht.
+     */
+    private function seedPriorAssignments(int $teamId, array $ids, DateTimeImmutable $yearStart, array &$people): void
+    {
+        $from = $yearStart->modify('-2 days')->format('Y-m-d');
+        $until = $yearStart->modify('-1 day')->format('Y-m-d');
+        $placeholders = implode(',', array_fill(0, count($ids), '?'));
+        $statement = $this->db->prepare(
+            "SELECT employee_user_id, date_value, start_time, end_time, type_code
+             FROM shifts
+             WHERE team_id = ? AND employee_user_id IN ($placeholders)
+               AND date_value BETWEEN ? AND ?
+             ORDER BY date_value, start_time"
+        );
+        $statement->execute(array_merge([$teamId], $ids, [$from, $until]));
+
+        foreach ($statement->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $id = (int) $row['employee_user_id'];
+            if (!isset($people[$id])) {
+                continue;
+            }
+            $start = new DateTimeImmutable($row['date_value'] . ' ' . $row['start_time']);
+            $end = new DateTimeImmutable($row['date_value'] . ' ' . $row['end_time']);
+            if ($end <= $start) {
+                $end = $end->modify('+1 day');
+            }
+            if ($people[$id]['last_end'] instanceof DateTimeImmutable
+                && $end <= $people[$id]['last_end']) {
+                continue;
+            }
+
+            $code = (string) ($row['type_code'] ?? '');
+            $family = str_starts_with($code, 'ND') ? 'ND'
+                : (str_starts_with($code, 'SD') ? 'SD' : 'FD');
+            $isNight = $family === 'ND';
+            $date = new DateTimeImmutable($row['date_value']);
+            $weekday = (int) $date->format('N');
+            $weekendStart = $weekday === 5 ? $date->modify('+1 day')->format('Y-m-d')
+                : ($weekday === 6 ? $date->format('Y-m-d')
+                    : ($weekday === 7 ? $date->modify('-1 day')->format('Y-m-d') : null));
+
+            $people[$id]['last_end'] = $end;
+            $people[$id]['last_shift'] = [
+                'date' => $date->format('Y-m-d'),
+                'family' => $family,
+                'is_night' => $isNight,
+            ];
+            $people[$id]['last_duty_date'] = $date->format('Y-m-d');
+            $people[$id]['current_consecutive_days'] = 1;
+            $people[$id]['max_consecutive_days'] = max(1, $people[$id]['max_consecutive_days']);
+
+            if ($weekendStart !== null) {
+                $key = $this->weekendKey($weekendStart);
+                if (!isset($people[$id]['weekends'][$key])) {
+                    $people[$id]['weekends'][$key] = ['saturday' => false, 'sunday' => false];
+                }
+                $people[$id]['weekends'][$key][$weekday === 7 ? 'sunday' : 'saturday'] = true;
+            }
+        }
     }
 
     /** Liest alle vertraglichen Wochenstundenänderungen bis zum Jahresende. */
