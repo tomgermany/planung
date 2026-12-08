@@ -289,7 +289,7 @@ final class YearPlanningService
             foreach ($dailyTasks as $task) {
                 $candidates = [];
                 foreach ($people as $id => $person) {
-                    if ($this->isAbsent($absences, $id, $dateKey, $includeProvisional)) {
+                    if ($this->isAbsentForShift($absences, $id, $task['start_at'], $task['end_at'], $includeProvisional)) {
                         continue;
                     }
 
@@ -301,6 +301,9 @@ final class YearPlanningService
 
                     $previous = $person['last_shift'];
                     $score = $id === $task['base_employee_id'] ? 0.0 : 7.0;
+                    if (!$includeProvisional && $this->isProvisionallyAbsentForShift($absences, $id, $task['start_at'], $task['end_at'])) {
+                        $score += 15.0; // Vorläufige Abwesenheiten werden als weiche Einschränkung berücksichtigt.
+                    }
 
                     // Vertragsstunden sind die maßgebliche Basis; überproportionale Anrechnung wird vermieden.
                     $targetToDate = $this->targetMinutesThroughDate($contracts[$id] ?? [], $date, $year);
@@ -344,7 +347,7 @@ final class YearPlanningService
 
                 usort($candidates, static fn (array $a, array $b): int => $a['score'] <=> $b['score']);
                 if ($candidates === []) {
-                    $suggestion = $this->suggestSubstitute($people, $absences, $dateKey, $includeProvisional, $task['start_at']);
+                    $suggestion = $this->suggestSubstitute($people, $absences, $includeProvisional, $task['start_at'], $task['end_at']);
                     $conflicts[] = [
                         'date' => $dateKey,
                         'code' => $task['code'],
@@ -548,15 +551,43 @@ final class YearPlanningService
         return is_numeric($value) ? (float) $value : 12.5;
     }
 
-    /** Prüft, ob der Mitarbeiter am Diensttag fest oder optional vorläufig abwesend ist. */
-    private function isAbsent(array $absences, int $employeeId, string $date, bool $includeProvisional): bool
-    {
+    /** Prüft die tatsächliche Schichtspanne gegen feste und optional vorläufige Abwesenheiten. */
+    private function isAbsentForShift(
+        array $absences,
+        int $employeeId,
+        DateTimeImmutable $shiftStart,
+        DateTimeImmutable $shiftEnd,
+        bool $includeProvisional
+    ): bool {
         foreach ($absences as $absence) {
             if ((int) $absence['employee_user_id'] !== $employeeId
-                || $date < $absence['start_date'] || $date > $absence['end_date']) {
+                || ($absence['absence_status'] !== 'fest' && !$includeProvisional)) {
                 continue;
             }
-            if ($absence['absence_status'] === 'fest' || $includeProvisional) {
+            $absenceStart = new DateTimeImmutable($absence['start_date'] . ' 00:00:00');
+            $absenceEnd = (new DateTimeImmutable($absence['end_date'] . ' 00:00:00'))->modify('+1 day');
+            if ($shiftStart < $absenceEnd && $shiftEnd > $absenceStart) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Erkennt vorläufige Abwesenheiten als weiche Einschränkung in der Vorschau. */
+    private function isProvisionallyAbsentForShift(
+        array $absences,
+        int $employeeId,
+        DateTimeImmutable $shiftStart,
+        DateTimeImmutable $shiftEnd
+    ): bool {
+        foreach ($absences as $absence) {
+            if ((int) $absence['employee_user_id'] !== $employeeId
+                || $absence['absence_status'] !== 'vorlaeufig') {
+                continue;
+            }
+            $absenceStart = new DateTimeImmutable($absence['start_date'] . ' 00:00:00');
+            $absenceEnd = (new DateTimeImmutable($absence['end_date'] . ' 00:00:00'))->modify('+1 day');
+            if ($shiftStart < $absenceEnd && $shiftEnd > $absenceStart) {
                 return true;
             }
         }
@@ -569,11 +600,12 @@ final class YearPlanningService
         array $absences,
         string $date,
         bool $includeProvisional,
-        DateTimeImmutable $shiftStart
+        DateTimeImmutable $shiftStart,
+        DateTimeImmutable $shiftEnd
     ): ?string {
         $available = [];
         foreach ($people as $person) {
-            if ($this->isAbsent($absences, $person['id'], $date, $includeProvisional)) {
+            if ($this->isAbsentForShift($absences, $person['id'], $shiftStart, $shiftEnd, $includeProvisional)) {
                 continue;
             }
             $lastEnd = $person['last_end'];
