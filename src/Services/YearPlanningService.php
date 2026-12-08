@@ -1121,6 +1121,9 @@ final class YearPlanningService
                 'report_json' => json_encode([
                     'shift_count' => $preview['shift_count'],
                     'replacement_count' => $preview['replacement_count'],
+                    'alternatives' => $preview['alternatives'],
+                    'provisional_warnings' => $preview['provisional_warnings'],
+                    'provisional_absence_dates' => $preview['provisional_absence_dates'],
                     'employee_report' => $preview['employee_report'],
                     'multiple_absences' => $preview['multiple_absences'],
                 ], JSON_THROW_ON_ERROR),
