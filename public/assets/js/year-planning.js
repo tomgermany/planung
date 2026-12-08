@@ -122,8 +122,8 @@ async function saveSlots() {
             employee_user_id: id,
             display_name: teamMembers.find((member) => Number(member.id) === id)?.display_name ?? ''
         }));
+        invalidatePreview();
         message('rotation-slot-message', 'Rotationsplätze wurden gespeichert.');
-        previewResult = null;
         byId('commit-year-plan').disabled = true;
     } catch (error) {
         message('rotation-slot-message', error.message, true);
@@ -381,6 +381,11 @@ async function checkOperationalConflicts() {
 function invalidatePreview() {
     previewResult = null;
     byId('commit-year-plan').disabled = true;
+    byId('year-plan-summary').hidden = true;
+    byId('year-plan-alternatives').replaceChildren();
+    byId('year-plan-conflicts').replaceChildren();
+    byId('year-plan-report').replaceChildren();
+    byId('absence-year-overview').replaceChildren();
     message('year-plan-message', 'Planungsgrundlagen geändert. Bitte den Jahresplan erneut berechnen.');
 }
 
