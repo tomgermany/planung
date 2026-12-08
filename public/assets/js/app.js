@@ -2216,7 +2216,8 @@ async function handleTeamMemberAdminClick(event) {
     } else if (action === 'deactivate') {
         if (!window.confirm('Der Zugang dieses Mitarbeiters zum aktuellen Team wird deaktiviert. Sein Benutzerkonto und Zugänge zu anderen Teams bleiben unberührt. Bestehende Dienste bleiben erhalten. Fortfahren?')) return;
     } else if (action === 'reset_password') {
-        const temporaryPassword = window.prompt('Temporäres Passwort (mindestens 14 Zeichen). Der Mitarbeiter muss es beim nächsten Login ändern:');
+        if (!window.confirm('Das Passwort gehört zum globalen Benutzerkonto. Der Reset ändert den Login für ALLE Teams, denen diese Person angehört. Beim nächsten Login muss ein neues Passwort festgelegt werden. Fortfahren?')) return;
+        const temporaryPassword = window.prompt('Globales temporäres Benutzerpasswort (mindestens 14 Zeichen):');
         if (temporaryPassword === null) return;
         if (temporaryPassword.length < 14 || temporaryPassword.length > 1024) {
             document.querySelector('#team-member-message').textContent = 'Das temporäre Passwort muss mindestens 14 Zeichen lang sein.';
