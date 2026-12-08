@@ -24,9 +24,20 @@ final class YearPlanningService
     {
     }
 
+    /** Stellt sicher, dass die Jahresplanung nur für Rotationsteams verwendet wird. */
+    private function assertRotationTeam(int $teamId): void
+    {
+        $statement = $this->db->prepare('SELECT schedule_model FROM teams WHERE id = :team_id AND is_active = 1');
+        $statement->execute(['team_id' => $teamId]);
+        if ($statement->fetchColumn() !== 'rotation') {
+            throw new RuntimeException('Die Jahresplanung steht nur für aktive Rotationsteams zur Verfügung.');
+        }
+    }
+
     /** Liefert aktive Teammitglieder ohne Teamleitungsrolle für die Platzzuordnung. */
     public function members(int $teamId): array
     {
+        $this->assertRotationTeam($teamId);
         $statement = $this->db->prepare(
             "SELECT u.id, u.display_name
              FROM team_memberships tm
@@ -46,10 +57,12 @@ final class YearPlanningService
     /** Liefert die sechs gespeicherten Rotationsplätze in ihrer festen Reihenfolge. */
     public function slots(int $teamId): array
     {
+        $this->assertRotationTeam($teamId);
         $statement = $this->db->prepare(
-            "SELECT rs.slot_no, rs.employee_user_id, u.display_name
+            "SELECT rs.slot_no, rs.employee_user_id, u.display_name, u.is_active AS user_active, tm.is_active AS membership_active
              FROM rotation_slots rs
              LEFT JOIN users u ON u.id = rs.employee_user_id
+             LEFT JOIN team_memberships tm ON tm.team_id = rs.team_id AND tm.user_id = rs.employee_user_id
              WHERE rs.team_id = :team_id
              ORDER BY rs.slot_no"
         );
@@ -63,6 +76,7 @@ final class YearPlanningService
      */
     public function saveSlots(int $teamId, array $slotIds, int $actorId): void
     {
+        $this->assertRotationTeam($teamId);
         $ids = array_map('intval', $slotIds);
         if (count($ids) !== 6 || in_array(0, $ids, true) || count(array_unique($ids)) !== 6) {
             throw new RuntimeException('Bitte ordne genau sechs unterschiedliche Mitarbeiter den sechs Rotationsplätzen zu.');
@@ -121,6 +135,7 @@ final class YearPlanningService
      */
     public function preview(int $teamId, int $year, bool $includeProvisional = false): array
     {
+        $this->assertRotationTeam($teamId);
         if ($year < 2027 || $year > 2035) {
             throw new RuntimeException('Bitte ein Kalenderjahr zwischen 2027 und 2035 auswählen.');
         }
@@ -130,7 +145,8 @@ final class YearPlanningService
             throw new RuntimeException('Bitte zuerst alle sechs Rotationsplätze in der Jahresplanung zuordnen.');
         }
         foreach ($slots as $slot) {
-            if ($slot['employee_user_id'] === null || $slot['display_name'] === null) {
+            if ($slot['employee_user_id'] === null || $slot['display_name'] === null
+                || (int) $slot['user_active'] !== 1 || (int) $slot['membership_active'] !== 1) {
                 throw new RuntimeException('Mindestens ein Rotationsplatz ist keinem aktiven Mitarbeiter zugeordnet.');
             }
         }
