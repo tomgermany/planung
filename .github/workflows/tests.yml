@@ -35,3 +35,4 @@ jobs:
           find src public bin tests -name '*.php' -print0 | xargs -0 -n1 php -l
           php -l config.local.example.php
           php tests/year-planning-rules.php
+          php tests/authorization.php
