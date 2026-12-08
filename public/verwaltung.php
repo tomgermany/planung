@@ -321,7 +321,7 @@ function renderPrototypePage(): void
 <p id="absence-message" class="form-message" role="status" aria-live="polite"></p>
 </form>
 <h3>Hinterlegte Abwesenheiten</h3>
-<div class="table-wrap"><table><thead><tr><th>Mitarbeiter</th><th>Zeitraum</th><th>Grund</th><th>Interne Notiz</th><th>Aktionen</th></tr></thead><tbody id="team-absences-body"><tr><td colspan="5">Abwesenheiten werden geladen …</td></tr></tbody></table></div>
+<div class="table-wrap"><table><thead><tr><th>Mitarbeiter</th><th>Zeitraum</th><th>Art</th><th>Status</th><th>Bezeichnung</th><th>Interne Notiz</th><th>Aktionen</th></tr></thead><tbody id="team-absences-body"><tr><td colspan="7">Abwesenheiten werden geladen …</td></tr></tbody></table></div>
 <p class="muted">Abwesenheiten werden über mehrere Tage automatisch auf jedem betroffenen Kalendertag angezeigt. Eine Abwesenheit löscht keine bereits eingetragenen Dienste. Solche Dienste werden in der Besetzungsprüfung als Konflikt ausgewiesen und zählen dort nicht als verfügbare Besetzung.</p>
 </section>
 
