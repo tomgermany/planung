@@ -972,27 +972,6 @@ function handleApiRequest(): never
         JsonResponse::send(['success'=>true] + $result, 201);
     }
 
-    // Erzeugt den festen Sechs-Wochen-Rotationsplan für das Kalenderjahr 2027.
-    if ($method === 'POST' && $path === '/api/v1/team/rotation/generate-2027') {
-        $user = requireAuthenticatedUser();
-        $input = readJsonBody();
-        $teamId = isset($input['team_id']) && is_numeric($input['team_id']) ? (int) $input['team_id'] : 0;
-        if ($teamId < 1) JsonResponse::error('INVALID_TEAM', 'Die Team-ID ist ungültig.', 400);
-
-        $database = Database::connect();
-        $teamService = new TeamService($database);
-        if (!$teamService->hasRole((int) $user['id'], $teamId, 'team_lead')) {
-            JsonResponse::error('FORBIDDEN', 'Nur die Teamleitung darf die Rotation erzeugen.', 403);
-        }
-
-        try {
-            $result = (new ShiftService($database))->generateRotation2027($teamId, (int) $user['id']);
-        } catch (RuntimeException $exception) {
-            JsonResponse::error('ROTATION_GENERATION_FAILED', $exception->getMessage(), 422);
-        }
-        JsonResponse::send(['success' => true] + $result, 201);
-    }
-
     // Erzeugt für ein Poolteam alle offenen Dienste eines Kalenderjahres.
     if ($method === 'POST' && $path === '/api/v1/team/pool/generate-year') {
         $user = requireAuthenticatedUser();
