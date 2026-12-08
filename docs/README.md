@@ -1,14 +1,14 @@
 # Dokumentationsübersicht
 
-Diese Dokumente beschreiben den Entwicklungsstand des Branches `sicherheit`. Die Dokumentation wird gemeinsam mit dem Code gepflegt. Änderungen auf diesem Branch werden nicht automatisch nach `main` übernommen.
+Diese Dokumente beschreiben den Entwicklungsstand des Branches `sicherheit`. Änderungen auf diesem Branch werden nicht automatisch nach `main` übernommen.
 
 ## Verbindliche Plattform- und Hostingentscheidung
 
 - Die Browseranwendung bleibt vollständig und installationsfrei nutzbar.
-- Native Smartphone-Apps für Android und iOS sind als spätere Clients vorgesehen.
+- Native Apps für Android und iOS sind als spätere Clients vorgesehen.
 - Für Windows wird keine EXE und keine installierbare Desktop-Anwendung entwickelt; dort wird der Browser verwendet.
 - Alle Clients greifen auf dieselbe PHP-API und dieselbe MySQL-Datenbank zu.
-- Manitu wird als vertraglich gebundener, vertrauenswürdiger Hosting-Anbieter betrachtet. Vor Produktivbetrieb sind AVV nach Art. 28 DSGVO und TOM zu prüfen.
+- Manitu wird als vertrauenswürdiger, vertraglich gebundener Hosting-Anbieter betrachtet. Vor Produktivbetrieb sind AVV nach Art. 28 DSGVO und TOM zu prüfen.
 - Ende-zu-Ende-Verschlüsselung gegen den Hosting-Anbieter ist kein Projektziel. Sicherheitsmaßnahmen konzentrieren sich auf Transport- und Speicherschutz, serverseitige Berechtigungen, Protokollierung und Angriffsschutz.
 
 ## Handbücher
