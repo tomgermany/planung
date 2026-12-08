@@ -103,6 +103,10 @@ Anmeldepasswort und Datenverschlüsselung sind zwei getrennte Sicherheitsmechani
 - Ein Passwort-Hash ist kein Verschlüsselungsschlüssel.
 - Für die Wiederherstellung von Datenverschlüsselungsschlüsseln wird ein separates Verfahren benötigt.
 
+### 3.3.1 Globaler Passwort-Reset durch eine Teamleitung
+
+Das Passwort ist eine Eigenschaft des globalen Benutzerkontos und gilt daher für alle Teams, denen das Konto angehört. Eine berechtigte Teamleitung darf den Reset über die Mitgliedsverwaltung eines ihrer Teams auslösen. Die Oberfläche muss vor der Aktion ausdrücklich darauf hinweisen, dass sich der Login in allen Teams ändert. Das Audit-Ereignis wird im Kontext des auslösenden Teams gespeichert und mit `scope: global_user_account` als globaler Kontoeingriff gekennzeichnet. Die Teammitgliedschaften und Teamrollen selbst werden dadurch nicht verändert.
+
 ### 3.4 Teamleitung und administrativer Zugriff
 
 Die fachliche Anforderung erlaubt mehreren Teamleitungen den Zugriff auf erforderliche Mitarbeiterdaten. Deshalb muss die spätere Schlüsselarchitektur diese Rolle ausdrücklich berücksichtigen.
