@@ -1337,6 +1337,7 @@ final class YearPlanningService
                 'report_json' => json_encode([
                     'shift_count' => $preview['shift_count'],
                     'replacement_count' => $preview['replacement_count'],
+                    'capacity_summary' => $preview['capacity_summary'],
                     'alternatives' => $preview['alternatives'],
                     'provisional_warnings' => $preview['provisional_warnings'],
                     'provisional_absence_dates' => $preview['provisional_absence_dates'],
@@ -1368,6 +1369,7 @@ final class YearPlanningService
                 'metadata' => json_encode([
                     'shift_count' => $preview['shift_count'],
                     'replacement_count' => $preview['replacement_count'],
+                    'capacity_summary' => $preview['capacity_summary'],
                     'selected_start_week' => $preview['selected_start_week'],
                     'preview_hash' => $preview['preview_hash'],
                 ], JSON_THROW_ON_ERROR),
