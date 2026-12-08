@@ -306,8 +306,12 @@ function renderPrototypePage(): void
 <div><label for="absence-start">Erster Abwesenheitstag</label><input id="absence-start" name="start_date" type="date" required></div>
 <div><label for="absence-end">Letzter Abwesenheitstag (einschließlich)</label><input id="absence-end" name="end_date" type="date" required></div>
 </div>
-<label for="absence-type">Abwesenheitsgrund</label>
-<input id="absence-type" name="absence_type" maxlength="120" required placeholder="z. B. Urlaub, Krankheit, Kur/Reha, unbezahlter Urlaub">
+<div class="shift-type-time-fields">
+<div><label for="absence-category">Abwesenheitsart</label><select id="absence-category" name="absence_category" required><option value="urlaub">Urlaub</option><option value="fortbildung">Fortbildung</option><option value="elternzeit">Elternzeit</option><option value="sonstiges">Sonstiges</option></select></div>
+<div><label for="absence-status">Planungsstatus</label><select id="absence-status" name="absence_status" required><option value="fest">Fest</option><option value="vorlaeufig">Vorläufig</option></select></div>
+</div>
+<label for="absence-type">Bezeichnung / ergänzender Grund</label>
+<input id="absence-type" name="absence_type" maxlength="120" required placeholder="z. B. Sommerurlaub, Fortbildung Pflege">
 <label for="absence-note">Interne Notiz (optional)</label>
 <textarea id="absence-note" name="internal_note" maxlength="500" rows="2" placeholder="Nur für die Teamleitung sichtbar"></textarea>
 <div class="dialog-actions">
