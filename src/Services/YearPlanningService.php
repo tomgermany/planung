@@ -312,15 +312,16 @@ final class YearPlanningService
                         }
                     }
 
-                    $score = $id === $task['base_employee_id'] ? 0.0 : 7.0;
+                    // Die Matrixzuordnung bleibt ein sinnvoller Startpunkt, darf aber
+                    // eine gleichmäßige Gesamt- und Nachtdienstbelastung nicht überstimmen.
+                    $score = $id === $task['base_employee_id'] ? 0.0 : 3.5;
 
-                    // Die Grundrotation verteilt Dienste unabhängig von den Vertragsstunden.
-                    // Die Verträge werden ausschließlich für die spätere Soll-Ist-Anzeige geladen.
-                    $score += $person['assignments'] * 0.45;
+                    // Vertragsstunden beeinflussen die Rotation nicht; gezählt werden reale Dienste.
+                    $score += $person['assignments'] * 1.0;
                     if ($task['is_night']) {
-                        $score += $person['night_assignments'] * 1.8;
+                        $score += $person['night_assignments'] * 2.2;
                     }
-                    $score += $person['family_counts'][$task['family']] * 0.8;
+                    $score += $person['family_counts'][$task['family']] * 1.0;
                     if (!$includeProvisional && $this->isProvisionallyAbsentForShift($absences, $id, $task['start_at'], $task['end_at'])) {
                         $score += 15.0; // Vorläufige Abwesenheiten werden als weiche Einschränkung berücksichtigt.
                     }
@@ -583,7 +584,9 @@ final class YearPlanningService
      */
     private function seedPriorAssignments(int $teamId, array $ids, DateTimeImmutable $yearStart, array &$people): void
     {
-        $from = $yearStart->modify('-2 days')->format('Y-m-d');
+        // Drei Vortage reichen aus, um einen ND zu erfassen, dessen zwei volle Ruhetage
+        // bis in den Jahresbeginn hineinreichen können.
+        $from = $yearStart->modify('-3 days')->format('Y-m-d');
         $until = $yearStart->modify('-1 day')->format('Y-m-d');
         $placeholders = implode(',', array_fill(0, count($ids), '?'));
         $statement = $this->db->prepare(
