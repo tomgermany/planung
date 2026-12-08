@@ -6,15 +6,18 @@ namespace App\Services;
 use DateTimeImmutable;
 use PDO;
 use RuntimeException;
+use Throwable;
 
 /**
- * Unverbindliche Jahresplanung für Rotationsteams.
+ * Berechnet einen vollständigen Jahresdienstplan als unverbindliche Vorschau.
  *
- * Die Vorschau verändert niemals die Dienstplantabellen. Erst commit() schreibt
- * nach erneuter Konfliktprüfung die bestätigte Variante in einer Transaktion.
+ * Die sechs Schichtarten und ihre Uhrzeiten sind fest. Die Vorschau verändert
+ * keine Dienstplantabellen; erst commit() übernimmt genau die bestätigte
+ * Vorschau, nachdem deren Hash und die aktuelle Datenlage erneut geprüft wurden.
  */
 final class YearPlanningService
 {
+    /** Sechs-Wochen-Matrix; die sechs Spalten sind die konfigurierbaren Rotationsplätze. */
     private const MATRIX = [
         ['ND-WE', 'FD-WE', 'ND', 'FD', 'SD', 'SD-WE'],
         ['FD-WE', 'ND', 'FD', 'SD', 'SD-WE', 'ND-WE'],
@@ -24,253 +27,798 @@ final class YearPlanningService
         ['SD-WE', 'ND-WE', 'FD-WE', 'ND', 'FD', 'SD'],
     ];
 
-    private const TYPES = [
-        'FD' => ['Frühdienst', '06:00:00', '14:00:00', 480, 'FD'],
-        'SD' => ['Spätdienst', '14:00:00', '22:00:00', 480, 'SD'],
-        'ND' => ['Nachtdienst', '22:00:00', '06:00:00', 60, 'ND'],
-        'FD-WE' => ['Frühdienst Wochenende', '06:00:00', '14:00:00', 480, 'FD'],
-        'SD-WE' => ['Spätdienst Wochenende', '14:00:00', '22:00:00', 480, 'SD'],
-        'ND-WE' => ['Nachtdienst Wochenende', '22:00:00', '06:00:00', 60, 'ND'],
+    /** Schichtdaten: Code => Name, Beginn, Ende, Familie, ist Nachtdienst. */
+    private const SHIFT_TYPES = [
+        'FD'    => ['Frühdienst', '06:00:00', '14:00:00', 'FD', false],
+        'SD'    => ['Spätdienst', '14:00:00', '22:00:00', 'SD', false],
+        'ND'    => ['Nachtdienst', '22:00:00', '06:00:00', 'ND', true],
+        'FD-WE' => ['Frühdienst Wochenende', '06:00:00', '14:00:00', 'FD', false],
+        'SD-WE' => ['Spätdienst Wochenende', '14:00:00', '22:00:00', 'SD', false],
+        'ND-WE' => ['Nachtdienst Wochenende', '22:00:00', '06:00:00', 'ND', true],
     ];
 
-    public function __construct(private readonly PDO $db) {}
+    /** Der gesetzliche Mindestabstand wird als Planungsuntergrenze verwendet. */
+    private const MIN_REST_HOURS = 14;
 
-    /** Liefert aktive Mitarbeiter ohne Teamleitungsrolle als verfügbare Rotationsplätze. */
+    public function __construct(private readonly PDO $db)
+    {
+    }
+
+    /** Liefert aktive Teammitglieder ohne Teamleitungsrolle für die Platzzuordnung. */
     public function members(int $teamId): array
     {
-        $q = $this->db->prepare(
-            "SELECT u.id, u.display_name, COALESCE(ch.weekly_hundredths, 0) weekly_hundredths
-             FROM team_memberships tm JOIN users u ON u.id=tm.user_id
-             LEFT JOIN user_roles ur ON ur.team_id=tm.team_id AND ur.user_id=tm.user_id AND ur.role_key='team_lead'
-             LEFT JOIN (
-               SELECT c.employee_user_id, c.weekly_hundredths
-               FROM employee_contract_hours c
-               JOIN (SELECT employee_user_id, MAX(effective_month) em FROM employee_contract_hours
-                     WHERE team_id=:cteam AND effective_month<=:last_month GROUP BY employee_user_id) latest
-                 ON latest.employee_user_id=c.employee_user_id AND latest.em=c.effective_month
-               WHERE c.team_id=:cteam2
-             ) ch ON ch.employee_user_id=u.id
-             WHERE tm.team_id=:team_id AND tm.is_active=1 AND u.is_active=1 AND ur.user_id IS NULL
-             ORDER BY u.created_at, u.id"
+        $statement = $this->db->prepare(
+            "SELECT u.id, u.display_name
+             FROM team_memberships tm
+             INNER JOIN users u ON u.id = tm.user_id
+             WHERE tm.team_id = :team_id AND tm.is_active = 1 AND u.is_active = 1
+               AND NOT EXISTS (
+                   SELECT 1 FROM user_roles ur
+                   WHERE ur.team_id = tm.team_id AND ur.user_id = tm.user_id
+                     AND ur.role_key = 'team_lead'
+               )
+             ORDER BY u.display_name, u.id"
         );
-        $year = (int) date('Y') + 1;
-        $q->execute(['cteam'=>$teamId,'last_month'=>sprintf('%04d-12',$year),'cteam2'=>$teamId,'team_id'=>$teamId]);
-        return $q->fetchAll(PDO::FETCH_ASSOC);
+        $statement->execute(['team_id' => $teamId]);
+        return $statement->fetchAll(PDO::FETCH_ASSOC);
     }
 
-    /** Gibt die sechs konfigurierten Rotationsplätze zurück. */
+    /** Liefert die sechs gespeicherten Rotationsplätze in ihrer festen Reihenfolge. */
     public function slots(int $teamId): array
     {
-        $q=$this->db->prepare(
+        $statement = $this->db->prepare(
             "SELECT rs.slot_no, rs.employee_user_id, u.display_name
-             FROM rotation_slots rs LEFT JOIN users u ON u.id=rs.employee_user_id
-             WHERE rs.team_id=:team ORDER BY rs.slot_no"
+             FROM rotation_slots rs
+             LEFT JOIN users u ON u.id = rs.employee_user_id
+             WHERE rs.team_id = :team_id
+             ORDER BY rs.slot_no"
         );
-        $q->execute(['team'=>$teamId]);
-        return $q->fetchAll(PDO::FETCH_ASSOC);
+        $statement->execute(['team_id' => $teamId]);
+        return $statement->fetchAll(PDO::FETCH_ASSOC);
     }
 
-    /** Speichert die Teamzuordnung zu den sechs nummerierten Rotationsplätzen. */
+    /**
+     * Speichert eine vollständige neue Zuordnung.
+     * Erst nach vollständiger Validierung werden die bisherigen Plätze ersetzt.
+     */
     public function saveSlots(int $teamId, array $slotIds, int $actorId): void
     {
-        if (count($slotIds)!==6 || count(array_unique(array_map('intval',$slotIds)))!==6) {
+        $ids = array_map('intval', $slotIds);
+        if (count($ids) !== 6 || in_array(0, $ids, true) || count(array_unique($ids)) !== 6) {
             throw new RuntimeException('Bitte ordne genau sechs unterschiedliche Mitarbeiter den sechs Rotationsplätzen zu.');
         }
+
+        $valid = $this->db->prepare(
+            "SELECT COUNT(*)
+             FROM team_memberships tm
+             INNER JOIN users u ON u.id = tm.user_id
+             WHERE tm.team_id = :team_id AND tm.user_id = :user_id
+               AND tm.is_active = 1 AND u.is_active = 1
+               AND NOT EXISTS (
+                   SELECT 1 FROM user_roles ur
+                   WHERE ur.team_id = tm.team_id AND ur.user_id = tm.user_id
+                     AND ur.role_key = 'team_lead'
+               )"
+        );
+
+        foreach ($ids as $id) {
+            $valid->execute(['team_id' => $teamId, 'user_id' => $id]);
+            if ((int) $valid->fetchColumn() !== 1) {
+                throw new RuntimeException('Ein ausgewählter Mitarbeiter ist kein aktives Teammitglied ohne Teamleitungsrolle.');
+            }
+        }
+
         $this->db->beginTransaction();
         try {
-            $valid=$this->db->prepare(
-                "SELECT COUNT(*) FROM team_memberships tm JOIN users u ON u.id=tm.user_id
-                 WHERE tm.team_id=:team AND tm.is_active=1 AND u.is_active=1 AND tm.user_id=:user
-                 AND NOT EXISTS (SELECT 1 FROM user_roles ur WHERE ur.team_id=tm.team_id
-                   AND ur.user_id=tm.user_id AND ur.role_key='team_lead')"
+            // Löschen und Neuaufbau innerhalb derselben Transaktion erlaubt auch das Vertauschen von Plätzen.
+            $delete = $this->db->prepare('DELETE FROM rotation_slots WHERE team_id = :team_id');
+            $delete->execute(['team_id' => $teamId]);
+
+            $insert = $this->db->prepare(
+                'INSERT INTO rotation_slots (team_id, slot_no, employee_user_id, updated_by)
+                 VALUES (:team_id, :slot_no, :employee_id, :actor_id)'
             );
-            $upsert=$this->db->prepare(
-                "INSERT INTO rotation_slots(team_id,slot_no,employee_user_id,updated_by)
-                 VALUES(:team,:slot,:employee,:actor)
-                 ON DUPLICATE KEY UPDATE employee_user_id=VALUES(employee_user_id),updated_by=VALUES(updated_by)"
-            );
-            foreach(array_values($slotIds) as $index=>$id) {
-                $id=(int)$id; $valid->execute(['team'=>$teamId,'user'=>$id]);
-                if((int)$valid->fetchColumn()!==1) throw new RuntimeException('Ein ausgewählter Mitarbeiter ist kein aktives Teammitglied ohne Teamleitungsrolle.');
-                $upsert->execute(['team'=>$teamId,'slot'=>$index+1,'employee'=>$id,'actor'=>$actorId]);
+            foreach ($ids as $index => $id) {
+                $insert->execute([
+                    'team_id' => $teamId,
+                    'slot_no' => $index + 1,
+                    'employee_id' => $id,
+                    'actor_id' => $actorId,
+                ]);
             }
             $this->db->commit();
-        } catch(\Throwable $e) { if($this->db->inTransaction()) $this->db->rollBack(); throw $e; }
+        } catch (Throwable $exception) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            throw $exception;
+        }
     }
 
-    /** Berechnet eine Jahresvorschau ohne Datenbankänderungen. */
-    public function preview(int $teamId, int $year, bool $includeProvisional=false): array
+    /**
+     * Prüft sechs mögliche Startphasen der Sechs-Wochen-Matrix und liefert die beste.
+     * Die Vorschau ist vollständig schreibfrei.
+     */
+    public function preview(int $teamId, int $year, bool $includeProvisional = false): array
     {
-        if($year<2027 || $year>2035) throw new RuntimeException('Bitte ein Kalenderjahr zwischen 2027 und 2035 auswählen.');
-        $slots=$this->slots($teamId);
-        if(count($slots)!==6 || count(array_filter($slots,fn($s)=>$s['employee_user_id']!==null))!==6) {
+        if ($year < 2027 || $year > 2035) {
+            throw new RuntimeException('Bitte ein Kalenderjahr zwischen 2027 und 2035 auswählen.');
+        }
+
+        $slots = $this->slots($teamId);
+        if (count($slots) !== 6) {
             throw new RuntimeException('Bitte zuerst alle sechs Rotationsplätze in der Jahresplanung zuordnen.');
         }
-        $people=[];
-        foreach($slots as $s) $people[(int)$s['employee_user_id']]=[
-            'id'=>(int)$s['employee_user_id'],'name'=>(string)$s['display_name'],
-            'weekly'=>0,'credited'=>0,'assignments'=>0,'weekendDays'=>[],
-            'blocks'=>0,'lastEnd'=>null,'lastFamily'=>null,'lastDate'=>null,
-        ];
-        $ids=array_keys($people);
-        $placeholders=implode(',',array_fill(0,count($ids),'?'));
-        $contracts=$this->db->prepare(
-            "SELECT employee_user_id,effective_month,weekly_hundredths FROM employee_contract_hours
-             WHERE team_id=? AND employee_user_id IN ($placeholders) AND effective_month<=?
-             ORDER BY employee_user_id,effective_month"
-        );
-        $contracts->execute(array_merge([$teamId],$ids,[sprintf('%04d-12',$year)]));
-        $history=[];
-        foreach($contracts->fetchAll(PDO::FETCH_ASSOC) as $r) $history[(int)$r['employee_user_id']][]=$r;
-        foreach($people as $id=>&$p) {
-            $valid=array_values(array_filter($history[$id]??[],fn($r)=>$r['effective_month']<=sprintf('%04d-01',$year)));
-            if($valid) $p['weekly']=(int)end($valid)['weekly_hundredths']/100;
-        } unset($p);
+        foreach ($slots as $slot) {
+            if ($slot['employee_user_id'] === null || $slot['display_name'] === null) {
+                throw new RuntimeException('Mindestens ein Rotationsplatz ist keinem aktiven Mitarbeiter zugeordnet.');
+            }
+        }
 
-        $abs=$this->db->prepare(
-            "SELECT employee_user_id,start_date,end_date,COALESCE(absence_status,'fest') absence_status,
-                    COALESCE(absence_category,'sonstiges') absence_category
-             FROM team_absences WHERE team_id=? AND start_date<=? AND end_date>=?"
-        );
-        $abs->execute([$teamId,sprintf('%04d-12-31',$year),sprintf('%04d-01-01',$year)]);
-        $ranges=$abs->fetchAll(PDO::FETCH_ASSOC);
-        $isAbsent=static function(int $id,string $date,string $status='fest') use($ranges): bool {
-            foreach($ranges as $a) if((int)$a['employee_user_id']===$id && $date>=$a['start_date'] && $date<=$a['end_date']
-                && ($a['absence_status']==='fest' || $status==='vorlaeufig')) return true;
-            return false;
+        $best = null;
+        $alternatives = [];
+        for ($offset = 0; $offset < 6; $offset++) {
+            $candidate = $this->buildPreview($teamId, $year, $includeProvisional, $slots, $offset);
+            $alternatives[] = [
+                'start_week' => $offset + 1,
+                'score' => round($candidate['optimization_score'], 2),
+                'unfilled' => count($candidate['conflicts']),
+            ];
+            if ($best === null || $candidate['optimization_score'] < $best['optimization_score']) {
+                $best = $candidate;
+            }
+        }
+
+        $best['alternatives'] = $alternatives;
+        $best['preview_hash'] = hash('sha256', json_encode([
+            'year' => $best['year'],
+            'start_week' => $best['selected_start_week'],
+            'shifts' => $best['shifts'],
+            'conflicts' => $best['conflicts'],
+            'employee_report' => $best['employee_report'],
+            'multiple_absences' => $best['multiple_absences'],
+            'include_provisional' => $includeProvisional,
+        ], JSON_THROW_ON_ERROR));
+
+        return $best;
+    }
+
+    /** Berechnet einen einzelnen Matrixstart und bewertet Besetzung und Verteilung. */
+    private function buildPreview(
+        int $teamId,
+        int $year,
+        bool $includeProvisional,
+        array $slots,
+        int $weekOffset
+    ): array {
+        $start = new DateTimeImmutable(sprintf('%04d-01-01', $year));
+        $end = new DateTimeImmutable(sprintf('%04d-12-31', $year));
+        $anchor = new DateTimeImmutable('2026-12-28');
+        $totalDays = (int) $start->diff($end)->format('%a') + 1;
+
+        $people = [];
+        $ids = [];
+        foreach ($slots as $slot) {
+            $id = (int) $slot['employee_user_id'];
+            $ids[] = $id;
+            $people[$id] = [
+                'id' => $id,
+                'name' => (string) $slot['display_name'],
+                'credited_minutes' => 0,
+                'assignments' => 0,
+                'night_assignments' => 0,
+                'blocks' => 0,
+                'dates' => [],
+                'weekends' => [],
+                'last_shift' => null,
+                'last_end' => null,
+                'min_rest_after_night' => null,
+                'max_consecutive_days' => 0,
+                'current_consecutive_days' => 0,
+                'last_duty_date' => null,
+                'family_counts' => ['FD' => 0, 'SD' => 0, 'ND' => 0],
+            ];
+        }
+
+        $contracts = $this->loadContracts($teamId, $ids, $year);
+        $absences = $this->loadAbsences($teamId, $year);
+        $nightPercent = $this->loadNightCreditPercent($teamId);
+        $nightCreditMinutes = (int) round(480 * $nightPercent / 100);
+
+        $shifts = [];
+        $conflicts = [];
+        $replacementCount = 0;
+        $weekendStartForDate = static function (DateTimeImmutable $date): ?string {
+            $weekday = (int) $date->format('N');
+            if ($weekday === 5) {
+                return $date->modify('+1 day')->format('Y-m-d'); // Freitagnacht gehört zum Wochenende ab Samstag.
+            }
+            if ($weekday === 6) {
+                return $date->format('Y-m-d');
+            }
+            if ($weekday === 7) {
+                return $date->modify('-1 day')->format('Y-m-d');
+            }
+            return null;
         };
 
-        $anchor=new DateTimeImmutable('2026-12-28');
-        $start=new DateTimeImmutable(sprintf('%04d-01-01',$year));
-        $end=new DateTimeImmutable(sprintf('%04d-12-31',$year));
-        $days=[]; $conflicts=[]; $warnings=[]; $lastByPerson=[];
-        $creditQuery=$this->db->prepare('SELECT night_shift_credit_percent FROM team_settings WHERE team_id=?');
-        $creditQuery->execute([$teamId]); $nightPercent=$creditQuery->fetchColumn();
-        $nightCredit=(int)round(480*(is_numeric($nightPercent)?(float)$nightPercent:12.5)/100);
+        for ($date = $start; $date <= $end; $date = $date->modify('+1 day')) {
+            $dateKey = $date->format('Y-m-d');
+            $weekday = (int) $date->format('N');
+            $daysFromAnchor = (int) $anchor->diff($date)->format('%a');
+            $matrixWeek = (int) floor($daysFromAnchor / 7);
+            $matrixRow = ($matrixWeek + $weekOffset) % 6;
+            $dailyTasks = [];
 
-        for($date=$start;$date<=$end;$date=$date->modify('+1 day')) {
-            $key=$date->format('Y-m-d'); $weekday=(int)$date->format('N');
-            $weekIndex=intdiv((int)$anchor->diff($date)->format('%a'),7)%6;
-            foreach($slots as $slotIndex=>$slot) {
-                $baseId=(int)$slot['employee_user_id']; $code=self::MATRIX[$weekIndex][$slotIndex];
-                $scheduled=match($code) {
-                    'FD','SD'=>$weekday<=5,
-                    'FD-WE','SD-WE'=>$weekday>=6,
-                    'ND'=>$weekday<=4,
-                    'ND-WE'=>$weekday===7,
-                    default=>false
+            foreach ($slots as $slotIndex => $slot) {
+                $code = self::MATRIX[$matrixRow][$slotIndex];
+                $scheduled = match ($code) {
+                    'FD', 'SD', 'ND' => $weekday <= 5,
+                    'FD-WE', 'SD-WE', 'ND-WE' => $weekday >= 6,
+                    default => false,
                 };
-                if(!$scheduled) continue;
-                [$name,$from,$to,$credit,$family]=self::TYPES[$code];
-                $credit=$family==='ND'?$nightCredit:$credit;
-                $startAt=new DateTimeImmutable($key.' '.$from);
-                $endAt=new DateTimeImmutable($key.' '.$to);
-                if($endAt<=$startAt) $endAt=$endAt->modify('+1 day');
-                $candidates=[];
-                foreach($people as $id=>$p) {
-                    if($isAbsent((int)$id,$key,'fest')) continue;
-                    if(!$includeProvisional && $isAbsent((int)$id,$key,'vorlaeufig')) {
-                        // Vorläufige Abwesenheiten blockieren nicht automatisch, werden aber im Bericht markiert.
-                    }
-                    $prev=$lastByPerson[$id]??null;
-                    if($prev && $startAt < $prev['end']->modify('+14 hours')) continue;
-                    $sameDay=false;
-                    foreach($days as $existing) if($existing['employee_id']==$id && $existing['date']===$key) {$sameDay=true;break;}
-                    if($sameDay) continue;
-                    $score=($id===$baseId?0:30);
-                    $target=max(1,$p['weekly']*52);
-                    $projected=$p['credited']+$credit;
-                    $progress=(int)$start->diff($date)->format('%a')+1;
-                    $expected=$target*$progress/365;
-                    $score+=max(-12,min(30,($projected-$expected)/max(1,$target)*100));
-                    if($weekday>=6) $score+=count($p['weekendDays'])*1.8;
-                    if($prev && $prev['family']===$family) $score-=5;
-                    if($prev && $prev['family']!==$family) {
-                        $order=['FD'=>1,'SD'=>2,'ND'=>3];
-                        if(($order[$family]??0)<($order[$prev['family']]??0)) $score+=8;
-                        else $score-=2;
-                    }
-                    if($prev && $prev['date']!==$date->modify('-1 day')->format('Y-m-d')) $score+=1;
-                    if($isAbsent((int)$id,$key,'vorlaeufig') && !$includeProvisional) $score+=18;
-                    $candidates[]=['id'=>(int)$id,'score'=>$score];
-                }
-                usort($candidates,fn($a,$b)=>$a['score']<=>$b['score']);
-                if(!$candidates) {
-                    $conflicts[]=['date'=>$key,'code'=>$code,'message'=>'Keine konfliktfreie Besetzung möglich.','base_employee'=>$people[$baseId]['name']];
+                if (!$scheduled) {
                     continue;
                 }
-                $chosen=$candidates[0]['id']; $person=&$people[$chosen];
-                $days[]=['date'=>$key,'employee_id'=>$chosen,'employee_name'=>$person['name'],
-                    'code'=>$code,'type_name'=>$name,'start_time'=>$from,'end_time'=>$to,
-                    'credited_minutes'=>$credit,'base_employee_id'=>$baseId,'is_replacement'=>$chosen!==$baseId];
-                $person['credited']+=$credit; $person['assignments']++;
-                if($weekday>=6 || ($code==='ND-WE' && $weekday===7)) $person['weekendDays'][$key]=true;
-                $previous=$lastByPerson[$chosen]??null;
-                if(!$previous || $previous['date']!==$date->modify('-1 day')->format('Y-m-d')) $person['blocks']++;
-                $lastByPerson[$chosen]=['end'=>$endAt,'family'=>$family,'date'=>$key];
+
+                [$name, $from, $to, $family, $isNight] = self::SHIFT_TYPES[$code];
+                $startAt = new DateTimeImmutable($dateKey . ' ' . $from);
+                $endAt = new DateTimeImmutable($dateKey . ' ' . $to);
+                if ($endAt <= $startAt) {
+                    $endAt = $endAt->modify('+1 day');
+                }
+                $dailyTasks[] = [
+                    'date' => $dateKey,
+                    'code' => $code,
+                    'name' => $name,
+                    'family' => $family,
+                    'is_night' => $isNight,
+                    'start' => $from,
+                    'end' => $to,
+                    'start_at' => $startAt,
+                    'end_at' => $endAt,
+                    'base_employee_id' => (int) $slot['employee_user_id'],
+                    'weekend_start' => $weekendStartForDate($date),
+                    'credited_minutes' => $isNight ? $nightCreditMinutes : 480,
+                ];
+            }
+
+            // Die Aufgaben werden chronologisch sortiert, damit Ruhezeiten zuverlässig geprüft werden.
+            usort($dailyTasks, static fn (array $a, array $b): int => $a['start_at'] <=> $b['start_at']);
+
+            foreach ($dailyTasks as $task) {
+                $candidates = [];
+                foreach ($people as $id => $person) {
+                    if ($this->isAbsent($absences, $id, $dateKey, $includeProvisional)) {
+                        continue;
+                    }
+
+                    $lastEnd = $person['last_end'];
+                    if ($lastEnd instanceof DateTimeImmutable
+                        && $task['start_at'] < $lastEnd->modify('+' . self::MIN_REST_HOURS . ' hours')) {
+                        continue;
+                    }
+
+                    $previous = $person['last_shift'];
+                    $score = $id === $task['base_employee_id'] ? 0.0 : 7.0;
+
+                    // Vertragsstunden sind die maßgebliche Basis; überproportionale Anrechnung wird vermieden.
+                    $targetToDate = $this->targetMinutesThroughDate($contracts[$id] ?? [], $date, $year);
+                    $targetFullYear = $this->targetMinutesForYear($contracts[$id] ?? [], $year);
+                    $projectedDifference = $person['credited_minutes'] + $task['credited_minutes'] - $targetToDate;
+                    $score += ($projectedDifference / max(600.0, $targetFullYear)) * 55.0;
+
+                    // Wochenenddienste möglichst verteilen und mindestens zwei freie Wochenenden je Monat anstreben.
+                    if ($task['weekend_start'] !== null) {
+                        $weekendKey = $this->weekendKey($task['weekend_start']);
+                        $alreadyThisWeekend = isset($person['weekends'][$weekendKey]);
+                        $monthKey = substr($task['weekend_start'], 0, 7);
+                        $weekendsThisMonth = 0;
+                        foreach (array_keys($person['weekends']) as $workedWeekend) {
+                            if (str_starts_with($workedWeekend, $monthKey . '|')) {
+                                $weekendsThisMonth++;
+                            }
+                        }
+                        $score += $weekendsThisMonth * 5.0;
+                        if ($alreadyThisWeekend) {
+                            $score -= 8.0; // Zusammenhängende Wochenendfolge nicht unnötig auf mehrere Personen verteilen.
+                        }
+                    }
+
+                    // Dienstfolge: Früh -> Spät -> Nacht; gleiche Familie an Folgetagen hält einen Dienstblock zusammen.
+                    if ($previous !== null) {
+                        $order = ['FD' => 1, 'SD' => 2, 'ND' => 3];
+                        $previousDate = $previous['date'];
+                        $isConsecutive = $previousDate === $date->modify('-1 day')->format('Y-m-d');
+                        if ($isConsecutive && $previous['family'] === $task['family']) {
+                            $score -= 10.0;
+                        } elseif (($order[$task['family']] ?? 0) > ($order[$previous['family']] ?? 0)) {
+                            $score -= 2.0;
+                        } elseif (($order[$task['family']] ?? 0) < ($order[$previous['family']] ?? 0)) {
+                            $score += 7.0;
+                        }
+                    }
+
+                    $candidates[] = ['id' => (int) $id, 'score' => $score];
+                }
+
+                usort($candidates, static fn (array $a, array $b): int => $a['score'] <=> $b['score']);
+                if ($candidates === []) {
+                    $suggestion = $this->suggestSubstitute($people, $absences, $dateKey, $includeProvisional, $task['start_at']);
+                    $conflicts[] = [
+                        'date' => $dateKey,
+                        'code' => $task['code'],
+                        'message' => 'Keine konfliktfreie Besetzung unter Berücksichtigung von Abwesenheit und Ruhezeit möglich.',
+                        'base_employee' => $people[$task['base_employee_id']]['name'],
+                        'suggested_substitute' => $suggestion,
+                    ];
+                    continue;
+                }
+
+                $chosenId = $candidates[0]['id'];
+                $person = &$people[$chosenId];
+                $previous = $person['last_shift'];
+                $isNewBlock = $previous === null
+                    || $previous['date'] !== $date->modify('-1 day')->format('Y-m-d')
+                    || $previous['family'] !== $task['family'];
+                if ($isNewBlock) {
+                    $person['blocks']++;
+                }
+
+                $restHours = null;
+                if ($previous !== null && $previous['is_night']) {
+                    $restHours = ($task['start_at']->getTimestamp() - $person['last_end']->getTimestamp()) / 3600;
+                    $current = $person['min_rest_after_night'];
+                    $person['min_rest_after_night'] = $current === null ? $restHours : min($current, $restHours);
+                }
+
+                if ($person['last_duty_date'] === $dateKey) {
+                    $person['current_consecutive_days'] = 1;
+                } elseif ($person['last_duty_date'] === $date->modify('-1 day')->format('Y-m-d')) {
+                    $person['current_consecutive_days']++;
+                } else {
+                    $person['current_consecutive_days'] = 1;
+                }
+                $person['max_consecutive_days'] = max($person['max_consecutive_days'], $person['current_consecutive_days']);
+                $person['last_duty_date'] = $dateKey;
+                $person['dates'][$dateKey] = true;
+                $person['credited_minutes'] += $task['credited_minutes'];
+                $person['assignments']++;
+                $person['family_counts'][$task['family']]++;
+                if ($task['is_night']) {
+                    $person['night_assignments']++;
+                }
+                if ($task['weekend_start'] !== null) {
+                    $weekendKey = $this->weekendKey($task['weekend_start']);
+                    if (!isset($person['weekends'][$weekendKey])) {
+                        $person['weekends'][$weekendKey] = ['saturday' => false, 'sunday' => false];
+                    }
+                    $person['weekends'][$weekendKey][$weekday === 7 ? 'sunday' : 'saturday'] = true;
+                }
+
+                $person['last_shift'] = [
+                    'date' => $dateKey,
+                    'family' => $task['family'],
+                    'is_night' => $task['is_night'],
+                ];
+                $person['last_end'] = $task['end_at'];
+
+                $shifts[] = [
+                    'date' => $dateKey,
+                    'employee_id' => $chosenId,
+                    'employee_name' => $person['name'],
+                    'code' => $task['code'],
+                    'type_name' => $task['name'],
+                    'start_time' => $task['start'],
+                    'end_time' => $task['end'],
+                    'credited_minutes' => $task['credited_minutes'],
+                    'base_employee_id' => $task['base_employee_id'],
+                    'is_replacement' => $chosenId !== $task['base_employee_id'],
+                ];
+                if ($chosenId !== $task['base_employee_id']) {
+                    $replacementCount++;
+                }
                 unset($person);
             }
         }
 
-        $report=[];
-        foreach($people as $p) {
-            $target=(int)round($p['weekly']*52*60);
-            $actual=$p['credited'];
-            $report[]=['employee_id'=>$p['id'],'employee_name'=>$p['name'],
-                'weekly_hours'=>$p['weekly'],'target_hours'=>round($target/60,1),
-                'credited_hours'=>round($actual/60,1),'difference_hours'=>round(($actual-$target)/60,1),
-                'assignments'=>$p['assignments'],'duty_blocks'=>$p['blocks'],
-                'free_weekends'=>max(0, (int)round(52/4.345)-count(array_unique(array_map(
-                    fn($d)=>substr($d,0,4).'-'.str_pad((string)(int)ceil((int)substr($d,8,2)/7),2,'0',STR_PAD_LEFT),
-                    array_keys($p['weekendDays'])
-                ))))];
+        $weekendSaturdays = $this->listWeekendSaturdays($start, $end);
+        $report = [];
+        $optimizationScore = count($conflicts) * 100000.0 + $replacementCount * 0.5;
+        foreach ($people as $person) {
+            $targetMinutes = $this->targetMinutesForYear($contracts[$person['id']] ?? [], $year);
+            $actualMinutes = $person['credited_minutes'];
+            $difference = $actualMinutes - $targetMinutes;
+            $freeWeekends = 0;
+            $partlyFreeWeekends = 0;
+            foreach ($weekendSaturdays as $saturday) {
+                $weekend = $person['weekends'][$this->weekendKey($saturday)] ?? null;
+                if ($weekend === null) {
+                    $freeWeekends++;
+                } elseif (!$weekend['saturday'] || !$weekend['sunday']) {
+                    $partlyFreeWeekends++;
+                }
+            }
+
+            $monthlyWeekendShortfall = 0;
+            foreach ($this->monthWeekendCounts($year) as $month => $count) {
+                $worked = 0;
+                foreach (array_keys($person['weekends']) as $weekendKey) {
+                    if (str_starts_with($weekendKey, $month . '|')) {
+                        $worked++;
+                    }
+                }
+                $free = $count - $worked;
+                $monthlyWeekendShortfall += max(0, 2 - $free);
+            }
+
+            $targetHours = $targetMinutes / 60;
+            $actualHours = $actualMinutes / 60;
+            $differenceHours = $difference / 60;
+            $optimizationScore += abs($difference) / max(600.0, $targetMinutes) * 30.0;
+            $optimizationScore += $monthlyWeekendShortfall * 4.0;
+            $optimizationScore += max(0, $person['max_consecutive_days'] - 5) * 2.0;
+
+            $report[] = [
+                'employee_id' => $person['id'],
+                'employee_name' => $person['name'],
+                'weekly_hours' => $this->weeklyHoursAt($contracts[$person['id']] ?? [], $year . '-01'),
+                'target_hours' => round($targetHours, 1),
+                'credited_hours' => round($actualHours, 1),
+                'difference_hours' => round($differenceHours, 1),
+                'assignments' => $person['assignments'],
+                'night_assignments' => $person['night_assignments'],
+                'duty_blocks' => $person['blocks'],
+                'max_consecutive_days' => $person['max_consecutive_days'],
+                'min_rest_after_night_hours' => $person['min_rest_after_night'] === null
+                    ? null : round($person['min_rest_after_night'], 1),
+                'free_weekends' => $freeWeekends,
+                'partly_free_weekends' => $partlyFreeWeekends,
+                'family_counts' => $person['family_counts'],
+            ];
         }
-        // Mehrfachabwesenheiten: pro Datum die Zahl der gleichzeitig abwesenden Personen.
-        $absenceOverview=[];
-        for($date=$start;$date<=$end;$date=$date->modify('+1 day')) {
-            $key=$date->format('Y-m-d'); $count=0;
-            foreach($people as $id=>$p) if($isAbsent((int)$id,$key,'fest') || ($includeProvisional && $isAbsent((int)$id,$key,'vorlaeufig'))) $count++;
-            if($count>1) $absenceOverview[]=['date'=>$key,'absent_count'=>$count];
-        }
-        // Konflikt-/Ersatzliste aus der Jahresvorschau mit möglicher Ersatzperson.
-        foreach($conflicts as &$c) {
-            $c['suggested_substitute']=null;
-            foreach($people as $id=>$p) if(!$isAbsent((int)$id,$c['date'],'fest')) {$c['suggested_substitute']=$p['name'];break;}
-        } unset($c);
-        return ['year'=>$year,'shifts'=>$days,'conflicts'=>$conflicts,'employee_report'=>$report,
-            'multiple_absences'=>$absenceOverview,'provisional_absences'=>$includeProvisional,
-            'shift_count'=>count($days),'night_credit_percent'=>(float)(is_numeric($nightPercent)?$nightPercent:12.5)];
+
+        $multipleAbsences = $this->buildAbsenceOverview($absences, $start, $end, $includeProvisional);
+        return [
+            'year' => $year,
+            'selected_start_week' => $weekOffset + 1,
+            'shifts' => $shifts,
+            'conflicts' => $conflicts,
+            'employee_report' => $report,
+            'multiple_absences' => $multipleAbsences,
+            'provisional_absences' => $includeProvisional,
+            'shift_count' => count($shifts),
+            'replacement_count' => $replacementCount,
+            'night_credit_percent' => $nightPercent,
+            'optimization_score' => $optimizationScore,
+            'total_days' => $totalDays,
+            'min_rest_hours' => self::MIN_REST_HOURS,
+        ];
     }
 
-    /** Schreibt ausschließlich eine konfliktfreie Vorschau; bestehende Jahresdienste bleiben unangetastet. */
-    public function commit(int $teamId,int $actorId,int $year,bool $includeProvisional=false): array
+    /** Liest alle vertraglichen Wochenstundenänderungen bis zum Jahresende. */
+    private function loadContracts(int $teamId, array $ids, int $year): array
     {
-        $preview=$this->preview($teamId,$year,$includeProvisional);
-        if($preview['conflicts']) throw new RuntimeException('Die Vorschau enthält unbesetzte Dienste. Bitte zuerst die Konflikte lösen.');
-        $from=sprintf('%04d-01-01',$year); $until=sprintf('%04d-12-31',$year);
+        $placeholders = implode(',', array_fill(0, count($ids), '?'));
+        $statement = $this->db->prepare(
+            "SELECT employee_user_id, effective_month, weekly_hundredths
+             FROM employee_contract_hours
+             WHERE team_id = ? AND employee_user_id IN ($placeholders)
+               AND effective_month <= ?
+             ORDER BY employee_user_id, effective_month"
+        );
+        $statement->execute(array_merge([$teamId], $ids, [sprintf('%04d-12', $year)]));
+        $history = [];
+        foreach ($statement->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            if ($row['weekly_hundredths'] === null) {
+                continue;
+            }
+            $history[(int) $row['employee_user_id']][] = [
+                'effective_month' => (string) $row['effective_month'],
+                'weekly_hundredths' => (int) $row['weekly_hundredths'],
+            ];
+        }
+        return $history;
+    }
+
+    /** Lädt Abwesenheitszeiträume des Jahres, einschließlich vorläufiger Einträge. */
+    private function loadAbsences(int $teamId, int $year): array
+    {
+        $statement = $this->db->prepare(
+            "SELECT employee_user_id, start_date, end_date, absence_status, absence_category
+             FROM team_absences
+             WHERE team_id = :team_id AND start_date <= :year_end AND end_date >= :year_start"
+        );
+        $statement->execute([
+            'team_id' => $teamId,
+            'year_start' => sprintf('%04d-01-01', $year),
+            'year_end' => sprintf('%04d-12-31', $year),
+        ]);
+        return $statement->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    /** Liest die teamweite prozentuale Anrechnung von Nachtdiensten. */
+    private function loadNightCreditPercent(int $teamId): float
+    {
+        $statement = $this->db->prepare(
+            'SELECT night_shift_credit_percent FROM team_settings WHERE team_id = :team_id'
+        );
+        $statement->execute(['team_id' => $teamId]);
+        $value = $statement->fetchColumn();
+        return is_numeric($value) ? (float) $value : 12.5;
+    }
+
+    /** Prüft, ob der Mitarbeiter am Diensttag fest oder optional vorläufig abwesend ist. */
+    private function isAbsent(array $absences, int $employeeId, string $date, bool $includeProvisional): bool
+    {
+        foreach ($absences as $absence) {
+            if ((int) $absence['employee_user_id'] !== $employeeId
+                || $date < $absence['start_date'] || $date > $absence['end_date']) {
+                continue;
+            }
+            if ($absence['absence_status'] === 'fest' || $includeProvisional) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Schlägt eine Person vor, die am Tag nicht abwesend ist und am frühesten wieder verfügbar wird. */
+    private function suggestSubstitute(
+        array $people,
+        array $absences,
+        string $date,
+        bool $includeProvisional,
+        DateTimeImmutable $shiftStart
+    ): ?string {
+        $available = [];
+        foreach ($people as $person) {
+            if ($this->isAbsent($absences, $person['id'], $date, $includeProvisional)) {
+                continue;
+            }
+            $lastEnd = $person['last_end'];
+            $readyAt = $lastEnd instanceof DateTimeImmutable
+                ? $lastEnd->modify('+' . self::MIN_REST_HOURS . ' hours')
+                : $shiftStart;
+            $available[] = [
+                'name' => $person['name'],
+                'ready' => $readyAt,
+                'available' => $readyAt <= $shiftStart,
+            ];
+        }
+        usort($available, static fn (array $a, array $b): int => $a['ready'] <=> $b['ready']);
+        foreach ($available as $candidate) {
+            if ($candidate['available']) {
+                return $candidate['name'];
+            }
+        }
+        return $available[0]['name'] ?? null;
+    }
+
+    /** Erzeugt eine stabile Kennung für das Wochenende ab Samstag. */
+    private function weekendKey(string $saturday): string
+    {
+        $date = new DateTimeImmutable($saturday);
+        return $date->format('Y-m') . '|' . $date->format('Y-m-d');
+    }
+
+    /** Listet alle Samstage, deren Wochenende im gewählten Jahr beginnt. */
+    private function listWeekendSaturdays(DateTimeImmutable $start, DateTimeImmutable $end): array
+    {
+        $first = $start;
+        while ((int) $first->format('N') !== 6) {
+            $first = $first->modify('+1 day');
+        }
+        $result = [];
+        for ($date = $first; $date <= $end; $date = $date->modify('+7 days')) {
+            $result[] = $date->format('Y-m-d');
+        }
+        return $result;
+    }
+
+    /** Liefert die Anzahl der Wochenenden je Monat anhand des Samstagsdatums. */
+    private function monthWeekendCounts(int $year): array
+    {
+        $counts = [];
+        foreach ($this->listWeekendSaturdays(
+            new DateTimeImmutable(sprintf('%04d-01-01', $year)),
+            new DateTimeImmutable(sprintf('%04d-12-31', $year))
+        ) as $saturday) {
+            $month = substr($saturday, 0, 7);
+            $counts[$month] = ($counts[$month] ?? 0) + 1;
+        }
+        return $counts;
+    }
+
+    /** Summiert die Sollminuten bis einschließlich des angegebenen Datums. */
+    private function targetMinutesThroughDate(array $history, DateTimeImmutable $date, int $year): float
+    {
+        $total = 0.0;
+        $month = new DateTimeImmutable(sprintf('%04d-01-01', $year));
+        $lastMonth = new DateTimeImmutable($date->format('Y-m-01'));
+        while ($month <= $lastMonth) {
+            $monthKey = $month->format('Y-m');
+            $weekly = $this->weeklyHoursAt($history, $monthKey);
+            $monthStart = $month;
+            $monthEnd = $month->modify('last day of this month');
+            if ($monthEnd > $date) {
+                $monthEnd = $date;
+            }
+            $days = (int) $monthStart->diff($monthEnd)->format('%a') + 1;
+            $total += ($weekly * 60.0 / 7.0) * $days;
+            $month = $month->modify('first day of next month');
+        }
+        return $total;
+    }
+
+    /** Summiert die Jahressollminuten unter Berücksichtigung unterjähriger Vertragsänderungen. */
+    private function targetMinutesForYear(array $history, int $year): float
+    {
+        return $this->targetMinutesThroughDate(
+            $history,
+            new DateTimeImmutable(sprintf('%04d-12-31', $year)),
+            $year
+        );
+    }
+
+    /** Liefert die ab einem Monat gültigen Wochenstunden aus der Historie. */
+    private function weeklyHoursAt(array $history, string $month): float
+    {
+        $weekly = 0.0;
+        foreach ($history as $entry) {
+            if ($entry['effective_month'] <= $month) {
+                $weekly = $entry['weekly_hundredths'] / 100;
+            } else {
+                break;
+            }
+        }
+        return $weekly;
+    }
+
+    /** Ermittelt Tage mit mehr als einer gleichzeitig abwesenden Person. */
+    private function buildAbsenceOverview(
+        array $absences,
+        DateTimeImmutable $start,
+        DateTimeImmutable $end,
+        bool $includeProvisional
+    ): array {
+        $result = [];
+        for ($date = $start; $date <= $end; $date = $date->modify('+1 day')) {
+            $key = $date->format('Y-m-d');
+            $absent = [];
+            foreach ($absences as $absence) {
+                if ($key < $absence['start_date'] || $key > $absence['end_date']) {
+                    continue;
+                }
+                if ($absence['absence_status'] === 'fest'
+                    || ($includeProvisional && $absence['absence_status'] === 'vorlaeufig')) {
+                    $absent[(int) $absence['employee_user_id']] = true;
+                }
+            }
+            if (count($absent) > 1) {
+                $result[] = ['date' => $key, 'absent_count' => count($absent)];
+            }
+        }
+        return $result;
+    }
+
+    /**
+     * Übernimmt genau die bestätigte Vorschau. Bei veränderten Abwesenheiten,
+     * Vertragsdaten oder Rotationsplätzen muss die Teamleitung neu berechnen.
+     */
+    public function commit(
+        int $teamId,
+        int $actorId,
+        int $year,
+        bool $includeProvisional,
+        string $expectedHash
+    ): array {
+        if (!preg_match('/^[a-f0-9]{64}$/', $expectedHash)) {
+            throw new RuntimeException('Die Vorschaukennung ist ungültig. Bitte neu berechnen.');
+        }
+
         $this->db->beginTransaction();
         try {
-            $exists=$this->db->prepare('SELECT COUNT(*) FROM shifts WHERE team_id=? AND date_value BETWEEN ? AND ?');
-            $exists->execute([$teamId,$from,$until]);
-            if((int)$exists->fetchColumn()>0) throw new RuntimeException('Im Zieljahr sind bereits Dienste vorhanden. Es wurde nichts überschrieben.');
-            $insert=$this->db->prepare(
-                'INSERT INTO shifts(team_id,employee_id,employee_user_id,date_value,start_time,end_time,type_code,type_name,note,created_by)
-                 VALUES(:team,:employee,:employee_id,:date,:start,:end,:code,:name,NULL,:actor)'
+            // Sperrt das Team während der Übernahme gegen eine parallele zweite Übernahme.
+            $teamLock = $this->db->prepare('SELECT id FROM teams WHERE id = :team_id FOR UPDATE');
+            $teamLock->execute(['team_id' => $teamId]);
+            if ($teamLock->fetchColumn() === false) {
+                throw new RuntimeException('Das ausgewählte Team wurde nicht gefunden.');
+            }
+
+            $from = sprintf('%04d-01-01', $year);
+            $until = sprintf('%04d-12-31', $year);
+            $existing = $this->db->prepare(
+                'SELECT COUNT(*) FROM shifts
+                 WHERE team_id = :team_id AND date_value BETWEEN :from_date AND :until_date'
             );
-            foreach($preview['shifts'] as $s) $insert->execute([
-                'team'=>$teamId,'employee'=>(string)$s['employee_id'],'employee_id'=>$s['employee_id'],
-                'date'=>$s['date'],'start'=>$s['start_time'],'end'=>$s['end_time'],
-                'code'=>$s['code'],'name'=>$s['type_name'],'actor'=>$actorId
+            $existing->execute(['team_id' => $teamId, 'from_date' => $from, 'until_date' => $until]);
+            if ((int) $existing->fetchColumn() > 0) {
+                throw new RuntimeException('Im Zieljahr sind bereits Dienste vorhanden. Es wurde nichts überschrieben.');
+            }
+
+            $preview = $this->preview($teamId, $year, $includeProvisional);
+            if (!hash_equals($expectedHash, $preview['preview_hash'])) {
+                throw new RuntimeException('Die Planungsgrundlagen haben sich seit der Vorschau geändert. Bitte neu berechnen und erneut prüfen.');
+            }
+            if ($preview['conflicts'] !== []) {
+                throw new RuntimeException('Die Vorschau enthält unbesetzte Dienste. Bitte zuerst die Konflikte lösen.');
+            }
+
+            $insert = $this->db->prepare(
+                'INSERT INTO shifts
+                    (team_id, employee_id, employee_user_id, date_value, start_time, end_time,
+                     type_code, type_name, note, created_by)
+                 VALUES
+                    (:team_id, :employee_key, :employee_user_id, :date_value, :start_time, :end_time,
+                     :type_code, :type_name, NULL, :created_by)'
+            );
+            foreach ($preview['shifts'] as $shift) {
+                $insert->execute([
+                    'team_id' => $teamId,
+                    'employee_key' => 'user-' . $shift['employee_id'],
+                    'employee_user_id' => $shift['employee_id'],
+                    'date_value' => $shift['date'],
+                    'start_time' => $shift['start_time'],
+                    'end_time' => $shift['end_time'],
+                    'type_code' => $shift['code'],
+                    'type_name' => $shift['type_name'],
+                    'created_by' => $actorId,
+                ]);
+            }
+
+            $run = $this->db->prepare(
+                "INSERT INTO year_plan_runs
+                    (team_id, plan_year, created_by, status, options_json, report_json)
+                 VALUES
+                    (:team_id, :plan_year, :created_by, 'uebernommen', :options_json, :report_json)"
+            );
+            $run->execute([
+                'team_id' => $teamId,
+                'plan_year' => $year,
+                'created_by' => $actorId,
+                'options_json' => json_encode([
+                    'include_provisional' => $includeProvisional,
+                    'selected_start_week' => $preview['selected_start_week'],
+                    'preview_hash' => $preview['preview_hash'],
+                ], JSON_THROW_ON_ERROR),
+                'report_json' => json_encode([
+                    'shift_count' => $preview['shift_count'],
+                    'replacement_count' => $preview['replacement_count'],
+                    'employee_report' => $preview['employee_report'],
+                    'multiple_absences' => $preview['multiple_absences'],
+                ], JSON_THROW_ON_ERROR),
             ]);
-            $audit=$this->db->prepare(
-                "INSERT INTO audit_events(team_id,actor_user_id,event_type,object_type,object_id,metadata_json)
-                 VALUES(?,?,'year_plan.generated','year_plan',?,?)"
+
+            $audit = $this->db->prepare(
+                "INSERT INTO audit_events
+                    (team_id, actor_user_id, event_type, object_type, object_id, metadata_json)
+                 VALUES
+                    (:team_id, :actor_id, 'year_plan.generated', 'year_plan', :year, :metadata)"
             );
-            $audit->execute([$teamId,$actorId,(string)$year,json_encode([
-                'shift_count'=>$preview['shift_count'],'provisional_absences'=>$includeProvisional
-            ],JSON_THROW_ON_ERROR)]);
+            $audit->execute([
+                'team_id' => $teamId,
+                'actor_id' => $actorId,
+                'year' => (string) $year,
+                'metadata' => json_encode([
+                    'shift_count' => $preview['shift_count'],
+                    'replacement_count' => $preview['replacement_count'],
+                    'selected_start_week' => $preview['selected_start_week'],
+                    'preview_hash' => $preview['preview_hash'],
+                ], JSON_THROW_ON_ERROR),
+            ]);
+
             $this->db->commit();
-            return ['created'=>$preview['shift_count'],'year'=>$year];
-        } catch(\Throwable $e) { if($this->db->inTransaction()) $this->db->rollBack(); throw $e; }
+            return [
+                'created' => $preview['shift_count'],
+                'year' => $year,
+                'selected_start_week' => $preview['selected_start_week'],
+            ];
+        } catch (Throwable $exception) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            throw $exception;
+        }
     }
 }
