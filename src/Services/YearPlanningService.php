@@ -242,7 +242,7 @@ final class YearPlanningService
                     'end' => $shift['end'],
                     'start_at' => $shift['start_at'],
                     'end_at' => $shift['end_at'],
-                    'base_employee_id' => (int) $slots[$this->slotIndexForCode($matrixRow, $shift['code'])]['employee_user_id'],
+                    'base_employee_id' => (int) $slots[array_search($shift['code'], $matrixRow, true)]['employee_user_id'],
                     'weekend_start' => $weekendStartForDate($date),
                     'credited_minutes' => $shift['is_night'] ? $nightCreditMinutes : 480,
                 ];
