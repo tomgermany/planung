@@ -69,8 +69,7 @@ async function initialize() {
 /** Lädt aktive Mitarbeiter und bestehende Rotationsplatzzuordnungen. */
 async function loadTeamConfiguration() {
     activeTeamId = Number(byId('year-team').value);
-    previewResult = null;
-    byId('commit-year-plan').disabled = true;
+    invalidatePreview();
     const data = await api('team/year-planning/members?team_id=' + activeTeamId);
     teamMembers = data.members;
     savedSlots = data.slots;
