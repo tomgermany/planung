@@ -8,6 +8,7 @@ on:
       - finetuning
       - abwesenheit
       - test
+      - feintuning-2
   pull_request:
 
 jobs:
