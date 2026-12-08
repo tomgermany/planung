@@ -27,7 +27,7 @@ Konten, Rollen, Mitgliedschaften, Dienstzeiten, Frei-Anträge, Tauschangebote, M
 
 Die Vertragssollstunden werden teamweit in `employee_contract_hours` gespeichert. Wochenstunden liegen als ganzzahlige Hundertstelstunden vor (z. B. 20,00 h = 2000); Monatswerte werden erst bei der Berechnung mit 52/12 umgerechnet. Es wird intern nicht auf zwei Nachkommastellen gerundet. Abweichende Monatssollwerte können zusätzlich zeitlich gestaffelt hinterlegt werden. Dienstart-Vorlagen liegen weiterhin lokal im Browser. Die Rotation 2027 verwendet eine serverseitige feste Matrix und echte Benutzerkonten.
 
-Dienstzeiten werden aktuell serverseitig im Klartext verarbeitet. Clientseitige Verschlüsselung und Schlüsselverwaltung sind noch nicht implementiert.
+Dienstzeiten werden serverseitig verarbeitet. Eine Ende-zu-Ende-Verschlüsselung gegen den Hoster ist kein Projektziel; der Schutz der gespeicherten Daten, Backups und Zugriffe bleibt erforderlich.
 
 ## 4. Serverkonfiguration
 
@@ -113,12 +113,19 @@ Druck und iCal-Export werden clientseitig ausgeführt. Der iCal-Export erzeugt e
 ## 10. Noch offene Sicherheitsarbeiten
 
 Vor einer Produktivfreigabe sind mindestens erforderlich:
-- Rate-Limiting und Schutz gegen automatisierte Anmeldeversuche;
+- Datenbank-Integrationstests und Sicherheitsabnahme des implementierten Login-Rate-Limitings;
 - vollständige serverseitige Rollen- und Objektberechtigungsprüfung aller fachlichen API-Endpunkte;
-- clientseitige Verschlüsselung und sichere Schlüsselverwaltung;
+- Speicher- und Backup-Schutz sowie Zugriffsbeschränkungen;
 - unabhängige und manipulationsgeschützte Audit-Sicherung;
 - sicherer Passwort-Reset- und Benachrichtigungsprozess;
 - vollständige Tests für Rollen, Objektzugriffe und parallele Änderungen;
 - Backup- und Wiederherstellungskonzept;
 - unabhängiger Sicherheitsreview.
 
+
+
+## Plattform- und Hostingentscheidung
+
+Die Browseranwendung bleibt der vollständige, installationsfreie Zugang. Native Apps für Android und iOS sind als spätere Clients vorgesehen und greifen auf dieselbe PHP-API und dieselbe MySQL-Datenbank zu. Für Windows wird keine EXE und keine installierbare Desktop-Anwendung entwickelt; Windows-Nutzer verwenden den Browser. Fachlogik und Berechtigungen werden ausschließlich zentral im PHP-Backend durchgesetzt.
+
+Manitu wird als vertrauenswürdiger, vertraglich gebundener Hosting-Anbieter betrachtet. Vor Produktivbetrieb sind AVV nach Art. 28 DSGVO, TOM, Hostingbedingungen sowie Speicher- und Backup-Regelungen zu prüfen. Eine Ende-zu-Ende-Verschlüsselung mit dem Ziel, den Hoster technisch vom Klartext auszuschließen, ist kein Projektziel. Das entbindet nicht von HTTPS, sicherer Speicherung, restriktiven Berechtigungen, Protokollierung und unabhängiger Sicherheitsprüfung.
