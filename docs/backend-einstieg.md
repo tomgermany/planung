@@ -129,3 +129,10 @@ Vor einer Produktivfreigabe sind mindestens erforderlich:
 Die Browseranwendung bleibt der vollständige, installationsfreie Zugang. Native Apps für Android und iOS sind als spätere Clients vorgesehen und greifen auf dieselbe PHP-API und dieselbe MySQL-Datenbank zu. Für Windows wird keine EXE und keine installierbare Desktop-Anwendung entwickelt; Windows-Nutzer verwenden den Browser. Fachlogik und Berechtigungen werden ausschließlich zentral im PHP-Backend durchgesetzt.
 
 Manitu wird als vertrauenswürdiger, vertraglich gebundener Hosting-Anbieter betrachtet. Vor Produktivbetrieb sind AVV nach Art. 28 DSGVO, TOM, Hostingbedingungen sowie Speicher- und Backup-Regelungen zu prüfen. Eine Ende-zu-Ende-Verschlüsselung mit dem Ziel, den Hoster technisch vom Klartext auszuschließen, ist kein Projektziel. Das entbindet nicht von HTTPS, sicherer Speicherung, restriktiven Berechtigungen, Protokollierung und unabhängiger Sicherheitsprüfung.
+
+
+## 7. Automatisierte Berechtigungstests
+
+Die GitHub-Actions-Prüfung führt neben Syntax- und JavaScript-Tests auch PHP-Regressionstests aus. `tests/authorization.php` prüft die zentrale Rollenentscheidung mit SQLite. `tests/authorization-mysql.php` verwendet dagegen das vollständige `database/schema.sql` in einer frischen MySQL-8-Datenbank und prüft tatsächliche Service-Aufrufe auf teamübergreifende Zugriffe bei Frei-Anträgen, Tauschen, Abwesenheiten und Pooldiensten.
+
+Die MySQL-Tests sind gezielte Negativtests für die geprüften Objektaktionen. Sie ersetzen weder einen vollständigen API-Routentest noch Parallelzugriffstests oder einen separaten Test auf der konkreten Manitu-/MariaDB-Version.
