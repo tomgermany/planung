@@ -80,6 +80,12 @@ header("Content-Security-Policy: default-src 'self'; script-src 'self'; style-sr
 <p class="muted">Ein Vorschlag wird nur übernommen, wenn alle Schichten besetzt sind und im Zieljahr noch keine Dienste existieren. Bestehende Dienste werden niemals überschrieben.</p>
 <p id="commit-result" class="form-message" role="status"></p>
 </section>
+<section class="panel">
+<div class="panel-heading"><div><h2>5. Bestehende Dienstpläne: operative Konflikte</h2><p class="muted">Prüft bereits gespeicherte Dienste auf feste Abwesenheiten und zu kurze Ruhezeiten. Ersatzvorschläge werden nur angezeigt und nicht automatisch eingetragen.</p></div></div>
+<button id="check-operational-conflicts" class="button secondary" type="button">Aktuelle Konflikte prüfen</button>
+<p id="operational-conflict-message" class="form-message" role="status"></p>
+<div id="operational-conflict-list"></div>
+</section>
 </main>
 </body>
 </html>
