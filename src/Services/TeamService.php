@@ -235,25 +235,37 @@ final class TeamService
         if ($memberId === $actorUserId && !$active) {
             throw new RuntimeException('Die eigene Teamleitung kann sich nicht selbst deaktivieren.');
         }
-        $member = $this->findMember($teamId, $memberId);
-        if (!$member) {
-            throw new RuntimeException('Das Teammitglied wurde nicht gefunden.');
-        }
-        // Eine Teamleitung darf nur den Zugang im ausgewählten Team ändern.
-        // Ein global deaktiviertes Konto kann nicht durch eine Teamleitung reaktiviert werden.
-        if ($active && !$member['account_is_active']) {
-            throw new RuntimeException('Das Benutzerkonto ist global deaktiviert. Eine Teamleitung kann diese Kontosperre nicht aufheben.');
-        }
-        if ($member['membership_is_active'] === $active) {
-            return;
-        }
-        if (!$active && in_array('team_lead', $member['roles'], true)
-            && $this->isLastActiveTeamLeadInTeam($teamId, $memberId)) {
-            throw new RuntimeException('Die letzte aktive Teamleitung dieses Teams kann nicht deaktiviert werden.');
-        }
 
         $this->database->beginTransaction();
         try {
+            // Die Teamsperre serialisiert parallele Änderungen, damit nicht zwei
+            // Teamleitungen gleichzeitig jeweils die vermeintlich letzte andere deaktivieren.
+            $teamLock = $this->database->prepare(
+                'SELECT id FROM teams WHERE id = :team_id AND is_active = 1 FOR UPDATE'
+            );
+            $teamLock->execute(['team_id' => $teamId]);
+            if ($teamLock->fetchColumn() === false) {
+                throw new RuntimeException('Das Team wurde nicht gefunden oder ist deaktiviert.');
+            }
+
+            $member = $this->findMember($teamId, $memberId);
+            if (!$member) {
+                throw new RuntimeException('Das Teammitglied wurde nicht gefunden.');
+            }
+            // Eine Teamleitung darf nur den Zugang im ausgewählten Team ändern.
+            // Ein global deaktiviertes Konto kann nicht durch eine Teamleitung reaktiviert werden.
+            if ($active && !$member['account_is_active']) {
+                throw new RuntimeException('Das Benutzerkonto ist global deaktiviert. Eine Teamleitung kann diese Kontosperre nicht aufheben.');
+            }
+            if ($member['membership_is_active'] === $active) {
+                $this->database->commit();
+                return;
+            }
+            if (!$active && in_array('team_lead', $member['roles'], true)
+                && $this->isLastActiveTeamLeadInTeam($teamId, $memberId)) {
+                throw new RuntimeException('Die letzte aktive Teamleitung dieses Teams kann nicht deaktiviert werden.');
+            }
+
             $update = $this->database->prepare(
                 'UPDATE team_memberships SET is_active = :active WHERE team_id = :team_id AND user_id = :id'
             );
@@ -284,8 +296,6 @@ final class TeamService
      */
     public function resetMemberPassword(int $teamId, int $actorUserId, int $memberId, string $temporaryPassword): void
     {
-        $member = $this->findMember($teamId, $memberId);
-        if (!$member) throw new RuntimeException('Das Teammitglied wurde nicht gefunden.');
         if (strlen($temporaryPassword) < 14 || strlen($temporaryPassword) > 1024) {
             throw new RuntimeException('Das temporäre Passwort muss mindestens 14 Zeichen lang sein.');
         }
@@ -293,14 +303,37 @@ final class TeamService
             throw new RuntimeException('Diese PHP-Installation unterstützt Argon2id nicht.');
         }
         $hash = password_hash($temporaryPassword, PASSWORD_ARGON2ID);
-        if (!is_string($hash)) throw new RuntimeException('Das Passwort konnte nicht sicher verarbeitet werden.');
+        if (!is_string($hash)) {
+            throw new RuntimeException('Das Passwort konnte nicht sicher verarbeitet werden.');
+        }
 
         $this->database->beginTransaction();
         try {
+            // Der Teamkontext wird bis zum globalen Passwort-Update gesperrt geprüft.
+            $membership = $this->database->prepare(
+                'SELECT tm.user_id
+                 FROM team_memberships tm
+                 INNER JOIN teams t ON t.id = tm.team_id AND t.is_active = 1
+                 WHERE tm.team_id = :team_id AND tm.user_id = :member_id
+                 FOR UPDATE'
+            );
+            $membership->execute(['team_id' => $teamId, 'member_id' => $memberId]);
+            if ($membership->fetchColumn() === false) {
+                throw new RuntimeException('Das Teammitglied wurde nicht gefunden.');
+            }
+
             $update = $this->database->prepare(
                 'UPDATE users SET password_hash = :hash, must_change_password = 1 WHERE id = :id'
             );
             $update->execute(['hash' => $hash, 'id' => $memberId]);
+            if ($update->rowCount() !== 1) {
+                throw new RuntimeException('Das globale Benutzerkonto konnte nicht aktualisiert werden.');
+            }
+
+            $member = $this->findMember($teamId, $memberId);
+            if (!$member) {
+                throw new RuntimeException('Das Teammitglied wurde während des Vorgangs entfernt.');
+            }
             $this->writeMemberAudit($teamId, $actorUserId, $member, 'team_member.password_reset', [
                 // Das Passwort ist Teil des globalen Benutzerkontos, nicht nur der Teammitgliedschaft.
                 'scope' => 'global_user_account',
@@ -345,17 +378,28 @@ final class TeamService
         if ($memberId === $actorUserId) {
             throw new RuntimeException('Die eigene Teamleitung kann nicht aus dem Team entfernt werden.');
         }
-        $member = $this->findMember($teamId, $memberId);
-        if (!$member) throw new RuntimeException('Das Teammitglied wurde nicht gefunden.');
-
-        // Eine Teamleitung darf nur entfernt werden, wenn im betroffenen Team
-        // mindestens eine weitere aktive Teamleitung verbleibt.
-        if (in_array('team_lead', $member['roles'], true) && $this->isLastActiveTeamLeadInTeam($teamId, $memberId)) {
-            throw new RuntimeException('Die letzte aktive Teamleitung dieses Teams kann nicht entfernt werden.');
-        }
 
         $this->database->beginTransaction();
         try {
+            // Dieselbe Teamsperre wie bei der Deaktivierung verhindert, dass
+            // parallele Teamleitungsänderungen das Team ohne Leitung zurücklassen.
+            $teamLock = $this->database->prepare(
+                'SELECT id FROM teams WHERE id = :team_id AND is_active = 1 FOR UPDATE'
+            );
+            $teamLock->execute(['team_id' => $teamId]);
+            if ($teamLock->fetchColumn() === false) {
+                throw new RuntimeException('Das Team wurde nicht gefunden oder ist deaktiviert.');
+            }
+
+            $member = $this->findMember($teamId, $memberId);
+            if (!$member) {
+                throw new RuntimeException('Das Teammitglied wurde nicht gefunden.');
+            }
+            if (in_array('team_lead', $member['roles'], true)
+                && $this->isLastActiveTeamLeadInTeam($teamId, $memberId)) {
+                throw new RuntimeException('Die letzte aktive Teamleitung dieses Teams kann nicht entfernt werden.');
+            }
+
             // Nur Dienste dieses Teams werden entfernt; Dienste anderer Teams bleiben erhalten.
             $removeShifts = $this->database->prepare(
                 'DELETE FROM shifts WHERE team_id = :team_id AND employee_user_id = :user_id'
@@ -368,7 +412,6 @@ final class TeamService
                 'removed_from_team' => true,
             ]);
 
-            // Rollen werden durch den Fremdschlüssel automatisch nur für dieses Team entfernt.
             $removeMembership = $this->database->prepare(
                 'DELETE FROM team_memberships WHERE team_id = :team_id AND user_id = :user_id'
             );
