@@ -47,6 +47,7 @@ async function initialize() {
         byId('current-user').textContent = currentUser.display_name ?? '';
         const teams = Array.isArray(currentUser.teams) ? currentUser.teams : [];
         const leadTeams = teams.filter((team) => {
+            if (team.schedule_model !== 'rotation') return false;
             const roles = Array.isArray(team.roles) ? team.roles : [];
             return roles.includes('team_lead') || team.role === 'team_lead' || team.is_team_lead === true;
         });
