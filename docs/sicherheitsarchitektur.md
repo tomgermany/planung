@@ -218,3 +218,20 @@ Vor Verwendung echter Daten sind mindestens erforderlich:
 ---
 
 **Wichtige Festlegung:** Der aktuelle Stand ist ein Entwicklungsprototyp mit zentral gespeicherten Dienstzeiten, die serverseitig im Klartext verarbeitet werden. Er darf nicht als produktiv sichere Dienstplanlösung für echte Mitarbeiterdaten verstanden werden.
+
+
+## 12. Login-Schutz (Branch `sicherheit`)
+
+Der Login verwendet datenbankgestütztes Rate-Limiting, das auch auf einfachem PHP-/MySQL-Shared-Hosting ohne Redis funktioniert:
+
+- höchstens 10 fehlgeschlagene Versuche je Konto-/IP-Kombination innerhalb von 15 Minuten;
+- höchstens 30 fehlgeschlagene Versuche je IP-Adresse innerhalb von 15 Minuten;
+- bei Überschreitung HTTP 429 mit `Retry-After`;
+- keine dauerhafte Kontosperre: Ein Angreifer kann ein fremdes Konto dadurch nicht dauerhaft blockieren;
+- nur SHA-256-Kennungen werden gespeichert, nicht die Klartext-E-Mail oder IP-Adresse;
+- ein erfolgreicher Login löscht nur den Konto-/IP-Zähler, nicht den gemeinsamen IP-Zähler;
+- es wird ausschließlich `REMOTE_ADDR` ausgewertet. `X-Forwarded-For` wird ohne ausdrücklich konfigurierte vertrauenswürdige Proxy-Kette nicht verwendet.
+
+Der Dummy-Hash bei unbekannten E-Mail-Adressen verwendet ebenfalls Argon2id mit denselben Standardkosten wie reguläre Konten. Das reduziert Timing-Unterschiede bei der Kontoabfrage.
+
+Für bestehende Datenbanken muss vor dem ersten Einsatz einmalig `database/add-login-rate-limits.sql` ausgeführt werden. Neue Datenbanken erhalten die Tabelle bereits über `database/schema.sql`. Die Tabelle ist bewusst nicht Teil der Dienstplan-Reset-Skripte.
