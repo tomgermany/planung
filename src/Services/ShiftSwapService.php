@@ -29,6 +29,9 @@ final class ShiftSwapService
                  FROM shifts s
                  INNER JOIN users u ON u.id=s.employee_user_id
                  INNER JOIN team_memberships tm ON tm.team_id=s.team_id AND tm.user_id=u.id
+                 INNER JOIN teams t ON t.id=s.team_id AND t.is_active=1
+                 INNER JOIN user_roles ur
+                     ON ur.team_id=s.team_id AND ur.user_id=u.id AND ur.role_key='employee'
                  WHERE s.team_id=:team_id AND s.id IN (:first_id,:second_id)
                    AND tm.is_active=1 AND u.is_active=1
                  ORDER BY s.id FOR UPDATE'
@@ -45,12 +48,18 @@ final class ShiftSwapService
             }
             $recipientId=(int)$other['employee_user_id'];
             if ($recipientId===$actorUserId) throw new RuntimeException('Ein Dienst kann nicht mit dem eigenen Konto getauscht werden.');
+            // Beide Beteiligten benötigen eine aktive Beschäftigtenrolle im selben Team.
             $role=$this->database->prepare(
-                "SELECT COUNT(DISTINCT role_key) FROM user_roles
-                 WHERE team_id=:team_id AND user_id=:user_id AND role_key='employee'"
+                "SELECT COUNT(DISTINCT user_id) FROM user_roles
+                 WHERE team_id=:team_id AND user_id IN (:sender_id,:recipient_id)
+                   AND role_key='employee'"
             );
-            $role->execute(['team_id'=>$teamId,'user_id'=>$recipientId]);
-            if ((int)$role->fetchColumn()!==1) throw new RuntimeException('Der ausgewählte Kollege ist kein aktives Teammitglied.');
+            $role->execute([
+                'team_id'=>$teamId,'sender_id'=>$actorUserId,'recipient_id'=>$recipientId,
+            ]);
+            if ((int)$role->fetchColumn()!==2) {
+                throw new RuntimeException('Beide Beteiligten müssen aktive Beschäftigte dieses Teams sein.');
+            }
 
             $duplicate=$this->database->prepare(
                 "SELECT id FROM shift_swap_offers
