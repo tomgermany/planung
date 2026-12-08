@@ -98,7 +98,7 @@ Die erste vollständige Routeninventur umfasst sämtliche fachlichen Endpunkte u
 
 Zusätzlich wurden Dienstzuweisungen und Abwesenheiten auf aktive Beschäftigtenrollen begrenzt. Tauschaktionen prüfen die aktive Teammitgliedschaft und Beschäftigtenrolle beider Beteiligten erneut; Statusänderungen an Tauschangeboten sind auch im UPDATE nochmals auf die Team-ID begrenzt. Teammitglied-Deaktivierung und -Entfernung sperren das Team während der Prüfung, damit parallele Änderungen nicht alle Teamleitungen entfernen können.
 
-Automatisierte SQLite-Tests prüfen die zentrale Rollenentscheidung für aktive/inaktive Konten, Mitgliedschaften, Teams und Rollen. Diese Tests sind gezielte Regressionstests, ersetzen aber keine vollständigen MySQL-Integrationstests aller fachlichen Objektaktionen.
+Automatisierte SQLite-Tests prüfen die zentrale Rollenentscheidung für aktive/inaktive Konten, Mitgliedschaften, Teams und Rollen. Ergänzend führt die CI jetzt das vollständige `database/schema.sql` in einer frischen MySQL-8-Datenbank aus und testet reale Service-Operationen: teamübergreifende Frei-Anträge, Tauschangebote, Abwesenheiten sowie Poolübernahme, -zuweisung und -freigabe. Die Tests prüfen außerdem, dass eine Pool-Selbstübernahme eine aktive Beschäftigtenrolle verlangt. Diese Negativtests belegen die geprüften Teamgrenzen; sie sind keine vollständige Sicherheitsabnahme aller API-Routen oder parallelen Abläufe. MariaDB-/Manitu-Integration und gezielte Parallelzugriffstests bleiben zusätzliche Prüfschritte.
 
 ## 8. Teamleitungszugriff auf sensible Mitarbeiterdaten
 
