@@ -1,6 +1,6 @@
 # Administrationshandbuch – Betrieb und technische Administration
 
-**Geltungsbereich:** Branch `finetuning`, PHP/MySQL-Variante für Manitu Shared Hosting  
+**Geltungsbereich:** Branch `sicherheit`, PHP/MySQL-Variante für Manitu Shared Hosting  
 **Zielgruppe:** Personen, die Installation, Datenbank, Webspace und technische Wartung verantworten
 
 Dieses Handbuch beschreibt die technische Administration der Anwendung. Die fachliche Bedienung durch Teamleitungen ist in [teamleitung.md](teamleitung.md) beschrieben.
@@ -46,7 +46,7 @@ Die Datei `config.local.php` darf weder in `public/` liegen noch in Git eingeche
 
 Die vollständige Upload-Anleitung mit Bildschirmablauf befindet sich in [manitu-installation.md](manitu-installation.md). Kurzfassung:
 
-1. Branch `finetuning` als ZIP beziehen und Verzeichnisstruktur erhalten.
+1. Branch `sicherheit` als ZIP beziehen und Verzeichnisstruktur erhalten.
 2. Dateien per SFTP/FTP hochladen.
 3. DocumentRoot auf `public/` setzen.
 4. Eigene MySQL-Datenbank und Datenbankbenutzer anlegen.
@@ -168,15 +168,15 @@ Audit-Einträge enthalten Identitäts-Schnappschüsse, damit sie nach dem Lösch
 Der aktuelle Stand ist ein Entwicklungsprototyp. Insbesondere gilt:
 
 - Dienstzeiten werden serverseitig in PHP verarbeitet und in MySQL im Klartext gespeichert.
-- Die geplante clientseitige Verschlüsselung und Schlüsselverwaltung sind nicht implementiert.
+- Eine Ende-zu-Ende-Verschlüsselung gegen den Hosting-Anbieter ist kein Projektziel. Manitu wird als vertraglich gebundener, vertrauenswürdiger Hosting-Anbieter behandelt; AVV und TOM sind vor Produktivbetrieb zu prüfen.
 - Vollständige serverseitige Rollen- und Objektberechtigungen für sämtliche fachlichen API-Aktionen müssen noch geprüft und vervollständigt werden.
-- Rate-Limiting und Schutz gegen automatisierte Anmeldeversuche fehlen.
+- Login-Rate-Limiting ist im Branch `sicherheit` implementiert; Datenbank-Integrationstests und Sicherheitsabnahme stehen noch aus.
 - Ein automatisierter sicherer Passwort-Reset-Versand fehlt.
 - Audit-Protokolle sind nicht manipulationsgeschützt und nicht unabhängig gesichert.
 - Dienstart-Vorlagen bleiben browserlokal und werden nicht zentral synchronisiert. Vertragliche Sollstunden werden dagegen zentral in MySQL gespeichert und teambezogen historisiert.
 - Es gibt keine automatische E-Mail- oder Push-Benachrichtigung.
 - Es gibt keine vollständige arbeitszeitrechtliche Prüfung.
-- Es gibt noch keine native Android-/iOS-App.
+- Native Android- und iOS-Apps sind als spätere Clients vorgesehen; eine Windows-EXE ist ausdrücklich nicht geplant.
 
 Bis zur Umsetzung und unabhängigen Prüfung der Sicherheitsmaßnahmen dürfen keine echten sensiblen Mitarbeiter- oder Dienstplandaten verarbeitet werden. HTTPS, Argon2id, CSRF-Schutz oder zentrale MySQL-Speicherung allein bedeuten keine Produktivfreigabe.
 
@@ -193,3 +193,10 @@ Bis zur Umsetzung und unabhängigen Prüfung der Sicherheitsmaßnahmen dürfen k
 - [ ] Teamleitungsansicht und Verwaltungsseite geprüft
 - [ ] Geänderte Funktion mit Testdaten geprüft
 - [ ] Wiederherstellbarkeit der Sicherung nicht ungeprüft vorausgesetzt
+
+
+## Plattform- und Hostingentscheidung
+
+Die Browseranwendung bleibt der vollständige, installationsfreie Zugang. Native Apps für Android und iOS sind als spätere Clients vorgesehen und greifen auf dieselbe PHP-API und dieselbe MySQL-Datenbank zu. Für Windows wird keine EXE und keine installierbare Desktop-Anwendung entwickelt; Windows-Nutzer verwenden den Browser. Fachlogik und Berechtigungen werden ausschließlich zentral im PHP-Backend durchgesetzt.
+
+Manitu wird als vertrauenswürdiger, vertraglich gebundener Hosting-Anbieter betrachtet. Vor Produktivbetrieb sind AVV nach Art. 28 DSGVO, TOM, Hostingbedingungen sowie Speicher- und Backup-Regelungen zu prüfen. Eine Ende-zu-Ende-Verschlüsselung mit dem Ziel, den Hoster technisch vom Klartext auszuschließen, ist kein Projektziel. Das entbindet nicht von HTTPS, sicherer Speicherung, restriktiven Berechtigungen, Protokollierung und unabhängiger Sicherheitsprüfung.
