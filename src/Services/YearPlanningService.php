@@ -216,6 +216,14 @@ final class YearPlanningService
     }
 
     /** Berechnet einen einzelnen Matrixstart und bewertet Besetzung und Verteilung. */
+    /**
+     * Erstellt den Jahresplan aus vollständigen Wochenblöcken.
+     *
+     * Ausgangspunkt ist die Sechs-Wochen-Matrix. Optimiert wird ausschließlich
+     * durch den Tausch kompletter Blockzuordnungen zwischen zwei Mitarbeitern
+     * innerhalb derselben Matrixwoche. Nach jedem Tausch wird der gesamte
+     * Jahresplan erneut gegen Abwesenheiten, Ruhezeiten und Wochenenden geprüft.
+     */
     private function buildPreview(
         int $teamId,
         int $year,
@@ -226,13 +234,10 @@ final class YearPlanningService
         $start = new DateTimeImmutable(sprintf('%04d-01-01', $year));
         $end = new DateTimeImmutable(sprintf('%04d-12-31', $year));
         $anchor = new DateTimeImmutable('2026-12-28');
-        $totalDays = (int) $start->diff($end)->format('%a') + 1;
-
+        $ids = array_map(static fn(array $slot): int => (int) $slot['employee_user_id'], $slots);
         $people = [];
-        $ids = [];
         foreach ($slots as $slot) {
             $id = (int) $slot['employee_user_id'];
-            $ids[] = $id;
             $people[$id] = [
                 'id' => $id,
                 'name' => (string) $slot['display_name'],
@@ -258,226 +263,70 @@ final class YearPlanningService
         $nightPercent = $this->loadNightCreditPercent($teamId);
         $nightCreditMinutes = (int) round(480 * $nightPercent / 100);
 
-        $shifts = [];
-        $conflicts = [];
-        $provisionalWarnings = [];
-        $replacementCount = 0;
+        // Jede Kalenderwoche erhält genau sechs vollständige Blöcke, je einen pro Mitarbeiter.
+        $weekAssignments = [];
         for ($date = $start; $date <= $end; $date = $date->modify('+1 day')) {
-            $dateKey = $date->format('Y-m-d');
-            $weekday = (int) $date->format('N');
-            $daysFromAnchor = (int) $anchor->diff($date)->format('%a');
-            $matrixWeek = (int) floor($daysFromAnchor / 7);
-            $matrixRow = YearPlanningRules::matrixRow($matrixWeek, $weekOffset);
-            $dailyTasks = [];
-            $dailyShifts = YearPlanningRules::dailyShifts($date, $matrixRow);
-            foreach ($dailyShifts as $shiftIndex => $shift) {
-                $dailyTasks[] = [
-                    'date' => $dateKey,
-                    'code' => $shift['code'],
-                    'name' => $shift['name'],
-                    'family' => $shift['family'],
-                    'is_night' => $shift['is_night'],
-                    'start' => $shift['start'],
-                    'end' => $shift['end'],
-                    'start_at' => $shift['start_at'],
-                    'end_at' => $shift['end_at'],
-                    'base_employee_id' => (int) $slots[array_search($shift['code'], $matrixRow, true)]['employee_user_id'],
-                    'weekend_start' => YearPlanningRules::weekendStart($date, $shift['code']),
-                    'credited_minutes' => $shift['is_night'] ? $nightCreditMinutes : 480,
-                ];
+            $monday = $date->modify('-' . ((int) $date->format('N') - 1) . ' days')->format('Y-m-d');
+            if (isset($weekAssignments[$monday])) {
+                continue;
             }
+            $daysFromAnchor = (int) $anchor->diff(new DateTimeImmutable($monday))->format('%r%a');
+            $matrixWeek = (int) floor($daysFromAnchor / 7);
+            $row = YearPlanningRules::matrixRow($matrixWeek, $weekOffset);
+            $assignment = [];
+            foreach ($row as $slotIndex => $code) {
+                $assignment[$code] = $ids[$slotIndex];
+            }
+            $weekAssignments[$monday] = $assignment;
+        }
+        ksort($weekAssignments);
 
-            foreach ($dailyTasks as $task) {
-                $candidates = [];
-                foreach ($people as $id => $person) {
-                    if ($this->isAbsentForShift($absences, $id, $task['start_at'], $task['end_at'], $includeProvisional)) {
-                        continue;
-                    }
-
-                    $lastEnd = $person['last_end'];
-                    $previous = $person['last_shift'];
-                    $sameShiftContinuation = YearPlanningRules::isSameShiftContinuation(
-                        $previous,
-                        $task['code'],
-                        $dateKey
-                    );
-
-                    // Ein laufender fest definierter Shift darf an seinen Folgetagen fortgesetzt
-                    // werden. Nach seinem Ende müssen vollständige freie Kalendertage liegen.
-                    if ($previous !== null && !$sameShiftContinuation && $lastEnd instanceof DateTimeImmutable) {
-                        $minimumFreeDays = YearPlanningRules::minimumFreeDaysAfter((string) $previous['code']);
-                        $earliestNextDate = $lastEnd->setTime(0, 0)->modify('+' . ($minimumFreeDays + 1) . ' days');
-                        if ($task['start_at']->setTime(0, 0) < $earliestNextDate) {
-                            continue;
+        // Lokale Suche: nur ganze Blöcke tauschen. Die Kriterien werden lexikografisch
+        // verglichen, damit ein Vorteil bei der Gleichverteilung niemals eine
+        // Verletzung der höher priorisierten Ruhe- oder Wochenendregeln kompensiert.
+        $current = $this->evaluateBlockPlan(
+            $weekAssignments, $start, $end, $anchor, $weekOffset, $people,
+            $absences, $includeProvisional, $nightCreditMinutes
+        );
+        $passes = 0;
+        $maxPasses = 4;
+        $changed = true;
+        while ($changed && $passes < $maxPasses) {
+            $changed = false;
+            $passes++;
+            foreach (array_keys($weekAssignments) as $weekKey) {
+                $codes = array_keys($weekAssignments[$weekKey]);
+                for ($i = 0; $i < count($codes); $i++) {
+                    for ($j = $i + 1; $j < count($codes); $j++) {
+                        $codeA = $codes[$i];
+                        $codeB = $codes[$j];
+                        $candidateAssignments = $weekAssignments;
+                        $employeeA = $candidateAssignments[$weekKey][$codeA];
+                        $candidateAssignments[$weekKey][$codeA] = $candidateAssignments[$weekKey][$codeB];
+                        $candidateAssignments[$weekKey][$codeB] = $employeeA;
+                        $candidate = $this->evaluateBlockPlan(
+                            $candidateAssignments, $start, $end, $anchor, $weekOffset, $people,
+                            $absences, $includeProvisional, $nightCreditMinutes
+                        );
+                        if ($this->compareBlockObjectives($candidate['objective'], $current['objective']) < 0) {
+                            $weekAssignments = $candidateAssignments;
+                            $current = $candidate;
+                            $changed = true;
                         }
                     }
-
-                    // Die Matrixzuordnung bleibt ein sinnvoller Startpunkt, darf aber
-                    // eine gleichmäßige Gesamt- und Nachtdienstbelastung nicht überstimmen.
-                    $score = $id === $task['base_employee_id'] ? 0.0 : 3.5;
-
-                    // Vertragsstunden beeinflussen die Rotation nicht; gezählt werden reale Dienste.
-                    $score += $person['assignments'] * 1.0;
-                    if ($task['is_night']) {
-                        $score += $person['night_assignments'] * 2.2;
-                    }
-                    $score += $person['family_counts'][$task['family']] * 1.0;
-                    if (!$includeProvisional && $this->isProvisionallyAbsentForShift($absences, $id, $task['start_at'], $task['end_at'])) {
-                        $score += 15.0; // Vorläufige Abwesenheiten werden als weiche Einschränkung berücksichtigt.
-                    }
-
-                    // Vertragsstunden beeinflussen die automatische Rotation ausdrücklich nicht.
-                    // Sie werden ausschließlich im Bericht ausgewiesen, damit die Teamleitung
-                    // anschließend den noch offenen individuellen Arbeitszeitbedarf erkennt.
-
-                    // Wochenenddienste möglichst verteilen und mindestens zwei freie Wochenenden je Monat anstreben.
-                    if ($task['weekend_start'] !== null) {
-                        $weekendKey = $this->weekendKey($task['weekend_start']);
-                        $alreadyThisWeekend = isset($person['weekends'][$weekendKey]);
-                        $monthKey = substr($task['weekend_start'], 0, 7);
-                        $weekendsThisMonth = 0;
-                        foreach (array_keys($person['weekends']) as $workedWeekend) {
-                            if (str_starts_with($workedWeekend, $monthKey . '|')) {
-                                $weekendsThisMonth++;
-                            }
-                        }
-                        $score += $weekendsThisMonth * 5.0;
-                        if ($alreadyThisWeekend) {
-                            $score -= 8.0; // Zusammenhängende Wochenendfolge nicht unnötig auf mehrere Personen verteilen.
-                        }
-                    }
-
-                    // Zusammenhängende Einsätze desselben festen Shifts bilden eine Dienstserie.
-                    // Nach Nachtdienstserien wird zusätzliche Erholung ausdrücklich bevorzugt.
-                    if ($previous !== null) {
-                        if ($sameShiftContinuation) {
-                            $score -= 12.0;
-                        } else {
-                            $freeDays = YearPlanningRules::fullFreeDaysBetween($lastEnd, $task['start_at']);
-                            if ($previous['is_night']) {
-                                $score += max(0, 5 - $freeDays) * 2.0;
-                            } elseif ($freeDays === 1) {
-                                // Ein zweiter freier Tag ist bei Tag-/Spätdiensten wünschenswert.
-                                $score += 2.5;
-                            }
-
-                            // Die gewünschte Reihenfolge FD -> SD -> ND bleibt ein weiches Ziel.
-                            $order = ['FD' => 1, 'SD' => 2, 'ND' => 3];
-                            if (($order[$task['family']] ?? 0) > ($order[$previous['family']] ?? 0)) {
-                                $score -= 2.0;
-                            } elseif (($order[$task['family']] ?? 0) < ($order[$previous['family']] ?? 0)) {
-                                $score += 3.0;
-                            }
-                        }
-                    }
-
-                    $candidates[] = ['id' => (int) $id, 'score' => $score];
                 }
-
-                usort($candidates, static fn (array $a, array $b): int => $a['score'] <=> $b['score']);
-                if ($candidates === []) {
-                    $suggestion = $this->suggestSubstitute($people, $absences, $includeProvisional, $task['start_at'], $task['end_at']);
-                    $conflicts[] = [
-                        'date' => $dateKey,
-                        'code' => $task['code'],
-                        'message' => 'Keine konfliktfreie Besetzung unter Berücksichtigung von Abwesenheit und Ruhezeit möglich.',
-                        'base_employee' => $people[$task['base_employee_id']]['name'],
-                        'suggested_substitute' => $suggestion,
-                    ];
-                    continue;
-                }
-
-                $chosenId = $candidates[0]['id'];
-                $person = &$people[$chosenId];
-                $previous = $person['last_shift'];
-                // Die Fortsetzung für die tatsächlich ausgewählte Person neu bestimmen;
-                // die Kandidatenschleife kann zuletzt eine andere Person geprüft haben.
-                $sameShiftContinuation = YearPlanningRules::isSameShiftContinuation(
-                    $previous,
-                    $task['code'],
-                    $dateKey
-                );
-                $isNewBlock = !$sameShiftContinuation;
-                if ($isNewBlock) {
-                    $person['blocks']++;
-                }
-
-                $restHours = null;
-                if ($previous !== null && $previous['is_night']) {
-                    $restHours = ($task['start_at']->getTimestamp() - $person['last_end']->getTimestamp()) / 3600;
-                    $current = $person['min_rest_after_night'];
-                    $person['min_rest_after_night'] = $current === null ? $restHours : min($current, $restHours);
-                }
-
-                if ($person['last_duty_date'] === $dateKey) {
-                    $person['current_consecutive_days'] = 1;
-                } elseif ($person['last_duty_date'] === $date->modify('-1 day')->format('Y-m-d')) {
-                    $person['current_consecutive_days']++;
-                } else {
-                    $person['current_consecutive_days'] = 1;
-                }
-                $person['max_consecutive_days'] = max($person['max_consecutive_days'], $person['current_consecutive_days']);
-                $person['last_duty_date'] = $dateKey;
-                $person['dates'][$dateKey] = true;
-                $person['credited_minutes'] += $task['credited_minutes'];
-                $person['assignments']++;
-                $person['family_counts'][$task['family']]++;
-                if ($task['is_night']) {
-                    $person['night_assignments']++;
-                }
-                if ($task['weekend_start'] !== null) {
-                    $weekendKey = $this->weekendKey($task['weekend_start']);
-                    if (!isset($person['weekends'][$weekendKey])) {
-                        $person['weekends'][$weekendKey] = ['saturday' => false, 'sunday' => false];
-                    }
-                    $person['weekends'][$weekendKey][$weekday === 7 ? 'sunday' : 'saturday'] = true;
-                }
-
-                $person['last_shift'] = [
-                    'date' => $dateKey,
-                    'code' => $task['code'],
-                    'family' => $task['family'],
-                    'is_night' => $task['is_night'],
-                ];
-                $person['last_end'] = $task['end_at'];
-
-                if (!$includeProvisional && $this->isProvisionallyAbsentForShift($absences, $chosenId, $task['start_at'], $task['end_at'])) {
-                    $provisionalWarnings[] = [
-                        'date' => $dateKey,
-                        'code' => $task['code'],
-                        'employee_name' => $person['name'],
-                        'message' => 'Der Dienst liegt in einer vorläufigen Abwesenheit.',
-                    ];
-                }
-
-                $shifts[] = [
-                    'date' => $dateKey,
-                    'employee_id' => $chosenId,
-                    'employee_name' => $person['name'],
-                    'code' => $task['code'],
-                    'type_name' => $task['name'],
-                    'start_time' => $task['start'],
-                    'end_time' => $task['end'],
-                    'credited_minutes' => $task['credited_minutes'],
-                    'base_employee_id' => $task['base_employee_id'],
-                    'is_replacement' => $chosenId !== $task['base_employee_id'],
-                ];
-                if ($chosenId !== $task['base_employee_id']) {
-                    $replacementCount++;
-                }
-                unset($person);
             }
         }
 
-        $weekendSaturdays = $this->listWeekendSaturdays($start, $end);
+        $shifts = $current['shifts'];
+        $conflicts = $current['conflicts'];
+        $provisionalWarnings = $current['provisional_warnings'];
         $report = [];
-        $optimizationScore = count($conflicts) * 100000.0 + $replacementCount * 0.5;
-        $averageAssignments = array_sum(array_column($people, 'assignments')) / max(1, count($people));
-        $averageNightAssignments = array_sum(array_column($people, 'night_assignments')) / max(1, count($people));
-        foreach ($people as $person) {
-            $targetMinutes = $this->targetMinutesForYear($contracts[$person['id']] ?? [], $year);
-            $actualMinutes = $person['credited_minutes'];
-            $difference = $actualMinutes - $targetMinutes;
+        $weekendSaturdays = $this->listWeekendSaturdays($start, $end);
+        $optimizationScore = $this->objectiveAsScore($current['objective']);
+        foreach ($people as $id => $person) {
+            $person = $current['people'][$id];
+            $targetMinutes = $this->targetMinutesForYear($contracts[$id] ?? [], $year);
             $freeWeekends = 0;
             $partlyFreeWeekends = 0;
             foreach ($weekendSaturdays as $saturday) {
@@ -490,7 +339,6 @@ final class YearPlanningService
             }
 
             $monthlyWeekendShortfall = 0;
-            $thirdPartlyFreeShortfall = 0;
             $weekendExceptions = [];
             foreach ($this->monthWeekendCounts($year) as $month => $count) {
                 $worked = 0;
@@ -506,10 +354,7 @@ final class YearPlanningService
                 }
                 $free = $count - $worked;
                 $monthlyWeekendShortfall += max(0, 2 - $free);
-                if ($free >= 2 && $partlyFree < 1) {
-                    $thirdPartlyFreeShortfall++;
-                }
-                if ($free < 2 || $partlyFree < 1) {
+                if ($free < 2 || ($free >= 2 && $partlyFree < 1)) {
                     $weekendExceptions[] = [
                         'month' => $month,
                         'free_weekends' => $free,
@@ -520,27 +365,14 @@ final class YearPlanningService
                     ];
                 }
             }
-
-            $targetHours = $targetMinutes / 60;
-            $actualHours = $actualMinutes / 60;
-            $differenceHours = $difference / 60;
-            // Vertragsstunden sind bewusst kein Optimierungsziel der automatischen Grundrotation.
-            // Die Differenz bleibt als Information für die spätere manuelle Ergänzung sichtbar.
-            $optimizationScore += $monthlyWeekendShortfall * 4.0;
-            $optimizationScore += $thirdPartlyFreeShortfall * 1.5;
-            $optimizationScore += abs($person['assignments'] - $averageAssignments) * 2.0;
-            $optimizationScore += abs($person['night_assignments'] - $averageNightAssignments) * 3.0;
-            $optimizationScore += $person['blocks'] * 0.3;
-            $optimizationScore += max(0, $person['max_consecutive_days'] - 5) * 2.0;
-
             $report[] = [
-                'employee_id' => $person['id'],
+                'employee_id' => $id,
                 'employee_name' => $person['name'],
-                'contract_missing' => $this->weeklyHoursAt($contracts[$person['id']] ?? [], sprintf('%04d-01', $year)) <= 0,
-                'weekly_hours' => $this->weeklyHoursAt($contracts[$person['id']] ?? [], $year . '-01'),
-                'target_hours' => round($targetHours, 1),
-                'credited_hours' => round($actualHours, 1),
-                'difference_hours' => round($differenceHours, 1),
+                'contract_missing' => $this->weeklyHoursAt($contracts[$id] ?? [], sprintf('%04d-01', $year)) <= 0,
+                'weekly_hours' => $this->weeklyHoursAt($contracts[$id] ?? [], $year . '-01'),
+                'target_hours' => round($targetMinutes / 60, 1),
+                'credited_hours' => round($person['credited_minutes'] / 60, 1),
+                'difference_hours' => round(($person['credited_minutes'] - $targetMinutes) / 60, 1),
                 'assignments' => $person['assignments'],
                 'night_assignments' => $person['night_assignments'],
                 'duty_blocks' => $person['blocks'],
@@ -567,19 +399,289 @@ final class YearPlanningService
             'provisional_absence_dates' => $provisionalAbsenceDates,
             'provisional_absences' => $includeProvisional,
             'shift_count' => count($shifts),
-            'replacement_count' => $replacementCount,
+            'replacement_count' => $current['replacement_count'],
             'night_credit_percent' => $nightPercent,
             'optimization_score' => $optimizationScore,
-            'total_days' => $totalDays,
+            'total_days' => (int) $start->diff($end)->format('%a') + 1,
             'min_rest_hours' => self::MIN_REST_HOURS,
+            'optimization' => [
+                'method' => 'whole_block_exchange',
+                'passes' => $passes,
+                'objective' => $current['objective'],
+                'block_exchanges' => $current['exchange_count'],
+            ],
         ];
     }
 
     /**
-     * Berücksichtigt vorhandene Dienste unmittelbar vor dem Planungsjahr.
-     * Das ist insbesondere für Nachtdienste wichtig, die am 1. Januar noch laufen
-     * oder deren Ruhezeit in den ersten Planungstag hineinreicht.
+     * Baut und prüft einen kompletten Jahresplan aus Wochenblock-Zuordnungen.
+     * Die Prüfung erfolgt je Mitarbeiter chronologisch über alle Blockgrenzen.
      */
+    private function evaluateBlockPlan(
+        array $weekAssignments,
+        DateTimeImmutable $start,
+        DateTimeImmutable $end,
+        DateTimeImmutable $anchor,
+        int $weekOffset,
+        array $peopleTemplate,
+        array $absences,
+        bool $includeProvisional,
+        int $nightCreditMinutes
+    ): array {
+        $people = $peopleTemplate;
+        $intervalsByEmployee = [];
+        $shifts = [];
+        $provisionalWarnings = [];
+        $conflicts = [];
+        $replacementCount = 0;
+        $exchangeCount = 0;
+        $baseAssignments = [];
+
+        foreach ($weekAssignments as $monday => $assignment) {
+            $daysFromAnchor = (int) $anchor->diff(new DateTimeImmutable($monday))->format('%r%a');
+            $matrixWeek = (int) floor($daysFromAnchor / 7);
+            $baseRow = YearPlanningRules::matrixRow($matrixWeek, $weekOffset);
+            foreach ($baseRow as $slotIndex => $code) {
+                $baseAssignments[$monday][$code] = (int) array_values($peopleTemplate)[$slotIndex]['id'];
+                if (($assignment[$code] ?? null) !== $baseAssignments[$monday][$code]) {
+                    $replacementCount += 1;
+                }
+            }
+        }
+
+        for ($date = $start; $date <= $end; $date = $date->modify('+1 day')) {
+            $dateKey = $date->format('Y-m-d');
+            $monday = $date->modify('-' . ((int) $date->format('N') - 1) . ' days')->format('Y-m-d');
+            $daysFromAnchor = (int) $anchor->diff($date)->format('%r%a');
+            $matrixWeek = (int) floor($daysFromAnchor / 7);
+            $row = YearPlanningRules::matrixRow($matrixWeek, $weekOffset);
+            foreach (YearPlanningRules::dailyShifts($date, $row) as $task) {
+                $employeeId = (int) ($weekAssignments[$monday][$task['code']] ?? 0);
+                if (!isset($people[$employeeId])) {
+                    continue;
+                }
+                $startAt = $task['start_at'];
+                $endAt = $task['end_at'];
+                $interval = [
+                    'date' => $dateKey,
+                    'code' => $task['code'],
+                    'family' => $task['family'],
+                    'is_night' => $task['is_night'],
+                    'start_at' => $startAt,
+                    'end_at' => $endAt,
+                    'name' => $task['name'],
+                    'start_time' => $task['start'],
+                    'end_time' => $task['end'],
+                    'employee_id' => $employeeId,
+                    'weekend_start' => YearPlanningRules::weekendStart($date, $task['code']),
+                    'credited_minutes' => $task['is_night'] ? $nightCreditMinutes : 480,
+                ];
+                $intervalsByEmployee[$employeeId][] = $interval;
+                $people[$employeeId]['assignments']++;
+                $people[$employeeId]['credited_minutes'] += $interval['credited_minutes'];
+                $people[$employeeId]['family_counts'][$task['family']]++;
+                if ($task['is_night']) {
+                    $people[$employeeId]['night_assignments']++;
+                }
+                if ($interval['weekend_start'] !== null) {
+                    $key = $this->weekendKey($interval['weekend_start']);
+                    if (!isset($people[$employeeId]['weekends'][$key])) {
+                        $people[$employeeId]['weekends'][$key] = ['saturday' => false, 'sunday' => false];
+                    }
+                    $people[$employeeId]['weekends'][$key][(int) $date->format('N') === 7 ? 'sunday' : 'saturday'] = true;
+                }
+                if ($this->isAbsentForShift($absences, $employeeId, $startAt, $endAt, $includeProvisional)) {
+                    $conflicts[] = [
+                        'date' => $dateKey,
+                        'code' => $task['code'],
+                        'message' => 'Der zugeordnete vollständige Dienstblock überschneidet sich mit einer Abwesenheit.',
+                        'base_employee' => $people[$employeeId]['name'],
+                        'suggested_substitute' => null,
+                    ];
+                } elseif (!$includeProvisional
+                    && $this->isProvisionallyAbsentForShift($absences, $employeeId, $startAt, $endAt)) {
+                    $provisionalWarnings[] = [
+                        'date' => $dateKey,
+                        'code' => $task['code'],
+                        'employee_name' => $people[$employeeId]['name'],
+                        'message' => 'Der Dienst liegt in einer vorläufigen Abwesenheit.',
+                    ];
+                }
+                $shifts[] = [
+                    'date' => $dateKey,
+                    'employee_id' => $employeeId,
+                    'employee_name' => $people[$employeeId]['name'],
+                    'code' => $task['code'],
+                    'type_name' => $task['name'],
+                    'start_time' => $task['start'],
+                    'end_time' => $task['end'],
+                    'credited_minutes' => $interval['credited_minutes'],
+                    'base_employee_id' => (int) $baseAssignments[$monday][$task['code']],
+                    'is_replacement' => $employeeId !== (int) $baseAssignments[$monday][$task['code']],
+                ];
+            }
+        }
+
+        // Vorjahresdienste einbeziehen, damit Ruhezeiten am Jahresanfang stimmen.
+        foreach ($peopleTemplate as $id => $person) {
+            if ($person['last_end'] instanceof DateTimeImmutable && $person['last_shift'] !== null) {
+                $intervalsByEmployee[$id][] = [
+                    'date' => $person['last_shift']['date'],
+                    'code' => $person['last_shift']['code'],
+                    'family' => $person['last_shift']['family'],
+                    'is_night' => $person['last_shift']['is_night'],
+                    'start_at' => $person['last_end']->modify('-8 hours'),
+                    'end_at' => $person['last_end'],
+                    'employee_id' => $id,
+                    'weekend_start' => null,
+                    'credited_minutes' => 0,
+                ];
+            }
+        }
+
+        $nightRestViolations = 0;
+        $otherRecoveryViolations = 0;
+        foreach ($intervalsByEmployee as $employeeId => $employeeIntervals) {
+            usort($employeeIntervals, static fn(array $a, array $b): int => $a['start_at'] <=> $b['start_at']);
+            $last = null;
+            $lastDutyDate = null;
+            $consecutive = 0;
+            foreach ($employeeIntervals as $interval) {
+                $sameBlockContinuation = $last !== null
+                    && $last['code'] === $interval['code']
+                    && $last['end_at'] <= $interval['start_at']
+                    && $last['date'] !== null
+                    && (new DateTimeImmutable($last['date']))->modify('+1 day')->format('Y-m-d') === $interval['date'];
+                if ($last !== null && !$sameBlockContinuation) {
+                    $freeDays = YearPlanningRules::fullFreeDaysBetween($last['end_at'], $interval['start_at']);
+                    $required = YearPlanningRules::minimumFreeDaysAfter((string) $last['code']);
+                    if ($freeDays < $required) {
+                        if (in_array($last['code'], ['ND', 'ND-WE'], true)) {
+                            $nightRestViolations++;
+                            $conflicts[] = [
+                                'date' => $interval['date'],
+                                'code' => $interval['code'],
+                                'message' => 'Nach ' . $last['code'] . ' liegen nur ' . $freeDays
+                                    . ' vollständig dienstfreie Tage; erforderlich sind ' . $required . '.',
+                                'base_employee' => $people[$employeeId]['name'],
+                                'suggested_substitute' => null,
+                            ];
+                        } else {
+                            $otherRecoveryViolations++;
+                            $conflicts[] = [
+                                'date' => $interval['date'],
+                                'code' => $interval['code'],
+                                'message' => 'Nach ' . $last['code'] . ' liegen nur ' . $freeDays
+                                    . ' vollständig dienstfreie Tage; erforderlich ist mindestens ' . $required . '.',
+                                'base_employee' => $people[$employeeId]['name'],
+                                'suggested_substitute' => null,
+                            ];
+                        }
+                    }
+                }
+                if ($lastDutyDate === $interval['date']) {
+                    $consecutive = 1;
+                } elseif ($lastDutyDate === (new DateTimeImmutable($interval['date']))->modify('-1 day')->format('Y-m-d')) {
+                    $consecutive++;
+                } else {
+                    $consecutive = 1;
+                }
+                $people[$employeeId]['max_consecutive_days'] = max($people[$employeeId]['max_consecutive_days'], $consecutive);
+                $lastDutyDate = $interval['date'];
+                $last = $interval;
+            }
+            if ($last !== null) {
+                $people[$employeeId]['blocks'] += count(array_unique(array_map(
+                    static fn(array $item): string => $item['code'] . '|' . $item['date'],
+                    $employeeIntervals
+                )));
+            }
+        }
+
+        // Belastungsausgleich erst nach den drei vorrangigen Planungszielen.
+        $blockCounts = [];
+        $nightCounts = [];
+        $weekendCounts = [];
+        foreach ($weekAssignments as $assignment) {
+            foreach ($assignment as $code => $employeeId) {
+                $blockCounts[$employeeId][$code] = ($blockCounts[$employeeId][$code] ?? 0) + 1;
+            }
+        }
+        foreach ($people as $id => $person) {
+            $nightCounts[$id] = $person['night_assignments'];
+            $weekendCounts[$id] = count($person['weekends']);
+        }
+        $weekendShortfall = 0;
+        foreach ($people as $person) {
+            foreach ($this->monthWeekendCounts((int) $start->format('Y')) as $month => $count) {
+                $worked = 0;
+                foreach ($person['weekends'] as $key => $days) {
+                    if (str_starts_with($key, $month . '|')) {
+                        $worked++;
+                    }
+                }
+                $weekendShortfall += max(0, 2 - ($count - $worked));
+            }
+        }
+        $fairness = 0.0;
+        foreach (['FD', 'SD', 'ND', 'FD-WE', 'SD-WE', 'ND-WE'] as $code) {
+            $values = [];
+            foreach ($people as $id => $_person) {
+                $values[] = $blockCounts[$id][$code] ?? 0;
+            }
+            $fairness += $this->rangeOfValues($values) * 10.0;
+        }
+        $fairness += $this->rangeOfValues(array_values($nightCounts)) * 5.0;
+        $fairness += $this->rangeOfValues(array_values($weekendCounts)) * 3.0;
+
+        return [
+            'shifts' => $shifts,
+            'people' => $people,
+            'conflicts' => $conflicts,
+            'provisional_warnings' => $provisionalWarnings,
+            'replacement_count' => $replacementCount,
+            'exchange_count' => $replacementCount / 2,
+            'objective' => [
+                count(array_filter($conflicts, static fn(array $c): bool => str_contains($c['message'], 'Abwesenheit'))),
+                $nightRestViolations,
+                $weekendShortfall,
+                $otherRecoveryViolations,
+                $fairness,
+            ],
+        ];
+    }
+
+    /** Vergleicht die Planungsziele strikt nach ihrer Priorität. */
+    private function compareBlockObjectives(array $left, array $right): int
+    {
+        foreach ($left as $index => $value) {
+            if ($value == $right[$index]) {
+                continue;
+            }
+            return $value <=> $right[$index];
+        }
+        return 0;
+    }
+
+    /** Wandelt die lexikografische Zielgröße nur für die bestehende Anzeige in eine Zahl um. */
+    private function objectiveAsScore(array $objective): float
+    {
+        return $objective[0] * 1000000000.0
+            + $objective[1] * 10000000.0
+            + $objective[2] * 100000.0
+            + $objective[3] * 1000.0
+            + $objective[4];
+    }
+
+    /** Liefert die Spannweite einer Belastungsverteilung. */
+    private function rangeOfValues(array $values): int
+    {
+        if ($values === []) {
+            return 0;
+        }
+        return max($values) - min($values);
+    }
+
     private function seedPriorAssignments(int $teamId, array $ids, DateTimeImmutable $yearStart, array &$people): void
     {
         // Drei Vortage reichen aus, um einen ND zu erfassen, dessen zwei volle Ruhetage
