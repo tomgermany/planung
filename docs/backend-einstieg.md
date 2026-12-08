@@ -112,7 +112,7 @@ Druck und iCal-Export werden clientseitig ausgeführt. Der iCal-Export erzeugt e
 
 ## 10. Sicherheitsstatus und noch offene Arbeiten
 
-Vorhanden sind Argon2id-Passwort-Hashing, serverseitige Sitzungen, CSRF-Schutz, grundlegende Sicherheitsheader und datenbankgestütztes Login-Rate-Limiting. Die teambezogene Mitgliedsaktivierung wurde so korrigiert, dass sie nicht mehr das globale Benutzerkonto deaktiviert.
+Vorhanden sind Argon2id-Passwort-Hashing, serverseitige Sitzungen, CSRF-Schutz, grundlegende Sicherheitsheader und datenbankgestütztes Login-Rate-Limiting. Die teambezogene Mitgliedsaktivierung wurde so korrigiert, dass sie nicht mehr das globale Benutzerkonto deaktiviert. Deaktivierung und Entfernung von Teamleitungen werden transaktionsgesichert unter Sperre des betroffenen Teams ausgeführt.
 
 Vor einer Produktivfreigabe sind mindestens erforderlich:
 - systematische Rollen-, Team- und Objektberechtigungsprüfung sämtlicher API-Aktionen mit Negativtests;
