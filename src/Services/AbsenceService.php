@@ -250,12 +250,13 @@ final class AbsenceService
         try {
             $insert = $this->database->prepare(
                 'INSERT INTO team_absences
-                    (team_id, employee_user_id, start_date, end_date, absence_type, internal_note, created_by, updated_by)
-                 VALUES (:team_id, :employee_id, :start_date, :end_date, :absence_type, :internal_note, :created_by, :updated_by)'
+                    (team_id, employee_user_id, start_date, end_date, absence_type, absence_category, absence_status, internal_note, created_by, updated_by)
+                 VALUES (:team_id, :employee_id, :start_date, :end_date, :absence_type, :absence_category, :absence_status, :internal_note, :created_by, :updated_by)'
             );
             $insert->execute([
                 'team_id' => $teamId, 'employee_id' => $employeeId,
                 'start_date' => $start, 'end_date' => $end, 'absence_type' => $type,
+                'absence_category' => $category, 'absence_status' => $status,
                 'internal_note' => $note !== '' ? $note : null,
                 'created_by' => $actorUserId, 'updated_by' => $actorUserId,
             ]);
@@ -280,7 +281,7 @@ final class AbsenceService
         $old = $oldQuery->fetch(PDO::FETCH_ASSOC);
         if (!$old) throw new RuntimeException('Die Abwesenheit wurde nicht gefunden.');
 
-        [$employeeId, $start, $end, $type, $note] = $this->validateInput($input);
+        [$employeeId, $start, $end, $type, $note, $category, $status] = $this->validateInput($input);
         $employeeName = $this->requireActiveMember($teamId, $employeeId);
         $this->assertNoOverlap($teamId, $employeeId, $start, $end, $absenceId);
         $this->database->beginTransaction();
