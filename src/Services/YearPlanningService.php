@@ -120,6 +120,29 @@ final class YearPlanningService
                     'actor_id' => $actorId,
                 ]);
             }
+
+            // Rotationsplatzänderungen werden mit dem Namen der handelnden Teamleitung protokolliert.
+            $actorQuery = $this->db->prepare('SELECT display_name, email FROM users WHERE id = :actor_id');
+            $actorQuery->execute(['actor_id' => $actorId]);
+            $actor = $actorQuery->fetch(PDO::FETCH_ASSOC);
+            if (!$actor) {
+                throw new RuntimeException('Die angemeldete Teamleitung wurde nicht gefunden.');
+            }
+            $audit = $this->db->prepare(
+                "INSERT INTO audit_events
+                    (team_id, actor_user_id, actor_display_name, actor_email, event_type,
+                     object_type, object_id, metadata_json)
+                 VALUES
+                    (:team_id, :actor_id, :actor_name, :actor_email, 'rotation_slots.updated',
+                     'rotation_slots', 'six', :metadata)"
+            );
+            $audit->execute([
+                'team_id' => $teamId,
+                'actor_id' => $actorId,
+                'actor_name' => $actor['display_name'],
+                'actor_email' => $actor['email'],
+                'metadata' => json_encode(['employee_ids' => $ids], JSON_THROW_ON_ERROR),
+            ]);
             $this->db->commit();
         } catch (Throwable $exception) {
             if ($this->db->inTransaction()) {
@@ -1107,15 +1130,25 @@ final class YearPlanningService
                 ], JSON_THROW_ON_ERROR),
             ]);
 
+            $actorQuery = $this->db->prepare('SELECT display_name, email FROM users WHERE id = :actor_id');
+            $actorQuery->execute(['actor_id' => $actorId]);
+            $actor = $actorQuery->fetch(PDO::FETCH_ASSOC);
+            if (!$actor) {
+                throw new RuntimeException('Die angemeldete Teamleitung wurde nicht gefunden.');
+            }
             $audit = $this->db->prepare(
                 "INSERT INTO audit_events
-                    (team_id, actor_user_id, event_type, object_type, object_id, metadata_json)
+                    (team_id, actor_user_id, actor_display_name, actor_email, event_type,
+                     object_type, object_id, metadata_json)
                  VALUES
-                    (:team_id, :actor_id, 'year_plan.generated', 'year_plan', :year, :metadata)"
+                    (:team_id, :actor_id, :actor_name, :actor_email, 'year_plan.generated',
+                     'year_plan', :year, :metadata)"
             );
             $audit->execute([
                 'team_id' => $teamId,
                 'actor_id' => $actorId,
+                'actor_name' => $actor['display_name'],
+                'actor_email' => $actor['email'],
                 'year' => (string) $year,
                 'metadata' => json_encode([
                     'shift_count' => $preview['shift_count'],
