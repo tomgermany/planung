@@ -70,9 +70,10 @@ header("Content-Security-Policy: default-src 'self'; script-src 'self'; style-sr
 <label class="checkbox-label"><input id="include-provisional" type="checkbox"> Vorläufige Abwesenheiten bei der Berechnung wie feste Abwesenheiten behandeln</label>
 <div class="year-plan-actions"><button id="calculate-year-plan" class="button primary" type="button">Jahresplan berechnen</button><button id="commit-year-plan" class="button primary" type="button" disabled>Vorschlag übernehmen</button></div>
 <div id="year-plan-summary" class="year-plan-summary" hidden></div>
+<div id="year-plan-alternatives" class="year-plan-alternatives"></div>
 <div id="year-plan-conflicts"></div>
 <div id="year-plan-report" class="table-wrap"></div>
-<p class="muted">Schichtzeiten bleiben fest: FD 06–14, SD 14–22, ND 22–06; am Wochenende FD-WE und SD-WE Samstag/Sonntag sowie ND-WE Samstag 22–Sonntag 06 und Sonntag 22–Montag 06. ND wird gemäß Verwaltungseinstellung anteilig angerechnet (Standard 1/8 = 1 Stunde). Für Ruhezeit und Überschneidungen zählt die volle Schichtdauer.</p>
+<p class="muted">Schichtzeiten bleiben fest: FD 06–14, SD 14–22, ND 22–06; am Wochenende FD-WE und SD-WE Samstag/Sonntag sowie ND-WE Samstag 22–Sonntag 06 und Sonntag 22–Montag 06. ND wird gemäß Verwaltungseinstellung anteilig angerechnet (Standard 1/8 = 1 Stunde). Für Ruhezeit und Überschneidungen zählt die volle Schichtdauer. Die Sollstunden-Gutschrift bei Urlaub, Fortbildung und Elternzeit ist noch nicht abschließend rechtlich festgelegt und wird in dieser vorläufigen Verteilungsrechnung nicht zusätzlich abgezogen.</p>
 </section>
 <section class="panel">
 <h2>4. Übernahme</h2>
