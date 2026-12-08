@@ -565,6 +565,7 @@ final class YearPlanningService
                 : (str_starts_with($code, 'S') ? 'SD' : 'FD');
             $isNight = $family === 'ND';
             $date = new DateTimeImmutable($row['date_value']);
+            $weekday = (int) $date->format('N');
             $weekendStart = YearPlanningRules::weekendStart($date, $code);
 
             $people[$id]['last_end'] = $end;
