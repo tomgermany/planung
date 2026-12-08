@@ -14,6 +14,7 @@ use App\Services\ShiftSwapService;
 use App\Services\PoolService;
 use App\Services\ContractHoursService;
 use App\Services\AbsenceService;
+use App\Services\YearPlanningService;
 
 require_once dirname(__DIR__, 2) . '/src/Http/JsonResponse.php';
 require_once dirname(__DIR__, 2) . '/src/Config/Database.php';
