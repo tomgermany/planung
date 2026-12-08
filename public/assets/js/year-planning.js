@@ -99,6 +99,7 @@ function renderRotationSlots() {
             option.textContent = member.display_name;
             select.append(option);
         });
+        select.addEventListener('change', invalidatePreview);
         const saved = savedSlots.find((entry) => Number(entry.slot_no) === slot);
         if (saved?.employee_user_id) select.value = String(saved.employee_user_id);
         wrapper.append(label, select);
@@ -116,6 +117,11 @@ async function saveSlots() {
         await api('team/year-planning/slots', {
             method: 'POST', body: { team_id: activeTeamId, employee_ids: employeeIds }
         });
+        savedSlots = employeeIds.map((id, index) => ({
+            slot_no: index + 1,
+            employee_user_id: id,
+            display_name: teamMembers.find((member) => Number(member.id) === id)?.display_name ?? ''
+        }));
         message('rotation-slot-message', 'Rotationsplätze wurden gespeichert.');
         previewResult = null;
         byId('commit-year-plan').disabled = true;
@@ -266,6 +272,14 @@ function renderPreview(result) {
 
 /** Berechnet eine neue Vorschau; diese Aktion schreibt keine Dienste in die Datenbank. */
 async function calculate() {
+    const selectedIds = Array.from({ length: 6 }, (_, index) => Number(byId('rotation-slot-' + (index + 1)).value));
+    const savedIds = savedSlots.slice().sort((a, b) => Number(a.slot_no) - Number(b.slot_no))
+        .map((entry) => Number(entry.employee_user_id));
+    if (selectedIds.length !== savedIds.length || selectedIds.some((id, index) => id !== savedIds[index])) {
+        message('year-plan-message', 'Bitte speichere die geänderte Zuordnung der sechs Rotationsplätze zuerst.', true);
+        byId('commit-year-plan').disabled = true;
+        return;
+    }
     try {
         message('year-plan-message', 'Berechnung läuft …');
         previewResult = null;
