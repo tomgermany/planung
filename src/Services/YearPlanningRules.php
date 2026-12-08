@@ -48,6 +48,25 @@ final class YearPlanningRules
     }
 
     /**
+     * Ordnet eine Schicht dem Wochenende zu, wenn sie Samstag oder Sonntag beginnt
+     * oder als Freitagnacht in den Samstag hineinragt.
+     */
+    public static function weekendStart(DateTimeImmutable $date, string $code): ?string
+    {
+        $weekday = (int) $date->format('N');
+        if ($weekday === 5 && $code === 'ND') {
+            return $date->modify('+1 day')->format('Y-m-d');
+        }
+        if ($weekday === 6) {
+            return $date->format('Y-m-d');
+        }
+        if ($weekday === 7) {
+            return $date->modify('-1 day')->format('Y-m-d');
+        }
+        return null;
+    }
+
+    /**
      * Liefert die drei festen Tagesdienste in zeitlicher Reihenfolge.
      * ND-WE wird ausdrücklich an Samstag UND Sonntag erzeugt.
      */
