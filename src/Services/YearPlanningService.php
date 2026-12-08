@@ -433,6 +433,7 @@ final class YearPlanningService
 
             $monthlyWeekendShortfall = 0;
             $thirdPartlyFreeShortfall = 0;
+            $weekendExceptions = [];
             foreach ($this->monthWeekendCounts($year) as $month => $count) {
                 $worked = 0;
                 $partlyFree = 0;
@@ -449,6 +450,16 @@ final class YearPlanningService
                 $monthlyWeekendShortfall += max(0, 2 - $free);
                 if ($free >= 2 && $partlyFree < 1) {
                     $thirdPartlyFreeShortfall++;
+                }
+                if ($free < 2 || $partlyFree < 1) {
+                    $weekendExceptions[] = [
+                        'month' => $month,
+                        'free_weekends' => $free,
+                        'partly_free_weekends' => $partlyFree,
+                        'note' => $free < 2
+                            ? 'Weniger als zwei vollständig freie Wochenenden.'
+                            : 'Kein zusätzliches teilweise freies Wochenende.',
+                    ];
                 }
             }
 
@@ -477,6 +488,7 @@ final class YearPlanningService
                     ? null : round($person['min_rest_after_night'], 1),
                 'free_weekends' => $freeWeekends,
                 'partly_free_weekends' => $partlyFreeWeekends,
+                'weekend_exceptions' => $weekendExceptions,
                 'family_counts' => $person['family_counts'],
             ];
         }
