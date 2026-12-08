@@ -228,10 +228,10 @@ final class YearPlanningService
         $conflicts = [];
         $provisionalWarnings = [];
         $replacementCount = 0;
-        $weekendStartForDate = static function (DateTimeImmutable $date): ?string {
+        $weekendStartForDate = static function (DateTimeImmutable $date, string $code): ?string {
             $weekday = (int) $date->format('N');
-            if ($weekday === 5) {
-                return $date->modify('+1 day')->format('Y-m-d'); // Freitagnacht gehört zum Wochenende ab Samstag.
+            if ($weekday === 5 && $code === 'ND') {
+                return $date->modify('+1 day')->format('Y-m-d'); // Nur Freitagnacht gehört zum Wochenende ab Samstag.
             }
             if ($weekday === 6) {
                 return $date->format('Y-m-d');
@@ -262,7 +262,7 @@ final class YearPlanningService
                     'start_at' => $shift['start_at'],
                     'end_at' => $shift['end_at'],
                     'base_employee_id' => (int) $slots[array_search($shift['code'], $matrixRow, true)]['employee_user_id'],
-                    'weekend_start' => $weekendStartForDate($date),
+                    'weekend_start' => $weekendStartForDate($date, $shift['code']),
                     'credited_minutes' => $shift['is_night'] ? $nightCreditMinutes : 480,
                 ];
             }
@@ -554,7 +554,7 @@ final class YearPlanningService
             $isNight = $family === 'ND';
             $date = new DateTimeImmutable($row['date_value']);
             $weekday = (int) $date->format('N');
-            $weekendStart = $weekday === 5 ? $date->modify('+1 day')->format('Y-m-d')
+            $weekendStart = $weekday === 5 && $isNight ? $date->modify('+1 day')->format('Y-m-d')
                 : ($weekday === 6 ? $date->format('Y-m-d')
                     : ($weekday === 7 ? $date->modify('-1 day')->format('Y-m-d') : null));
 
