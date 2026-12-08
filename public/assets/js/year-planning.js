@@ -1,0 +1,258 @@
+/**
+ * Eigenständige Oberfläche für die Jahresplanung.
+ * Alle Berechnungen laufen über die geschützte PHP-API; die Vorschau bleibt schreibfrei.
+ */
+let csrfToken = '';
+let currentUser = null;
+let activeTeamId = null;
+let previewResult = null;
+let teamMembers = [];
+let savedSlots = [];
+
+const byId = (id) => document.getElementById(id);
+
+/** Ruft einen API-Endpunkt auf und vereinheitlicht Fehlerbehandlung und CSRF-Schutz. */
+async function api(path, options = {}) {
+    const method = options.method ?? 'GET';
+    const headers = { Accept: 'application/json', ...(options.body ? { 'Content-Type': 'application/json' } : {}) };
+    if (method !== 'GET' && csrfToken) headers['X-CSRF-Token'] = csrfToken;
+    const response = await fetch('/api/v1/' + path, {
+        method, headers, credentials: 'same-origin',
+        body: options.body ? JSON.stringify(options.body) : undefined
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || data.success !== true) throw new Error(data.error?.message ?? 'Die Anfrage ist fehlgeschlagen.');
+    return data;
+}
+
+/** Zeigt eine Meldung an der angegebenen Stelle. */
+function message(id, text, isError = false) {
+    const node = byId(id);
+    node.textContent = text;
+    node.classList.toggle('error', isError);
+}
+
+/** Formatiert Stundenwerte ohne unnötige Nachkommastellen. */
+function hours(value) {
+    return Number(value).toLocaleString('de-DE', { maximumFractionDigits: 1 }) + ' h';
+}
+
+/** Lädt Teams und Mitarbeiterdaten der aktuellen Teamleitung. */
+async function initialize() {
+    try {
+        const csrf = await api('auth/csrf');
+        csrfToken = csrf.csrf_token;
+        const auth = await api('auth/me');
+        currentUser = auth.user;
+        byId('current-user').textContent = currentUser.display_name ?? '';
+        const teams = Array.isArray(currentUser.teams) ? currentUser.teams : [];
+        const leadTeams = teams.filter((team) => {
+            const roles = Array.isArray(team.roles) ? team.roles : [];
+            return roles.includes('team_lead') || team.role === 'team_lead' || team.is_team_lead === true;
+        });
+        const available = leadTeams.length ? leadTeams : teams;
+        if (!available.length) throw new Error('Für dieses Konto ist kein Team hinterlegt.');
+        byId('year-team').replaceChildren(...available.map((team) => {
+            const option = document.createElement('option');
+            option.value = String(team.id);
+            option.textContent = team.name;
+            return option;
+        }));
+        activeTeamId = Number(available[0].id);
+        await loadTeamConfiguration();
+    } catch (error) {
+        message('year-plan-message', error.message, true);
+    }
+}
+
+/** Lädt aktive Mitarbeiter und bestehende Rotationsplatzzuordnungen. */
+async function loadTeamConfiguration() {
+    activeTeamId = Number(byId('year-team').value);
+    previewResult = null;
+    byId('commit-year-plan').disabled = true;
+    const data = await api('team/year-planning/members?team_id=' + activeTeamId);
+    teamMembers = data.members;
+    savedSlots = data.slots;
+    renderRotationSlots();
+    message('year-plan-message', 'Teamdaten geladen.');
+}
+
+/** Zeichnet die sechs Rotationsplatz-Auswahllisten. */
+function renderRotationSlots() {
+    const host = byId('rotation-slot-fields');
+    host.replaceChildren();
+    for (let slot = 1; slot <= 6; slot += 1) {
+        const wrapper = document.createElement('div');
+        const label = document.createElement('label');
+        label.textContent = 'Rotationsplatz ' + slot;
+        label.htmlFor = 'rotation-slot-' + slot;
+        const select = document.createElement('select');
+        select.id = label.htmlFor;
+        const empty = document.createElement('option');
+        empty.value = '';
+        empty.textContent = 'Mitarbeiter auswählen';
+        select.append(empty);
+        teamMembers.forEach((member) => {
+            const option = document.createElement('option');
+            option.value = String(member.id);
+            option.textContent = member.display_name;
+            select.append(option);
+        });
+        const saved = savedSlots.find((entry) => Number(entry.slot_no) === slot);
+        if (saved?.employee_user_id) select.value = String(saved.employee_user_id);
+        wrapper.append(label, select);
+        host.append(wrapper);
+    }
+}
+
+/** Speichert die Zuordnung aller sechs Rotationsplätze. */
+async function saveSlots() {
+    const employeeIds = [];
+    for (let slot = 1; slot <= 6; slot += 1) {
+        employeeIds.push(Number(byId('rotation-slot-' + slot).value));
+    }
+    try {
+        await api('team/year-planning/slots', {
+            method: 'POST', body: { team_id: activeTeamId, employee_ids: employeeIds }
+        });
+        message('rotation-slot-message', 'Rotationsplätze wurden gespeichert.');
+        previewResult = null;
+        byId('commit-year-plan').disabled = true;
+    } catch (error) {
+        message('rotation-slot-message', error.message, true);
+    }
+}
+
+/** Rendert die Jahresvorschau samt Abwesenheitsübersicht und Mitarbeiterbericht. */
+function renderPreview(result) {
+    const summary = byId('year-plan-summary');
+    summary.hidden = false;
+    summary.replaceChildren();
+    const items = [
+        ['Kalenderjahr', String(result.year)],
+        ['Geplante Schichten', String(result.shift_count)],
+        ['Nicht besetzt', String(result.conflicts.length)],
+        ['ND-Anrechnung', Number(result.night_credit_percent).toLocaleString('de-DE') + ' %']
+    ];
+    items.forEach(([label, value]) => {
+        const card = document.createElement('div');
+        card.className = 'year-plan-stat';
+        const title = document.createElement('span');
+        title.textContent = label;
+        const strong = document.createElement('strong');
+        strong.textContent = value;
+        card.append(title, strong);
+        summary.append(card);
+    });
+
+    const absenceHost = byId('absence-year-overview');
+    absenceHost.replaceChildren();
+    if (!result.multiple_absences.length) {
+        const p = document.createElement('p');
+        p.className = 'muted';
+        p.textContent = 'Keine Tage mit mehreren gleichzeitig abwesenden Mitarbeitern gefunden.';
+        absenceHost.append(p);
+    } else {
+        const list = document.createElement('ul');
+        list.className = 'year-plan-warning-list';
+        result.multiple_absences.forEach((entry) => {
+            const item = document.createElement('li');
+            item.textContent = new Date(entry.date + 'T12:00:00').toLocaleDateString('de-DE')
+                + ': ' + entry.absent_count + ' Mitarbeiter gleichzeitig abwesend';
+            list.append(item);
+        });
+        absenceHost.append(list);
+    }
+
+    const conflictHost = byId('year-plan-conflicts');
+    conflictHost.replaceChildren();
+    if (result.conflicts.length) {
+        const heading = document.createElement('h3');
+        heading.textContent = 'Nicht besetzte Schichten und Konflikte';
+        const list = document.createElement('ul');
+        list.className = 'year-plan-warning-list';
+        result.conflicts.forEach((entry) => {
+            const item = document.createElement('li');
+            item.textContent = entry.date + ' · ' + entry.code + ' · ' + entry.message
+                + (entry.suggested_substitute ? ' Möglicher Ersatz: ' + entry.suggested_substitute : '');
+            list.append(item);
+        });
+        conflictHost.append(heading, list);
+    } else {
+        const p = document.createElement('p');
+        p.className = 'covered';
+        p.textContent = 'Alle vorgesehenen Schichten sind besetzt.';
+        conflictHost.append(p);
+    }
+
+    const reportHost = byId('year-plan-report');
+    reportHost.replaceChildren();
+    const table = document.createElement('table');
+    const head = document.createElement('thead');
+    const header = document.createElement('tr');
+    ['Mitarbeiter', 'Wochenstunden', 'Sollstunden Jahr', 'Angerechnet', 'Abweichung', 'Dienste', 'Dienstblöcke'].forEach((value) => {
+        const th = document.createElement('th'); th.textContent = value; header.append(th);
+    });
+    head.append(header);
+    const body = document.createElement('tbody');
+    result.employee_report.forEach((entry) => {
+        const row = document.createElement('tr');
+        [entry.employee_name, hours(entry.weekly_hours), hours(entry.target_hours),
+            hours(entry.credited_hours), hours(entry.difference_hours),
+            String(entry.assignments), String(entry.duty_blocks)].forEach((value) => {
+            const td = document.createElement('td'); td.textContent = value; row.append(td);
+        });
+        body.append(row);
+    });
+    table.append(head, body);
+    reportHost.append(table);
+    byId('commit-year-plan').disabled = result.conflicts.length > 0;
+}
+
+/** Berechnet eine neue Vorschau; diese Aktion schreibt keine Dienste in die Datenbank. */
+async function calculate() {
+    try {
+        message('year-plan-message', 'Berechnung läuft …');
+        previewResult = null;
+        byId('commit-year-plan').disabled = true;
+        const data = await api('team/year-planning/preview', {
+            method: 'POST',
+            body: {
+                team_id: activeTeamId,
+                year: Number(byId('year-value').value),
+                include_provisional: byId('include-provisional').checked
+            }
+        });
+        previewResult = data.preview;
+        renderPreview(previewResult);
+        message('year-plan-message', 'Vorschau berechnet. Es wurden noch keine Dienste gespeichert.');
+    } catch (error) {
+        message('year-plan-message', error.message, true);
+    }
+}
+
+/** Übernimmt nur die zuletzt berechnete, konfliktfreie Vorschau. */
+async function commitPlan() {
+    if (!previewResult || previewResult.conflicts.length) return;
+    if (!window.confirm('Den berechneten Jahresplan jetzt verbindlich in den Dienstplan übernehmen? Bestehende Dienste werden nicht überschrieben.')) return;
+    try {
+        const data = await api('team/year-planning/commit', {
+            method: 'POST',
+            body: {
+                team_id: activeTeamId,
+                year: previewResult.year,
+                include_provisional: byId('include-provisional').checked
+            }
+        });
+        message('commit-result', data.created + ' Dienste für ' + data.year + ' wurden übernommen.');
+        byId('commit-year-plan').disabled = true;
+    } catch (error) {
+        message('commit-result', error.message, true);
+    }
+}
+
+byId('year-team').addEventListener('change', () => loadTeamConfiguration().catch((error) => message('year-plan-message', error.message, true)));
+byId('save-rotation-slots').addEventListener('click', saveSlots);
+byId('calculate-year-plan').addEventListener('click', calculate);
+byId('commit-year-plan').addEventListener('click', commitPlan);
+initialize();
