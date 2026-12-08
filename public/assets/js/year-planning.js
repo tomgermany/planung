@@ -315,7 +315,7 @@ async function commitPlan() {
                 include_provisional: byId('include-provisional').checked
             }
         });
-        message('commit-result', data.created + ' Dienste für ' + data.year + ' wurden übernommen.');
+        message('commit-result', data.created + ' Dienste für ' + data.year + ' wurden übernommen (Matrix-Startwoche ' + data.selected_start_week + ').');
         byId('commit-year-plan').disabled = true;
     } catch (error) {
         message('commit-result', error.message, true);
