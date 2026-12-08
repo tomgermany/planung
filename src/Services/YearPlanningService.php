@@ -475,7 +475,7 @@ final class YearPlanningService
             $report[] = [
                 'employee_id' => $person['id'],
                 'employee_name' => $person['name'],
-                'contract_missing' => $targetMinutes <= 0,
+                'contract_missing' => $this->weeklyHoursAt($contracts[$person['id']] ?? [], sprintf('%04d-01', $year)) <= 0,
                 'weekly_hours' => $this->weeklyHoursAt($contracts[$person['id']] ?? [], $year . '-01'),
                 'target_hours' => round($targetHours, 1),
                 'credited_hours' => round($actualHours, 1),
@@ -786,6 +786,11 @@ final class YearPlanningService
             }
             if ($preview['conflicts'] !== []) {
                 throw new RuntimeException('Die Vorschau enthält unbesetzte Dienste. Bitte zuerst die Konflikte lösen.');
+            }
+            foreach ($preview['employee_report'] as $employeeReport) {
+                if ($employeeReport['contract_missing']) {
+                    throw new RuntimeException('Für alle sechs Rotationsmitglieder müssen Wochenstunden ab Januar des Planungsjahres hinterlegt sein.');
+                }
             }
 
             $insert = $this->db->prepare(
