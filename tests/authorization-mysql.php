@@ -78,7 +78,8 @@ $db->exec("INSERT INTO shifts
       (1001, 202, 'user-4', 4, 0, '2027-01-11', '06:00:00', '14:00:00', 'FD', 'Frühdienst'),
       (1002, 202, 'user-4', 4, 0, '2027-01-12', '06:00:00', '14:00:00', 'FD', 'Frühdienst'),
       (1003, 202, 'user-5', 5, 0, '2027-01-13', '06:00:00', '14:00:00', 'FD', 'Frühdienst'),
-      (1004, 202, 'pool', NULL, 1, '2027-01-14', '06:00:00', '14:00:00', 'FD', 'Frühdienst')");
+      (1004, 202, 'pool', NULL, 1, '2027-01-14', '06:00:00', '14:00:00', 'FD', 'Frühdienst'),
+      (1005, 202, 'user-3', 3, 0, '2027-01-15', '06:00:00', '14:00:00', 'FD', 'Frühdienst')");
 
 $team = new TeamService($db);
 $free = new FreeRequestService($db);
@@ -97,6 +98,10 @@ integrationExpectFailure(
 );
 $freeRequest = $free->create(202, 4, 1001);
 integrationExpectFailure(
+    fn() => $free->create(202, 3, 1005),
+    'Frei-Antrag durch Teamleitung ohne Beschäftigtenrolle'
+);
+integrationExpectFailure(
     fn() => $free->decide(101, 1, (int) $freeRequest['id'], 'abgelehnt'),
     'Team Eins darf keinen Frei-Antrag aus Team Zwei entscheiden'
 );
@@ -111,6 +116,10 @@ integrationExpectFailure(
     'Tauschangebot mit Diensten aus fremdem Team'
 );
 $swap = $swaps->create(202, 4, 1002, 1003);
+integrationExpectFailure(
+    fn() => $swaps->create(202, 3, 1005, 1002),
+    'Tauschangebot durch Teamleitung ohne Beschäftigtenrolle'
+);
 $swapId = (int) $swap['id'];
 integrationExpectFailure(
     fn() => $swaps->respond(101, 1, $swapId, 'angenommen'),
