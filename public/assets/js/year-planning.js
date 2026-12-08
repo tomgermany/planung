@@ -187,7 +187,7 @@ function renderPreview(result) {
         result.multiple_absences.forEach((entry) => {
             const item = document.createElement('li');
             item.textContent = new Date(entry.date + 'T12:00:00').toLocaleDateString('de-DE')
-                + ': ' + entry.absent_count + ' Mitarbeiter gleichzeitig abwesend';
+                + ': ' + entry.absent_count + ' Mitarbeiter gleichzeitig abwesend (' + entry.employee_names.join(', ') + ')';
             list.append(item);
         });
         absenceHost.append(list);
@@ -200,7 +200,7 @@ function renderPreview(result) {
         result.provisional_absence_dates.forEach((entry) => {
             const item = document.createElement('li');
             item.textContent = new Date(entry.date + 'T12:00:00').toLocaleDateString('de-DE')
-                + ': ' + entry.absent_count + ' vorläufig abwesende Mitarbeiter';
+                + ': ' + entry.absent_count + ' vorläufig abwesende Mitarbeiter (' + entry.employee_names.join(', ') + ')';
             list.append(item);
         });
         absenceHost.append(heading, list);
