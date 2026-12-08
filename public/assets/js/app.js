@@ -1018,8 +1018,9 @@ function renderEmployeeHours() {
 
 /**
  * Erstellt einen leeren Zähler für eine Quartals- oder Jahressumme.
- * Tagdienste sind Dienste mit Startdatum Montag bis Freitag; Wochenenddienste
- * beginnen am Samstag oder Sonntag. Die Startzeit des Dienstes ist maßgeblich.
+ * Jeder Dienst zählt als eine Belastungseinheit – unabhängig von seiner
+ * arbeitszeitlichen Anrechnung. Tagdienste beginnen Montag bis Freitag,
+ * Wochenenddienste am Samstag oder Sonntag.
  * @returns {object} Zähler für Tag- und Wochenenddienste.
  */
 function createMonitoringCounter() {
@@ -1031,8 +1032,7 @@ function createMonitoringCounter() {
 
 /**
  * Ordnet einen Dienst anhand seines Kürzels oder Namens einer Dienstart zu.
- * Unbekannte Sonderdienste fließen in die Gesamtsumme, aber nicht in die drei
- * ausdrücklich ausgewiesenen Früh-/Spät-/Nacht-Untergruppen ein.
+ * Unbekannte Sonderdienste fließen in die Gesamtsumme und werden als Sonstige gezeigt.
  * @param {object} shift Gespeicherter Dienst.
  * @returns {'early'|'late'|'night'|null} Erkannte Dienstart.
  */
@@ -1047,18 +1047,115 @@ function getMonitoringShiftKind(shift) {
 }
 
 /**
- * Lädt sämtliche zwölf Monate eines Kalenderjahres und erstellt die Quartals-
- * sowie Jahressummen für alle aktiven Teammitglieder.
+ * Ordnet ein Wochenende seinem Samstag zu. So werden Samstag- und Sonntagsdienste
+ * demselben Wochenende zugeordnet, auch wenn sie in verschiedenen Quartalen liegen.
+ * @param {string} dateKey Startdatum des Dienstes.
+ * @returns {string|null} Samstag des Wochenendes oder null bei Werktagen.
+ */
+function getMonitoringSaturdayKey(dateKey) {
+    const date = new Date(dateKey + 'T12:00:00');
+    const day = date.getDay();
+    if (day !== 0 && day !== 6) return null;
+    if (day === 0) date.setDate(date.getDate() - 1);
+    return toDateKey(date);
+}
+
+/**
+ * Zählt vollständige und teilweise freie Wochenenden in einem Kalenderzeitraum.
+ * Ein Wochenende ist vollständig frei, wenn weder Samstag noch Sonntag ein Dienst
+ * beginnt. Es ist teilweise frei, wenn nur an einem der beiden Tage Dienste beginnen.
+ * @param {Map} weekendDays Gemerkte Einsatztage je Samstag.
+ * @param {number} year Kalenderjahr.
+ * @param {number|null} quarterIndex Quartal 0–3 oder null für das Gesamtjahr.
+ * @returns {{free:number,partlyFree:number,worked:number,total:number}} Wochenendbilanz.
+ */
+function getMonitoringWeekendSummary(weekendDays, year, quarterIndex = null) {
+    const periodStart = quarterIndex === null
+        ? new Date(year, 0, 1)
+        : new Date(year, quarterIndex * 3, 1);
+    const periodEnd = quarterIndex === null
+        ? new Date(year, 11, 31)
+        : new Date(year, quarterIndex * 3 + 3, 0);
+    const saturday = new Date(periodStart);
+    while (saturday.getDay() !== 6) saturday.setDate(saturday.getDate() + 1);
+
+    let free = 0;
+    let partlyFree = 0;
+    let worked = 0;
+    let total = 0;
+    for (let date = saturday; date <= periodEnd; date.setDate(date.getDate() + 7)) {
+        const key = toDateKey(date);
+        const days = weekendDays.get(key);
+        total += 1;
+        if (!days) {
+            free += 1;
+        } else if (!days.saturday || !days.sunday) {
+            partlyFree += 1;
+            worked += 1;
+        } else {
+            worked += 1;
+        }
+    }
+    return { free, partlyFree, worked, total };
+}
+
+/**
+ * Rendert eine kompakte Tabellenübersicht mit senkrechten Balken.
+ * Die Balken werden als SVG-Geometrie erzeugt; es werden keine Inline-Styles benötigt.
+ * @param {string} title Überschrift der Übersicht.
+ * @param {Array<object>} employees Sortierte Mitarbeiter.
+ * @param {Function} valueForEmployee Liefert den Balkenwert.
+ * @param {Function|null} noteForEmployee Liefert einen optionalen Zusatzwert.
+ * @returns {string} HTML der Balkentabelle.
+ */
+function renderMonitoringBarTable(title, employees, valueForEmployee, noteForEmployee = null) {
+    const values = employees.map((employee) => valueForEmployee(employee));
+    const maximum = Math.max(1, ...values);
+    const cells = employees.map((employee, index) => {
+        const value = values[index];
+        const height = value > 0 ? Math.max(3, Math.round((value / maximum) * 78)) : 0;
+        const y = 108 - height;
+        const note = noteForEmployee ? noteForEmployee(employee) : '';
+        const accessibleLabel = employee.name + ': ' + value + (note ? ', ' + note : '');
+        return '<td><div class="monitoring-chart-cell">' +
+            '<svg class="monitoring-bar-chart" viewBox="0 0 70 124" role="img" aria-label="' + escapeHtml(accessibleLabel) + '">' +
+            '<text class="monitoring-bar-value" x="35" y="16">' + value + '</text>' +
+            '<line class="monitoring-bar-baseline" x1="10" y1="109" x2="60" y2="109"></line>' +
+            '<rect class="monitoring-bar" x="22" y="' + y + '" width="26" height="' + height + '" rx="3"></rect>' +
+            '</svg>' +
+            (note ? '<small class="monitoring-chart-note">' + escapeHtml(note) + '</small>' : '') +
+            '</div></td>';
+    }).join('');
+
+    return '<section class="monitoring-chart-section">' +
+        '<h3>' + escapeHtml(title) + '</h3>' +
+        '<div class="table-wrap"><table class="monitoring-chart-table"><thead><tr><th scope="col">Mitarbeiter</th>' +
+        employees.map((employee) => '<th scope="col">' + escapeHtml(employee.name) + '</th>').join('') +
+        '</tr></thead><tbody><tr><th scope="row">' + escapeHtml(title) + '</th>' + cells + '</tr></tbody></table></div>' +
+        '</section>';
+}
+
+/**
+ * Lädt alle Monatsdienste eines Kalenderjahres und erstellt drei getrennte
+ * Belastungs-/Wochenend-/Stunden-Auswertungen für Quartale und Gesamtjahr.
+ * Die Dienstbelastung zählt Dienste, während nur das Planungs-Stundenkonto
+ * die konfigurierte Anrechnung für Nachtdienste berücksichtigt.
  * @param {number} teamId Team-ID.
  * @param {number} year Auszuwertendes Kalenderjahr.
  * @returns {Promise<void>}
  */
 async function loadMonitoringData(teamId, year) {
-    const body = document.querySelector('#monitoring-body');
+    const dutyBody = document.querySelector('#monitoring-duty-body');
+    const weekendBody = document.querySelector('#monitoring-weekend-body');
+    const hoursBody = document.querySelector('#monitoring-hours-body');
+    const charts = document.querySelector('#monitoring-charts');
     const message = document.querySelector('#monitoring-message');
-    if (!body || !message) return;
+    if (!dutyBody || !weekendBody || !hoursBody || !charts || !message) return;
 
-    body.innerHTML = '<tr><td colspan="13">Auswertung wird geladen …</td></tr>';
+    dutyBody.innerHTML = '<tr><td colspan="7">Auswertung wird geladen …</td></tr>';
+    weekendBody.innerHTML = '<tr><td colspan="8">Auswertung wird geladen …</td></tr>';
+    hoursBody.innerHTML = '<tr><td colspan="5">Auswertung wird geladen …</td></tr>';
+    charts.innerHTML = '';
     message.textContent = 'Die zwölf Monatspläne werden geladen …';
     message.classList.remove('error');
 
@@ -1078,6 +1175,7 @@ async function loadMonitoringData(teamId, year) {
                     name: member.display_name,
                     quarters: Array.from({ length: 4 }, () => createMonitoringCounter()),
                     total: createMonitoringCounter(),
+                    weekendDays: new Map(),
                     quarterHours: [0, 0, 0, 0],
                     totalHours: 0
                 });
@@ -1095,6 +1193,7 @@ async function loadMonitoringData(teamId, year) {
                     name: shift.employeeName || 'Unbekannt',
                     quarters: Array.from({ length: 4 }, () => createMonitoringCounter()),
                     total: createMonitoringCounter(),
+                    weekendDays: new Map(),
                     quarterHours: [0, 0, 0, 0],
                     totalHours: 0
                 });
@@ -1112,8 +1211,20 @@ async function loadMonitoringData(teamId, year) {
                 if (kind) counter[group][kind] += 1;
             });
 
-            // Anrechenbare Stunden werden innerhalb der Quartalsgrenzen ermittelt.
-            // Ein Dienst über Mitternacht oder eine Quartalsgrenze wird zeitlich korrekt aufgeteilt.
+            // Für die Wochenendbilanz wird nur vermerkt, an welchen Kalendertagen
+            // mindestens ein Dienst beginnt. Ein Freitag-Nachtdienst bleibt Werktag.
+            const saturdayKey = getMonitoringSaturdayKey(shift.date);
+            if (saturdayKey) {
+                if (!employee.weekendDays.has(saturdayKey)) {
+                    employee.weekendDays.set(saturdayKey, { saturday: false, sunday: false });
+                }
+                const weekend = employee.weekendDays.get(saturdayKey);
+                if (dayOfWeek === 6) weekend.saturday = true;
+                if (dayOfWeek === 0) weekend.sunday = true;
+            }
+
+            // Nur das Planungs-Stundenkonto nutzt die konfigurierte Nachtdienst-Anrechnung.
+            // Ein Dienst über Mitternacht oder eine Quartalsgrenze wird zeitlich aufgeteilt.
             for (let quarter = 0; quarter < 4; quarter += 1) {
                 const quarterStart = new Date(year, quarter * 3, 1);
                 const quarterEnd = new Date(year, (quarter + 1) * 3, 1);
@@ -1122,7 +1233,7 @@ async function loadMonitoringData(teamId, year) {
             employee.totalHours = employee.quarterHours.reduce((sum, minutes) => sum + minutes, 0);
         });
 
-        // Das Quartalssoll addiert die bereits in der Verwaltung gepflegten Monatswerte.
+        // Das Vertragssoll stammt aus der zentralen Vertragshistorie des Teams.
         // Eine Änderung gilt ab ihrem Gültigkeitsmonat bis zur nächsten Änderung.
         employees.forEach((employee) => {
             employee.quarterTargets = [0, 0, 0, 0];
@@ -1137,59 +1248,93 @@ async function loadMonitoringData(teamId, year) {
             employee.totalTarget = employee.quarterTargets.reduce((sum, hours) => sum + hours, 0);
         });
 
-        const columns = (counter) => [
-            counter.weekday.total, counter.weekday.early, counter.weekday.late, counter.weekday.night,
-            counter.weekend.total, counter.weekend.early, counter.weekend.late, counter.weekend.night
-        ];
         const rows = [...employees.values()].sort((a, b) => a.name.localeCompare(b.name, 'de'));
         if (!rows.length) {
-            body.innerHTML = '<tr><td colspan="13">Keine aktiven Teammitglieder gefunden.</td></tr>';
+            dutyBody.innerHTML = '<tr><td colspan="7">Keine aktiven Teammitglieder gefunden.</td></tr>';
+            weekendBody.innerHTML = '<tr><td colspan="8">Keine aktiven Teammitglieder gefunden.</td></tr>';
+            hoursBody.innerHTML = '<tr><td colspan="5">Keine aktiven Teammitglieder gefunden.</td></tr>';
             message.textContent = 'Keine Mitarbeiterkonten für ' + year + ' gefunden.';
             return;
         }
 
-        body.innerHTML = rows.map((employee) => {
-            const quarterRows = employee.quarters.map((counter, index) => {
-                const values = columns(counter);
-                const targetMinutes = employee.quarterTargets[index] * 60;
-                const actualMinutes = employee.quarterHours[index];
-                const differenceMinutes = actualMinutes - targetMinutes;
-                const differenceClass = targetMinutes > 0
+        // Die drei Balkentabellen zeigen ausschließlich die Jahresbelastung in Dienstanzahlen.
+        charts.innerHTML =
+            renderMonitoringBarTable('Dienste gesamt', rows, (employee) =>
+                employee.total.weekday.total + employee.total.weekend.total) +
+            renderMonitoringBarTable('Nachtdienste', rows, (employee) =>
+                employee.total.weekday.night + employee.total.weekend.night) +
+            renderMonitoringBarTable('Vollständig freie Wochenenden', rows, (employee) =>
+                getMonitoringWeekendSummary(employee.weekendDays, year).free, (employee) =>
+                getMonitoringWeekendSummary(employee.weekendDays, year).partlyFree + ' teilweise frei');
+
+        const dutyRows = [];
+        const weekendRows = [];
+        const hoursRows = [];
+        rows.forEach((employee) => {
+            const periods = employee.quarters.map((counter, index) => ({
+                label: (index + 1) + '. Quartal',
+                counter,
+                targetMinutes: employee.quarterTargets[index] * 60,
+                actualMinutes: employee.quarterHours[index],
+                weekendSummary: getMonitoringWeekendSummary(employee.weekendDays, year, index)
+            }));
+            periods.push({
+                label: 'Jahressumme',
+                counter: employee.total,
+                targetMinutes: employee.totalTarget * 60,
+                actualMinutes: employee.totalHours,
+                weekendSummary: getMonitoringWeekendSummary(employee.weekendDays, year)
+            });
+
+            periods.forEach((period) => {
+                const counter = period.counter;
+                const weekdayTotal = counter.weekday.total;
+                const weekendTotal = counter.weekend.total;
+                const early = counter.weekday.early + counter.weekend.early;
+                const late = counter.weekday.late + counter.weekend.late;
+                const night = counter.weekday.night + counter.weekend.night;
+                const other = weekdayTotal + weekendTotal - early - late - night;
+                const total = weekdayTotal + weekendTotal;
+
+                dutyRows.push('<tr' + (period.label === 'Jahressumme' ? ' class="monitoring-total-row"' : '') + '>' +
+                    '<td>' + escapeHtml(employee.name) + '</td><td>' + period.label + '</td>' +
+                    '<td>' + early + '</td><td>' + late + '</td><td>' + night + '</td><td>' + other + '</td><td><strong>' + total + '</strong></td></tr>');
+
+                const weekendOther = weekendTotal - counter.weekend.early - counter.weekend.late - counter.weekend.night;
+                weekendRows.push('<tr' + (period.label === 'Jahressumme' ? ' class="monitoring-total-row"' : '') + '>' +
+                    '<td>' + escapeHtml(employee.name) + '</td><td>' + period.label + '</td>' +
+                    '<td>' + counter.weekend.early + '</td><td>' + counter.weekend.late + '</td>' +
+                    '<td>' + counter.weekend.night + '</td><td>' + weekendOther + '</td><td><strong>' + weekendTotal + '</strong></td>' +
+                    '<td>' + period.weekendSummary.free + '</td><td>' + period.weekendSummary.partlyFree + '</td></tr>');
+
+                const differenceMinutes = period.actualMinutes - period.targetMinutes;
+                const differenceClass = period.targetMinutes > 0
                     ? (differenceMinutes > 0 ? 'gap' : 'covered')
                     : '';
-                return '<tr>' +
-                    '<td>' + escapeHtml(employee.name) + '</td>' +
-                    '<td>' + (index + 1) + '. Quartal</td>' +
-                    '<td>' + (targetMinutes > 0 ? formatHours(targetMinutes) : 'Nicht hinterlegt') + '</td>' +
-                    '<td>' + formatHours(actualMinutes) + '</td>' +
-                    '<td class="' + differenceClass + '">' + (targetMinutes > 0 ? formatSignedHours(differenceMinutes) : '–') + '</td>' +
-                    values.map((value) => '<td>' + value + '</td>').join('') +
-                    '</tr>';
-            }).join('');
+                hoursRows.push('<tr' + (period.label === 'Jahressumme' ? ' class="monitoring-total-row"' : '') + '>' +
+                    '<td>' + escapeHtml(employee.name) + '</td><td>' + period.label + '</td>' +
+                    '<td>' + (period.targetMinutes > 0 ? formatHours(period.targetMinutes) : 'Nicht hinterlegt') + '</td>' +
+                    '<td>' + formatHours(period.actualMinutes) + '</td>' +
+                    '<td class="' + differenceClass + '">' + (period.targetMinutes > 0 ? formatSignedHours(differenceMinutes) : '–') + '</td></tr>');
+            });
+        });
 
-            const totals = columns(employee.total);
-            const totalTargetMinutes = employee.totalTarget * 60;
-            const totalDifference = employee.totalHours - totalTargetMinutes;
-            const totalDifferenceClass = totalTargetMinutes > 0
-                ? (totalDifference > 0 ? 'gap' : 'covered')
-                : '';
-            return quarterRows + '<tr class="monitoring-total-row">' +
-                '<td>' + escapeHtml(employee.name) + '</td><td>Jahressumme</td>' +
-                '<td>' + (totalTargetMinutes > 0 ? formatHours(totalTargetMinutes) : 'Nicht hinterlegt') + '</td>' +
-                '<td>' + formatHours(employee.totalHours) + '</td>' +
-                '<td class="' + totalDifferenceClass + '">' + (totalTargetMinutes > 0 ? formatSignedHours(totalDifference) : '–') + '</td>' +
-                totals.map((value) => '<td>' + value + '</td>').join('') +
-                '</tr>';
-        }).join('');
+        dutyBody.innerHTML = dutyRows.join('');
+        weekendBody.innerHTML = weekendRows.join('');
+        hoursBody.innerHTML = hoursRows.join('');
 
         const shiftCount = yearShifts.filter((shift) => shift.date && shift.date.startsWith(year + '-')).length;
         const hasTargets = rows.some((employee) => employee.totalTarget > 0);
         message.textContent = 'Auswertung ' + year + ': ' + rows.length + ' Mitarbeiterkonten und ' + shiftCount +
-            ' Dienste berücksichtigt. ' + (hasTargets
-                ? 'Das Vertragssoll stammt aus der vorhandenen Sollstunden-Historie dieses Browsers.'
-                : 'Für dieses Jahr sind in der vorhandenen Sollstunden-Historie keine Vertragssollwerte hinterlegt.');
+            ' Dienste berücksichtigt. Dienstbelastung zählt jeden Dienst einmal; die Nachtdienst-Anrechnung wirkt ausschließlich im Planungs-Stundenkonto. ' +
+            (hasTargets
+                ? 'Das Vertragssoll stammt aus der zentralen Vertragshistorie des Teams.'
+                : 'Für dieses Jahr sind keine Vertragssollwerte hinterlegt.');
     } catch (error) {
-        body.innerHTML = '<tr><td colspan="13">Die Monitoringdaten konnten nicht geladen werden.</td></tr>';
+        dutyBody.innerHTML = '<tr><td colspan="7">Die Monitoringdaten konnten nicht geladen werden.</td></tr>';
+        weekendBody.innerHTML = '<tr><td colspan="8">Die Monitoringdaten konnten nicht geladen werden.</td></tr>';
+        hoursBody.innerHTML = '<tr><td colspan="5">Die Monitoringdaten konnten nicht geladen werden.</td></tr>';
+        charts.innerHTML = '';
         message.textContent = error.message;
         message.classList.add('error');
     }
