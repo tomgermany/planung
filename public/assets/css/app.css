@@ -547,3 +547,10 @@ body.monitoring-page #monitoring-panel { display:block !important; }
 @media(max-width:480px) {
  .year-planning-page .year-plan-controls,.year-planning-page .rotation-slot-grid { grid-template-columns:1fr; }
 }
+
+.year-planning-page .year-plan-alternatives { margin:18px 0; }
+.year-planning-page .year-plan-alternatives ul { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px 24px; padding-left:20px; }
+.year-planning-page .year-plan-alternatives .selected-alternative { font-weight:700; color:#176344; }
+@media(max-width:600px) {
+ .year-planning-page .year-plan-alternatives ul { grid-template-columns:1fr; }
+}
