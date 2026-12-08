@@ -34,3 +34,35 @@ Das Löschskript entfernt alle Zeiträume, nicht nur das Kalenderjahr 2027. Pool
 ## Mehrtägige Abwesenheiten
 
 Die Tabelle `team_absences` ist Bestandteil des vollständigen `schema.sql`. Bei einer neu angelegten Testdatenbank genügt der Import des vollständigen Schemas. Für eine bereits bestehende Datenbank muss `update-team-absences.sql` einmalig importiert werden. Das Skript nicht erneut ausführen, wenn die Tabelle bereits existiert. Das vollständige Schema darf nicht über eine bestehende Datenbank importiert werden.
+
+
+## Jahresplanung für Rotationsteams
+
+Das vollständige `schema.sql` enthält zusätzlich:
+
+- `rotation_slots`: die sechs konfigurierbaren Rotationsplätze je Rotationsteam.
+- `team_absences.absence_category`: Urlaub, Fortbildung, Elternzeit oder Sonstiges.
+- `team_absences.absence_status`: fest oder vorläufig.
+- `year_plan_runs`: Protokoll der ausdrücklich übernommenen Jahrespläne.
+
+### Bestehende Datenbank aktualisieren
+
+Bei einer bereits eingerichteten Datenbank **nicht** erneut `schema.sql` importieren. Stattdessen:
+
+1. Vorher in phpMyAdmin ein Datenbank-Backup erstellen.
+2. `upgrade-jahresplanung.sql` einmalig im SQL-Reiter der bestehenden Working-Datenbank ausführen.
+3. Anschließend die Jahresplanung öffnen und die sechs Rotationsplätze dem Rotationsteam zuordnen.
+
+Vorhandene Abwesenheiten bleiben erhalten. Sie erhalten beim Upgrade automatisch die Vorgaben `Sonstiges` und `Fest`. Poolteams werden von der Jahresplanung nicht verändert.
+
+### Ablauf der Jahresplanung
+
+1. Die Teamleitung öffnet `/jahresplanung.php`.
+2. Für das ausgewählte Rotationsteam werden sechs aktive Mitarbeiter den sechs Rotationsplätzen zugeordnet.
+3. Die Vorschau berechnet sechs mögliche Startphasen der Sechs-Wochen-Matrix und wählt die nach Besetzung, Vertragsstunden, Dienstblöcken und Wochenendverteilung günstigste Variante.
+4. Die Vorschau speichert keine Dienste. Feste Abwesenheiten werden ausgeschlossen; vorläufige Abwesenheiten können wahlweise als Ausschluss behandelt werden oder als Warnung in die Vorschau eingehen.
+5. Die Übernahme ist nur bei vollständiger Besetzung, vorhandenen Wochenstunden ab Januar für alle sechs Mitarbeiter und unveränderter Vorschau möglich. Bereits vorhandene Dienste im Zieljahr werden niemals überschrieben.
+
+**Feste Schichtzeiten:** FD Mo–Fr 06–14, SD Mo–Fr 14–22, ND Mo–Fr 22–06; FD-WE und SD-WE Samstag/Sonntag; ND-WE Samstag 22–Sonntag 06 **und** Sonntag 22–Montag 06. Nachtdienste werden für die Sollstundenberechnung gemäß der Team-Einstellung anteilig angerechnet; für Ruhezeiten und Abdeckung zählt die volle Dauer von acht Stunden.
+
+**Hinweis zur Stundenbewertung:** Die Jahres-Sollzeit wird aus den hinterlegten Wochenstunden und deren Gültigkeitsmonaten abgeleitet. Eine abschließende rechtliche Bewertung der Sollstunden-Gutschrift bei Urlaub, Fortbildung und Elternzeit ist damit noch nicht festgelegt und muss vor dem produktiven Einsatz gesondert abgestimmt werden.
