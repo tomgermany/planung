@@ -42,7 +42,7 @@ header("Content-Security-Policy: default-src 'self'; script-src 'self'; style-sr
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Jahresplanung – Dienstplanung</title>
 <link rel="stylesheet" href="/assets/css/app.css?v=20261208-07">
-<script type="module" src="/assets/js/year-planning.js?v=20261208-08"></script>
+<script type="module" src="/assets/js/year-planning.js?v=20261208-09"></script>
 </head>
 <body class="admin-page year-planning-page">
 <header class="topbar"><strong>Dienstplanung</strong><div class="topbar-account"><span id="current-user"></span><a class="button secondary" href="/verwaltung.php">Zur Verwaltung</a><a class="button secondary" href="/">Zum Dienstplan</a></div></header>
@@ -78,7 +78,7 @@ header("Content-Security-Policy: default-src 'self'; script-src 'self'; style-sr
 </section>
 <section class="panel">
 <h2>4. Übernahme</h2>
-<p class="muted">Ein Vorschlag wird nur übernommen, wenn keine Planungskonflikte bestehen, die vertragliche Gesamtstundenkapazität den realen Dienstbedarf deckt und im Zieljahr noch keine Dienste existieren. Die Vertragsstunden steuern nicht die individuelle Schichtverteilung. Bestehende Dienste werden niemals überschrieben.</p>
+<p class="muted">Planungskonflikte und vorläufige Abwesenheiten werden vollständig angezeigt, verhindern die Übernahme aber nicht. Die Teamleitung entscheidet nach Prüfung und ausdrücklicher Bestätigung, ob sie den Vorschlag trotzdem übernimmt und die offenen Punkte anschließend manuell bearbeitet. Technische Voraussetzungen bleiben: ausreichende vertragliche Gesamtstundenkapazität, hinterlegte Vertragsstunden für alle sechs Rotationsmitglieder und noch keine gespeicherten Dienste im Zieljahr. Bestehende Dienste werden niemals überschrieben.</p>
 <p id="commit-result" class="form-message" role="status"></p>
 </section>
 <section class="panel">
