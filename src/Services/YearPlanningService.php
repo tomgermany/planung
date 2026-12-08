@@ -443,8 +443,7 @@ final class YearPlanningService
         $shifts = [];
         $provisionalWarnings = [];
         $conflicts = [];
-        $replacementCount = 0;
-        $exchangeCount = 0;
+        $changedBlockAssignments = 0;
         $baseAssignments = [];
 
         foreach ($weekAssignments as $monday => $assignment) {
@@ -454,7 +453,7 @@ final class YearPlanningService
             foreach ($baseRow as $slotIndex => $code) {
                 $baseAssignments[$monday][$code] = (int) array_values($peopleTemplate)[$slotIndex]['id'];
                 if (($assignment[$code] ?? null) !== $baseAssignments[$monday][$code]) {
-                    $replacementCount += 1;
+                    $changedBlockAssignments++;
                 }
             }
         }
@@ -565,6 +564,12 @@ final class YearPlanningService
                 if ($last !== null && !$sameBlockContinuation) {
                     $freeDays = YearPlanningRules::fullFreeDaysBetween($last['end_at'], $interval['start_at']);
                     $required = YearPlanningRules::minimumFreeDaysAfter((string) $last['code']);
+                    if (in_array($last['code'], ['ND', 'ND-WE'], true)) {
+                        $restHours = ($interval['start_at']->getTimestamp() - $last['end_at']->getTimestamp()) / 3600;
+                        $currentMinimum = $people[$employeeId]['min_rest_after_night'];
+                        $people[$employeeId]['min_rest_after_night'] = $currentMinimum === null
+                            ? $restHours : min($currentMinimum, $restHours);
+                    }
                     if ($freeDays < $required) {
                         if (in_array($last['code'], ['ND', 'ND-WE'], true)) {
                             $nightRestViolations++;
@@ -601,10 +606,7 @@ final class YearPlanningService
                 $last = $interval;
             }
             if ($last !== null) {
-                $people[$employeeId]['blocks'] += count(array_unique(array_map(
-                    static fn(array $item): string => $item['code'] . '|' . $item['date'],
-                    $employeeIntervals
-                )));
+                $people[$employeeId]['blocks'] = 0;
             }
         }
 
@@ -615,6 +617,7 @@ final class YearPlanningService
         foreach ($weekAssignments as $assignment) {
             foreach ($assignment as $code => $employeeId) {
                 $blockCounts[$employeeId][$code] = ($blockCounts[$employeeId][$code] ?? 0) + 1;
+                $people[$employeeId]['blocks']++;
             }
         }
         foreach ($people as $id => $person) {
@@ -644,13 +647,18 @@ final class YearPlanningService
         $fairness += $this->rangeOfValues(array_values($nightCounts)) * 5.0;
         $fairness += $this->rangeOfValues(array_values($weekendCounts)) * 3.0;
 
+        $replacementCount = count(array_filter(
+            $shifts,
+            static fn(array $shift): bool => $shift['is_replacement']
+        ));
+
         return [
             'shifts' => $shifts,
             'people' => $people,
             'conflicts' => $conflicts,
             'provisional_warnings' => $provisionalWarnings,
             'replacement_count' => $replacementCount,
-            'exchange_count' => $replacementCount / 2,
+            'exchange_count' => (int) floor($changedBlockAssignments / 2),
             'objective' => [
                 count(array_filter($conflicts, static fn(array $c): bool => str_contains($c['message'], 'Abwesenheit'))),
                 $nightRestViolations,
