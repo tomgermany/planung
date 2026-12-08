@@ -185,7 +185,7 @@ final class YearPlanningService
             $alternatives[] = [
                 'start_week' => $offset + 1,
                 'score' => round($candidate['optimization_score'], 2),
-                'unfilled' => count($candidate['conflicts']),
+                'conflicts' => count($candidate['conflicts']),
             ];
 
             if ($best === null
@@ -207,7 +207,7 @@ final class YearPlanningService
         $alternatives[$bestOffset] = [
             'start_week' => $bestOffset + 1,
             'score' => round($best['optimization_score'], 2),
-            'unfilled' => count($best['conflicts']),
+            'conflicts' => count($best['conflicts']),
         ];
         $best['alternatives'] = $alternatives;
         $existingQuery = $this->db->prepare(
@@ -225,6 +225,7 @@ final class YearPlanningService
             'shifts' => $best['shifts'],
             'conflicts' => $best['conflicts'],
             'employee_report' => $best['employee_report'],
+            'capacity_summary' => $best['capacity_summary'],
             'multiple_absences' => $best['multiple_absences'],
             'provisional_absence_dates' => $best['provisional_absence_dates'],
             'provisional_warnings' => $best['provisional_warnings'],
@@ -346,11 +347,13 @@ final class YearPlanningService
         $conflicts = $current['conflicts'];
         $provisionalWarnings = $current['provisional_warnings'];
         $report = [];
+        $totalContractMinutes = 0;
         $weekendSaturdays = $this->listWeekendSaturdays($start, $end);
         $optimizationScore = $this->objectiveAsScore($current['objective']);
         foreach ($people as $id => $person) {
             $person = $current['people'][$id];
             $targetMinutes = $this->targetMinutesForYear($contracts[$id] ?? [], $year);
+            $totalContractMinutes += $targetMinutes;
             $freeWeekends = 0;
             $partlyFreeWeekends = 0;
             foreach ($weekendSaturdays as $saturday) {
@@ -410,6 +413,18 @@ final class YearPlanningService
             ];
         }
 
+        // Prüft nur die Gesamtdeckung: Vertragsstunden werden ausdrücklich nicht
+        // proportional auf einzelne Mitarbeiter oder Schichtarten verteilt.
+        // Für die Besetzung zählt die reale Dauer jeder Schicht (8 Stunden),
+        // nicht die reduzierte ND-Gutschrift.
+        $requiredServiceMinutes = count($shifts) * 480;
+        $capacitySummary = [
+            'contract_capacity_hours' => round($totalContractMinutes / 60, 1),
+            'required_service_hours' => round($requiredServiceMinutes / 60, 1),
+            'reserve_hours' => round(($totalContractMinutes - $requiredServiceMinutes) / 60, 1),
+            'sufficient' => $totalContractMinutes >= $requiredServiceMinutes,
+        ];
+
         $multipleAbsences = $this->buildAbsenceOverview($absences, $start, $end, $includeProvisional);
         $provisionalAbsenceDates = $this->buildProvisionalAbsenceOverview($absences, $start, $end);
         return [
@@ -419,6 +434,7 @@ final class YearPlanningService
             'conflicts' => $conflicts,
             'provisional_warnings' => $provisionalWarnings,
             'employee_report' => $report,
+            'capacity_summary' => $capacitySummary,
             'multiple_absences' => $multipleAbsences,
             'provisional_absence_dates' => $provisionalAbsenceDates,
             'provisional_absences' => $includeProvisional,
@@ -1270,7 +1286,10 @@ final class YearPlanningService
                 throw new RuntimeException('Die Planungsgrundlagen haben sich seit der Vorschau geändert. Bitte neu berechnen und erneut prüfen.');
             }
             if ($preview['conflicts'] !== []) {
-                throw new RuntimeException('Die Vorschau enthält unbesetzte Dienste. Bitte zuerst die Konflikte lösen.');
+                throw new RuntimeException('Die Vorschau enthält noch Planungskonflikte. Bitte zuerst die Konflikte lösen.');
+            }
+            if (!$preview['capacity_summary']['sufficient']) {
+                throw new RuntimeException('Die vertragliche Gesamtstundenkapazität reicht nicht aus, um alle geplanten Dienststunden abzudecken.');
             }
             foreach ($preview['employee_report'] as $employeeReport) {
                 if ($employeeReport['contract_missing']) {
