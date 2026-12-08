@@ -111,25 +111,18 @@ Die Anwendung speichert Audit-Ereignisse zu wesentlichen Aktionen, darunter Dien
 
 ## 12. Sicherheit und Datenschutz
 
-HTTPS, Argon2id-Passwort-Hashing, Sitzungsverwaltung, CSRF-Schutz und serverseitige Prüfungen für einzelne Verwaltungsfunktionen sind implementiert.
+Verbindliches Betriebsmodell: Manitu wird als vertrauenswürdiger, vertraglich gebundener Hosting-Anbieter behandelt. Vor Produktivbetrieb sind AVV nach Art. 28 DSGVO, TOM, Hostingbedingungen und Backup-Regelungen zu prüfen. Eine Ende-zu-Ende-Verschlüsselung mit dem Ziel, den Hoster technisch vom Klartext auszuschließen, ist ausdrücklich kein Projektziel.
 
-**Noch nicht umgesetzt bzw. nicht vollständig abgenommen:**
-- Ende-zu-Ende-Verschlüsselung gegen den Hoster (ausdrücklich nicht vorgesehen);
-- Schutz davor, dass der Hosting-Anbieter Klartext erhält;
-- vollständige serverseitige Rollen- und Objektberechtigungsprüfung sämtlicher API-Aktionen;
-- Integrationstests und Sicherheitsabnahme des implementierten Login-Rate-Limitings;
-- unabhängige Audit-Sicherung;
-- sichere administrative Wiederherstellung und unabhängige Benachrichtigung;
-- vollständiger Sicherheitsreview.
+HTTPS, Argon2id-Passwort-Hashing, serverseitige Sitzungen, CSRF-Schutz und Login-Rate-Limiting sind im Entwicklungsstand vorhanden. Die vollständige Rollen- und Objektberechtigungsprüfung aller API-Aktionen, Negativtests, Integrationstests des Rate-Limitings, unabhängige Audit-Sicherung, sichere Wiederherstellung und unabhängiger Sicherheitsreview sind noch offen.
 
-Dienstzeiten werden derzeit serverseitig im Klartext verarbeitet und in MySQL gespeichert. Daher dürfen bis zur Umsetzung und Prüfung der Sicherheitsarchitektur keine echten sensiblen Mitarbeiter- oder Dienstplandaten verwendet werden.
+Dienstplandaten werden serverseitig verarbeitet und in MySQL gespeichert. Erforderlich bleiben angemessener Schutz der gespeicherten Daten und Backups, restriktive Berechtigungen, Protokollierung, Aufbewahrungs- und Löschregeln. Bis zur Produktivfreigabe ausschließlich synthetische Testdaten verwenden.
 
 ## 13. Plattform und technische Leitlinien
 
 - Zuerst responsive Webanwendung.
 - PHP-Backend und MySQL auf dem Manitu-Hosting.
 - JavaScript-Frontend ohne Node.js-Laufzeit auf dem Webserver.
-- Spätere Apps sollen dieselbe zentrale API verwenden.
+- Native Android- und iOS-Apps verwenden dieselbe zentrale API; Windows nutzt den Browser. Keine Windows-EXE oder Desktopinstallation.
 - Serverseitige Berechtigungsprüfung ist verpflichtend.
 - Keine selbst entwickelten kryptografischen Verfahren.
 - Automatisierte Tests und nachvollziehbare Änderungen.
@@ -142,10 +135,10 @@ Dienstzeiten werden derzeit serverseitig im Klartext verarbeitet und in MySQL ge
 4. Genehmigungs- und Abbildungsregeln für Urlaub und Fortbildung.
 5. Vollständige Veröffentlichung und Benachrichtigung.
 6. Externes Arbeitszeitkonto und Erfassung tatsächlicher Nachtbereitschaftseinsätze.
-7. Verschlüsselungs- und Wiederherstellungsmodell.
+7. Backup-, Wiederherstellungs- und Speicherschutzkonzept.
 8. Unabhängige Audit-Sicherung und Benachrichtigung.
 9. Aufbewahrungsfristen und Löschung.
-10. Native Android- und iOS-App.
+10. Native Android- und iOS-Apps als Clients derselben PHP-API; Windows-Zugang ausschließlich über den Browser.
 
 ---
 
