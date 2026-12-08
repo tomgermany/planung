@@ -69,7 +69,7 @@ Die Login-Route verwendet datenbankgestütztes Rate-Limiting, das ohne Redis auf
 
 Für bestehende Datenbanken muss einmalig `database/add-login-rate-limits.sql` ausgeführt werden. Neue Datenbanken erhalten die Tabelle über `database/schema.sql`.
 
-Die Implementierung ist durch Syntax-/CI-Prüfungen geprüft, aber SQL-Verhalten, Parallelzugriffe und Grenzfälle benötigen noch Datenbank-Integrationstests. Rate-Limiting ist implementiert, aber noch nicht abschließend sicherheitsabgenommen.
+Die Implementierung ist durch Syntax-/CI-Prüfungen und separate Tests der zentralen Rollenentscheidung geprüft. SQL-Verhalten, Parallelzugriffe und Grenzfälle benötigen weiterhin MySQL-Datenbank-Integrationstests. Rate-Limiting ist implementiert, aber noch nicht abschließend sicherheitsabgenommen.
 
 ## 7. Rollen-, Team- und Objektberechtigungen
 
@@ -94,7 +94,11 @@ IDs, ausgeblendete Schaltflächen oder clientseitige Prüfungen sind kein Berech
 
 Im Branch `sicherheit` wurde ein Fehler korrigiert, bei dem die Deaktivierung eines Teammitglieds das globale Benutzerkonto deaktivierte. Die Funktion arbeitet nun auf `team_memberships.is_active`, prüft die letzte aktive Teamleitung innerhalb des ausgewählten Teams und lässt deaktivierte Mitgliedschaften zur Reaktivierung sichtbar.
 
-Die systematische Prüfung aller API-Aktionen und automatisierte Negativtests sind noch nicht abgeschlossen.
+Die erste vollständige Routeninventur umfasst sämtliche fachlichen Endpunkte unter `/api/v1/team/*`. Die Rollenprüfung erfolgt über `TeamService::hasRole()`; diese prüft nun zusätzlich das globale Benutzerkonto und den Aktivstatus des Teams. Die Objektzugriffe in den Services wurden anhand ihrer SQL-Abfragen geprüft und teambezogene Bedingungen bei Änderungen ergänzt.
+
+Zusätzlich wurden Dienstzuweisungen und Abwesenheiten auf aktive Beschäftigtenrollen begrenzt. Tauschaktionen prüfen die aktive Teammitgliedschaft und Beschäftigtenrolle beider Beteiligten erneut; Statusänderungen an Tauschangeboten sind auch im UPDATE nochmals auf die Team-ID begrenzt. Teammitglied-Deaktivierung und -Entfernung sperren das Team während der Prüfung, damit parallele Änderungen nicht alle Teamleitungen entfernen können.
+
+Automatisierte SQLite-Tests prüfen die zentrale Rollenentscheidung für aktive/inaktive Konten, Mitgliedschaften, Teams und Rollen. Diese Tests sind gezielte Regressionstests, ersetzen aber keine vollständigen MySQL-Integrationstests aller fachlichen Objektaktionen.
 
 ## 8. Teamleitungszugriff auf sensible Mitarbeiterdaten
 
