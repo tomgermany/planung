@@ -63,6 +63,7 @@ Vorhandene Abwesenheiten bleiben erhalten. Sie erhalten beim Upgrade automatisch
 3. Die Vorschau berechnet sechs mögliche Startphasen der Sechs-Wochen-Matrix und wählt die nach Besetzung, Vertragsstunden, Dienstblöcken und Wochenendverteilung günstigste Variante.
 4. Die Vorschau speichert keine Dienste. Feste Abwesenheiten werden ausgeschlossen; vorläufige Abwesenheiten können wahlweise als Ausschluss behandelt werden oder als Warnung in die Vorschau eingehen.
 5. Die Übernahme ist nur bei vollständiger Besetzung, vorhandenen Wochenstunden ab Januar für alle sechs Mitarbeiter und unveränderter Vorschau möglich. Bereits vorhandene Dienste im Zieljahr werden niemals überschrieben.
+6. Die Seite kann außerdem bestehende Jahresdienste auf Abwesenheits- und Ruhezeitkonflikte prüfen und konfliktfreie Ersatzpersonen vorschlagen. Ersatzzuweisungen werden nicht automatisch vorgenommen.
 
 **Feste Schichtzeiten:** FD Mo–Fr 06–14, SD Mo–Fr 14–22, ND Mo–Fr 22–06; FD-WE und SD-WE Samstag/Sonntag; ND-WE Samstag 22–Sonntag 06 **und** Sonntag 22–Montag 06. Die Freitagnacht ND (22–06 Uhr) wird bei der Wochenendruhe als Wochenenddienst gewertet, bleibt aber vom Schichtcode her ND. Nachtdienste werden für die Sollstundenberechnung gemäß der Team-Einstellung anteilig angerechnet; für Ruhezeiten und Abdeckung zählt die volle Dauer von acht Stunden.
 
