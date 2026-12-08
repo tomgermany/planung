@@ -1,0 +1,217 @@
+<?php
+declare(strict_types=1);
+
+/**
+ * HTTP-Integrationstests für die echte API-Einstiegsschicht.
+ *
+ * Startet den PHP-Entwicklungsserver gegen die CI-MySQL-Datenbank und führt
+ * Anfragen mit echten PHP-Sessions und CSRF-Tokens aus.
+ */
+
+$dsn = getenv('PLANUNG_TEST_DSN') ?: '';
+$dbUser = getenv('PLANUNG_TEST_DB_USER') ?: '';
+$dbPassword = getenv('PLANUNG_TEST_DB_PASSWORD') ?: '';
+if ($dsn === '') {
+    throw new RuntimeException('PLANUNG_TEST_DSN fehlt.');
+}
+
+$db = new PDO($dsn, $dbUser, $dbPassword, [
+    PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+    PDO::ATTR_EMULATE_PREPARES => false,
+]);
+
+// Die beiden Testkonten existieren bereits durch authorization-mysql.php.
+$password = 'Integration-Test-Passwort-2027!';
+$hash = password_hash($password, PASSWORD_ARGON2ID);
+$update = $db->prepare('UPDATE users SET password_hash = :hash, must_change_password = 0, is_active = 1 WHERE id IN (1, 2)');
+$update->execute(['hash' => $hash]);
+$db->exec('UPDATE team_memberships SET is_active = 1 WHERE (team_id = 101 AND user_id IN (1, 2)) OR (team_id = 202 AND user_id IN (3, 4, 5))');
+$db->exec('UPDATE teams SET is_active = 1 WHERE id IN (101, 202)');
+
+$port = 18765;
+$baseUrl = 'http://127.0.0.1:' . $port;
+$environment = array_merge(getenv(), [
+    'APP_DB_HOST' => '127.0.0.1',
+    'APP_DB_PORT' => '3306',
+    'APP_DB_NAME' => 'planung_test',
+    'APP_DB_USER' => 'root',
+    'APP_DB_PASSWORD' => 'root',
+]);
+$descriptors = [
+    0 => ['pipe', 'r'],
+    1 => ['pipe', 'w'],
+    2 => ['pipe', 'w'],
+];
+$server = proc_open(
+    [PHP_BINARY, '-S', '127.0.0.1:' . $port, '-t', 'public', 'public/api/index.php'],
+    $descriptors,
+    $pipes,
+    dirname(__DIR__),
+    $environment
+);
+if (!is_resource($server)) {
+    throw new RuntimeException('Der lokale API-Testserver konnte nicht gestartet werden.');
+}
+stream_set_blocking($pipes[1], false);
+stream_set_blocking($pipes[2], false);
+
+$cookies = [];
+$csrfToken = '';
+
+/** Sendet eine HTTP-Anfrage und gibt Statuscode sowie JSON-Antwort zurück. */
+$http = static function (string $method, string $path, ?array $body = null, bool $withCsrf = true) use (
+    $baseUrl, &$cookies, &$csrfToken
+): array {
+    $headers = ['Accept: application/json'];
+    if ($body !== null) {
+        $headers[] = 'Content-Type: application/json';
+    }
+    if ($cookies !== []) {
+        $headers[] = 'Cookie: ' . implode('; ', array_map(
+            static fn (string $name, string $value): string => $name . '=' . $value,
+            array_keys($cookies),
+            array_values($cookies)
+        ));
+    }
+    if ($method === 'POST' && $withCsrf && $csrfToken !== '') {
+        $headers[] = 'X-CSRF-Token: ' . $csrfToken;
+    }
+
+    $context = stream_context_create(['http' => [
+        'method' => $method,
+        'header' => implode("\r\n", $headers),
+        'content' => $body === null ? '' : json_encode($body, JSON_THROW_ON_ERROR),
+        'ignore_errors' => true,
+        'timeout' => 8,
+    ]]);
+    $response = file_get_contents($baseUrl . $path, false, $context);
+    $responseHeaders = $http_response_header ?? [];
+    $status = 0;
+    if (isset($responseHeaders[0]) && preg_match('/\s(\d{3})\s/', $responseHeaders[0], $match)) {
+        $status = (int) $match[1];
+    }
+    foreach ($responseHeaders as $header) {
+        if (stripos($header, 'Set-Cookie:') === 0
+            && preg_match('/^Set-Cookie:\s*([^=]+)=([^;]*)/i', $header, $match)) {
+            $cookies[$match[1]] = $match[2];
+        }
+    }
+
+    $decoded = is_string($response) ? json_decode($response, true) : null;
+    return ['status' => $status, 'json' => is_array($decoded) ? $decoded : [], 'raw' => $response];
+};
+
+$assertStatus = static function (array $response, int $expected, string $label): void {
+    if ($response['status'] !== $expected) {
+        throw new RuntimeException(
+            $label . ': HTTP ' . $response['status'] . ' statt ' . $expected
+            . '; Antwort: ' . (string) $response['raw']
+        );
+    }
+};
+
+try {
+    // Auf den Start des lokalen Webservers warten.
+    $ready = false;
+    for ($attempt = 0; $attempt < 50; $attempt++) {
+        $socket = @fsockopen('127.0.0.1', $port, $errno, $error, 0.2);
+        if (is_resource($socket)) {
+            fclose($socket);
+            $ready = true;
+            break;
+        }
+        usleep(100000);
+    }
+    if (!$ready) {
+        throw new RuntimeException('Der lokale API-Testserver wurde nicht rechtzeitig bereit.');
+    }
+
+    $assertStatus($http('GET', '/api/v1/team/shifts?team_id=101&month=2027-01'), 401, 'Nicht angemeldeter Zugriff');
+
+    $csrf = $http('GET', '/api/v1/auth/csrf');
+    $assertStatus($csrf, 200, 'CSRF-Token abrufen');
+    $csrfToken = (string) ($csrf['json']['csrf_token'] ?? '');
+    if ($csrfToken === '') {
+        throw new RuntimeException('Die API hat kein CSRF-Token geliefert.');
+    }
+
+    $login = $http('POST', '/api/v1/auth/login', [
+        'email' => 'leitung1@example.test',
+        'password' => $password,
+    ]);
+    $assertStatus($login, 200, 'Anmeldung Teamleitung');
+    $csrfToken = (string) ($login['json']['csrf_token'] ?? '');
+    if ($csrfToken === '') {
+        throw new RuntimeException('Nach der Anmeldung fehlt das erneuerte CSRF-Token.');
+    }
+
+    // Teamleitung aus Team 101 darf Team 202 weder lesen noch beschreiben.
+    $assertStatus($http('GET', '/api/v1/team/shifts?team_id=101&month=2027-01'), 200, 'Eigener Dienstplan lesbar');
+    $assertStatus($http('GET', '/api/v1/team/shifts?team_id=202&month=2027-01'), 403, 'Fremder Dienstplan gesperrt');
+    $assertStatus($http('GET', '/api/v1/team/free-requests?team_id=202'), 403, 'Fremde Frei-Anträge gesperrt');
+    $assertStatus($http('GET', '/api/v1/team/shift-swaps?team_id=202'), 403, 'Fremde Tauschangebote gesperrt');
+    $assertStatus($http('GET', '/api/v1/team/absences?team_id=202&month=2027-02'), 403, 'Fremde Abwesenheiten gesperrt');
+    $assertStatus($http('POST', '/api/v1/team/shifts', [
+        'team_id' => 202,
+        'employee_user_id' => 4,
+        'date_value' => '2027-03-01',
+        'start_time' => '06:00',
+        'end_time' => '14:00',
+        'type_code' => 'FD',
+        'type_name' => 'Frühdienst',
+    ]), 403, 'Fremden Dienst anlegen gesperrt');
+    $assertStatus($http('POST', '/api/v1/team/pool-shifts/claim', [
+        'team_id' => 202,
+        'shift_id' => 1004,
+    ]), 403, 'Fremden Pooldienst übernehmen gesperrt');
+
+    // POST ohne gültiges CSRF-Token muss vor der fachlichen Aktion abgewiesen werden.
+    $assertStatus($http('POST', '/api/v1/team/shifts', ['team_id' => 101], false), 403, 'Fehlendes CSRF-Token');
+
+    // Mitarbeiter dürfen auch im eigenen Team keine Teamleitungsaktion ausführen.
+    $cookies = [];
+    $csrfToken = '';
+    $csrf = $http('GET', '/api/v1/auth/csrf');
+    $assertStatus($csrf, 200, 'CSRF-Token für Mitarbeiter');
+    $csrfToken = (string) $csrf['json']['csrf_token'];
+    $login = $http('POST', '/api/v1/auth/login', [
+        'email' => 'mitarbeiter1@example.test',
+        'password' => $password,
+    ]);
+    $assertStatus($login, 200, 'Anmeldung Mitarbeiter');
+    $csrfToken = (string) ($login['json']['csrf_token'] ?? '');
+    $assertStatus($http('GET', '/api/v1/team/shifts?team_id=101&month=2027-01'), 200, 'Mitarbeiter darf eigenen Dienstplan lesen');
+    $assertStatus($http('POST', '/api/v1/team/shifts', [
+        'team_id' => 101,
+        'employee_user_id' => 2,
+        'date_value' => '2027-03-01',
+        'start_time' => '06:00',
+        'end_time' => '14:00',
+        'type_code' => 'FD',
+        'type_name' => 'Frühdienst',
+    ]), 403, 'Mitarbeiter darf keinen Dienst anlegen');
+
+    // Eine nach dem Login deaktivierte Mitgliedschaft entzieht sofort den Teamzugriff.
+    $db->exec('UPDATE team_memberships SET is_active = 0 WHERE team_id = 101 AND user_id = 2');
+    $assertStatus($http('GET', '/api/v1/team/shifts?team_id=101&month=2027-01'), 403, 'Deaktivierte Mitgliedschaft sperrt laufende Sitzung');
+    $db->exec('UPDATE team_memberships SET is_active = 1 WHERE team_id = 101 AND user_id = 2');
+
+    // Eine nach dem Login global deaktivierte Benutzerkennung beendet auch die laufende Sitzung.
+    $db->exec('UPDATE users SET is_active = 0 WHERE id = 2');
+    $disabled = $http('GET', '/api/v1/auth/me');
+    $assertStatus($disabled, 401, 'Global deaktiviertes Konto sperrt laufende Sitzung');
+    if (($disabled['json']['error'] ?? '') !== 'ACCOUNT_DISABLED') {
+        throw new RuntimeException('Deaktiviertes Konto lieferte nicht ACCOUNT_DISABLED.');
+    }
+    $db->exec('UPDATE users SET is_active = 1 WHERE id = 2');
+
+    echo "HTTP-API-Integrationstests erfolgreich: Anmeldung, CSRF, Teamgrenzen, Rollen und Sitzungsentzug.\n";
+} finally {
+    foreach ($pipes as $pipe) {
+        if (is_resource($pipe)) {
+            fclose($pipe);
+        }
+    }
+    proc_terminate($server);
+    proc_close($server);
+}
