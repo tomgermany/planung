@@ -397,10 +397,12 @@ final class ShiftService
     public function assignLegacyShifts(int $teamId, int $actorUserId): array
     {
         $membersQuery = $this->database->prepare(
-            'SELECT u.id FROM team_memberships tm
+            "SELECT u.id FROM team_memberships tm
              INNER JOIN users u ON u.id = tm.user_id
+             INNER JOIN user_roles ur ON ur.user_id = tm.user_id AND ur.team_id = tm.team_id
              WHERE tm.team_id = :team_id AND tm.is_active = 1 AND u.is_active = 1
-             ORDER BY u.id'
+               AND ur.role_key = 'employee'
+             ORDER BY u.id"
         );
         $membersQuery->execute(['team_id' => $teamId]);
         $members = array_map('intval', $membersQuery->fetchAll(PDO::FETCH_COLUMN));
