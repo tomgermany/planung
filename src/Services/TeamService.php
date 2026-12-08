@@ -34,6 +34,8 @@ final class TeamService
              FROM user_roles ur
              INNER JOIN team_memberships tm
                  ON tm.user_id = ur.user_id AND tm.team_id = ur.team_id
+             INNER JOIN users u ON u.id = ur.user_id AND u.is_active = 1
+             INNER JOIN teams t ON t.id = ur.team_id AND t.is_active = 1
              WHERE ur.user_id = :user_id
                AND ur.team_id = :team_id
                AND ur.role_key = :role_key
