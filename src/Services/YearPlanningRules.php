@@ -54,7 +54,7 @@ final class YearPlanningRules
     public static function weekendStart(DateTimeImmutable $date, string $code): ?string
     {
         $weekday = (int) $date->format('N');
-        if ($weekday === 5 && $code === 'ND') {
+        if ($weekday === 5 && str_starts_with($code, 'N')) {
             return $date->modify('+1 day')->format('Y-m-d');
         }
         if ($weekday === 6) {
