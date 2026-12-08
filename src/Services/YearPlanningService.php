@@ -299,7 +299,9 @@ final class YearPlanningService
             $absences, $includeProvisional, $nightCreditMinutes
         );
         $passes = 0;
-        $maxPasses = 4;
+        // Zwei vollständige Tauschdurchläufe begrenzen die Rechenzeit der sechs Startphasen.
+        // Die Teamleitung kann anschließend bei Bedarf erneut mit geänderten Grundlagen rechnen.
+        $maxPasses = 2;
         $changed = true;
         while ($changed && $passes < $maxPasses) {
             $changed = false;
