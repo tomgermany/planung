@@ -149,6 +149,25 @@ function renderPreview(result) {
         summary.append(card);
     });
 
+    const alternativesHost = byId('year-plan-alternatives');
+    alternativesHost.replaceChildren();
+    const alternativesHeading = document.createElement('h3');
+    alternativesHeading.textContent = 'Vergleich der sechs Matrix-Startphasen';
+    const alternativesNote = document.createElement('p');
+    alternativesNote.className = 'muted';
+    alternativesNote.textContent = 'Ein niedrigerer Bewertungswert steht für die günstigere Gesamtverteilung. Die ausgewählte Variante ist hervorgehoben.';
+    const alternativesList = document.createElement('ul');
+    result.alternatives.forEach((alternative) => {
+        const item = document.createElement('li');
+        item.textContent = 'Startwoche ' + alternative.start_week + ' · Bewertungswert '
+            + Number(alternative.score).toLocaleString('de-DE', { maximumFractionDigits: 2 })
+            + ' · unbesetzt: ' + alternative.unfilled
+            + (alternative.start_week === result.selected_start_week ? ' · ausgewählt' : '');
+        if (alternative.start_week === result.selected_start_week) item.className = 'selected-alternative';
+        alternativesList.append(item);
+    });
+    alternativesHost.append(alternativesHeading, alternativesNote, alternativesList);
+
     const absenceHost = byId('absence-year-overview');
     absenceHost.replaceChildren();
     if (!result.multiple_absences.length) {
@@ -207,7 +226,7 @@ function renderPreview(result) {
     const table = document.createElement('table');
     const head = document.createElement('thead');
     const header = document.createElement('tr');
-    ['Mitarbeiter', 'Wochenstunden ab Januar', 'Sollstunden Jahr', 'Angerechnet', 'Abweichung', 'Dienste', 'Nachtdienste', 'Dienstblöcke', 'Max. Folgetage', 'Freie Wochenenden', 'Teilweise frei', 'Min. Ruhe nach ND', 'Vertragsdaten'].forEach((value) => {
+    ['Mitarbeiter', 'Wochenstunden ab Januar', 'Sollstunden Jahr', 'Angerechnet', 'Abweichung', 'Dienste', 'Nachtdienste', 'Dienstblöcke', 'Max. Folgetage', 'Freie Wochenenden', 'Teilweise frei', 'Min. Ruhe nach ND', 'Wochenend-Ausnahmen', 'Vertragsdaten'].forEach((value) => {
         const th = document.createElement('th'); th.textContent = value; header.append(th);
     });
     head.append(header);
@@ -219,6 +238,9 @@ function renderPreview(result) {
             String(entry.assignments), String(entry.night_assignments), String(entry.duty_blocks),
             String(entry.max_consecutive_days), String(entry.free_weekends), String(entry.partly_free_weekends),
             entry.min_rest_after_night_hours === null ? '–' : hours(entry.min_rest_after_night_hours),
+            entry.weekend_exceptions.length
+                ? entry.weekend_exceptions.map((exception) => exception.month + ': ' + exception.free_weekends + ' frei').join('; ')
+                : 'Keine',
             entry.contract_missing ? 'Fehlen' : 'Vorhanden'].forEach((value) => {
             const td = document.createElement('td'); td.textContent = value; row.append(td);
         });
