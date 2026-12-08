@@ -1153,7 +1153,7 @@ async function loadMonitoringData(teamId, year) {
     if (!dutyBody || !weekendBody || !hoursBody || !charts || !message) return;
 
     dutyBody.innerHTML = '<tr><td colspan="7">Auswertung wird geladen …</td></tr>';
-    weekendBody.innerHTML = '<tr><td colspan="8">Auswertung wird geladen …</td></tr>';
+    weekendBody.innerHTML = '<tr><td colspan="9">Auswertung wird geladen …</td></tr>';
     hoursBody.innerHTML = '<tr><td colspan="5">Auswertung wird geladen …</td></tr>';
     charts.innerHTML = '';
     message.textContent = 'Die zwölf Monatspläne werden geladen …';
@@ -1251,7 +1251,7 @@ async function loadMonitoringData(teamId, year) {
         const rows = [...employees.values()].sort((a, b) => a.name.localeCompare(b.name, 'de'));
         if (!rows.length) {
             dutyBody.innerHTML = '<tr><td colspan="7">Keine aktiven Teammitglieder gefunden.</td></tr>';
-            weekendBody.innerHTML = '<tr><td colspan="8">Keine aktiven Teammitglieder gefunden.</td></tr>';
+            weekendBody.innerHTML = '<tr><td colspan="9">Keine aktiven Teammitglieder gefunden.</td></tr>';
             hoursBody.innerHTML = '<tr><td colspan="5">Keine aktiven Teammitglieder gefunden.</td></tr>';
             message.textContent = 'Keine Mitarbeiterkonten für ' + year + ' gefunden.';
             return;
@@ -1332,7 +1332,7 @@ async function loadMonitoringData(teamId, year) {
                 : 'Für dieses Jahr sind keine Vertragssollwerte hinterlegt.');
     } catch (error) {
         dutyBody.innerHTML = '<tr><td colspan="7">Die Monitoringdaten konnten nicht geladen werden.</td></tr>';
-        weekendBody.innerHTML = '<tr><td colspan="8">Die Monitoringdaten konnten nicht geladen werden.</td></tr>';
+        weekendBody.innerHTML = '<tr><td colspan="9">Die Monitoringdaten konnten nicht geladen werden.</td></tr>';
         hoursBody.innerHTML = '<tr><td colspan="5">Die Monitoringdaten konnten nicht geladen werden.</td></tr>';
         charts.innerHTML = '';
         message.textContent = error.message;
