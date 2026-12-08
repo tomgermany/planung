@@ -141,10 +141,13 @@ function renderPreview(result) {
     const items = [
         ['Kalenderjahr', String(result.year)],
         ['Geplante Schichten', String(result.shift_count)],
-        ['Nicht besetzt', String(result.conflicts.length)],
+        ['Planungskonflikte', String(result.conflicts.length)],
         ['ND-Anrechnung', Number(result.night_credit_percent).toLocaleString('de-DE') + ' %'],
         ['Optimierter Start', 'Matrixwoche ' + result.selected_start_week],
-        ['Ersatzzuweisungen', String(result.replacement_count)],
+        ['Schichten abweichend von der Rotationsmatrix', String(result.replacement_count)],
+        ['Gesamtkapazität Team', hours(result.capacity_summary.contract_capacity_hours)],
+        ['Dienstbedarf (reale Stunden)', hours(result.capacity_summary.required_service_hours)],
+        ['Stundenpuffer', hours(result.capacity_summary.reserve_hours)],
         ['Bereits vorhandene Dienste', String(result.existing_shift_count)],
         ['Vorläufige Konflikte', String(result.provisional_warnings.length)]
     ];
@@ -171,7 +174,7 @@ function renderPreview(result) {
         const item = document.createElement('li');
         item.textContent = 'Startwoche ' + alternative.start_week + ' · Bewertungswert '
             + Number(alternative.score).toLocaleString('de-DE', { maximumFractionDigits: 2 })
-            + ' · unbesetzt: ' + alternative.unfilled
+            + ' · Konflikte: ' + alternative.conflicts
             + (alternative.start_week === result.selected_start_week ? ' · ausgewählt' : '');
         if (alternative.start_week === result.selected_start_week) item.className = 'selected-alternative';
         alternativesList.append(item);
@@ -214,7 +217,7 @@ function renderPreview(result) {
     conflictHost.replaceChildren();
     if (result.conflicts.length) {
         const heading = document.createElement('h3');
-        heading.textContent = 'Nicht besetzte Schichten und Konflikte';
+        heading.textContent = 'Planungskonflikte';
         const list = document.createElement('ul');
         list.className = 'year-plan-warning-list';
         result.conflicts.forEach((entry) => {
@@ -249,7 +252,7 @@ function renderPreview(result) {
     const table = document.createElement('table');
     const head = document.createElement('thead');
     const header = document.createElement('tr');
-    ['Mitarbeiter', 'Wochenstunden ab Januar', 'Sollstunden Jahr', 'Angerechnet', 'Abweichung', 'Dienste', 'Nachtdienste', 'Dienstblöcke', 'Max. Folgetage', 'Freie Wochenenden', 'Teilweise frei', 'Min. Ruhe nach ND', 'Wochenend-Ausnahmen', 'Vertragsdaten'].forEach((value) => {
+    ['Mitarbeiter', 'Wochenstunden ab Januar', 'Sollstunden Jahr', 'Angerechnet', 'Abweichung', 'Dienste', 'Nachtdienste', 'Wochenblöcke', 'Max. Folgetage', 'Freie Wochenenden', 'Teilweise frei', 'Min. Ruhe nach ND', 'Wochenend-Ausnahmen', 'Vertragsdaten'].forEach((value) => {
         const th = document.createElement('th'); th.textContent = value; header.append(th);
     });
     head.append(header);
