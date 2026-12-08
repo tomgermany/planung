@@ -50,8 +50,9 @@ Das vollständige `schema.sql` enthält zusätzlich:
 Bei einer bereits eingerichteten Datenbank **nicht** erneut `schema.sql` importieren. Stattdessen:
 
 1. Vorher in phpMyAdmin ein Datenbank-Backup erstellen.
-2. `upgrade-jahresplanung.sql` einmalig im SQL-Reiter der bestehenden Working-Datenbank ausführen.
-3. Anschließend die Jahresplanung öffnen und die sechs Rotationsplätze dem Rotationsteam zuordnen.
+2. Falls die ältere Datenbank die Tabelle `team_absences` noch nicht enthält, zuerst `update-team-absences.sql` einmalig ausführen.
+3. Danach `upgrade-jahresplanung.sql` einmalig im SQL-Reiter der bestehenden Working-Datenbank ausführen.
+4. Anschließend die Jahresplanung öffnen und die sechs Rotationsplätze dem Rotationsteam zuordnen.
 
 Vorhandene Abwesenheiten bleiben erhalten. Sie erhalten beim Upgrade automatisch die Vorgaben `Sonstiges` und `Fest`. Poolteams werden von der Jahresplanung nicht verändert.
 
