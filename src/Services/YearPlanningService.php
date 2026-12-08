@@ -881,7 +881,9 @@ final class YearPlanningService
                 $rest = ($startAt->getTimestamp() - $previous['end_at']->getTimestamp()) / 3600;
                 $reasons[] = 'Die Ruhezeit zum vorherigen Dienst beträgt nur ' . round($rest, 1) . ' Stunden.';
             }
-            if (!$this->isAbsentForShift($absences, $employeeId, $startAt, $endAt, true)
+            if ($shift['date_value'] >= $yearStart->format('Y-m-d')
+                && $shift['date_value'] <= $yearEnd->format('Y-m-d')
+                && !$this->isAbsentForShift($absences, $employeeId, $startAt, $endAt, false)
                 && $this->isProvisionallyAbsentForShift($absences, $employeeId, $startAt, $endAt)) {
                 $provisionalWarnings[] = [
                     'date' => (string) $shift['date_value'],
