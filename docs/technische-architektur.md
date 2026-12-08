@@ -83,7 +83,8 @@ Dienstart-Vorlagen werden nicht automatisch zwischen Geräten synchronisiert. Ve
 - mehrtägige teambezogene Abwesenheiten mit frei wählbarem Grund, vertraulicher Teamleitungsnotiz und datenschutzreduzierter Kalenderdarstellung; Pool-Selbstübernahmen während einer Abwesenheit werden serverseitig verhindert;
 - fest definierte Sechs-Wochen-Rotation 2027 für sechs konfigurierte Konten;
 - Jahres-Poolplan mit offenen Früh-, Spät- und Nachtdiensten; Mitarbeiter-Selbstübernahme, direkte Teamleiterzuweisung und Freigabe bereits zugewiesener Dienste;
-- Kalenderdruck und iCalendar-Monatsexport.
+- Kalenderdruck und iCalendar-Monatsexport;
+- Jahresmonitoring mit grafischen Übersichten und Quartals-/Jahresdetails: getrennte Zählung der Dienstbelastung, Wochenendbelastung einschließlich vollständig/teilweise freier Wochenenden sowie separates Planungs-Stundenkonto mit konfigurierter Nachtdienst-Anrechnung.
 
 Die Rotation ist keine allgemeine, frei konfigurierbare Rotations-Engine. Sie ist eine konkrete serverseitige Umsetzung der in `docs/ROTATIONSPLAN-2027.md` dokumentierten Matrix und Kontenzuordnung.
 
