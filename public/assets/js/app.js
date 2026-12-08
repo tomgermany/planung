@@ -2176,18 +2176,22 @@ function renderShiftEmployeeOptions() {
 function renderTeamMembers(members) {
     document.querySelector('#team-members-body').innerHTML = members.map((member) => {
         const roles = member.roles.map((role) => role === 'team_lead' ? 'Teamleitung' : 'Mitarbeiter').join(', ');
-        const activeAction = member.is_active ? 'deactivate' : 'activate';
-        const activeLabel = member.is_active ? 'Deaktivieren' : 'Aktivieren';
+        const activeAction = member.membership_is_active ? 'deactivate' : 'activate';
+        const activeLabel = member.membership_is_active ? 'Teamzugang deaktivieren' : 'Teamzugang aktivieren';
+        const accountStatus = member.account_is_active
+            ? (member.membership_is_active ? 'Aktiv' : 'Teamzugang deaktiviert')
+            : 'Benutzerkonto global gesperrt';
+        const accountActionDisabled = member.account_is_active ? '' : 'disabled';
         return `<tr>
             <td>${escapeHtml(member.display_name)}</td>
             <td>${escapeHtml(member.email)}</td>
             <td>${escapeHtml(roles)}</td>
-            <td>${member.is_active ? 'Aktiv' : 'Deaktiviert'}</td>
+            <td>${accountStatus}</td>
             <td class="member-actions">
                 <select data-member-color="${member.id}" aria-label="Kalenderfarbe für ${escapeHtml(member.display_name)}">
                     ${CALENDAR_COLORS.map((color) => `<option value="${color.value}" ${color.value === String(member.calendar_color || '#3971B9').toUpperCase() ? 'selected' : ''}>${color.label}</option>`).join('')}
                 </select>
-                <button class="button secondary small" type="button" data-member-action="${activeAction}" data-member-id="${member.id}">${activeLabel}</button>
+                <button class="button secondary small" type="button" data-member-action="${activeAction}" data-member-id="${member.id}" ${accountActionDisabled}>${activeLabel}</button>
                 <button class="button secondary small" type="button" data-member-action="reset_password" data-member-id="${member.id}">Passwort</button>
                 <button class="button danger small" type="button" data-member-action="delete" data-member-id="${member.id}">Aus Team entfernen</button>
             </td>
@@ -2210,7 +2214,7 @@ async function handleTeamMemberAdminClick(event) {
     if (action === 'delete') {
         if (!window.confirm('Dieses Mitglied wird aus dem aktuellen Team entfernt. Dienste in diesem Team werden gelöscht; Mitgliedschaften in anderen Teams bleiben bestehen. Fortfahren?')) return;
     } else if (action === 'deactivate') {
-        if (!window.confirm('Die Anmeldung dieses Mitarbeiters wird gesperrt. Bestehende Dienste bleiben erhalten. Fortfahren?')) return;
+        if (!window.confirm('Der Zugang dieses Mitarbeiters zum aktuellen Team wird deaktiviert. Sein Benutzerkonto und Zugänge zu anderen Teams bleiben unberührt. Bestehende Dienste bleiben erhalten. Fortfahren?')) return;
     } else if (action === 'reset_password') {
         const temporaryPassword = window.prompt('Temporäres Passwort (mindestens 14 Zeichen). Der Mitarbeiter muss es beim nächsten Login ändern:');
         if (temporaryPassword === null) return;
@@ -2228,7 +2232,8 @@ async function handleTeamMemberAdminClick(event) {
         document.querySelector('#team-member-message').textContent =
             action === 'delete' ? 'Mitglied wurde aus diesem Team entfernt. Andere Teammitgliedschaften bleiben erhalten.'
                 : action === 'reset_password' ? 'Passwort wurde zurückgesetzt. Beim nächsten Login muss ein neues Passwort festgelegt werden.'
-                    : action === 'deactivate' ? 'Mitarbeiter wurde deaktiviert.' : 'Mitarbeiter wurde aktiviert.';
+                    : action === 'deactivate' ? 'Zugang zum aktuellen Team wurde deaktiviert.'
+                        : 'Zugang zum aktuellen Team wurde aktiviert.';
         document.querySelector('#team-member-message').classList.remove('error');
         await loadTeamMembers(activeTeamId);
     } catch (error) {
