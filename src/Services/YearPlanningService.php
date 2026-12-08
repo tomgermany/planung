@@ -189,6 +189,15 @@ final class YearPlanningService
         }
 
         $best['alternatives'] = $alternatives;
+        $existingQuery = $this->db->prepare(
+            'SELECT COUNT(*) FROM shifts WHERE team_id = :team_id AND date_value BETWEEN :from_date AND :until_date'
+        );
+        $existingQuery->execute([
+            'team_id' => $teamId,
+            'from_date' => sprintf('%04d-01-01', $year),
+            'until_date' => sprintf('%04d-12-31', $year),
+        ]);
+        $best['existing_shift_count'] = (int) $existingQuery->fetchColumn();
         $best['preview_hash'] = hash('sha256', json_encode([
             'year' => $best['year'],
             'start_week' => $best['selected_start_week'],
@@ -199,6 +208,7 @@ final class YearPlanningService
             'provisional_absence_dates' => $best['provisional_absence_dates'],
             'provisional_warnings' => $best['provisional_warnings'],
             'replacement_count' => $best['replacement_count'],
+            'existing_shift_count' => $best['existing_shift_count'],
             'include_provisional' => $includeProvisional,
         ], JSON_THROW_ON_ERROR));
 
