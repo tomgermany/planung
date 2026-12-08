@@ -110,18 +110,18 @@ Dienstart-Vorlagen werden weiterhin lokal im Browser verwaltet. Die Vertragssoll
 
 Druck und iCal-Export werden clientseitig ausgeführt. Der iCal-Export erzeugt eine Momentaufnahme des aktuell geladenen Monats und keine Live-Abonnementadresse.
 
-## 10. Noch offene Sicherheitsarbeiten
+## 10. Sicherheitsstatus und noch offene Arbeiten
+
+Vorhanden sind Argon2id-Passwort-Hashing, serverseitige Sitzungen, CSRF-Schutz, grundlegende Sicherheitsheader und datenbankgestütztes Login-Rate-Limiting. Die teambezogene Mitgliedsaktivierung wurde so korrigiert, dass sie nicht mehr das globale Benutzerkonto deaktiviert.
 
 Vor einer Produktivfreigabe sind mindestens erforderlich:
-- Datenbank-Integrationstests und Sicherheitsabnahme des implementierten Login-Rate-Limitings;
-- vollständige serverseitige Rollen- und Objektberechtigungsprüfung aller fachlichen API-Endpunkte;
-- Speicher- und Backup-Schutz sowie Zugriffsbeschränkungen;
-- unabhängige und manipulationsgeschützte Audit-Sicherung;
-- sicherer Passwort-Reset- und Benachrichtigungsprozess;
-- vollständige Tests für Rollen, Objektzugriffe und parallele Änderungen;
-- Backup- und Wiederherstellungskonzept;
+- systematische Rollen-, Team- und Objektberechtigungsprüfung sämtlicher API-Aktionen mit Negativtests;
+- Datenbank-Integrationstests und Sicherheitsabnahme des Login-Rate-Limitings;
+- sicherer Passwort-Reset- und Sitzungswiderrufsprozess;
+- unabhängige Audit-Sicherung und vorgesehene Benachrichtigungen;
+- Backup- und Wiederherstellungskonzept mit erfolgreichem Test;
+- Prüfung von AVV, TOM und Hostingbedingungen;
 - unabhängiger Sicherheitsreview.
-
 
 
 ## Plattform- und Hostingentscheidung
