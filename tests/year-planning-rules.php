@@ -65,6 +65,7 @@ $friday = new DateTimeImmutable('2027-01-01');
 $saturday = new DateTimeImmutable('2027-01-02');
 $sunday = new DateTimeImmutable('2027-01-03');
 assertSameValue('2027-01-02', YearPlanningRules::weekendStart($friday, 'ND'), 'Freitagnacht gehört zum Wochenende');
+assertSameValue('2027-01-02', YearPlanningRules::weekendStart($friday, 'N1'), 'Legacy-Freitagnacht gehört ebenfalls zum Wochenende');
 assertSameValue(null, YearPlanningRules::weekendStart($friday, 'FD'), 'Freitag-Frühdienst ist kein Wochenenddienst');
 assertSameValue(null, YearPlanningRules::weekendStart($friday, 'SD'), 'Freitag-Spätdienst ist kein Wochenenddienst');
 assertSameValue('2027-01-02', YearPlanningRules::weekendStart($saturday, 'ND-WE'), 'Samstagnacht gehört zum Samstag-Wochenende');
