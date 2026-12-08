@@ -227,6 +227,7 @@ final class YearPlanningService
 
         $shifts = [];
         $conflicts = [];
+        $provisionalWarnings = [];
         $replacementCount = 0;
         $weekendStartForDate = static function (DateTimeImmutable $date): ?string {
             $weekday = (int) $date->format('N');
@@ -406,6 +407,15 @@ final class YearPlanningService
                 ];
                 $person['last_end'] = $task['end_at'];
 
+                if (!$includeProvisional && $this->isProvisionallyAbsentForShift($absences, $chosenId, $task['start_at'], $task['end_at'])) {
+                    $provisionalWarnings[] = [
+                        'date' => $dateKey,
+                        'code' => $task['code'],
+                        'employee_name' => $person['name'],
+                        'message' => 'Der Dienst liegt in einer vorläufigen Abwesenheit.',
+                    ];
+                }
+
                 $shifts[] = [
                     'date' => $dateKey,
                     'employee_id' => $chosenId,
@@ -465,6 +475,7 @@ final class YearPlanningService
             $report[] = [
                 'employee_id' => $person['id'],
                 'employee_name' => $person['name'],
+                'contract_missing' => $targetMinutes <= 0,
                 'weekly_hours' => $this->weeklyHoursAt($contracts[$person['id']] ?? [], $year . '-01'),
                 'target_hours' => round($targetHours, 1),
                 'credited_hours' => round($actualHours, 1),
@@ -487,6 +498,7 @@ final class YearPlanningService
             'selected_start_week' => $weekOffset + 1,
             'shifts' => $shifts,
             'conflicts' => $conflicts,
+            'provisional_warnings' => $provisionalWarnings,
             'employee_report' => $report,
             'multiple_absences' => $multipleAbsences,
             'provisional_absences' => $includeProvisional,
@@ -623,7 +635,7 @@ final class YearPlanningService
                 return $candidate['name'];
             }
         }
-        return $available[0]['name'] ?? null;
+        return null;
     }
 
     /** Erzeugt eine stabile Kennung für das Wochenende ab Samstag. */
