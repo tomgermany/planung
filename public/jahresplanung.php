@@ -69,6 +69,7 @@ header("Content-Security-Policy: default-src 'self'; script-src 'self'; style-sr
 <div class="panel-heading"><div><h2>3. Berechnungsversuche</h2><p class="muted">Die Berechnung verändert noch keine Dienste. Vorläufige Abwesenheiten können wahlweise als Planungshindernis berücksichtigt werden.</p></div></div>
 <label class="checkbox-label"><input id="include-provisional" type="checkbox"> Vorläufige Abwesenheiten bei der Berechnung wie feste Abwesenheiten behandeln</label>
 <div class="year-plan-actions"><button id="calculate-year-plan" class="button primary" type="button">Jahresplan berechnen</button><button id="commit-year-plan" class="button primary" type="button" disabled>Vorschlag übernehmen</button></div>
+<p class="muted">Optimierungsziele: möglichst mindestens zwei vollständig freie Wochenenden je Mitarbeiter und Monat sowie ein drittes teilweise freies Wochenende. Das bleibt eine weiche Präferenz, damit die 24/7-Abdeckung bei Abwesenheiten und unterschiedlichen Verträgen Vorrang behält. Die Zuweisung bevorzugt außerdem die Reihenfolge Frühdienst → Spätdienst → Nachtdienst und zusammenhängende Dienstblöcke.</p>
 <div id="year-plan-summary" class="year-plan-summary" hidden></div>
 <div id="year-plan-alternatives" class="year-plan-alternatives"></div>
 <div id="year-plan-conflicts"></div>
