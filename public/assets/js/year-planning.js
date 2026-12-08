@@ -281,7 +281,9 @@ function renderPreview(result) {
     });
     table.append(head, body);
     reportHost.append(table);
-    byId('commit-year-plan').disabled = result.conflicts.length > 0 || result.existing_shift_count > 0
+    // Konflikte werden angezeigt, blockieren die Übernahme aber nicht:
+    // Die Teamleitung entscheidet nach Sichtung der Warnungen.
+    byId('commit-year-plan').disabled = result.existing_shift_count > 0
         || !result.capacity_summary.sufficient
         || result.employee_report.some((entry) => entry.contract_missing);
 }
@@ -316,10 +318,17 @@ async function calculate() {
     }
 }
 
-/** Übernimmt nur die zuletzt berechnete, konfliktfreie Vorschau. */
+/** Übernimmt die zuletzt berechnete Vorschau nach ausdrücklicher Entscheidung der Teamleitung. */
 async function commitPlan() {
-    if (!previewResult || previewResult.conflicts.length) return;
-    if (!window.confirm('Den berechneten Jahresplan jetzt verbindlich in den Dienstplan übernehmen? Bestehende Dienste werden nicht überschrieben.')) return;
+    if (!previewResult) return;
+    const conflictCount = previewResult.conflicts.length;
+    const warning = conflictCount > 0
+        ? '\\n\\nAchtung: Die Vorschau enthält ' + conflictCount
+            + ' Planungskonflikt(e). Diese werden nicht automatisch gelöst. Die Teamleitung übernimmt die Verantwortung für die anschließende Prüfung und Korrektur.'
+        : '';
+    if (!window.confirm('Den berechneten Jahresplan jetzt verbindlich in den Dienstplan übernehmen?'
+        + warning
+        + '\\n\\nBestehende Dienste werden nicht überschrieben.')) return;
     try {
         const data = await api('team/year-planning/commit', {
             method: 'POST',
