@@ -1052,12 +1052,23 @@ function getMonitoringShiftKind(shift) {
  * @param {string} dateKey Startdatum des Dienstes.
  * @returns {string|null} Samstag des Wochenendes oder null bei Werktagen.
  */
-function getMonitoringSaturdayKey(dateKey) {
-    const date = new Date(dateKey + 'T12:00:00');
+function getMonitoringWeekendAssignment(shift) {
+    const date = new Date(shift.date + 'T12:00:00');
     const day = date.getDay();
-    if (day !== 0 && day !== 6) return null;
-    if (day === 0) date.setDate(date.getDate() - 1);
-    return toDateKey(date);
+    const isNight = getMonitoringShiftKind(shift) === 'night';
+
+    // Ein Freitag-Nachtdienst endet am Samstagmorgen und belegt daher das Wochenende.
+    // In der Dienstanzahl bleibt er wegen seines Startdatums trotzdem ein Werktagsdienst.
+    if (day === 5 && isNight) {
+        date.setDate(date.getDate() + 1);
+        return { saturdayKey: toDateKey(date), weekendDay: 6 };
+    }
+    if (day === 6) return { saturdayKey: toDateKey(date), weekendDay: 6 };
+    if (day === 0) {
+        date.setDate(date.getDate() - 1);
+        return { saturdayKey: toDateKey(date), weekendDay: 0 };
+    }
+    return null;
 }
 
 /**
@@ -1213,14 +1224,15 @@ async function loadMonitoringData(teamId, year) {
 
             // Für die Wochenendbilanz wird nur vermerkt, an welchen Kalendertagen
             // mindestens ein Dienst beginnt. Ein Freitag-Nachtdienst bleibt Werktag.
-            const saturdayKey = getMonitoringSaturdayKey(shift.date);
-            if (saturdayKey) {
+            const weekendAssignment = getMonitoringWeekendAssignment(shift);
+            if (weekendAssignment) {
+                const { saturdayKey, weekendDay } = weekendAssignment;
                 if (!employee.weekendDays.has(saturdayKey)) {
                     employee.weekendDays.set(saturdayKey, { saturday: false, sunday: false });
                 }
                 const weekend = employee.weekendDays.get(saturdayKey);
-                if (dayOfWeek === 6) weekend.saturday = true;
-                if (dayOfWeek === 0) weekend.sunday = true;
+                if (weekendDay === 6) weekend.saturday = true;
+                if (weekendDay === 0) weekend.sunday = true;
             }
 
             // Nur das Planungs-Stundenkonto nutzt die konfigurierte Nachtdienst-Anrechnung.
