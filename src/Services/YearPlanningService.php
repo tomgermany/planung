@@ -927,7 +927,7 @@ final class YearPlanningService
             'provisional_warnings' => $provisionalWarnings,
             'checked_shifts' => count(array_filter(
                 $intervals,
-                static fn (array $shift): bool => $shift['date_value'] >= $yearStart->format('Y-m-d')
+                fn (array $shift): bool => $shift['date_value'] >= $yearStart->format('Y-m-d')
                     && $shift['date_value'] <= $yearEnd->format('Y-m-d')
             )),
         ];
