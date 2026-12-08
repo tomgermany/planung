@@ -171,5 +171,9 @@ integrationExpectFailure(
 );
 $claimed = $pool->claimShift(202, 4, 1004);
 integrationAssert($claimed['is_pool_open'] === false, 'Aktives Beschäftigtenmitglied kann Pooldienst übernehmen');
+integrationExpectFailure(
+    fn() => $pool->releaseAssignedShift(101, 1, 1004),
+    'Freigabe eines zugeordneten Pooldienstes aus fremdem Team'
+);
 
 echo "MySQL-Integrationstests erfolgreich: Teamrollen, Frei-Anträge, Tausche, Abwesenheiten und Pooldienste.\n";
