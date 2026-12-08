@@ -17,7 +17,7 @@ use Throwable;
  */
 final class YearPlanningService
 {
-    /** Der gesetzliche Mindestabstand wird als Planungsuntergrenze verwendet. */
+    /** Die 14-Stunden-Planungsuntergrenze liegt bewusst über dem gesetzlichen Grundwert. */
     private const MIN_REST_HOURS = 14;
 
     public function __construct(private readonly PDO $db)
