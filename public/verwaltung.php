@@ -101,7 +101,7 @@ function renderPrototypePage(): void
 <script type="module" src="/assets/js/app.js?v=20261208-04"></script>
 </head>
 <body class="<?= ($_GET['monitoring'] ?? '') === '1' ? 'monitoring-page' : 'admin-page' ?>">
-<header class="topbar"><strong>Dienstplanung</strong><div class="topbar-account"><select id="team-selector" class="team-selector" aria-label="Aktives Team" hidden></select><span id="current-user"></span><button id="password-toggle" class="button secondary" type="button" hidden>Kontoeinstellungen</button><a id="monitoring-link" class="button secondary" href="/monitoring.php" hidden>Monitoring</a><a class="button secondary" href="/jahresplanung.php">Jahresplanung</a><a id="dashboard-link" class="button secondary" href="<?= ($_GET['monitoring'] ?? '') === '1' ? '/verwaltung.php' : '/' ?>" hidden><?= ($_GET['monitoring'] ?? '') === '1' ? 'Zur Verwaltung' : 'Zur Dienstplanübersicht' ?></a><button id="logout-button" class="button secondary" type="button" hidden>Abmelden</button></div></header>
+<header class="topbar"><strong>Dienstplanung</strong><div class="topbar-account"><select id="team-selector" class="team-selector" aria-label="Aktives Team" hidden></select><span id="current-user"></span><button id="password-toggle" class="button secondary" type="button" hidden>Kontoeinstellungen</button><a id="monitoring-link" class="button secondary" href="/monitoring.php" hidden>Monitoring</a><a class="button secondary" href="/jahresplanung.php?team_id=<?= (int) ($_GET['team_id'] ?? 0) ?>">Jahresplanung</a><a id="dashboard-link" class="button secondary" href="<?= ($_GET['monitoring'] ?? '') === '1' ? '/verwaltung.php' : '/' ?>" hidden><?= ($_GET['monitoring'] ?? '') === '1' ? 'Zur Verwaltung' : 'Zur Dienstplanübersicht' ?></a><button id="logout-button" class="button secondary" type="button" hidden>Abmelden</button></div></header>
 <main class="page-shell">
 <section id="login-view" class="login-panel panel" hidden>
 <h1>Anmeldung</h1>
@@ -272,7 +272,7 @@ function renderPrototypePage(): void
 
 <section id="rotation-admin-panel" class="panel team-admin-panel" hidden>
 <div class="panel-heading"><div><h2>Jahresplanung Rotation</h2><p class="muted">Die sechs Rotationsplätze, Abwesenheiten, Berechnungsvarianten und die ausdrückliche Übernahme werden auf einer eigenen Seite verwaltet.</p></div></div>
-<a class="button primary" href="/jahresplanung.php">Jahresplanung öffnen</a>
+<a class="button primary" href="/jahresplanung.php?team_id=<?= (int) ($_GET['team_id'] ?? 0) ?>">Jahresplanung öffnen</a>
 </section>
 
 <section id="pool-plan-admin-panel" class="panel team-admin-panel" hidden>
