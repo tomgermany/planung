@@ -412,6 +412,7 @@ final class PoolService
                  LEFT JOIN users u ON u.id = s.employee_user_id
                  WHERE s.id = :shift_id
                    AND s.team_id = :team_id
+                   AND t.is_active = 1
                    AND t.schedule_model = 'pool'
                    AND s.is_pool_open = 0
                    AND s.employee_user_id IS NOT NULL
