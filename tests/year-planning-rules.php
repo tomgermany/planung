@@ -18,12 +18,14 @@ $start = new DateTimeImmutable('2027-01-01');
 $end = new DateTimeImmutable('2027-12-31');
 $anchor = new DateTimeImmutable('2026-12-28');
 $checkedDays = 0;
+$checkedShifts = 0;
 
 for ($date = $start; $date <= $end; $date = $date->modify('+1 day')) {
     $daysFromAnchor = (int) $anchor->diff($date)->format('%a');
     $weekIndex = (int) floor($daysFromAnchor / 7) % 6;
-    $row = YearPlanningRules::matrixRow($weekIndex);
-    $shifts = YearPlanningRules::dailyShifts($date, $row);
+    for ($offset = 0; $offset < 6; $offset++) {
+        $row = YearPlanningRules::matrixRow($weekIndex, $offset);
+        $shifts = YearPlanningRules::dailyShifts($date, $row);
 
     assertSameValue(3, count($shifts), 'Jeder Kalendertag muss drei Schichten enthalten');
 
@@ -54,8 +56,11 @@ for ($date = $start; $date <= $end; $date = $date->modify('+1 day')) {
         assertSameValue($expectedEndDate, $lastEnd->format('Y-m-d'), 'Wochenend-ND muss am Folgetag um 06 Uhr enden');
     }
 
-    $checkedDays++;
+        $checkedDays++;
+        $checkedShifts += count($shifts);
+    }
 }
 
-assertSameValue(365, $checkedDays, 'Das Testjahr muss vollständig geprüft werden');
-echo "Jahresplanungsregeln erfolgreich geprüft: {$checkedDays} Tage, 1.095 Schichten, beide ND-WE-Nächte." . PHP_EOL;
+assertSameValue(365 * 6, $checkedDays, 'Alle sechs Matrixstartphasen müssen vollständig geprüft werden');
+assertSameValue(365 * 6 * 3, $checkedShifts, 'Jede Tagesvariante muss drei Schichten enthalten');
+echo "Jahresplanungsregeln erfolgreich geprüft: {$checkedDays} Tagesvarianten, {$checkedShifts} Schichten, beide ND-WE-Nächte." . PHP_EOL;
