@@ -350,9 +350,18 @@ async function checkOperationalConflicts() {
     }
 }
 
+/** Verwirft die bisherige Vorschau, sobald sich eine ihrer Eingaben ändert. */
+function invalidatePreview() {
+    previewResult = null;
+    byId('commit-year-plan').disabled = true;
+    message('year-plan-message', 'Planungsgrundlagen geändert. Bitte den Jahresplan erneut berechnen.');
+}
+
 byId('year-team').addEventListener('change', () => loadTeamConfiguration().catch((error) => message('year-plan-message', error.message, true)));
 byId('save-rotation-slots').addEventListener('click', saveSlots);
 byId('calculate-year-plan').addEventListener('click', calculate);
 byId('commit-year-plan').addEventListener('click', commitPlan);
 byId('check-operational-conflicts').addEventListener('click', checkOperationalConflicts);
+byId('year-value').addEventListener('change', invalidatePreview);
+byId('include-provisional').addEventListener('change', invalidatePreview);
 initialize();
