@@ -173,6 +173,8 @@ final class YearPlanningService
             'conflicts' => $best['conflicts'],
             'employee_report' => $best['employee_report'],
             'multiple_absences' => $best['multiple_absences'],
+            'provisional_warnings' => $best['provisional_warnings'],
+            'replacement_count' => $best['replacement_count'],
             'include_provisional' => $includeProvisional,
         ], JSON_THROW_ON_ERROR));
 
@@ -611,8 +613,8 @@ final class YearPlanningService
         );
         $statement->execute([
             'team_id' => $teamId,
-            'year_start' => sprintf('%04d-01-01', $year),
-            'year_end' => sprintf('%04d-12-31', $year),
+            'year_start' => (new DateTimeImmutable(sprintf('%04d-01-01', $year)))->modify('-1 day')->format('Y-m-d'),
+            'year_end' => (new DateTimeImmutable(sprintf('%04d-12-31', $year)))->modify('+1 day')->format('Y-m-d'),
         ]);
         return $statement->fetchAll(PDO::FETCH_ASSOC);
     }
@@ -808,6 +810,174 @@ final class YearPlanningService
             }
         }
         return $result;
+    }
+
+    /**
+     * Prüft einen bereits bestehenden Jahresdienstplan auf Abwesenheits- und Ruhezeitkonflikte.
+     * Für jeden Konflikt wird eine aktuell konfliktfreie Ersatzperson vorgeschlagen, sofern vorhanden.
+     */
+    public function operationalConflicts(int $teamId, int $year): array
+    {
+        $this->assertRotationTeam($teamId);
+        if ($year < 2027 || $year > 2035) {
+            throw new RuntimeException('Bitte ein Kalenderjahr zwischen 2027 und 2035 auswählen.');
+        }
+
+        $yearStart = new DateTimeImmutable(sprintf('%04d-01-01', $year));
+        $yearEnd = new DateTimeImmutable(sprintf('%04d-12-31', $year));
+        $query = $this->db->prepare(
+            "SELECT s.id, s.employee_user_id, s.employee_id, s.date_value,
+                    s.start_time, s.end_time, s.type_code, s.type_name,
+                    COALESCE(u.display_name, s.employee_id) AS employee_name
+             FROM shifts s
+             LEFT JOIN users u ON u.id = s.employee_user_id
+             WHERE s.team_id = :team_id
+               AND s.date_value BETWEEN :from_date AND :until_date
+               AND s.employee_user_id IS NOT NULL
+             ORDER BY s.date_value, s.start_time, s.id"
+        );
+        $query->execute([
+            'team_id' => $teamId,
+            'from_date' => $yearStart->modify('-2 days')->format('Y-m-d'),
+            'until_date' => $yearEnd->modify('+1 day')->format('Y-m-d'),
+        ]);
+
+        $intervals = [];
+        foreach ($query->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $startAt = new DateTimeImmutable($row['date_value'] . ' ' . $row['start_time']);
+            $endAt = new DateTimeImmutable($row['date_value'] . ' ' . $row['end_time']);
+            if ($endAt <= $startAt) {
+                $endAt = $endAt->modify('+1 day');
+            }
+            $intervals[] = $row + ['start_at' => $startAt, 'end_at' => $endAt];
+        }
+
+        $absences = $this->loadAbsences($teamId, $year);
+        $memberQuery = $this->db->prepare(
+            "SELECT u.id, u.display_name
+             FROM team_memberships tm
+             INNER JOIN users u ON u.id = tm.user_id
+             WHERE tm.team_id = :team_id AND tm.is_active = 1 AND u.is_active = 1
+             ORDER BY u.display_name, u.id"
+        );
+        $memberQuery->execute(['team_id' => $teamId]);
+        $members = $memberQuery->fetchAll(PDO::FETCH_ASSOC);
+
+        $lastByEmployee = [];
+        $conflicts = [];
+        $provisionalWarnings = [];
+        foreach ($intervals as $index => $shift) {
+            $employeeId = (int) $shift['employee_user_id'];
+            $startAt = $shift['start_at'];
+            $endAt = $shift['end_at'];
+            $previous = $lastByEmployee[$employeeId] ?? null;
+            $reasons = [];
+
+            if ($this->isAbsentForShift($absences, $employeeId, $startAt, $endAt, false)) {
+                $reasons[] = 'Der Dienst überschneidet sich mit einer festen Abwesenheit.';
+            }
+            if ($previous !== null
+                && $startAt < $previous['end_at']->modify('+' . self::MIN_REST_HOURS . ' hours')) {
+                $rest = ($startAt->getTimestamp() - $previous['end_at']->getTimestamp()) / 3600;
+                $reasons[] = 'Die Ruhezeit zum vorherigen Dienst beträgt nur ' . round($rest, 1) . ' Stunden.';
+            }
+            if (!$this->isAbsentForShift($absences, $employeeId, $startAt, $endAt, true)
+                && $this->isProvisionallyAbsentForShift($absences, $employeeId, $startAt, $endAt)) {
+                $provisionalWarnings[] = [
+                    'date' => (string) $shift['date_value'],
+                    'code' => (string) ($shift['type_code'] ?? ''),
+                    'employee_name' => (string) $shift['employee_name'],
+                    'message' => 'Der bestehende Dienst liegt in einer vorläufigen Abwesenheit.',
+                ];
+            }
+
+            $shiftDate = new DateTimeImmutable($shift['date_value']);
+            if ($shiftDate >= $yearStart && $shiftDate <= $yearEnd && $reasons !== []) {
+                $suggestion = $this->findOperationalSubstitute(
+                    $members,
+                    $intervals,
+                    $absences,
+                    (int) $shift['id'],
+                    $startAt,
+                    $endAt
+                );
+                $conflicts[] = [
+                    'shift_id' => (int) $shift['id'],
+                    'date' => (string) $shift['date_value'],
+                    'code' => (string) ($shift['type_code'] ?? ''),
+                    'employee_name' => (string) $shift['employee_name'],
+                    'reasons' => $reasons,
+                    'suggested_substitute' => $suggestion,
+                ];
+            }
+
+            if ($previous === null || $endAt > $previous['end_at']) {
+                $lastByEmployee[$employeeId] = [
+                    'end_at' => $endAt,
+                    'shift_id' => (int) $shift['id'],
+                ];
+            }
+        }
+
+        return [
+            'year' => $year,
+            'conflicts' => $conflicts,
+            'provisional_warnings' => $provisionalWarnings,
+            'checked_shifts' => count(array_filter(
+                $intervals,
+                static fn (array $shift): bool => $shift['date_value'] >= $yearStart->format('Y-m-d')
+                    && $shift['date_value'] <= $yearEnd->format('Y-m-d')
+            )),
+        ];
+    }
+
+    /** Findet eine aktive Person ohne Abwesenheits-, Überschneidungs- oder Ruhezeitkonflikt. */
+    private function findOperationalSubstitute(
+        array $members,
+        array $intervals,
+        array $absences,
+        int $currentShiftId,
+        DateTimeImmutable $targetStart,
+        DateTimeImmutable $targetEnd
+    ): ?array {
+        $candidates = [];
+        foreach ($members as $member) {
+            $candidateId = (int) $member['id'];
+            if ($this->isAbsentForShift($absences, $candidateId, $targetStart, $targetEnd, true)) {
+                continue;
+            }
+
+            $available = true;
+            $workload = 0;
+            foreach ($intervals as $otherShift) {
+                if ((int) $otherShift['id'] === $currentShiftId
+                    || (int) $otherShift['employee_user_id'] !== $candidateId) {
+                    continue;
+                }
+                $workload++;
+                $otherStart = $otherShift['start_at'];
+                $otherEnd = $otherShift['end_at'];
+                if ($targetStart < $otherEnd->modify('+' . self::MIN_REST_HOURS . ' hours')
+                    && $targetEnd->modify('+' . self::MIN_REST_HOURS . ' hours') > $otherStart) {
+                    $available = false;
+                    break;
+                }
+            }
+
+            if ($available) {
+                $candidates[] = [
+                    'id' => $candidateId,
+                    'name' => (string) $member['display_name'],
+                    'existing_assignments' => $workload,
+                ];
+            }
+        }
+
+        usort($candidates, static fn (array $a, array $b): int =>
+            ($a['existing_assignments'] <=> $b['existing_assignments'])
+            ?: strcasecmp($a['name'], $b['name'])
+        );
+        return $candidates[0] ?? null;
     }
 
     /**
