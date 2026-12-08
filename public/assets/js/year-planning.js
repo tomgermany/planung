@@ -59,7 +59,11 @@ async function initialize() {
             option.textContent = team.name;
             return option;
         }));
-        activeTeamId = Number(available[0].id);
+        const requestedTeamId = new URLSearchParams(window.location.search).get('team_id');
+        const preferredTeam = available.find((team) => String(team.id) === requestedTeamId);
+        const initialTeam = preferredTeam ?? available[0];
+        byId('year-team').value = String(initialTeam.id);
+        activeTeamId = Number(initialTeam.id);
         await loadTeamConfiguration();
     } catch (error) {
         message('year-plan-message', error.message, true);
