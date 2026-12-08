@@ -141,6 +141,7 @@ function renderPreview(result) {
         ['ND-Anrechnung', Number(result.night_credit_percent).toLocaleString('de-DE') + ' %'],
         ['Optimierter Start', 'Matrixwoche ' + result.selected_start_week],
         ['Ersatzzuweisungen', String(result.replacement_count)],
+        ['Bereits vorhandene Dienste', String(result.existing_shift_count)],
         ['Vorläufige Konflikte', String(result.provisional_warnings.length)]
     ];
     items.forEach(([label, value]) => {
@@ -266,7 +267,8 @@ function renderPreview(result) {
     });
     table.append(head, body);
     reportHost.append(table);
-    byId('commit-year-plan').disabled = result.conflicts.length > 0 || result.employee_report.some((entry) => entry.contract_missing);
+    byId('commit-year-plan').disabled = result.conflicts.length > 0 || result.existing_shift_count > 0
+        || result.employee_report.some((entry) => entry.contract_missing);
 }
 
 /** Berechnet eine neue Vorschau; diese Aktion schreibt keine Dienste in die Datenbank. */
