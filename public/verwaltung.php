@@ -271,10 +271,8 @@ function renderPrototypePage(): void
 </section>
 
 <section id="rotation-admin-panel" class="panel team-admin-panel" hidden>
-<div class="panel-heading"><div><h2>Dienstplan – Vorlagen</h2><p class="muted">Jahresvorlage für das feste Rotationsmodell. Die sechs Mitarbeiterplätze werden nach der hinterlegten Sechs-Wochen-Matrix zugeordnet; die Teamleitung bleibt außerhalb der festen Rotation.</p></div></div>
-<p class="muted">Die erste Rotationswoche beginnt am Montag, 28.12.2026. Für 2027 werden daraus nur der 01.–03.01. erzeugt; ab 04.01. läuft der vollständige Wochenrhythmus.</p>
-<button id="generate-rotation-2027" class="button primary" type="button">Rotationsplan 2027 erzeugen</button>
-<p id="rotation-message" class="form-message" role="status" aria-live="polite"></p>
+<div class="panel-heading"><div><h2>Jahresplanung Rotation</h2><p class="muted">Die sechs Rotationsplätze, Abwesenheiten, Berechnungsvarianten und die ausdrückliche Übernahme werden auf einer eigenen Seite verwaltet.</p></div></div>
+<a class="button primary" href="/jahresplanung.php">Jahresplanung öffnen</a>
 </section>
 
 <section id="pool-plan-admin-panel" class="panel team-admin-panel" hidden>
