@@ -67,6 +67,38 @@ final class YearPlanningRules
     }
 
     /**
+     * Mindestzahl vollständig dienstfreier Kalendertage nach einem abgeschlossenen Shift.
+     * Beide Nachtdienst-Shifts benötigen mindestens zwei vollständige freie Tage.
+     */
+    public static function minimumFreeDaysAfter(string $code): int
+    {
+        return in_array($code, ['ND', 'ND-WE'], true) ? 2 : 1;
+    }
+
+    /**
+     * Prüft, ob zwei aufeinanderfolgende Kalendertage zum selben fest definierten Shift gehören.
+     */
+    public static function isSameShiftContinuation(?array $previous, string $code, string $date): bool
+    {
+        if ($previous === null || ($previous['code'] ?? null) !== $code) {
+            return false;
+        }
+        $previousDate = new DateTimeImmutable((string) $previous['date']);
+        return $previousDate->modify('+1 day')->format('Y-m-d') === $date;
+    }
+
+    /**
+     * Zählt vollständig freie Kalendertage zwischen dem Ende eines Shifts
+     * und dem Beginn des nächsten Shifts.
+     */
+    public static function fullFreeDaysBetween(DateTimeImmutable $previousEnd, DateTimeImmutable $nextStart): int
+    {
+        $endDate = $previousEnd->setTime(0, 0);
+        $nextDate = $nextStart->setTime(0, 0);
+        return max(0, (int) $endDate->diff($nextDate)->format('%a') - 1);
+    }
+
+    /**
      * Liefert die drei festen Tagesdienste in zeitlicher Reihenfolge.
      * ND-WE wird ausdrücklich an Samstag UND Sonntag erzeugt.
      */
