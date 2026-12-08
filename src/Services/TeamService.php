@@ -299,7 +299,10 @@ final class TeamService
                 'UPDATE users SET password_hash = :hash, must_change_password = 1 WHERE id = :id'
             );
             $update->execute(['hash' => $hash, 'id' => $memberId]);
-            $this->writeMemberAudit($teamId, $actorUserId, $member, 'team_member.password_reset');
+            $this->writeMemberAudit($teamId, $actorUserId, $member, 'team_member.password_reset', [
+                // Das Passwort ist Teil des globalen Benutzerkontos, nicht nur der Teammitgliedschaft.
+                'scope' => 'global_user_account',
+            ]);
             $this->database->commit();
         } catch (\Throwable $exception) {
             if ($this->database->inTransaction()) $this->database->rollBack();
