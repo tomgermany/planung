@@ -897,8 +897,12 @@ function handleApiRequest(): never
         if (!(new TeamService($database))->hasRole((int)$user['id'], $teamId, 'team_lead')) {
             JsonResponse::error('FORBIDDEN', 'Nur die Teamleitung darf die Jahresplanung öffnen.', 403);
         }
-        $planner = new YearPlanningService($database);
-        JsonResponse::send(['success'=>true,'members'=>$planner->members($teamId),'slots'=>$planner->slots($teamId)]);
+        try {
+            $planner = new YearPlanningService($database);
+            JsonResponse::send(['success'=>true,'members'=>$planner->members($teamId),'slots'=>$planner->slots($teamId)]);
+        } catch (RuntimeException $exception) {
+            JsonResponse::error('YEAR_PLAN_SETUP_FAILED', $exception->getMessage(), 422);
+        }
     }
 
     if ($method === 'POST' && $path === '/api/v1/team/year-planning/slots') {
