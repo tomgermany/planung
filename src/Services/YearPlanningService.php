@@ -295,13 +295,32 @@ final class YearPlanningService
                     }
 
                     $lastEnd = $person['last_end'];
-                    if ($lastEnd instanceof DateTimeImmutable
-                        && $task['start_at'] < $lastEnd->modify('+' . self::MIN_REST_HOURS . ' hours')) {
-                        continue;
+                    $previous = $person['last_shift'];
+                    $sameShiftContinuation = YearPlanningRules::isSameShiftContinuation(
+                        $previous,
+                        $task['code'],
+                        $dateKey
+                    );
+
+                    // Ein laufender fest definierter Shift darf an seinen Folgetagen fortgesetzt
+                    // werden. Nach seinem Ende müssen vollständige freie Kalendertage liegen.
+                    if ($previous !== null && !$sameShiftContinuation && $lastEnd instanceof DateTimeImmutable) {
+                        $minimumFreeDays = YearPlanningRules::minimumFreeDaysAfter((string) $previous['code']);
+                        $earliestNextDate = $lastEnd->setTime(0, 0)->modify('+' . ($minimumFreeDays + 1) . ' days');
+                        if ($task['start_at']->setTime(0, 0) < $earliestNextDate) {
+                            continue;
+                        }
                     }
 
-                    $previous = $person['last_shift'];
                     $score = $id === $task['base_employee_id'] ? 0.0 : 7.0;
+
+                    // Die Grundrotation verteilt Dienste unabhängig von den Vertragsstunden.
+                    // Die Verträge werden ausschließlich für die spätere Soll-Ist-Anzeige geladen.
+                    $score += $person['assignments'] * 0.45;
+                    if ($task['is_night']) {
+                        $score += $person['night_assignments'] * 1.8;
+                    }
+                    $score += $person['family_counts'][$task['family']] * 0.8;
                     if (!$includeProvisional && $this->isProvisionallyAbsentForShift($absences, $id, $task['start_at'], $task['end_at'])) {
                         $score += 15.0; // Vorläufige Abwesenheiten werden als weiche Einschränkung berücksichtigt.
                     }
@@ -329,17 +348,27 @@ final class YearPlanningService
                         }
                     }
 
-                    // Dienstfolge: Früh -> Spät -> Nacht; gleiche Familie an Folgetagen hält einen Dienstblock zusammen.
+                    // Zusammenhängende Einsätze desselben festen Shifts bilden eine Dienstserie.
+                    // Nach Nachtdienstserien wird zusätzliche Erholung ausdrücklich bevorzugt.
                     if ($previous !== null) {
-                        $order = ['FD' => 1, 'SD' => 2, 'ND' => 3];
-                        $previousDate = $previous['date'];
-                        $isConsecutive = $previousDate === $date->modify('-1 day')->format('Y-m-d');
-                        if ($isConsecutive && $previous['family'] === $task['family']) {
-                            $score -= 10.0;
-                        } elseif (($order[$task['family']] ?? 0) > ($order[$previous['family']] ?? 0)) {
-                            $score -= 2.0;
-                        } elseif (($order[$task['family']] ?? 0) < ($order[$previous['family']] ?? 0)) {
-                            $score += 7.0;
+                        if ($sameShiftContinuation) {
+                            $score -= 12.0;
+                        } else {
+                            $freeDays = YearPlanningRules::fullFreeDaysBetween($lastEnd, $task['start_at']);
+                            if ($previous['is_night']) {
+                                $score += max(0, 5 - $freeDays) * 2.0;
+                            } elseif ($freeDays === 1) {
+                                // Ein zweiter freier Tag ist bei Tag-/Spätdiensten wünschenswert.
+                                $score += 2.5;
+                            }
+
+                            // Die gewünschte Reihenfolge FD -> SD -> ND bleibt ein weiches Ziel.
+                            $order = ['FD' => 1, 'SD' => 2, 'ND' => 3];
+                            if (($order[$task['family']] ?? 0) > ($order[$previous['family']] ?? 0)) {
+                                $score -= 2.0;
+                            } elseif (($order[$task['family']] ?? 0) < ($order[$previous['family']] ?? 0)) {
+                                $score += 3.0;
+                            }
                         }
                     }
 
@@ -362,9 +391,7 @@ final class YearPlanningService
                 $chosenId = $candidates[0]['id'];
                 $person = &$people[$chosenId];
                 $previous = $person['last_shift'];
-                $isNewBlock = $previous === null
-                    || $previous['date'] !== $date->modify('-1 day')->format('Y-m-d')
-                    || $previous['family'] !== $task['family'];
+                $isNewBlock = !$sameShiftContinuation;
                 if ($isNewBlock) {
                     $person['blocks']++;
                 }
@@ -402,6 +429,7 @@ final class YearPlanningService
 
                 $person['last_shift'] = [
                     'date' => $dateKey,
+                    'code' => $task['code'],
                     'family' => $task['family'],
                     'is_night' => $task['is_night'],
                 ];
@@ -438,6 +466,8 @@ final class YearPlanningService
         $weekendSaturdays = $this->listWeekendSaturdays($start, $end);
         $report = [];
         $optimizationScore = count($conflicts) * 100000.0 + $replacementCount * 0.5;
+        $averageAssignments = array_sum(array_column($people, 'assignments')) / max(1, count($people));
+        $averageNightAssignments = array_sum(array_column($people, 'night_assignments')) / max(1, count($people));
         foreach ($people as $person) {
             $targetMinutes = $this->targetMinutesForYear($contracts[$person['id']] ?? [], $year);
             $actualMinutes = $person['credited_minutes'];
@@ -488,9 +518,12 @@ final class YearPlanningService
             $targetHours = $targetMinutes / 60;
             $actualHours = $actualMinutes / 60;
             $differenceHours = $difference / 60;
-            $optimizationScore += abs($difference) / max(600.0, $targetMinutes) * 30.0;
+            // Vertragsstunden sind bewusst kein Optimierungsziel der automatischen Grundrotation.
+            // Die Differenz bleibt als Information für die spätere manuelle Ergänzung sichtbar.
             $optimizationScore += $monthlyWeekendShortfall * 4.0;
             $optimizationScore += $thirdPartlyFreeShortfall * 1.5;
+            $optimizationScore += abs($person['assignments'] - $averageAssignments) * 2.0;
+            $optimizationScore += abs($person['night_assignments'] - $averageNightAssignments) * 3.0;
             $optimizationScore += $person['blocks'] * 0.3;
             $optimizationScore += max(0, $person['max_consecutive_days'] - 5) * 2.0;
 
@@ -581,6 +614,7 @@ final class YearPlanningService
             $people[$id]['last_end'] = $end;
             $people[$id]['last_shift'] = [
                 'date' => $date->format('Y-m-d'),
+                'code' => $code,
                 'family' => $family,
                 'is_night' => $isNight,
             ];
