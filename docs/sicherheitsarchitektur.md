@@ -6,52 +6,44 @@
 
 ## 1. Verbindliches Vertrauens- und Betriebsmodell
 
-Manitu wird als vertrauenswürdiger, vertraglich gebundener Hosting-Anbieter behandelt. Vor produktivem Einsatz sind insbesondere zu prüfen und abzuschließen:
-
-- Vereinbarung zur Auftragsverarbeitung (AVV) nach Art. 28 DSGVO;
-- technische und organisatorische Maßnahmen (TOM) des Anbieters;
-- Hosting-Vertrag, Unterauftragnehmer, Speicher- und Verarbeitungsorte;
-- Backup-, Lösch- und Wiederherstellungsregelungen;
-- eigene Verantwortlichkeiten des Betreibers für Benutzerkonten, Berechtigungen, Endgeräte und Datenexporte.
+Manitu wird als vertrauenswürdiger, vertraglich gebundener Hosting-Anbieter betrachtet. Vor Produktivbetrieb sind insbesondere die Vereinbarung zur Auftragsverarbeitung (AVV) nach Art. 28 DSGVO, die technischen und organisatorischen Maßnahmen (TOM), Hostingbedingungen, Unterauftragnehmer, Speicherorte sowie Backup- und Löschregelungen zu prüfen.
 
 Eine AVV oder ein deutscher Serverstandort allein beweist keine vollständige DSGVO-Konformität. Die konkrete Verarbeitung, Rechtsgrundlage, Informationspflichten, Aufbewahrung und Zugriffsorganisation müssen ebenfalls geprüft werden.
 
 **Nicht Projektziel:** Eine Ende-zu-Ende-Verschlüsselung, die Manitu technisch vom Klartext ausschließt. Die PHP-Anwendung darf fachliche Daten serverseitig verarbeiten, damit Berechtigungen, Dienstplanregeln und Validierungen zentral durchgesetzt werden können. Der Hosting-Anbieter gehört damit ausdrücklich zur Vertrauenskette.
-
-Das ist keine Freigabe für beliebige Zugriffe: Mitarbeitende, Teamleitungen und technische Administratoren erhalten nur die jeweils erforderlichen Rechte. Zugriffe auf besonders schützenswerte Mitarbeiterdaten müssen begrenzt, begründet und nachvollziehbar sein.
 
 ## 2. Plattformarchitektur
 
 - Browser: vollständiger, installationsfreier Zugang; bleibt der primäre Zugang.
 - Android und iOS: native Apps als spätere Clients.
 - Windows: Browserzugang; keine EXE und keine installierbare Desktop-Anwendung.
-- Alle Clients verwenden dieselbe PHP-API, dieselben Benutzerkonten, dieselben Rollen und dieselbe zentrale MySQL-Datenbank.
+- Alle Clients verwenden dieselbe PHP-API, dieselben Benutzerkonten, Rollen und die zentrale MySQL-Datenbank.
 - Fachliche Regeln und Berechtigungsentscheidungen liegen im PHP-Backend. Die Clientoberfläche ist keine Sicherheitsgrenze.
 
 Die Smartphone-Apps dürfen keine abweichenden Berechtigungsregeln oder eine zweite Fachlogik erhalten. API-Authentifizierung und Sitzungskonzept müssen für Browser und native Clients geeignet sein; die konkrete Token-/Sitzungslösung wird vor der App-Implementierung festgelegt.
 
 ## 3. Zu schützende Werte und Risiken
 
-Zu schützen sind insbesondere Kontodaten, Namen und Kontaktdaten, Dienstpläne, Abwesenheiten, Frei-Anträge, Tausche, Vertragsstunden, interne Teamleitungsnotizen, Audit-Ereignisse, Sitzungen und Zugangsdaten.
+Zu schützen sind Kontodaten, Namen und Kontaktdaten, Dienstpläne, Abwesenheiten, Frei-Anträge, Tausche, Vertragsstunden, interne Teamleitungsnotizen, Audit-Ereignisse, Sitzungen und Zugangsdaten.
 
-| Bedrohung | Vorgesehene bzw. vorhandene Gegenmaßnahmen |
+| Bedrohung | Gegenmaßnahmen |
 |---|---|
-| Externer Internetangreifer | HTTPS, sichere Sitzungen, Eingabevalidierung, Prepared Statements, CSRF-Schutz, CSP, Rate-Limiting |
-| Gestohlene Datenbankkopie | Zugriffsbeschränkung, verschlüsselte Datenträger und Backups durch Hosting/Backup-System, zusätzliche Verschlüsselung sensibler Felder bei begründetem Bedarf |
+| Externer Internetangreifer | HTTPS, sichere Sitzungen, Eingabevalidierung, Prepared Statements, CSRF-Schutz, CSP und Rate-Limiting |
+| Gestohlene Datenbankkopie | Zugriffsbeschränkung, verschlüsselte Datenträger und Backups durch Hosting-/Backup-System; zusätzliche Feldverschlüsselung bei begründetem Bedarf prüfen |
 | Unberechtigter Benutzer | Serverseitige Rollen-, Team- und Objektberechtigungen bei jeder API-Aktion |
-| Missbrauch durch Teamleitung | Teambezogene Rechte, globale Kontofunktionen ausdrücklich kennzeichnen, Auditierung und begründete Zugriffe |
-| Kompromittiertes Endgerät | Gerätesperre, aktuelle Browser/App-Versionen, kurze Sitzungen, sichere lokale Speicherung und Logout |
-| Missbrauch technischer Administration | Getrennte Konten, minimale Zugriffsrechte, sichere Geheimnisverwaltung, Protokollierung |
+| Missbrauch durch Teamleitung | Teambezogene Rechte, Protokollierung und begründete Zugriffe |
+| Kompromittiertes Endgerät | Gerätesperre, aktuelle Browser-/App-Versionen, begrenzte Sitzungen und sichere lokale Speicherung |
+| Missbrauch technischer Administration | Getrennte Konten, minimale Zugriffsrechte, sichere Geheimnisverwaltung und Protokollierung |
 | Manipulation von Audit-Daten | unabhängige Sicherung bzw. externe Ablage und regelmäßige Kontrolle |
 
 ## 4. Verschlüsselung und Datenhaltung
 
 - Sämtliche Verbindungen müssen HTTPS verwenden.
-- Passwörter werden nicht im Klartext gespeichert, sondern mit Argon2id gehasht.
+- Passwörter werden mit Argon2id gehasht, nicht im Klartext gespeichert.
 - Datenbank- und Backup-Schutz auf Infrastrukturebene ist mit dem Hoster zu klären und nachzuweisen.
 - Geheimnisse und Datenbankzugangsdaten liegen außerhalb des Webroots und nicht im Git-Repository.
-- Der Datenbankbenutzer erhält nur die notwendigen Rechte.
-- Für besonders sensible Felder kann zusätzlich eine anwendungsseitige Verschlüsselung geprüft werden. Sie muss mit Suche, Dienstplanung, Berechtigungen, Backups und Wiederherstellung vereinbar sein und ist derzeit nicht pauschal als umgesetzt anzusehen.
+- Der Datenbankbenutzer erhält nur notwendige Rechte.
+- Für besonders sensible Felder kann zusätzliche anwendungsseitige Verschlüsselung geprüft werden. Sie muss mit Suche, Dienstplanung, Berechtigungen und Wiederherstellung vereinbar sein und ist derzeit nicht pauschal als umgesetzt anzusehen.
 
 Die serverseitige Verarbeitung fachlicher Daten ist eine bewusste Architekturentscheidung. Die Anwendung verspricht nicht, dass der Hosting-Anbieter technisch keinen Klartextzugriff haben könnte.
 
@@ -59,14 +51,7 @@ Die serverseitige Verarbeitung fachlicher Daten ist eine bewusste Architekturent
 
 Vorhanden sind Argon2id-Passwort-Hashing, serverseitige Sitzungen, Sitzungsregeneration nach Anmeldung, CSRF-Schutz für schreibende API-Aufrufe und grundlegende Sicherheitsheader.
 
-Für alle Clients gelten:
-- eindeutige persönliche Konten; keine geteilten Teamleiterkonten;
-- generische Anmeldefehler;
-- sichere Sitzungs- bzw. Tokenverwaltung;
-- begrenzte Gültigkeit und Möglichkeit zum Widerruf;
-- erneute Authentifizierung für besonders sensible Aktionen;
-- sichere Abmeldung und Schutz vor Session-Fixation;
-- keine Zugangsdaten oder Tokens in URLs oder Logs.
+Für alle Clients gelten eindeutige persönliche Konten, generische Anmeldefehler, sichere Sitzungs- bzw. Tokenverwaltung, begrenzte Gültigkeit, Widerrufsmöglichkeit, erneute Authentifizierung für sensible Aktionen und sichere Abmeldung.
 
 Für native Apps ist vor Implementierung ein geeignetes API-Authentifizierungsverfahren festzulegen. Langzeitgeheimnisse dürfen nicht ungeschützt in der App oder im Klartextspeicher liegen.
 
@@ -84,12 +69,11 @@ Die Login-Route verwendet datenbankgestütztes Rate-Limiting, das ohne Redis auf
 
 Für bestehende Datenbanken muss einmalig `database/add-login-rate-limits.sql` ausgeführt werden. Neue Datenbanken erhalten die Tabelle über `database/schema.sql`.
 
-Die Implementierung ist durch Syntax-/CI-Prüfungen geprüft, aber SQL-Verhalten, Parallelzugriffe und Grenzfälle benötigen noch Datenbank-Integrationstests. Rate-Limiting ist daher umgesetzt, aber noch nicht abschließend sicherheitsabgenommen.
+Die Implementierung ist durch Syntax-/CI-Prüfungen geprüft, aber SQL-Verhalten, Parallelzugriffe und Grenzfälle benötigen noch Datenbank-Integrationstests. Rate-Limiting ist implementiert, aber noch nicht abschließend sicherheitsabgenommen.
 
 ## 7. Rollen-, Team- und Objektberechtigungen
 
 Jede fachliche API-Aktion muss serverseitig prüfen:
-
 1. Ist die Sitzung gültig und das globale Benutzerkonto aktiv?
 2. Ist der Benutzer aktives Mitglied des angefragten Teams?
 3. Besitzt er die erforderliche Rolle in genau diesem Team?
@@ -103,8 +87,8 @@ IDs, ausgeblendete Schaltflächen oder clientseitige Prüfungen sind kein Berech
 
 - Benutzerkonto und Passwort sind global und gelten für alle Teams.
 - Rollen und Mitgliedschaftsstatus sind teambezogen.
-- Das Aktivieren/Deaktivieren eines Mitglieds betrifft nur die Mitgliedschaft im ausgewählten Team.
-- Ein Passwort-Reset durch eine Teamleitung betrifft ausdrücklich das globale Benutzerkonto und muss vor Ausführung entsprechend angezeigt und protokolliert werden.
+- Aktivieren/Deaktivieren betrifft nur die Mitgliedschaft im ausgewählten Team.
+- Ein Passwort-Reset durch eine Teamleitung betrifft ausdrücklich das globale Benutzerkonto und muss vor Ausführung angezeigt und protokolliert werden.
 
 ### Bereits behobener Fehler
 
@@ -114,13 +98,7 @@ Die systematische Prüfung aller API-Aktionen und automatisierte Negativtests si
 
 ## 8. Teamleitungszugriff auf sensible Mitarbeiterdaten
 
-Teamleitungen dürfen erforderliche Informationen nur im Rahmen ihrer Aufgaben und für Teams abrufen, in denen sie die entsprechende Rolle besitzen. Für besonders sensible Daten sind vorzusehen:
-
-- zweckgebundener Zugriff und möglichst enger Datenumfang;
-- nachvollziehbare Protokollierung von Person, Team, Zeitpunkt und Aktion;
-- Begründung und gegebenenfalls erneute Authentifizierung;
-- Benachrichtigung betroffener Mitarbeiter, soweit fachlich und rechtlich vorgesehen;
-- Schutz der Audit-Daten vor unbemerkter Veränderung.
+Teamleitungen dürfen erforderliche Informationen nur im Rahmen ihrer Aufgaben und für Teams abrufen, in denen sie die entsprechende Rolle besitzen. Für besonders sensible Daten sind zweckgebundener Zugriff, enger Datenumfang, nachvollziehbare Protokollierung, Begründung und gegebenenfalls erneute Authentifizierung vorzusehen. Benachrichtigungen betroffener Mitarbeiter sind entsprechend der fachlichen und rechtlichen Vorgaben umzusetzen.
 
 Die konkrete Funktion für begründete Einzelzugriffe und automatische Benachrichtigungen ist noch nicht vollständig umgesetzt.
 
@@ -128,25 +106,11 @@ Die konkrete Funktion für begründete Einzelzugriffe und automatische Benachric
 
 Audit-Ereignisse liegen derzeit in derselben MySQL-Datenbank wie die Anwendung. Sie sind deshalb nicht manipulationsgeschützt und kein revisionssicherer Nachweis.
 
-Vor Produktivbetrieb erforderlich:
-- unabhängige oder manipulationserschwerte Sicherung sicherheitsrelevanter Ereignisse;
-- dokumentierte Backup-Zyklen und Aufbewahrungsfristen;
-- getrennte, zugriffsgeschützte Backup-Ablage;
-- verschlüsselte Backups;
-- regelmäßige Wiederherstellungstests;
-- dokumentierte Prozesse für Datenkorrektur, Auskunft und Löschung.
+Vor Produktivbetrieb erforderlich sind unabhängige oder manipulationserschwerte Sicherung sicherheitsrelevanter Ereignisse, dokumentierte Backup-Zyklen, getrennte zugriffsgeschützte Ablage, verschlüsselte Backups, regelmäßige Wiederherstellungstests sowie fachlich und rechtlich festgelegte Aufbewahrungs- und Löschfristen.
 
 ## 10. Sicherheitsanforderungen für native Smartphone-Apps
 
-Die späteren Android- und iOS-Apps verwenden dieselbe API und dieselben serverseitigen Berechtigungen wie der Browser.
-
-Zusätzlich zu prüfen und umzusetzen:
-- sichere Speicherung von Sitzungstokens im Betriebssystem-Schlüsselspeicher;
-- Schutz vor Token-Auslesen und ungewollter Protokollierung;
-- TLS-Zertifikatsprüfung ohne unsichere Ausnahmen;
-- kontrollierte App-Updates und unterstützte Mindestversionen;
-- Möglichkeit, verlorene Geräte bzw. Sitzungen serverseitig abzumelden;
-- keine fachliche Berechtigungslogik ausschließlich in der App.
+Die späteren Android- und iOS-Apps verwenden dieselbe API und dieselben serverseitigen Berechtigungen wie der Browser. Zusätzlich umzusetzen sind sichere Speicherung von Sitzungstokens im Betriebssystem-Schlüsselspeicher, TLS-Zertifikatsprüfung, kontrollierte App-Updates, unterstützte Mindestversionen und serverseitiger Sitzungswiderruf bei Geräteverlust. Fachliche Berechtigungslogik darf nicht ausschließlich in der App liegen.
 
 Es wird keine Windows-EXE und keine installierbare Desktop-Anwendung geben.
 
@@ -170,4 +134,4 @@ Vor produktiver Nutzung echter Beschäftigtendaten sind mindestens erforderlich:
 - OWASP Logging Cheat Sheet: https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html
 - PHP password_hash(): https://www.php.net/manual/en/function.password-hash.php
 
-**Freigabestatus:** Entwicklungsstand. Die vorhandenen Schutzmaßnahmen und CI-Prüfungen stellen keine vollständige Sicherheitsabnahme oder Produktivfreigabe dar.
+**Freigabestatus:** Entwicklungsstand. Vorhandene Schutzmaßnahmen und CI-Prüfungen stellen keine vollständige Sicherheitsabnahme oder Produktivfreigabe dar.
