@@ -1014,11 +1014,12 @@ final class YearPlanningService
             $from = sprintf('%04d-01-01', $year);
             $until = sprintf('%04d-12-31', $year);
             $existing = $this->db->prepare(
-                'SELECT COUNT(*) FROM shifts
-                 WHERE team_id = :team_id AND date_value BETWEEN :from_date AND :until_date'
+                'SELECT id FROM shifts
+                 WHERE team_id = :team_id AND date_value BETWEEN :from_date AND :until_date
+                 FOR UPDATE'
             );
             $existing->execute(['team_id' => $teamId, 'from_date' => $from, 'until_date' => $until]);
-            if ((int) $existing->fetchColumn() > 0) {
+            if ($existing->fetchColumn() !== false) {
                 throw new RuntimeException('Im Zieljahr sind bereits Dienste vorhanden. Es wurde nichts überschrieben.');
             }
 
