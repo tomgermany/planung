@@ -24,7 +24,7 @@ final class ShiftSwapService
         $this->database->beginTransaction();
         try {
             $query = $this->database->prepare(
-                'SELECT s.id,s.employee_user_id,s.date_value,s.start_time,s.end_time,s.type_code,s.type_name,
+                "SELECT s.id,s.employee_user_id,s.date_value,s.start_time,s.end_time,s.type_code,s.type_name,
                         u.display_name,u.email
                  FROM shifts s
                  INNER JOIN users u ON u.id=s.employee_user_id
@@ -34,7 +34,7 @@ final class ShiftSwapService
                      ON ur.team_id=s.team_id AND ur.user_id=u.id AND ur.role_key='employee'
                  WHERE s.team_id=:team_id AND s.id IN (:first_id,:second_id)
                    AND tm.is_active=1 AND u.is_active=1
-                 ORDER BY s.id FOR UPDATE'
+                 ORDER BY s.id FOR UPDATE"
             );
             $query->execute(['team_id'=>$teamId,'first_id'=>$offeredShiftId,'second_id'=>$recipientShiftId]);
             $rows=$query->fetchAll(PDO::FETCH_ASSOC);
