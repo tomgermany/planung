@@ -186,6 +186,19 @@ function renderPreview(result) {
         });
         absenceHost.append(list);
     }
+    if (result.provisional_absence_dates.length) {
+        const heading = document.createElement('h3');
+        heading.textContent = 'Vorläufige Abwesenheiten als mögliche Einschränkung';
+        const list = document.createElement('ul');
+        list.className = 'year-plan-warning-list';
+        result.provisional_absence_dates.forEach((entry) => {
+            const item = document.createElement('li');
+            item.textContent = new Date(entry.date + 'T12:00:00').toLocaleDateString('de-DE')
+                + ': ' + entry.absent_count + ' vorläufig abwesende Mitarbeiter';
+            list.append(item);
+        });
+        absenceHost.append(heading, list);
+    }
 
     const conflictHost = byId('year-plan-conflicts');
     conflictHost.replaceChildren();
