@@ -341,7 +341,8 @@ final class AbsenceService
             $this->reopenAffectedMonths($teamId, $actorUserId, (string) $row['start_date'], (string) $row['end_date']);
             $this->audit(
                 $teamId, $actorUserId, 'absence.deleted', $absenceId, (string) $row['display_name'],
-                (string) $row['start_date'], (string) $row['end_date']
+                (string) $row['start_date'], (string) $row['end_date'],
+                ['absence_category' => (string) $row['absence_category'], 'absence_status' => (string) $row['absence_status']]
             );
             $this->database->commit();
             return true;
