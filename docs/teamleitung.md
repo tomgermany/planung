@@ -417,12 +417,12 @@ Die Teamverwaltung bietet unter anderem:
 
 - Mitarbeiterkonto mit Anzeigename, E-Mail-Adresse und Initialpasswort anlegen;
 - optional zusätzlich Teamleiterrechte vergeben;
-- Konten aktivieren oder deaktivieren;
+- Teamzugang eines Mitglieds im aktuell verwalteten Team aktivieren oder deaktivieren; ein Benutzerkonto und seine Zugänge zu anderen Teams bleiben davon unberührt;
 - temporäres Passwort setzen und beim nächsten Login eine Passwortänderung erzwingen;
 - Kalenderfarbe ändern;
 - Mitglied aus dem aktuell verwalteten Team entfernen.
 
-Eine Teammitgliedschaft und ein globales Benutzerkonto sind zu unterscheiden. Das Entfernen aus einem Team löscht nicht automatisch weitere Mitgliedschaften in anderen Teams.
+Eine Teammitgliedschaft und ein globales Benutzerkonto sind zu unterscheiden. Aktivieren oder Deaktivieren ändert nur den Zugang zum aktuell verwalteten Team. Das Entfernen aus einem Team löscht nicht automatisch weitere Mitgliedschaften in anderen Teams.
 
 Initial- und temporäre Passwörter müssen mindestens 14 Zeichen lang sein. Übermittle sie dem Mitarbeiter über einen getrennten sicheren Kanal. Das bisherige Passwort kann nicht ausgelesen werden.
 
