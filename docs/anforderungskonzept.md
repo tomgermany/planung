@@ -114,10 +114,10 @@ Die Anwendung speichert Audit-Ereignisse zu wesentlichen Aktionen, darunter Dien
 HTTPS, Argon2id-Passwort-Hashing, Sitzungsverwaltung, CSRF-Schutz und serverseitige Prüfungen für einzelne Verwaltungsfunktionen sind implementiert.
 
 **Noch nicht umgesetzt bzw. nicht vollständig abgenommen:**
-- clientseitige Verschlüsselung und Schlüsselverwaltung;
+- Ende-zu-Ende-Verschlüsselung gegen den Hoster (ausdrücklich nicht vorgesehen);
 - Schutz davor, dass der Hosting-Anbieter Klartext erhält;
 - vollständige serverseitige Rollen- und Objektberechtigungsprüfung sämtlicher API-Aktionen;
-- Rate-Limiting;
+- Integrationstests und Sicherheitsabnahme des implementierten Login-Rate-Limitings;
 - unabhängige Audit-Sicherung;
 - sichere administrative Wiederherstellung und unabhängige Benachrichtigung;
 - vollständiger Sicherheitsreview.
@@ -150,3 +150,10 @@ Dienstzeiten werden derzeit serverseitig im Klartext verarbeitet und in MySQL ge
 ---
 
 **Leitprinzip:** Die fachlichen Regeln und Berechtigungen müssen zentral und nachvollziehbar umgesetzt werden. Die Weboberfläche und spätere Apps sind unterschiedliche Zugänge zu derselben Anwendung. Der aktuelle Entwicklungsstand ist keine Produktivfreigabe.
+
+
+## Plattform- und Hostingentscheidung
+
+Die Browseranwendung bleibt der vollständige, installationsfreie Zugang. Native Apps für Android und iOS sind als spätere Clients vorgesehen und greifen auf dieselbe PHP-API und dieselbe MySQL-Datenbank zu. Für Windows wird keine EXE und keine installierbare Desktop-Anwendung entwickelt; Windows-Nutzer verwenden den Browser. Fachlogik und Berechtigungen werden ausschließlich zentral im PHP-Backend durchgesetzt.
+
+Manitu wird als vertrauenswürdiger, vertraglich gebundener Hosting-Anbieter betrachtet. Vor Produktivbetrieb sind AVV nach Art. 28 DSGVO, TOM, Hostingbedingungen sowie Speicher- und Backup-Regelungen zu prüfen. Eine Ende-zu-Ende-Verschlüsselung mit dem Ziel, den Hoster technisch vom Klartext auszuschließen, ist kein Projektziel. Das entbindet nicht von HTTPS, sicherer Speicherung, restriktiven Berechtigungen, Protokollierung und unabhängiger Sicherheitsprüfung.
