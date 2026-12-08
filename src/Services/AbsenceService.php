@@ -205,14 +205,20 @@ final class AbsenceService
         $start = is_string($input['start_date'] ?? null) ? trim($input['start_date']) : '';
         $end = is_string($input['end_date'] ?? null) ? trim($input['end_date']) : '';
         $type = is_string($input['absence_type'] ?? null) ? trim($input['absence_type']) : '';
-        $note = is_string($input['internal_note'] ?? null) ? trim($input['internal_note']) : '';\n        $category = is_string($input['absence_category'] ?? null) ? $input['absence_category'] : 'sonstiges';\n        $status = is_string($input['absence_status'] ?? null) ? $input['absence_status'] : 'fest';
+        $note = is_string($input['internal_note'] ?? null) ? trim($input['internal_note']) : '';
+        $category = is_string($input['absence_category'] ?? null) ? $input['absence_category'] : 'sonstiges';
+        $status = is_string($input['absence_status'] ?? null) ? $input['absence_status'] : 'fest';
         if (!is_int($employeeId) || $employeeId < 1) throw new RuntimeException('Bitte einen Mitarbeiter auswählen.');
         if (!$this->isValidDate($start) || !$this->isValidDate($end) || $end < $start) {
             throw new RuntimeException('Bitte einen gültigen Zeitraum mit Ende am oder nach dem Startdatum angeben.');
         }
         $typeLength = preg_match_all('/./us', $type);
         $noteLength = preg_match_all('/./us', $note);
-        if (!in_array($category, ['urlaub','fortbildung','elternzeit','sonstiges'], true)\n            || !in_array($status, ['fest','vorlaeufig'], true)) {\n            throw new RuntimeException('Bitte eine gültige Abwesenheitsart und einen gültigen Status auswählen.');\n        }\n        if ($typeLength === false || $typeLength < 1 || $typeLength > 120
+        if (!in_array($category, ['urlaub','fortbildung','elternzeit','sonstiges'], true)
+            || !in_array($status, ['fest','vorlaeufig'], true)) {
+            throw new RuntimeException('Bitte eine gültige Abwesenheitsart und einen gültigen Status auswählen.');
+        }
+        if ($typeLength === false || $typeLength < 1 || $typeLength > 120
             || $noteLength === false || $noteLength > 500) {
             throw new RuntimeException('Bitte Abwesenheitsgrund (maximal 120 Zeichen) und interne Notiz (maximal 500 Zeichen) prüfen.');
         }
@@ -289,12 +295,14 @@ final class AbsenceService
             $update = $this->database->prepare(
                 'UPDATE team_absences
                  SET employee_user_id = :employee_id, start_date = :start_date, end_date = :end_date,
-                     absence_type = :absence_type, absence_category = :absence_category,\n                     absence_status = :absence_status, internal_note = :internal_note, updated_by = :actor_id
+                     absence_type = :absence_type, absence_category = :absence_category,
+                     absence_status = :absence_status, internal_note = :internal_note, updated_by = :actor_id
                  WHERE id = :id AND team_id = :team_id'
             );
             $update->execute([
                 'employee_id' => $employeeId, 'start_date' => $start, 'end_date' => $end,
-                'absence_type' => $type, 'absence_category' => $category, 'absence_status' => $status,\n                'internal_note' => $note !== '' ? $note : null,
+                'absence_type' => $type, 'absence_category' => $category, 'absence_status' => $status,
+                'internal_note' => $note !== '' ? $note : null,
                 'actor_id' => $actorUserId, 'id' => $absenceId, 'team_id' => $teamId,
             ]);
             // Nur die tatsächlich alten und neuen Abwesenheitsmonate erneut öffnen.
