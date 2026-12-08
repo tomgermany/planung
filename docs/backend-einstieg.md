@@ -61,7 +61,7 @@ Alle API-Routen liegen unter `/api/v1/`.
 | GET | `/team/contract-hours?team_id=...` | Zentrale Vertragssollstundenhistorie für Teamleitung |
 | POST | `/team/contract-hours` | Wochenstunden oder abweichendes Monatssoll speichern |
 | POST | `/team/members` | Teammitglied anlegen |
-| POST | `/team/members/manage` | Aktivieren, deaktivieren, Passwort-Reset, Farbe setzen, Mitglied aus dem ausgewählten Team entfernen |
+| POST | `/team/members/manage` | Teammitgliedschaft aktivieren/deaktivieren, Passwort-Reset, Farbe setzen, Mitglied aus dem ausgewählten Team entfernen |
 | GET | `/team/shifts?team_id=...&month=YYYY-MM` | Dienste des Monats abrufen |
 | POST | `/team/shifts` | Dienst anlegen |
 | POST | `/team/shifts/delete` | Dienst löschen |
@@ -83,6 +83,8 @@ Alle API-Routen liegen unter `/api/v1/`.
 | POST | `/team/shift-swaps` | Tauschangebot erstellen |
 | POST | `/team/shift-swaps/respond` | Angebot annehmen oder ablehnen |
 | POST | `/team/shift-swaps/apply` | Bestätigten Tausch administrativ umsetzen |
+
+Die Aktivierung und Deaktivierung wirkt auf die Mitgliedschaft im ausgewählten Team, nicht auf das globale Benutzerkonto. Ein global deaktiviertes Konto kann dadurch nicht reaktiviert werden.
 
 Schreibende Anfragen benötigen den Header `X-CSRF-Token`. Sitzungen werden serverseitig gehalten. Die konkreten Rollen- und Objektprüfungen müssen vor Produktivfreigabe für sämtliche Routen vollständig überprüft werden.
 
