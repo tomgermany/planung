@@ -61,6 +61,15 @@ for ($date = $start; $date <= $end; $date = $date->modify('+1 day')) {
     }
 }
 
+$friday = new DateTimeImmutable('2027-01-01');
+$saturday = new DateTimeImmutable('2027-01-02');
+$sunday = new DateTimeImmutable('2027-01-03');
+assertSameValue('2027-01-02', YearPlanningRules::weekendStart($friday, 'ND'), 'Freitagnacht gehört zum Wochenende');
+assertSameValue(null, YearPlanningRules::weekendStart($friday, 'FD'), 'Freitag-Frühdienst ist kein Wochenenddienst');
+assertSameValue(null, YearPlanningRules::weekendStart($friday, 'SD'), 'Freitag-Spätdienst ist kein Wochenenddienst');
+assertSameValue('2027-01-02', YearPlanningRules::weekendStart($saturday, 'ND-WE'), 'Samstagnacht gehört zum Samstag-Wochenende');
+assertSameValue('2027-01-02', YearPlanningRules::weekendStart($sunday, 'ND-WE'), 'Sonntagnacht gehört zum Samstag-Wochenende');
+
 assertSameValue(365 * 6, $checkedDays, 'Alle sechs Matrixstartphasen müssen vollständig geprüft werden');
 assertSameValue(365 * 6 * 3, $checkedShifts, 'Jede Tagesvariante muss drei Schichten enthalten');
 echo "Jahresplanungsregeln erfolgreich geprüft: {$checkedDays} Tagesvarianten, {$checkedShifts} Schichten, beide ND-WE-Nächte." . PHP_EOL;
