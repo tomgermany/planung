@@ -294,8 +294,65 @@ async function commitPlan() {
     }
 }
 
+/** Prüft vorhandene Dienste auf Abwesenheits- und Ruhezeitkonflikte und zeigt Ersatzvorschläge. */
+async function checkOperationalConflicts() {
+    const host = byId('operational-conflict-list');
+    host.replaceChildren();
+    try {
+        message('operational-conflict-message', 'Bestehende Dienste werden geprüft …');
+        const year = Number(byId('year-value').value);
+        const data = await api('team/year-planning/operational-conflicts?team_id='
+            + encodeURIComponent(activeTeamId) + '&year=' + encodeURIComponent(year));
+        const result = data.result;
+        if (!result.checked_shifts) {
+            message('operational-conflict-message', 'Für ' + year + ' sind noch keine gespeicherten Dienste vorhanden.');
+            return;
+        }
+        if (!result.conflicts.length && !result.provisional_warnings.length) {
+            message('operational-conflict-message', result.checked_shifts + ' Dienste geprüft. Keine Konflikte gefunden.');
+            return;
+        }
+        message('operational-conflict-message', result.checked_shifts + ' Dienste geprüft; '
+            + result.conflicts.length + ' Konflikte und ' + result.provisional_warnings.length + ' vorläufige Warnungen gefunden.');
+
+        if (result.conflicts.length) {
+            const heading = document.createElement('h3');
+            heading.textContent = 'Konflikte mit Handlungsbedarf';
+            const list = document.createElement('ul');
+            list.className = 'year-plan-warning-list';
+            result.conflicts.forEach((entry) => {
+                const item = document.createElement('li');
+                const reasons = entry.reasons.join(' ');
+                const substitute = entry.suggested_substitute
+                    ? ' Ersatzvorschlag: ' + entry.suggested_substitute.name
+                        + ' (' + entry.suggested_substitute.existing_assignments + ' vorhandene Dienste im Prüfzeitraum).'
+                    : ' Kein konfliktfreier Ersatz im Team gefunden.';
+                item.textContent = entry.date + ' · ' + entry.code + ' · ' + entry.employee_name
+                    + ' – ' + reasons + substitute;
+                list.append(item);
+            });
+            host.append(heading, list);
+        }
+        if (result.provisional_warnings.length) {
+            const heading = document.createElement('h3');
+            heading.textContent = 'Vorläufige Abwesenheiten';
+            const list = document.createElement('ul');
+            result.provisional_warnings.forEach((entry) => {
+                const item = document.createElement('li');
+                item.textContent = entry.date + ' · ' + entry.code + ' · ' + entry.employee_name
+                    + ' – ' + entry.message;
+                list.append(item);
+            });
+            host.append(heading, list);
+        }
+    } catch (error) {
+        message('operational-conflict-message', error.message, true);
+    }
+}
+
 byId('year-team').addEventListener('change', () => loadTeamConfiguration().catch((error) => message('year-plan-message', error.message, true)));
 byId('save-rotation-slots').addEventListener('click', saveSlots);
 byId('calculate-year-plan').addEventListener('click', calculate);
 byId('commit-year-plan').addEventListener('click', commitPlan);
+byId('check-operational-conflicts').addEventListener('click', checkOperationalConflicts);
 initialize();
