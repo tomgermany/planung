@@ -167,16 +167,16 @@ Audit-Einträge enthalten Identitäts-Schnappschüsse, damit sie nach dem Lösch
 
 Der aktuelle Stand ist ein Entwicklungsprototyp. Insbesondere gilt:
 
-- Dienstzeiten werden serverseitig in PHP verarbeitet und in MySQL im Klartext gespeichert.
-- Eine Ende-zu-Ende-Verschlüsselung gegen den Hosting-Anbieter ist kein Projektziel. Manitu wird als vertraglich gebundener, vertrauenswürdiger Hosting-Anbieter behandelt; AVV und TOM sind vor Produktivbetrieb zu prüfen.
-- Vollständige serverseitige Rollen- und Objektberechtigungen für sämtliche fachlichen API-Aktionen müssen noch geprüft und vervollständigt werden.
+- Dienstzeiten werden serverseitig in PHP verarbeitet und in MySQL gespeichert.
+- Ende-zu-Ende-Verschlüsselung gegen den Hosting-Anbieter ist kein Projektziel. Manitu wird als vertraglich gebundener, vertrauenswürdiger Hosting-Anbieter betrachtet; AVV und TOM sind vor Produktivbetrieb zu prüfen.
+- Die systematische Prüfung und Negativtests sämtlicher Rollen- und Objektberechtigungen aller API-Aktionen sind noch offen.
 - Login-Rate-Limiting ist im Branch `sicherheit` implementiert; Datenbank-Integrationstests und Sicherheitsabnahme stehen noch aus.
 - Ein automatisierter sicherer Passwort-Reset-Versand fehlt.
 - Audit-Protokolle sind nicht manipulationsgeschützt und nicht unabhängig gesichert.
-- Dienstart-Vorlagen bleiben browserlokal und werden nicht zentral synchronisiert. Vertragliche Sollstunden werden dagegen zentral in MySQL gespeichert und teambezogen historisiert.
-- Es gibt keine automatische E-Mail- oder Push-Benachrichtigung.
-- Es gibt keine vollständige arbeitszeitrechtliche Prüfung.
-- Native Android- und iOS-Apps sind als spätere Clients vorgesehen; eine Windows-EXE ist ausdrücklich nicht geplant.
+- Dienstart-Vorlagen bleiben browserlokal; Vertragssollstunden werden zentral in MySQL gespeichert.
+- Automatische E-Mail- oder Push-Benachrichtigungen sind noch nicht enthalten.
+- Eine vollständige arbeitszeitrechtliche Prüfung ist nicht Bestandteil des aktuellen Systems.
+- Native Android- und iOS-Apps sind spätere Clients derselben PHP-API. Eine Windows-EXE oder Desktopinstallation ist nicht geplant.
 
 Bis zur Umsetzung und unabhängigen Prüfung der Sicherheitsmaßnahmen dürfen keine echten sensiblen Mitarbeiter- oder Dienstplandaten verarbeitet werden. HTTPS, Argon2id, CSRF-Schutz oder zentrale MySQL-Speicherung allein bedeuten keine Produktivfreigabe.
 
