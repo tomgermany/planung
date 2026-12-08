@@ -894,7 +894,11 @@ final class YearPlanningService
             }
 
             $shiftDate = new DateTimeImmutable($shift['date_value']);
-            if ($shiftDate >= $yearStart && $shiftDate <= $yearEnd && $reasons !== []) {
+            $currentInYear = $shiftDate >= $yearStart && $shiftDate <= $yearEnd;
+            $previousInYear = $previous !== null
+                && $previous['date'] >= $yearStart->format('Y-m-d')
+                && $previous['date'] <= $yearEnd->format('Y-m-d');
+            if (($currentInYear || $previousInYear) && $reasons !== []) {
                 $suggestion = $this->findOperationalSubstitute(
                     $members,
                     $intervals,
@@ -917,6 +921,7 @@ final class YearPlanningService
                 $lastByEmployee[$employeeId] = [
                     'end_at' => $endAt,
                     'shift_id' => (int) $shift['id'],
+                    'date' => (string) $shift['date_value'],
                 ];
             }
         }
