@@ -598,7 +598,6 @@ final class YearPlanningService
     private function suggestSubstitute(
         array $people,
         array $absences,
-        string $date,
         bool $includeProvisional,
         DateTimeImmutable $shiftStart,
         DateTimeImmutable $shiftEnd
