@@ -234,6 +234,13 @@ function renderPreview(result) {
         conflictHost.append(p);
     }
 
+    if (!result.capacity_summary.sufficient) {
+        const warning = document.createElement('p');
+        warning.className = 'error';
+        warning.textContent = 'Die vertragliche Gesamtstundenkapazität reicht nicht aus, um alle geplanten Dienststunden abzudecken.';
+        conflictHost.append(warning);
+    }
+
     if (result.provisional_warnings.length) {
         const heading = document.createElement('h3');
         heading.textContent = 'Vorläufige Abwesenheiten – bitte prüfen';
@@ -275,6 +282,7 @@ function renderPreview(result) {
     table.append(head, body);
     reportHost.append(table);
     byId('commit-year-plan').disabled = result.conflicts.length > 0 || result.existing_shift_count > 0
+        || !result.capacity_summary.sufficient
         || result.employee_report.some((entry) => entry.contract_missing);
 }
 
