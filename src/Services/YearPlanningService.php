@@ -326,11 +326,9 @@ final class YearPlanningService
                         $score += 15.0; // Vorläufige Abwesenheiten werden als weiche Einschränkung berücksichtigt.
                     }
 
-                    // Vertragsstunden sind die maßgebliche Basis; überproportionale Anrechnung wird vermieden.
-                    $targetToDate = $this->targetMinutesThroughDate($contracts[$id] ?? [], $date, $year);
-                    $targetFullYear = $this->targetMinutesForYear($contracts[$id] ?? [], $year);
-                    $projectedDifference = $person['credited_minutes'] + $task['credited_minutes'] - $targetToDate;
-                    $score += ($projectedDifference / max(600.0, $targetFullYear)) * 55.0;
+                    // Vertragsstunden beeinflussen die automatische Rotation ausdrücklich nicht.
+                    // Sie werden ausschließlich im Bericht ausgewiesen, damit die Teamleitung
+                    // anschließend den noch offenen individuellen Arbeitszeitbedarf erkennt.
 
                     // Wochenenddienste möglichst verteilen und mindestens zwei freie Wochenenden je Monat anstreben.
                     if ($task['weekend_start'] !== null) {
