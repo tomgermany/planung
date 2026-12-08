@@ -1285,9 +1285,8 @@ final class YearPlanningService
             if (!hash_equals($expectedHash, $preview['preview_hash'])) {
                 throw new RuntimeException('Die Planungsgrundlagen haben sich seit der Vorschau geändert. Bitte neu berechnen und erneut prüfen.');
             }
-            if ($preview['conflicts'] !== []) {
-                throw new RuntimeException('Die Vorschau enthält noch Planungskonflikte. Bitte zuerst die Konflikte lösen.');
-            }
+            // Planungskonflikte sind Hinweise für die Teamleitung, kein technisches Übernahmeverbot.
+            // Die Teamleitung bestätigt die Übernahme ausdrücklich in der Oberfläche.
             if (!$preview['capacity_summary']['sufficient']) {
                 throw new RuntimeException('Die vertragliche Gesamtstundenkapazität reicht nicht aus, um alle geplanten Dienststunden abzudecken.');
             }
