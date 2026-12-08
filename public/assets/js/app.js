@@ -2132,17 +2132,26 @@ function renderAbsenceManagement() {
     if (!body || !section) return;
     section.hidden = !canManageShifts || isOwnScheduleView || document.body.classList.contains('monitoring-page');
     if (section.hidden) return;
+    const categoryLabels = {
+        urlaub: 'Urlaub',
+        fortbildung: 'Fortbildung',
+        elternzeit: 'Elternzeit',
+        sonstiges: 'Sonstiges'
+    };
+    const statusLabels = { fest: 'Fest', vorlaeufig: 'Vorläufig' };
     body.innerHTML = managedTeamAbsences.length ? managedTeamAbsences.map((absence) => `
         <tr>
             <td>${escapeHtml(absence.employeeName)}</td>
             <td>${escapeHtml(formatAbsenceDate(absence.startDate))}–${escapeHtml(formatAbsenceDate(absence.endDate))}</td>
+            <td>${escapeHtml(categoryLabels[absence.absenceCategory] || 'Sonstiges')}</td>
+            <td>${escapeHtml(statusLabels[absence.absenceStatus] || 'Fest')}</td>
             <td>${escapeHtml(absence.absenceType)}</td>
             <td>${escapeHtml(absence.internalNote || '—')}</td>
             <td class="member-actions">
                 <button class="button secondary small" type="button" data-absence-edit="${escapeHtml(absence.id)}">Ändern</button>
                 <button class="button danger small" type="button" data-absence-delete="${escapeHtml(absence.id)}">Löschen</button>
             </td>
-        </tr>`).join('') : '<tr><td colspan="5">Noch keine Abwesenheiten eingetragen.</td></tr>';
+        </tr>`).join('') : '<tr><td colspan="7">Noch keine Abwesenheiten eingetragen.</td></tr>';
 }
 
 /** Lädt Kalender- und Verwaltungsdaten neu. */
