@@ -252,20 +252,6 @@ final class YearPlanningService
         $conflicts = [];
         $provisionalWarnings = [];
         $replacementCount = 0;
-        $weekendStartForDate = static function (DateTimeImmutable $date, string $code): ?string {
-            $weekday = (int) $date->format('N');
-            if ($weekday === 5 && $code === 'ND') {
-                return $date->modify('+1 day')->format('Y-m-d'); // Nur Freitagnacht gehört zum Wochenende ab Samstag.
-            }
-            if ($weekday === 6) {
-                return $date->format('Y-m-d');
-            }
-            if ($weekday === 7) {
-                return $date->modify('-1 day')->format('Y-m-d');
-            }
-            return null;
-        };
-
         for ($date = $start; $date <= $end; $date = $date->modify('+1 day')) {
             $dateKey = $date->format('Y-m-d');
             $weekday = (int) $date->format('N');
@@ -286,7 +272,7 @@ final class YearPlanningService
                     'start_at' => $shift['start_at'],
                     'end_at' => $shift['end_at'],
                     'base_employee_id' => (int) $slots[array_search($shift['code'], $matrixRow, true)]['employee_user_id'],
-                    'weekend_start' => $weekendStartForDate($date, $shift['code']),
+                    'weekend_start' => YearPlanningRules::weekendStart($date, $shift['code']),
                     'credited_minutes' => $shift['is_night'] ? $nightCreditMinutes : 480,
                 ];
             }
@@ -579,10 +565,7 @@ final class YearPlanningService
                 : (str_starts_with($code, 'S') ? 'SD' : 'FD');
             $isNight = $family === 'ND';
             $date = new DateTimeImmutable($row['date_value']);
-            $weekday = (int) $date->format('N');
-            $weekendStart = $weekday === 5 && $isNight ? $date->modify('+1 day')->format('Y-m-d')
-                : ($weekday === 6 ? $date->format('Y-m-d')
-                    : ($weekday === 7 ? $date->modify('-1 day')->format('Y-m-d') : null));
+            $weekendStart = YearPlanningRules::weekendStart($date, $code);
 
             $people[$id]['last_end'] = $end;
             $people[$id]['last_shift'] = [
