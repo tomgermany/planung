@@ -175,16 +175,19 @@ final class YearPlanningService
         }
 
         $best = null;
+        $bestOffset = 0;
         $alternatives = [];
+
+        // Zuerst werden nur die sechs unveränderten Matrixstarts verglichen.
+        // Die teure Blocktausch-Suche läuft anschließend genau einmal für den besten Start.
         for ($offset = 0; $offset < 6; $offset++) {
-            $candidate = $this->buildPreview($teamId, $year, $includeProvisional, $slots, $offset);
+            $candidate = $this->buildPreview($teamId, $year, $includeProvisional, $slots, $offset, false);
             $alternatives[] = [
                 'start_week' => $offset + 1,
                 'score' => round($candidate['optimization_score'], 2),
                 'unfilled' => count($candidate['conflicts']),
             ];
-            // Auch zwischen den sechs Startphasen gilt dieselbe strikte Prioritätenfolge.
-            // Die numerische Anzeige-Score darf keine höhere Regel durch viele kleine Vorteile verdrängen.
+
             if ($best === null
                 || $this->compareBlockObjectives(
                     $candidate['optimization']['objective'],
@@ -195,9 +198,17 @@ final class YearPlanningService
                     $best['optimization']['objective']
                 ) === 0 && $candidate['optimization_score'] < $best['optimization_score'])) {
                 $best = $candidate;
+                $bestOffset = $offset;
             }
         }
 
+        // Nur den aussichtsreichsten Matrixstart lokal verbessern.
+        $best = $this->buildPreview($teamId, $year, $includeProvisional, $slots, $bestOffset, true);
+        $alternatives[$bestOffset] = [
+            'start_week' => $bestOffset + 1,
+            'score' => round($best['optimization_score'], 2),
+            'unfilled' => count($best['conflicts']),
+        ];
         $best['alternatives'] = $alternatives;
         $existingQuery = $this->db->prepare(
             'SELECT COUNT(*) FROM shifts WHERE team_id = :team_id AND date_value BETWEEN :from_date AND :until_date'
@@ -239,7 +250,8 @@ final class YearPlanningService
         int $year,
         bool $includeProvisional,
         array $slots,
-        int $weekOffset
+        int $weekOffset,
+        bool $runOptimization = true
     ): array {
         $start = new DateTimeImmutable(sprintf('%04d-01-01', $year));
         $end = new DateTimeImmutable(sprintf('%04d-12-31', $year));
@@ -299,9 +311,9 @@ final class YearPlanningService
             $absences, $includeProvisional, $nightCreditMinutes
         );
         $passes = 0;
-        // Zwei vollständige Tauschdurchläufe begrenzen die Rechenzeit der sechs Startphasen.
-        // Die Teamleitung kann anschließend bei Bedarf erneut mit geänderten Grundlagen rechnen.
-        $maxPasses = 2;
+        // Die Suche läuft nur für den zuvor ausgewählten Start und nur einen Durchlauf.
+        // So bleibt die Jahresvorschau auch auf einfachem PHP-Webhosting ausführbar.
+        $maxPasses = $runOptimization ? 1 : 0;
         $changed = true;
         while ($changed && $passes < $maxPasses) {
             $changed = false;
