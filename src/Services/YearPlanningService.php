@@ -535,8 +535,8 @@ final class YearPlanningService
             }
 
             $code = (string) ($row['type_code'] ?? '');
-            $family = str_starts_with($code, 'ND') ? 'ND'
-                : (str_starts_with($code, 'SD') ? 'SD' : 'FD');
+            $family = str_starts_with($code, 'N') ? 'ND'
+                : (str_starts_with($code, 'S') ? 'SD' : 'FD');
             $isNight = $family === 'ND';
             $date = new DateTimeImmutable($row['date_value']);
             $weekday = (int) $date->format('N');
