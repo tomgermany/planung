@@ -554,3 +554,104 @@ body.monitoring-page #monitoring-panel { display:block !important; }
 @media(max-width:600px) {
  .year-planning-page .year-plan-alternatives ul { grid-template-columns:1fr; }
 }
+
+
+/* Monitoring: Dienstbelastung und Planungs-Stundenkonto klar getrennt darstellen. */
+.monitoring-charts {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(420px, 1fr));
+    gap: 14px;
+    margin: 20px 0 26px;
+}
+.monitoring-chart-section {
+    min-width: 0;
+    padding: 14px;
+    border: 1px solid #e1e6ed;
+    border-radius: 9px;
+    background: #f8fafc;
+}
+.monitoring-chart-section h3,
+.monitoring-detail-section h3 {
+    margin: 0 0 10px;
+    font-size: 1rem;
+}
+.monitoring-chart-table {
+    width: 100%;
+    min-width: 420px;
+    border-collapse: collapse;
+    font-size: .78rem;
+}
+.monitoring-chart-table th,
+.monitoring-chart-table td {
+    min-width: 48px;
+    padding: 5px 3px;
+    text-align: center;
+    vertical-align: bottom;
+    font-variant-numeric: tabular-nums;
+}
+.monitoring-chart-table th:first-child {
+    min-width: 82px;
+    text-align: left;
+}
+.monitoring-chart-cell {
+    display: flex;
+    min-height: 144px;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-end;
+}
+.monitoring-bar-chart {
+    display: block;
+    width: 100%;
+    max-width: 70px;
+    height: 124px;
+    overflow: visible;
+}
+.monitoring-bar-value {
+    fill: #25344a;
+    font-size: 11px;
+    font-weight: 750;
+    text-anchor: middle;
+}
+.monitoring-bar-baseline {
+    stroke: #cbd4df;
+    stroke-width: 1;
+}
+.monitoring-bar {
+    fill: #3971b9;
+}
+.monitoring-chart-note {
+    display: block;
+    min-height: 1.2em;
+    color: #69758a;
+    font-size: .68rem;
+    line-height: 1.2;
+    text-align: center;
+    white-space: nowrap;
+}
+.monitoring-detail-section {
+    margin-top: 24px;
+}
+.monitoring-detail-section > .muted {
+    margin: 0 0 10px;
+}
+.monitoring-detail-table {
+    min-width: 720px;
+}
+.monitoring-detail-table th,
+.monitoring-detail-table td {
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+}
+.monitoring-detail-table th:first-child,
+.monitoring-detail-table td:first-child,
+.monitoring-detail-table th:nth-child(2),
+.monitoring-detail-table td:nth-child(2) {
+    text-align: left;
+}
+.monitoring-detail-section:nth-of-type(3) .monitoring-detail-table {
+    min-width: 640px;
+}
+@media(max-width:980px) {
+    .monitoring-charts { grid-template-columns: 1fr; }
+}
