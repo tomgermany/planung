@@ -98,6 +98,20 @@ assertSameValue(false, YearPlanningRules::isSameShiftContinuation(
     ['code' => 'ND', 'date' => '2027-01-04'], 'FD', '2027-01-05'
 ), 'Ein anderer Shift ist keine Fortsetzung derselben Runde');
 
+// Die Grundrotation muss in jedem Wochenblock sechs unterschiedliche Schichtarten enthalten.
+for ($week = 0; $week < 6; $week++) {
+    $row = YearPlanningRules::matrixRow($week);
+    assertSameValue(6, count(array_unique($row)), 'Jede Rotationswoche muss alle sechs Blockarten genau einmal enthalten');
+}
+// Über sechs Wochen muss jeder Rotationsplatz jeden der sechs Blöcke genau einmal erhalten.
+for ($slot = 0; $slot < 6; $slot++) {
+    $column = [];
+    for ($week = 0; $week < 6; $week++) {
+        $column[] = YearPlanningRules::matrixRow($week)[$slot];
+    }
+    assertSameValue(6, count(array_unique($column)), 'Jeder Rotationsplatz muss innerhalb sechs Wochen jeden Block einmal durchlaufen');
+}
+
 assertSameValue(365 * 6, $checkedDays, 'Alle sechs Matrixstartphasen müssen vollständig geprüft werden');
 assertSameValue(365 * 6 * 3, $checkedShifts, 'Jede Tagesvariante muss drei Schichten enthalten');
 echo "Jahresplanungsregeln erfolgreich geprüft: {$checkedDays} Tagesvarianten, {$checkedShifts} Schichten, beide ND-WE-Nächte." . PHP_EOL;
