@@ -71,6 +71,33 @@ assertSameValue(null, YearPlanningRules::weekendStart($friday, 'SD'), 'Freitag-S
 assertSameValue('2027-01-02', YearPlanningRules::weekendStart($saturday, 'ND-WE'), 'Samstagnacht gehört zum Samstag-Wochenende');
 assertSameValue('2027-01-02', YearPlanningRules::weekendStart($sunday, 'ND-WE'), 'Sonntagnacht gehört zum Samstag-Wochenende');
 
+// Nach jedem Tag-/Spätdienst-Shift mindestens ein voller freier Tag;
+// nach jeder Nachtdienst-Runde (ND und ND-WE) mindestens zwei.
+assertSameValue(1, YearPlanningRules::minimumFreeDaysAfter('FD'), 'FD benötigt mindestens einen freien Tag');
+assertSameValue(1, YearPlanningRules::minimumFreeDaysAfter('SD-WE'), 'SD-WE benötigt mindestens einen freien Tag');
+assertSameValue(2, YearPlanningRules::minimumFreeDaysAfter('ND'), 'ND benötigt mindestens zwei freie Tage');
+assertSameValue(2, YearPlanningRules::minimumFreeDaysAfter('ND-WE'), 'ND-WE benötigt mindestens zwei freie Tage');
+
+$fridayEnd = new DateTimeImmutable('2027-01-08 22:00:00');
+$sundayStart = new DateTimeImmutable('2027-01-10 06:00:00');
+$mondayStart = new DateTimeImmutable('2027-01-11 06:00:00');
+assertSameValue(1, YearPlanningRules::fullFreeDaysBetween($fridayEnd, $sundayStart), 'Samstag ist ein vollständig freier Tag');
+assertSameValue(2, YearPlanningRules::fullFreeDaysBetween($fridayEnd, $mondayStart), 'Samstag und Sonntag sind vollständig frei');
+
+$weekdayNightEnd = new DateTimeImmutable('2027-01-09 06:00:00');
+$tuesdayStart = new DateTimeImmutable('2027-01-12 06:00:00');
+$weekendNightEnd = new DateTimeImmutable('2027-01-11 06:00:00');
+$thursdayStart = new DateTimeImmutable('2027-01-14 06:00:00');
+assertSameValue(2, YearPlanningRules::fullFreeDaysBetween($weekdayNightEnd, $tuesdayStart), 'Nach ND müssen Sonntag und Montag vollständig frei sein');
+assertSameValue(2, YearPlanningRules::fullFreeDaysBetween($weekendNightEnd, $thursdayStart), 'Nach ND-WE müssen Dienstag und Mittwoch vollständig frei sein');
+
+assertSameValue(true, YearPlanningRules::isSameShiftContinuation(
+    ['code' => 'ND', 'date' => '2027-01-04'], 'ND', '2027-01-05'
+), 'Aufeinanderfolgende ND-Tage gehören zur selben Nachtdienstrunde');
+assertSameValue(false, YearPlanningRules::isSameShiftContinuation(
+    ['code' => 'ND', 'date' => '2027-01-04'], 'FD', '2027-01-05'
+), 'Ein anderer Shift ist keine Fortsetzung derselben Runde');
+
 assertSameValue(365 * 6, $checkedDays, 'Alle sechs Matrixstartphasen müssen vollständig geprüft werden');
 assertSameValue(365 * 6 * 3, $checkedShifts, 'Jede Tagesvariante muss drei Schichten enthalten');
 echo "Jahresplanungsregeln erfolgreich geprüft: {$checkedDays} Tagesvarianten, {$checkedShifts} Schichten, beide ND-WE-Nächte." . PHP_EOL;
