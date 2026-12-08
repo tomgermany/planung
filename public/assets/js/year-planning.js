@@ -239,7 +239,7 @@ function renderPreview(result) {
             String(entry.max_consecutive_days), String(entry.free_weekends), String(entry.partly_free_weekends),
             entry.min_rest_after_night_hours === null ? '–' : hours(entry.min_rest_after_night_hours),
             entry.weekend_exceptions.length
-                ? entry.weekend_exceptions.map((exception) => exception.month + ': ' + exception.free_weekends + ' frei').join('; ')
+                ? entry.weekend_exceptions.map((exception) => exception.month + ': ' + exception.free_weekends + ' frei, ' + exception.partly_free_weekends + ' teilweise frei (' + exception.note + ')').join('; ')
                 : 'Keine',
             entry.contract_missing ? 'Fehlen' : 'Vorhanden'].forEach((value) => {
             const td = document.createElement('td'); td.textContent = value; row.append(td);
