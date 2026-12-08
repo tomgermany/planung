@@ -323,12 +323,12 @@ async function commitPlan() {
     if (!previewResult) return;
     const conflictCount = previewResult.conflicts.length;
     const warning = conflictCount > 0
-        ? '\\n\\nAchtung: Die Vorschau enthält ' + conflictCount
+        ? '\n\nAchtung: Die Vorschau enthält ' + conflictCount
             + ' Planungskonflikt(e). Diese werden nicht automatisch gelöst. Die Teamleitung übernimmt die Verantwortung für die anschließende Prüfung und Korrektur.'
         : '';
     if (!window.confirm('Den berechneten Jahresplan jetzt verbindlich in den Dienstplan übernehmen?'
         + warning
-        + '\\n\\nBestehende Dienste werden nicht überschrieben.')) return;
+        + '\n\nBestehende Dienste werden nicht überschrieben.')) return;
     try {
         const data = await api('team/year-planning/commit', {
             method: 'POST',
