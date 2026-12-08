@@ -134,7 +134,8 @@ function renderPreview(result) {
         ['Nicht besetzt', String(result.conflicts.length)],
         ['ND-Anrechnung', Number(result.night_credit_percent).toLocaleString('de-DE') + ' %'],
         ['Optimierter Start', 'Matrixwoche ' + result.selected_start_week],
-        ['Ersatzzuweisungen', String(result.replacement_count)]
+        ['Ersatzzuweisungen', String(result.replacement_count)],
+        ['Vorläufige Konflikte', String(result.provisional_warnings.length)]
     ];
     items.forEach(([label, value]) => {
         const card = document.createElement('div');
@@ -187,12 +188,25 @@ function renderPreview(result) {
         conflictHost.append(p);
     }
 
+    if (result.provisional_warnings.length) {
+        const heading = document.createElement('h3');
+        heading.textContent = 'Vorläufige Abwesenheiten – bitte prüfen';
+        const list = document.createElement('ul');
+        list.className = 'year-plan-warning-list';
+        result.provisional_warnings.forEach((entry) => {
+            const item = document.createElement('li');
+            item.textContent = entry.date + ' · ' + entry.code + ' · ' + entry.employee_name + ' – ' + entry.message;
+            list.append(item);
+        });
+        conflictHost.append(heading, list);
+    }
+
     const reportHost = byId('year-plan-report');
     reportHost.replaceChildren();
     const table = document.createElement('table');
     const head = document.createElement('thead');
     const header = document.createElement('tr');
-    ['Mitarbeiter', 'Wochenstunden ab Januar', 'Sollstunden Jahr', 'Angerechnet', 'Abweichung', 'Dienste', 'Nachtdienste', 'Dienstblöcke', 'Max. Folgetage', 'Freie Wochenenden', 'Teilweise frei', 'Min. Ruhe nach ND'].forEach((value) => {
+    ['Mitarbeiter', 'Wochenstunden ab Januar', 'Sollstunden Jahr', 'Angerechnet', 'Abweichung', 'Dienste', 'Nachtdienste', 'Dienstblöcke', 'Max. Folgetage', 'Freie Wochenenden', 'Teilweise frei', 'Min. Ruhe nach ND', 'Vertragsdaten'].forEach((value) => {
         const th = document.createElement('th'); th.textContent = value; header.append(th);
     });
     head.append(header);
@@ -203,14 +217,15 @@ function renderPreview(result) {
             hours(entry.credited_hours), hours(entry.difference_hours),
             String(entry.assignments), String(entry.night_assignments), String(entry.duty_blocks),
             String(entry.max_consecutive_days), String(entry.free_weekends), String(entry.partly_free_weekends),
-            entry.min_rest_after_night_hours === null ? '–' : hours(entry.min_rest_after_night_hours)].forEach((value) => {
+            entry.min_rest_after_night_hours === null ? '–' : hours(entry.min_rest_after_night_hours),
+            entry.contract_missing ? 'Fehlen' : 'Vorhanden'].forEach((value) => {
             const td = document.createElement('td'); td.textContent = value; row.append(td);
         });
         body.append(row);
     });
     table.append(head, body);
     reportHost.append(table);
-    byId('commit-year-plan').disabled = result.conflicts.length > 0;
+    byId('commit-year-plan').disabled = result.conflicts.length > 0 || result.employee_report.some((entry) => entry.contract_missing);
 }
 
 /** Berechnet eine neue Vorschau; diese Aktion schreibt keine Dienste in die Datenbank. */
