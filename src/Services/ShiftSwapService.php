@@ -157,8 +157,8 @@ final class ShiftSwapService
             if(!$r || (int)$r['recipient_user_id']!==$userId) throw new RuntimeException('Dieses Tauschangebot ist nicht für dein Konto bestimmt.');
             if($r['status']!=='offen') throw new RuntimeException('Dieses Tauschangebot wurde bereits beantwortet.');
             if($decision==='angenommen') $this->assertSwapStillPossible($teamId,$r);
-            $u=$this->database->prepare("UPDATE shift_swap_offers SET status=:status WHERE id=:id AND status='offen'");
-            $u->execute(['status'=>$decision,'id'=>$offerId]);
+            $u=$this->database->prepare("UPDATE shift_swap_offers SET status=:status WHERE id=:id AND team_id=:team_id AND status='offen'");
+            $u->execute(['status'=>$decision,'id'=>$offerId,'team_id'=>$teamId]);
             if($u->rowCount()!==1) throw new RuntimeException('Das Tauschangebot wurde zwischenzeitlich bearbeitet.');
             $this->audit($teamId,$userId,$decision==='angenommen'?'shift_swap.accepted':'shift_swap.rejected',$offerId,(int)$r['offered_by_user_id'],[]);
             $this->database->commit();
@@ -193,8 +193,8 @@ final class ShiftSwapService
                     ON DUPLICATE KEY UPDATE status='bearbeitung',updated_by=VALUES(updated_by)");
                 $m->execute(['team_id'=>$teamId,'month_key'=>$month,'actor_id'=>$actorUserId]);
             }
-            $u=$this->database->prepare("UPDATE shift_swap_offers SET status='umgesetzt',applied_by=:actor_id WHERE id=:id AND status='angenommen'");
-            $u->execute(['actor_id'=>$actorUserId,'id'=>$offerId]);
+            $u=$this->database->prepare("UPDATE shift_swap_offers SET status='umgesetzt',applied_by=:actor_id WHERE id=:id AND team_id=:team_id AND status='angenommen'");
+            $u->execute(['actor_id'=>$actorUserId,'id'=>$offerId,'team_id'=>$teamId]);
             if($u->rowCount()!==1) throw new RuntimeException('Der Tausch wurde zwischenzeitlich bereits umgesetzt.');
             $this->audit($teamId,$actorUserId,'shift_swap.applied',$offerId,(int)$r['offered_by_user_id'],[
                 'offered_shift_id'=>$first,'recipient_shift_id'=>$second,'months'=>$months
@@ -224,9 +224,10 @@ final class ShiftSwapService
         }
         // Beide Konten und Mitgliedschaften müssen auch zum Zeitpunkt der Umsetzung aktiv sein.
         $active=$this->database->prepare(
-            'SELECT COUNT(*) FROM users u
+            "SELECT COUNT(DISTINCT u.id) FROM users u
              INNER JOIN team_memberships tm ON tm.user_id=u.id AND tm.team_id=:team_id
-             WHERE u.id IN (:sender,:recipient) AND u.is_active=1 AND tm.is_active=1'
+             INNER JOIN user_roles ur ON ur.user_id=u.id AND ur.team_id=tm.team_id AND ur.role_key='employee'
+             WHERE u.id IN (:sender,:recipient) AND u.is_active=1 AND tm.is_active=1"
         );
         $active->execute(['team_id'=>$teamId,'sender'=>(int)$r['offered_by_user_id'],'recipient'=>(int)$r['recipient_user_id']]);
         if((int)$active->fetchColumn()!==2) throw new RuntimeException('Einer der beiden Mitarbeiter ist nicht mehr aktiv. Der Tausch kann nicht umgesetzt werden.');
