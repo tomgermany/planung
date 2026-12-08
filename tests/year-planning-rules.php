@@ -1,0 +1,117 @@
+<?php
+declare(strict_types=1);
+
+require_once dirname(__DIR__) . '/src/Services/YearPlanningRules.php';
+
+use App\Services\YearPlanningRules;
+
+function assertSameValue(mixed $expected, mixed $actual, string $message): void
+{
+    if ($expected !== $actual) {
+        fwrite(STDERR, $message . ': erwartet ' . var_export($expected, true)
+            . ', erhalten ' . var_export($actual, true) . PHP_EOL);
+        exit(1);
+    }
+}
+
+$start = new DateTimeImmutable('2027-01-01');
+$end = new DateTimeImmutable('2027-12-31');
+$anchor = new DateTimeImmutable('2026-12-28');
+$checkedDays = 0;
+$checkedShifts = 0;
+
+for ($date = $start; $date <= $end; $date = $date->modify('+1 day')) {
+    $daysFromAnchor = (int) $anchor->diff($date)->format('%a');
+    $weekIndex = (int) floor($daysFromAnchor / 7) % 6;
+    for ($offset = 0; $offset < 6; $offset++) {
+        $row = YearPlanningRules::matrixRow($weekIndex, $offset);
+        $shifts = YearPlanningRules::dailyShifts($date, $row);
+
+    assertSameValue(3, count($shifts), 'Jeder Kalendertag muss drei Schichten enthalten');
+
+    $expectedStarts = ['06:00:00', '14:00:00', '22:00:00'];
+    $actualStarts = array_column($shifts, 'start');
+    assertSameValue($expectedStarts, $actualStarts, 'Schichtbeginn muss lückenlos 06/14/22 Uhr sein');
+
+    $firstStart = $shifts[0]['start_at'];
+    $lastEnd = $shifts[2]['end_at'];
+    assertSameValue(
+        24 * 60 * 60,
+        $lastEnd->getTimestamp() - $firstStart->getTimestamp(),
+        'Die drei Schichten müssen zusammen exakt 24 Stunden abdecken'
+    );
+
+    $weekday = (int) $date->format('N');
+    $nightCode = $shifts[2]['code'];
+    assertSameValue(
+        $weekday >= 6 ? 'ND-WE' : 'ND',
+        $nightCode,
+        'ND-WE muss Samstag und Sonntag gelten; ND Montag bis Freitag'
+    );
+
+    if ($nightCode === 'ND-WE') {
+        $expectedEndDate = $weekday === 6
+            ? $date->modify('+1 day')->format('Y-m-d')
+            : $date->modify('+1 day')->format('Y-m-d');
+        assertSameValue($expectedEndDate, $lastEnd->format('Y-m-d'), 'Wochenend-ND muss am Folgetag um 06 Uhr enden');
+    }
+
+        $checkedDays++;
+        $checkedShifts += count($shifts);
+    }
+}
+
+$friday = new DateTimeImmutable('2027-01-01');
+$saturday = new DateTimeImmutable('2027-01-02');
+$sunday = new DateTimeImmutable('2027-01-03');
+assertSameValue('2027-01-02', YearPlanningRules::weekendStart($friday, 'ND'), 'Freitagnacht gehört zum Wochenende');
+assertSameValue('2027-01-02', YearPlanningRules::weekendStart($friday, 'N1'), 'Legacy-Freitagnacht gehört ebenfalls zum Wochenende');
+assertSameValue(null, YearPlanningRules::weekendStart($friday, 'FD'), 'Freitag-Frühdienst ist kein Wochenenddienst');
+assertSameValue(null, YearPlanningRules::weekendStart($friday, 'SD'), 'Freitag-Spätdienst ist kein Wochenenddienst');
+assertSameValue('2027-01-02', YearPlanningRules::weekendStart($saturday, 'ND-WE'), 'Samstagnacht gehört zum Samstag-Wochenende');
+assertSameValue('2027-01-02', YearPlanningRules::weekendStart($sunday, 'ND-WE'), 'Sonntagnacht gehört zum Samstag-Wochenende');
+
+// Nach jedem Tag-/Spätdienst-Shift mindestens ein voller freier Tag;
+// nach jeder Nachtdienst-Runde (ND und ND-WE) mindestens zwei.
+assertSameValue(1, YearPlanningRules::minimumFreeDaysAfter('FD'), 'FD benötigt mindestens einen freien Tag');
+assertSameValue(1, YearPlanningRules::minimumFreeDaysAfter('SD-WE'), 'SD-WE benötigt mindestens einen freien Tag');
+assertSameValue(2, YearPlanningRules::minimumFreeDaysAfter('ND'), 'ND benötigt mindestens zwei freie Tage');
+assertSameValue(2, YearPlanningRules::minimumFreeDaysAfter('ND-WE'), 'ND-WE benötigt mindestens zwei freie Tage');
+
+$fridayEnd = new DateTimeImmutable('2027-01-08 22:00:00');
+$sundayStart = new DateTimeImmutable('2027-01-10 06:00:00');
+$mondayStart = new DateTimeImmutable('2027-01-11 06:00:00');
+assertSameValue(1, YearPlanningRules::fullFreeDaysBetween($fridayEnd, $sundayStart), 'Samstag ist ein vollständig freier Tag');
+assertSameValue(2, YearPlanningRules::fullFreeDaysBetween($fridayEnd, $mondayStart), 'Samstag und Sonntag sind vollständig frei');
+
+$weekdayNightEnd = new DateTimeImmutable('2027-01-09 06:00:00');
+$tuesdayStart = new DateTimeImmutable('2027-01-12 06:00:00');
+$weekendNightEnd = new DateTimeImmutable('2027-01-11 06:00:00');
+$thursdayStart = new DateTimeImmutable('2027-01-14 06:00:00');
+assertSameValue(2, YearPlanningRules::fullFreeDaysBetween($weekdayNightEnd, $tuesdayStart), 'Nach ND müssen Sonntag und Montag vollständig frei sein');
+assertSameValue(2, YearPlanningRules::fullFreeDaysBetween($weekendNightEnd, $thursdayStart), 'Nach ND-WE müssen Dienstag und Mittwoch vollständig frei sein');
+
+assertSameValue(true, YearPlanningRules::isSameShiftContinuation(
+    ['code' => 'ND', 'date' => '2027-01-04'], 'ND', '2027-01-05'
+), 'Aufeinanderfolgende ND-Tage gehören zur selben Nachtdienstrunde');
+assertSameValue(false, YearPlanningRules::isSameShiftContinuation(
+    ['code' => 'ND', 'date' => '2027-01-04'], 'FD', '2027-01-05'
+), 'Ein anderer Shift ist keine Fortsetzung derselben Runde');
+
+// Die Grundrotation muss in jedem Wochenblock sechs unterschiedliche Schichtarten enthalten.
+for ($week = 0; $week < 6; $week++) {
+    $row = YearPlanningRules::matrixRow($week);
+    assertSameValue(6, count(array_unique($row)), 'Jede Rotationswoche muss alle sechs Blockarten genau einmal enthalten');
+}
+// Über sechs Wochen muss jeder Rotationsplatz jeden der sechs Blöcke genau einmal erhalten.
+for ($slot = 0; $slot < 6; $slot++) {
+    $column = [];
+    for ($week = 0; $week < 6; $week++) {
+        $column[] = YearPlanningRules::matrixRow($week)[$slot];
+    }
+    assertSameValue(6, count(array_unique($column)), 'Jeder Rotationsplatz muss innerhalb sechs Wochen jeden Block einmal durchlaufen');
+}
+
+assertSameValue(365 * 6, $checkedDays, 'Alle sechs Matrixstartphasen müssen vollständig geprüft werden');
+assertSameValue(365 * 6 * 3, $checkedShifts, 'Jede Tagesvariante muss drei Schichten enthalten');
+echo "Jahresplanungsregeln erfolgreich geprüft: {$checkedDays} Tagesvarianten, {$checkedShifts} Schichten, beide ND-WE-Nächte." . PHP_EOL;

@@ -1,54 +1,292 @@
 # Handbuch für Teamleitungen
 
-**Geltungsbereich:** Webanwendung im Entwicklungsstand auf dem Branch `finetuning`  
+**Geltungsbereich:** Entwicklungsstand des Branches `feintuning-2`  
 **Zielgruppe:** Benutzerkonten mit der Teamrolle `team_lead`
 
-Teamleitungen haben zusätzlich zu den Mitarbeiterfunktionen Zugriff auf die Dienstplanung und die Verwaltungsseite. Es können mehrere Teamleitungen für ein Team eingerichtet werden. Jede Person meldet sich mit einem eigenen Konto an; gemeinsame Teamleiterkonten sind nicht vorgesehen.
+Dieses Handbuch beschreibt die fachliche Arbeit der Teamleitung. Es unterscheidet zwei klar getrennte Arbeitsphasen:
 
-## 1. Teams und Dienstplanmodell
+1. **Planungsmodus:** Einen neuen Jahres- oder Rotationsplan vorbereiten, erzeugen, prüfen und als Ausgangsplan übernehmen.
+2. **Betriebsmodus:** Den laufenden Dienstplan aktuell halten und auf Abwesenheiten, Frei-Anträge und Diensttausche reagieren.
 
-Eine bestehende Teamleitung kann in der Verwaltung ein weiteres Team anlegen. Das neue Team wird zunächst ohne Dienstplanmodell angelegt. Anschließend kann die Teamleitung des neuen Teams unter **Verwaltung → Dienstplanmodell festlegen** zwischen diesen Varianten wählen:
+Der Planungsmodus schafft einen möglichst ausgewogenen Ausgangsplan. Der Betriebsmodus bildet die tatsächlichen Änderungen im Alltag ab. Auch ein sorgfältig erzeugter Jahresplan ist deshalb kein unveränderlicher Plan: Die Teamleitung bleibt für Prüfung, Anpassung und die laufende Besetzung verantwortlich.
 
-- **Rotationsmodell:** feste Sechs-Wochen-Rotation mit Jahresvorlage.
-- **Poolmodell:** offene Früh-, Spät- und Nachtdienste, die Mitarbeiter selbst übernehmen können.
+---
 
-Die Auswahl kann geändert werden, solange im Team noch kein Dienst gespeichert wurde. Sobald mindestens ein Dienst vorhanden ist, sperrt das Backend einen Modellwechsel. Bestehende Teams behalten ihr bereits festgelegtes Modell.
+# Teil A – Planungsmodus: einen sauberen Jahresplan vorbereiten
 
-Die anlegende Teamleitung wird zunächst ebenfalls Teamleitung des neuen Teams. Sie kann als Vertretung im Team bleiben oder von einer anderen Teamleitung aus genau diesem Team entfernt werden. Dazu wird die neue Teamleitung als Mitglied mit Teamleiterrechten angelegt. Das Entfernen aus einem Team löscht kein Benutzerkonto, das noch anderen Teams angehört.
+## 1. Ziel und Grundprinzip
 
-## 2. Anmeldung und Ansichten
+Der Planungsmodus wird vor Beginn eines neuen Planungsjahres verwendet. Ziel ist ein vollständiger, möglichst ausgewogener Dienstplan, der die bereits bekannten Abwesenheiten berücksichtigt.
 
-Nach der Anmeldung öffnet sich die Teamleitungsansicht mit dem Monatskalender.
+Die Qualität des Ergebnisses hängt wesentlich von den Stammdaten ab. **Erst die Daten vervollständigen, dann den Jahresplan erzeugen.** Nachträglich bekannt werdende Abwesenheiten gehören in den Betriebsmodus und werden dort eingepflegt.
 
-- **Eigener Dienstplan** wechselt in die persönliche Mitarbeiteransicht.
-- **Zur Teamleitungsansicht** führt zurück zur Planungsoberfläche.
-- **Verwaltung** öffnet die separate Verwaltungsseite.
-- **Kontoeinstellungen** erlaubt die Änderung des eigenen Namens, der E-Mail-Adresse und optional des Passworts.
+Der automatische Planer ist eine Unterstützung für die Teamleitung. Er soll die Dienste möglichst vollständig verteilen und Belastungen ausgleichen. Er kann jedoch nicht jede betriebliche Besonderheit und nicht jeden denkbaren Ruhezeit- oder Abwesenheitskonflikt automatisch ausschließen. Die Teamleitung prüft den Vorschlag und entscheidet, ob sie ihn übernimmt.
 
-Die separate Verwaltungsseite ist zusätzlich serverseitig auf aktive Teamleiterrechte geschützt. Das Ausblenden eines Links in der Oberfläche ist nicht die eigentliche Zugriffskontrolle.
+## 2. Voraussetzungen vor dem Start
 
-## Mehrtägige Abwesenheiten verwalten
+Vor dem Erzeugen des Jahresplans sollte die Teamleitung die folgende Checkliste vollständig abarbeiten.
 
-Unter **Verwaltung → Mehrtägige Abwesenheiten** kannst du für jedes aktive Teammitglied einen zusammenhängenden Zeitraum eintragen. Das Ende ist einschließlich des letzten Abwesenheitstages zu verstehen. Der Abwesenheitsgrund ist ein freies Textfeld; feste Kategorien sind nicht vorgeschrieben. Beispiele sind Urlaub, Krankheit, Fortbildung, Kur/Reha, unbezahlter Urlaub, Sonderurlaub, Elternzeit oder sonstige Abwesenheit.
+### 2.1 Team und Mitarbeiterkonten prüfen
 
-Optional kannst du eine interne Notiz hinterlegen. Grund und Notiz sind ausschließlich über die Teamleitungsverwaltung abrufbar. **Wichtiger Sicherheitshinweis:** Die Angaben werden derzeit wie die übrigen Fachdaten unverschlüsselt in MySQL gespeichert. Bis zur Umsetzung der Ende-zu-Ende-Verschlüsselung dürfen hier keine echten Krankheits- oder sonstigen sensiblen Beschäftigtendaten eingetragen werden. Der Abruf der vertraulichen Abwesenheitsliste und jede Änderung werden im Audit-Protokoll festgehalten; eine automatische Benachrichtigung des betroffenen Mitarbeiters ist noch nicht eingerichtet. Im gemeinsamen Dienstplan sehen Teamleitung und Beschäftigte auf jedem betroffenen Tag nur die Markierung **Abwesend: Name** in der Mitarbeiterfarbe.
+- Sind alle sechs für die Rotation vorgesehenen Mitarbeiter im richtigen Rotationsteam aktiv?
+- Sind ausgeschiedene oder längerfristig nicht verfügbare Personen korrekt deaktiviert bzw. aus dem Team entfernt?
+- Sind neue Mitarbeiter bereits angelegt und ist geklärt, ob sie zur festen Rotation gehören?
+- Ist die Teamleitung selbst korrekt als Teamleitung eingetragen? Sie gehört nicht automatisch zur Sechs-Wochen-Rotation und kann bei Bedarf manuell Dienste übernehmen.
 
-Ein Eintrag kann nachträglich geändert oder gelöscht werden. Für denselben Mitarbeiter sind sich überschneidende Abwesenheitseinträge nicht zulässig. Eine Abwesenheit löscht keine bereits geplanten Dienste. Ein Dienst, der während einer Abwesenheit liegt, bleibt sichtbar, wird aber in der Besetzungsprüfung als Abwesenheitskonflikt markiert und nicht als verfügbare Besetzung gewertet. Im Poolmodell können Beschäftigte offene Dienste während einer eingetragenen Abwesenheit nicht selbst übernehmen. Die Teamleitung kann weiterhin bewusst einen Dienst zuweisen; der Konflikt bleibt dann sichtbar. Betroffene Monate, die bereits auf „Fertig“ standen, wechseln bei einer Änderung automatisch zurück auf „Bearbeitung“.
+Die Kontenzuordnung der aktuellen Rotation lautet:
 
-## 3. Monatskalender und Dienste eintragen
+| Rotationsplatz | Mitarbeiterkonto |
+|---|---|
+| A | TeamA |
+| B | TeamB |
+| C | TeamC |
+| D | TeamD |
+| E | TeamF |
+| F | teamG |
 
-Der Kalender zeigt die zentral in MySQL gespeicherten Dienste des ausgewählten Monats. Änderungen stehen dadurch nach dem Neuladen auch auf anderen Geräten zur Verfügung.
+Änderungen an der Zusammensetzung der Rotation sollten vor der Jahresplanung geklärt werden. Die aktuelle Jahresvorlage ist auf diese sechs Rotationsmitglieder ausgelegt.
 
-Zum Eintragen eines Dienstes:
+### 2.2 Vertragliche Wochenstunden hinterlegen
 
-1. Wähle den Diensttag.
-2. Wähle das Teammitglied.
-3. Wähle eine Dienstart-Vorlage oder **Individuelle Uhrzeit**.
-4. Prüfe Beginn und Ende. Die Zeiten bleiben auch nach Auswahl einer Vorlage bearbeitbar.
-5. Ergänze bei Bedarf eine interne Notiz.
-6. Speichere den Dienst.
+Für jedes Rotationsmitglied müssen die vertraglichen Wochenstunden mit dem richtigen Gültigkeitsbeginn in der Verwaltung hinterlegt sein.
 
-Die verfügbaren Standardkürzel sind derzeit:
+Beispiele bei einer 40-Stunden-Vollzeitbasis:
+
+| Beschäftigungsumfang | Zu hinterlegende Wochenstunden |
+|---|---:|
+| 100 % | 40,00 |
+| 80 % | 32,00 |
+| 50 % | 20,00 |
+
+**Wichtig: Wochenstunden sind die maßgebliche Eingabe.** Nicht mit gerundeten Monatswerten arbeiten, wenn der Vertrag über Wochenstunden definiert ist.
+
+Die Anwendung leitet daraus einen rechnerischen Monatswert ab:
+
+`Wochenstunden × 52 ÷ 12`
+
+Daraus ergeben sich beispielsweise 173,33 Stunden pro Monat bei 40 Wochenstunden, 138,67 Stunden bei 32 Wochenstunden und 86,67 Stunden bei 20 Wochenstunden. Quartals- und Jahressummen werden aus dem hinterlegten Wochenwert berechnet.
+
+So pflegst du die Werte:
+
+1. **Verwaltung** öffnen.
+2. Den Mitarbeiter auswählen.
+3. Den Monat festlegen, ab dem der Vertragswert gelten soll.
+4. Die vertraglichen Wochenstunden eintragen.
+5. Speichern und anschließend die gespeicherten Werte kontrollieren.
+
+Ein neuer Eintrag gilt ab dem angegebenen Monat und bleibt für die Folgemonate gültig, bis ein neuer Wert hinterlegt wird. Frühere Monate behalten ihren damals gültigen Vertragswert. Änderungen sollten deshalb mit dem korrekten Wirksamkeitsmonat erfasst werden.
+
+**Welche Rolle spielen die Vertragsstunden bei der Rotation?** Sie dienen der Sollstundenübersicht und der Prüfung, ob die vertragliche Gesamtkapazität des Teams grundsätzlich zum Dienstbedarf passt. Die Schichtverteilung wird nicht einfach proportional zum Beschäftigungsumfang reduziert. Ein Mitarbeiter mit 50-%-Vertrag erhält also nicht automatisch halb so viele Rotationsblöcke. Die tatsächliche Dienstbelastung muss zusätzlich anhand der Anzahl und Art der Dienste sowie der Wochenend- und Nachtdienste beurteilt werden.
+
+Das Planungs-Stundenkonto ist ein organisatorischer Richtwert für die Teamleitung. Es ersetzt keine minutengenaue, rechtlich maßgebliche Arbeitszeit- oder Entgeltabrechnung.
+
+### 2.3 Bekannte Abwesenheiten vollständig eintragen
+
+Vor der Jahresplanung müssen alle bereits bekannten Abwesenheitszeiträume der sechs Rotationsmitglieder erfasst sein.
+
+Dazu gehören beispielsweise:
+
+- genehmigter Urlaub,
+- Fortbildung oder Lehrgang,
+- Kur oder Reha,
+- Elternzeit oder Sonderurlaub,
+- unbezahlte Freistellung,
+- sonstige bereits feststehende Abwesenheiten.
+
+Auch längere Abwesenheiten, die über Monats- oder Jahresgrenzen reichen, müssen mit dem vollständigen Zeitraum erfasst werden. Das Enddatum ist einschließlich des letzten Abwesenheitstages zu verstehen.
+
+So gehst du vor:
+
+1. **Verwaltung → Mehrtägige Abwesenheiten** öffnen.
+2. Mitarbeiter auswählen.
+3. Beginn und Ende des bekannten Zeitraums eintragen.
+4. Abwesenheitsart bzw. Grund ergänzen, soweit dies für die interne Verwaltung erforderlich ist.
+5. Speichern.
+6. Prüfen, ob der Zeitraum beim richtigen Mitarbeiter und über alle betroffenen Tage angezeigt wird.
+
+Die Abwesenheit wird bei der Erzeugung des Jahresplans berücksichtigt. Sie löscht keine bereits vorhandenen Dienste. Ein Dienst, der trotz Abwesenheit im Plan steht, muss als Konflikt geprüft und gegebenenfalls manuell korrigiert werden.
+
+**Datenschutz:** In der gemeinsamen Kalenderansicht wird nur die Kennzeichnung „Abwesend“ angezeigt, nicht der vertrauliche Grund. Gründe und interne Notizen sind Teamleitungsdaten. Im aktuellen Entwicklungsstand dürfen wegen noch offener Sicherheits- und Verschlüsselungsarbeiten keine echten sensiblen Gesundheitsdaten eingetragen werden; bis zur ausdrücklichen Produktivfreigabe ausschließlich Testdaten verwenden.
+
+### 2.4 Dienstplanmodell und Planungsjahr prüfen
+
+Die Jahresrotation ist nur für ein Team mit Rotationsmodell vorgesehen. Das Poolmodell funktioniert anders: Dort werden offene Dienste erzeugt, die Mitarbeiter selbst übernehmen können.
+
+Vor dem Start kontrollieren:
+
+- Ist das richtige Team ausgewählt?
+- Ist das Team als **Rotationsmodell** eingerichtet?
+- Ist das gewünschte Planungsjahr ausgewählt?
+- Sind die Vertragsstunden für alle sechs Rotationsmitglieder vorhanden?
+- Sind die bekannten Abwesenheiten eingetragen?
+- Gibt es im Zieljahr bereits gespeicherte Dienste?
+
+Der Jahresplaner überschreibt keine bereits gespeicherten Dienste im Zieljahr. Wenn dort bereits Dienste vorhanden sind, muss zuerst geklärt werden, ob es sich um gewollte manuelle Einträge oder um einen früheren Testlauf handelt. Ein Zurücksetzen darf nur mit dem dafür vorgesehenen, geprüften Verfahren und nach vorheriger Datensicherung erfolgen.
+
+## 3. Jahresplan erzeugen und prüfen
+
+Die Funktion befindet sich in der Verwaltung unter **Dienstplan – Vorlagen** bzw. **Jahresplanung**.
+
+Empfohlener Ablauf:
+
+1. Das Rotations-Team auswählen.
+2. Das Planungsjahr kontrollieren.
+3. Die Jahresvorschau erzeugen.
+4. Die Zusammenfassung und die Mitarbeiterübersicht prüfen.
+5. Die angezeigten Planungskonflikte und Abwesenheitshinweise öffnen und fachlich bewerten.
+6. Erst danach die Übernahme ausdrücklich bestätigen.
+
+### 3.1 Was der Planer berücksichtigt
+
+Der Planer verwendet die hinterlegte Sechs-Wochen-Rotation und berücksichtigt die erfassten Abwesenheiten. Er versucht, die Dienstblöcke möglichst ausgewogen zu verteilen und die wesentlichen Erholungs- und Wochenendregeln zu beachten.
+
+Die Belastung wird nicht allein anhand der angerechneten Arbeitsstunden beurteilt. Ein Nachtdienst bleibt für die Belastung ein Nachtdienst, auch wenn für das Planungs-Stundenkonto nur ein konfigurierter Anteil der Zeit angerechnet wird.
+
+### 3.2 Planungskonflikte richtig verstehen
+
+Die Vorschau kann Hinweise auf offene oder vorläufige Konflikte enthalten, beispielsweise bei Abwesenheiten oder Erholungszeiten.
+
+**Ein angezeigter Planungskonflikt verhindert die Übernahme nicht automatisch.** Die Teamleitung kann den Vorschlag nach Prüfung ausdrücklich übernehmen und die offenen Punkte anschließend manuell bearbeiten.
+
+Das bedeutet nicht, dass die Konflikte bedeutungslos sind. Vor der Übernahme muss die Teamleitung prüfen:
+
+- Ist ein Mitarbeiter während einer bekannten Abwesenheit eingeteilt?
+- Sind die angezeigten Ruhe- und Erholungszeiten im konkreten Fall vertretbar?
+- Sind die Dienste und Wochenenden in der Gesamtbetrachtung ausgewogen verteilt?
+- Sind einzelne Mitarbeiter durch eine Häufung von Nacht- oder Wochenenddiensten besonders belastet?
+- Sind noch Dienste unbesetzt oder muss die Teamleitung selbst ergänzend planen?
+
+Der Planer ist bewusst kein System, das eine vermeintliche hundertprozentige Konfliktfreiheit verspricht. Die abschließende fachliche Entscheidung liegt bei der Teamleitung.
+
+### 3.3 Technische Voraussetzungen für die Übernahme
+
+Die Anwendung schützt die Übernahme weiterhin durch technische Prüfungen. Dazu gehören insbesondere:
+
+- ausreichende vertragliche Gesamtkapazität im Verhältnis zum Dienstbedarf,
+- hinterlegte Vertragsstunden für alle sechs Rotationsmitglieder,
+- keine bereits gespeicherten Dienste im Zieljahr,
+- eine unveränderte Vorschau seit ihrer Erzeugung.
+
+Diese technischen Prüfungen sind von den fachlichen Planungshinweisen zu unterscheiden. Ein fachlicher Konflikt kann nach ausdrücklicher Prüfung akzeptiert werden; eine fehlende technische Voraussetzung kann dagegen die Übernahme verhindern.
+
+### 3.4 Nach der Übernahme
+
+Nach erfolgreicher Übernahme liegen die Dienste als normale gespeicherte Teamdienste vor. Ab diesem Zeitpunkt wechselt die Arbeit in den **Betriebsmodus**:
+
+- Jahresplan und einzelne Monate kontrollieren,
+- Monatsstatus pflegen,
+- neue Abwesenheiten erfassen,
+- Frei-Anträge bearbeiten,
+- angenommene Tausche umsetzen,
+- offene Besetzungen ergänzen,
+- Änderungen nachvollziehbar prüfen.
+
+Die Übernahme des Jahresplans ist kein Abschluss der Arbeit für das ganze Jahr. Sie ist der Ausgangspunkt für den laufenden Betrieb.
+
+---
+
+# Teil B – Betriebsmodus: den laufenden Dienstplan führen
+
+## 4. Ziel und Grundprinzip
+
+Im Betriebsmodus wird der bereits erzeugte bzw. manuell angelegte Dienstplan im Alltag gepflegt. Hier werden neue Ereignisse verarbeitet, die bei der Jahresplanung noch nicht bekannt waren.
+
+Typische Aufgaben:
+
+- kurzfristige oder neu bekannt gewordene Abwesenheiten eintragen,
+- Frei-Anträge der Mitarbeiter entscheiden,
+- von beiden Mitarbeitern angenommene Tauschangebote in den Dienstplan übernehmen,
+- offene Dienste neu besetzen,
+- manuelle Korrekturen und Ergänzungen vornehmen,
+- Besetzung und Monatsstatus erneut prüfen.
+
+**Wichtig:** Änderungen im Betriebsmodus verändern den realen Dienstplan. Deshalb nach jeder genehmigten oder umgesetzten Änderung prüfen, ob die Besetzung weiterhin vollständig ist.
+
+## 5. Neue oder geänderte Abwesenheiten eintragen
+
+Wenn nach der Jahresplanung eine neue Abwesenheit bekannt wird, wird sie zeitnah im laufenden Betrieb erfasst.
+
+1. **Verwaltung → Mehrtägige Abwesenheiten** öffnen.
+2. Betroffenen Mitarbeiter auswählen.
+3. Beginn und Ende des Zeitraums eintragen.
+4. Erforderlichen internen Grund bzw. eine Notiz ergänzen.
+5. Speichern.
+6. Alle betroffenen Kalendertage und Dienste prüfen.
+
+Eine Abwesenheit entfernt keine bereits zugeordneten Dienste automatisch. Bestehende Dienste bleiben sichtbar; mögliche Überschneidungen werden als Konflikt kenntlich gemacht. Die Teamleitung entscheidet anschließend, wie die betroffenen Dienste neu verteilt oder anderweitig besetzt werden.
+
+Wird eine Abwesenheit geändert oder gelöscht, sind die betroffenen Monate erneut zu kontrollieren. Ein zuvor auf **Fertig** gesetzter Monat kann durch eine relevante Änderung wieder auf **Bearbeitung** gesetzt werden.
+
+## 6. Frei-Anträge bearbeiten
+
+Mitarbeiter können für einen ihnen zugeordneten Dienst einen Frei-Antrag stellen. Offene Anträge werden der Teamleitung im Bereich der offenen Frei-Anträge angezeigt.
+
+Vor der Entscheidung prüfen:
+
+- Wer hat den Antrag gestellt?
+- Welcher konkrete Dienst ist betroffen?
+- An welchem Tag und in welchem Zeitraum liegt der Dienst?
+- Welche Auswirkungen hätte die Freigabe auf die Mindestbesetzung?
+- Gibt es eine Möglichkeit, den Dienst anderweitig zu besetzen?
+
+Es gibt zwei Entscheidungen:
+
+### Genehmigen
+
+- Der beantragte Dienst wird aus dem Dienstplan entfernt.
+- Der betroffene Monat wird wieder auf **Bearbeitung** gesetzt.
+- Es kann eine Besetzungslücke entstehen.
+- Die Teamleitung muss die Besetzungsprüfung erneut ausführen und gegebenenfalls Ersatz organisieren.
+
+Eine Genehmigung ist daher nicht nur eine Statusänderung des Antrags: Sie verändert die Dienstzuordnung.
+
+### Ablehnen
+
+- Der Dienst bleibt unverändert bestehen.
+- Der Mitarbeiter erhält die Ablehnung in seiner Antragsübersicht bzw. Historie angezeigt.
+- Die Entscheidung wird protokolliert.
+
+Die Entscheidung sollte zeitnah erfolgen, damit Mitarbeiter wissen, ob sie mit dem Dienst rechnen müssen.
+
+## 7. Diensttausche bearbeiten und umsetzen
+
+Der Diensttausch beginnt bei den Mitarbeitern. Die Teamleitung setzt einen Tausch erst dann im Dienstplan um, wenn beide beteiligten Mitarbeiter zugestimmt haben.
+
+Der Ablauf:
+
+1. Mitarbeiter A bietet einen eigenen Dienst zum Tausch an und benennt den gewünschten Dienst von Mitarbeiter B.
+2. Mitarbeiter B prüft das Angebot und nimmt es an oder lehnt es ab.
+3. Erst nach beidseitiger Zustimmung erscheint der Vorgang bei der Teamleitung als angenommener Tausch mit noch ausstehender Umsetzung.
+4. Die Teamleitung prüft die beiden konkreten Dienste und die betroffenen Monate.
+5. Mit **In Dienstplan übernehmen** werden die Mitarbeiterzuordnungen getauscht.
+
+Die Teamleitung entscheidet damit nicht anstelle der Mitarbeiter über deren Einverständnis. Sie übernimmt die administrative Umsetzung der bereits beidseitig bestätigten Vereinbarung.
+
+Vor der Umsetzung prüfen:
+
+- Stimmen die angebotenen Dienste und Mitarbeiter?
+- Sind beide Dienste noch vorhanden und unverändert?
+- Ist der Tausch nach dem aktuellen Dienstplan noch sinnvoll?
+- Sind die betroffenen Monate und die Besetzung anschließend weiterhin korrekt?
+
+Die Anwendung prüft bei der Umsetzung erneut, ob die Dienste noch existieren und keine technische Überschneidung entsteht. Bei Erfolg werden die Mitarbeiterzuordnungen getauscht und die betroffenen Monatsstatus auf **Bearbeitung** gesetzt. Danach die Besetzung und die betroffenen Kalender kontrollieren.
+
+**Unterschied zum Frei-Antrag:** Ein genehmigter Frei-Antrag entfernt einen Dienst und kann eine unbesetzte Schicht hinterlassen. Ein umgesetzter Tausch ändert dagegen die Zuordnung zweier bestehender Dienste zwischen Mitarbeitern.
+
+## 8. Dienste manuell eintragen oder korrigieren
+
+Wenn ein Dienst neu besetzt, ergänzt oder manuell korrigiert werden muss, erfolgt dies im Teamleitungs-Kalender.
+
+1. Den betroffenen Monat öffnen.
+2. Den gewünschten Tag auswählen.
+3. Mitarbeiter auswählen.
+4. Dienstart-Vorlage oder individuelle Uhrzeit auswählen.
+5. Beginn und Ende prüfen.
+6. Bei Bedarf eine interne Notiz ergänzen.
+7. Speichern.
+8. Kalender und Besetzungsprüfung erneut kontrollieren.
+
+Standard-Dienstzeiten:
 
 | Kürzel | Bezeichnung | Standardzeit |
 |---|---|---|
@@ -59,165 +297,174 @@ Die verfügbaren Standardkürzel sind derzeit:
 | ND | Nachtdienst / Nachtbereitschaft | 22:00–06:00 |
 | ND-WE | Nachtbereitschaft Wochenende | 22:00–06:00 |
 
-Die Vorlagen dienen als Ausgangspunkt. Die Zeiten eines einzelnen Dienstes können beim Eintragen angepasst werden. Dienste über Mitternacht werden im Kalender auf Start- und Folgetag verteilt. Die Stundenberechnung berücksichtigt Monatsgrenzen.
+Dienste über Mitternacht werden im Kalender auf Start- und Folgetag verteilt. Ein Nachtdienst wird für die Besetzung und Erholungszeiten als vollständiger Dienst betrachtet. Die abweichende Anrechnung für das Planungs-Stundenkonto ändert daran nichts.
 
-**Wichtige Einschränkung:** Dienstart-Vorlagen werden in dieser Version im lokalen Speicher des verwendeten Browsers verwaltet. Sie sind nicht zentral in der Datenbank gespeichert und werden nicht automatisch auf andere Geräte oder Browser übertragen. Pflege sie daher nicht parallel in mehreren Browsern als vermeintlich gemeinsame Stammdaten.
+## 9. Besetzung und Monatsstatus kontrollieren
 
-## 4. Kalenderfarben
+Die Besetzungsprüfung zeigt, ob die erforderlichen Zeiträume mit mindestens einer Person besetzt sind. Sie ist nach jeder wesentlichen Änderung erneut auszuführen.
 
-Die Kalenderfarben werden je Teammitglied in der Teamverwaltung festgelegt und serverseitig in der Teammitgliedschaft gespeichert.
+Die Prüfung der technischen Besetzung ist nicht gleichbedeutend mit einer vollständigen arbeitsrechtlichen Prüfung. Insbesondere ersetzt sie nicht die fachliche Bewertung von Ruhezeiten, Pausen, Tarifregeln und betrieblichen Besonderheiten.
 
-- In der Teamleitungsansicht werden Dienste in der Farbe des zugeordneten Mitarbeiters dargestellt.
-- In der persönlichen Mitarbeiteransicht werden eigene Dienste rot und die Dienste anderer Teammitglieder neutral angezeigt.
-- Die Farben dienen der visuellen Orientierung; sie ändern keine Rechte oder Dienstzuordnungen.
+Für jeden Teammonat gibt es einen eigenen Status:
 
-## 5. Besetzungsprüfung und offene Dienste
-
-Die Anwendung prüft die Besetzung des Monats minutengenau gegen die Mindestbesetzung von mindestens einer Person.
-
-- **Besetzungsprüfung:** zeigt Tage mit fehlender Besetzung rot und weist die betroffenen Zeiträume aus.
-- **Noch offene Dienste:** zeigt in einer eigenen Monatskalenderansicht die noch unbesetzten Zeiträume.
-
-Die Prüfung erkennt zeitliche Lücken anhand der eingetragenen Dienste. Sie ersetzt keine arbeitszeitrechtliche Prüfung und bewertet derzeit nicht vollständig Ruhezeiten, Pausen, Tarifregeln oder Feiertagsbesonderheiten.
-
-## 6. Monatsstatus
-
-Der Status wird für jeden Teammonat separat geführt. Die verfügbaren Werte sind:
-
-- **Entwurf:** Der Monat befindet sich im Planungsentwurf.
+- **Entwurf:** Der Monat ist ein Planungsentwurf.
 - **Bearbeitung:** Der Monat wird bearbeitet oder nach einer Änderung erneut geprüft.
-- **Fertig:** Die Teamleitung kennzeichnet den aktuellen Monatsstand als fertig.
+- **Fertig:** Die Teamleitung kennzeichnet den aktuellen Stand als organisatorisch fertig.
 
-Ein Statuswechsel erfolgt über den Bereich **Monatsstatus ändern** im Kalender. Wähle den Status und übernimm ihn. Der Status eines anderen Monats wird dadurch nicht geändert.
+Nach einer Änderung kann ein Monat automatisch wieder auf **Bearbeitung** gesetzt werden. Das ist beabsichtigt: Ein zuvor fertiggestellter Monat muss nach einer relevanten Änderung erneut geprüft werden.
 
-Eine Genehmigung eines Frei-Antrags setzt den betroffenen Monat automatisch auf **Bearbeitung**, da durch das Entfernen des Dienstes eine neue Lücke entstehen kann.
+Der Status **Fertig** ist eine organisatorische Kennzeichnung und keine elektronische Unterschrift oder rechtlich verbindliche Freigabe.
 
-Die Statuskennzeichnung ist eine organisatorische Planmarkierung. Sie ist nicht mit einer elektronischen Unterschrift oder einem rechtlich verbindlichen Freigabeverfahren gleichzusetzen.
+## 10. Monitoring: Dienstbelastung getrennt vom Planungs-Stundenkonto
 
-## 7. Frei-Anträge bearbeiten
+Das Monitoring ist eine Jahresauswertung für das ausgewählte Team und Kalenderjahr. Es lädt die zwölf Monatspläne und zeigt drei grafische Jahresübersichten mit senkrechten Balken sowie drei darunterliegende Detailtabellen. Die Balken dienen dem schnellen Vergleich der Mitarbeiter; die Tabellen zeigen die genauen Werte für jedes Quartal und das Gesamtjahr.
 
-Offene Frei-Anträge werden in einer Liste angezeigt. Die Liste umfasst alle Monate und ist nicht auf den aktuell ausgewählten Kalendermonat beschränkt.
+### 10.1 Grafische Jahresübersicht
 
-Für jeden Antrag siehst du Mitarbeiter, Monat, Diensttag, Uhrzeit und Dienstart.
+Die drei Balkentabellen zeigen:
 
-- **Genehmigen:** Der beantragte Dienst wird in einer Datenbanktransaktion entfernt und der betroffene Monat auf **Bearbeitung** gesetzt. Anschließend muss die Besetzung neu geplant und geprüft werden.
-- **Ablehnen:** Der Dienst bleibt unverändert im Kalender. Der Mitarbeiter sieht die Ablehnung und den Entscheidungszeitpunkt in seiner Historie.
+1. **Dienste gesamt:** alle gespeicherten Dienste des Jahres je Mitarbeiter.
+2. **Nachtdienste:** alle als Nacht klassifizierten Dienste, einschließlich Wochenendnächten.
+3. **Vollständig freie Wochenenden:** Anzahl der Wochenenden ohne Wochenendbelastung. Die Zahl der teilweise freien Wochenenden wird zusätzlich unter dem jeweiligen Balken angegeben.
 
-Vor der Entscheidung erscheint eine Bestätigungsabfrage. Entscheidungen werden als Audit-Ereignis protokolliert. Eine erneute Antragstellung nach Ablehnung ist möglich; die vorherige Ablehnung bleibt für den Mitarbeiter sichtbar.
+Die Balkenhöhe wird jeweils relativ zum höchsten Wert in derselben Übersicht skaliert. Die Zahl oberhalb des Balkens ist der tatsächliche Zählwert. Es handelt sich um Jahreswerte; die Quartalsdetails stehen in den Tabellen darunter.
 
-## 8. Diensttausch umsetzen
+### 10.2 Dienstbelastung
 
-Der Diensttausch ist ein zweistufiger Vorgang zwischen Mitarbeitern und Teamleitung.
+**Ein Dienst ist ein Dienst. Ein Nachtdienst ist ein Nachtdienst.** Jeder Dienst zählt für die Belastung genau einmal. Die Nachtdienst-Anrechnung in Prozent verändert diese Zählung nicht.
 
-1. Mitarbeiter A bietet einen eigenen Dienst gegen einen konkreten Dienst von Mitarbeiter B an.
-2. Mitarbeiter B nimmt an oder lehnt ab.
-3. Nur nach Zustimmung beider Mitarbeiter erscheint der Vorgang in **Angenommene Tausche – Umsetzung ausstehend**.
-4. Die Teamleitung prüft die angezeigten Dienste und wählt **In Dienstplan übernehmen**.
+Die erste Detailtabelle **Dienstbelastung** enthält je Mitarbeiter und Zeitraum:
 
-Die Teamleitung genehmigt den Tausch nicht. Ihre Aufgabe ist die administrative Umsetzung der beidseitig bestätigten Vereinbarung.
+- Frühdienste,
+- Spätdienste,
+- Nachtdienste,
+- sonstige bzw. nicht eindeutig zugeordnete Dienstarten,
+- Dienste gesamt.
 
-Bei der Umsetzung sperrt das Backend den Tauschvorgang und die betroffenen Dienste innerhalb einer Transaktion und prüft erneut, ob beide Dienste noch vorhanden sind und keine zeitliche Überschneidung entsteht. Bei Erfolg werden die Mitarbeiterzuordnungen getauscht und die betroffenen Monatsstatus auf **Bearbeitung** gesetzt. Die Umsetzung wird protokolliert.
+Ein Dienst wird für diese Zählung nach seinem Startdatum eingeordnet: Montag bis Freitag sind Werktage, Samstag und Sonntag sind Wochenendtage. Für die Gesamtzahl werden beide Gruppen addiert. Ein Freitag-Nachtdienst zählt deshalb bei den Dienstanzahlen als Werktags-Nachtdienst, auch wenn er am Samstagmorgen endet.
 
-Ein abgelehnter Tausch bleibt in der Historie der Beteiligten sichtbar. Die Hinweise werden bei geöffneter Anwendung ungefähr alle 30 Sekunden aktualisiert. E-Mail- und Push-Mitteilungen sind nicht enthalten.
+### 10.3 Wochenendbelastung und freie Wochenenden
 
-## 9. Dienstplan – Vorlagen: Rotationsmodell
+Die zweite Detailtabelle **Wochenendbelastung** zeigt:
 
-Die Verwaltungsseite zeigt im Rotationsteam den Bereich **Dienstplan – Vorlagen** mit der Funktion **Rotationsplan 2027 erzeugen**. Sie setzt die festgelegte Sechs-Wochen-Matrix für die sechs fest zugeordneten Konten um.
+- Wochenend-Frühdienste,
+- Wochenend-Spätdienste,
+- Wochenend-Nachtdienste,
+- sonstige Wochenenddienste,
+- Wochenenddienste gesamt,
+- vollständig freie Wochenenden,
+- teilweise freie Wochenenden.
 
-| Platz | Konto |
-|---|---|
-| A | TeamA |
-| B | TeamB |
-| C | TeamC |
-| D | TeamD |
-| E | TeamF |
-| F | teamG |
+Samstag- und Sonntagsdienste werden dem jeweiligen Wochenende zugeordnet. Ein Wochenende gilt als **vollständig frei**, wenn weder am Samstag noch am Sonntag eine Wochenendbelastung vorliegt. Es gilt als **teilweise frei**, wenn nur einer der beiden Tage als Arbeitstag mit Dienstbeginn zählt.
 
-Die Matrix und die Blockdefinitionen stehen ausführlich in [ROTATIONSPLAN-2027.md](ROTATIONSPLAN-2027.md).
+Eine wichtige Sonderregel betrifft den Freitag-Nachtdienst: Er bleibt bei der Dienstanzahl ein Werktagsdienst, wird für die Wochenendbilanz aber dem Samstag zugerechnet, weil er am Samstagmorgen endet. Ein Freitag-Nachtdienst kann daher ein vollständig freies Wochenende verhindern bzw. zu einem teilweise freien Wochenende führen.
 
-Wichtige Regeln:
+Die Wochenendbilanz zählt Wochenenden, nicht einzelne Dienste. Mehrere Dienste am selben Samstag oder Sonntag erhöhen die Zahl der belasteten Wochenendtage nicht mehrfach.
 
-- Rotationswoche 1 beginnt am Montag, 28.12.2026; im Jahr 2027 werden daraus nur die Tage 01.–03.01. erzeugt.
-- Ab Montag, 04.01.2027, laufen vollständige Montag-bis-Sonntag-Wochen.
-- Die Teamleitung ist nicht Teil der festen Rotation und kann manuell Dienste übernehmen.
-- ND und ND-WE sind Nachtbereitschaften und zählen mit 0 regulären Sollstunden.
-- Tatsächliche Einsätze während einer Bereitschaft können derzeit nicht als Überstunden in einem Arbeitszeitkonto erfasst werden.
-- Die Funktion bricht ab, wenn im Team bereits Dienste für 2027 vorhanden sind. Sie überschreibt keine vorhandenen 2027-Dienste.
+### 10.4 Planungs-Stundenkonto
 
-Vor dem Auslösen die Bestätigungsabfrage sorgfältig lesen. Die Erzeugung ist eine Serveraktion und wird protokolliert. Wenn ein fehlerhafter Rotationslauf zurückgesetzt werden muss, darf dies nur nach abgestimmter Datensicherung und mit dem dafür vorgesehenen SQL-Skript erfolgen. Das Skript `database/reset-rotation-2027.sql` löscht 2027-Dienste teamübergreifend und ist kein normaler Bedienknopf.
+Die dritte Detailtabelle **Planungs-Stundenkonto** stellt je Mitarbeiter und Zeitraum gegenüber:
 
-Die zusätzliche automatische Kontrollausgabe für Blockvollständigkeit, Wochenendverteilung und Ruhezeiten ist noch nicht implementiert.
+- **Sollstunden:** aus der zentralen Vertragshistorie des Teams;
+- **angerechnete Iststunden:** aus den im Zeitraum liegenden Dienstminuten nach der Planungs-Anrechnungsregel;
+- **Differenz:** angerechnete Iststunden minus Sollstunden.
 
-## 10. Dienstplan – Vorlagen: Poolmodell
+Vertragliche Wochenstunden werden in Monatswerte nach der Formel Wochenstunden × 52 ÷ 12 umgerechnet. Ein hinterlegtes festes Monatssoll wird entsprechend seiner Gültigkeit berücksichtigt. Änderungen der Vertragshistorie gelten ab dem eingetragenen Monat bis zu einer späteren Änderung.
 
-Im Poolteam erscheint im Bereich **Dienstplan – Vorlagen** die Funktion zur Erzeugung eines vollständigen Jahres-Poolplans. Das Kalenderjahr kann zwischen 2027 und 2035 gewählt werden.
+Normale Früh- und Spätdienste werden mit ihrer tatsächlichen Dauer berücksichtigt. Nachtdienste werden ausschließlich in diesem Stundenkonto mit dem teamweit eingestellten Anrechnungsanteil berücksichtigt (standardmäßig 12,5 %). Dienste über Mitternacht und Quartalsgrenzen werden zeitanteilig dem jeweiligen Zeitraum zugeordnet.
 
-- Für jeden Kalendertag werden drei zunächst offene Dienste erzeugt: Frühdienst (06:00–14:00), Spätdienst (14:00–22:00) und Nachtdienst (22:00–06:00).
-- Samstag und Sonntag erhalten die Dienstarten mit dem Zusatz **Wochenende**. Ein am Freitag beginnender Nachtdienst bleibt ein regulärer ND, auch wenn er am Samstag endet.
-- Alle erzeugten Dienste bleiben zunächst unbesetzt. Mitarbeiter können sie selbst übernehmen. Die Teamleitung kann offene Dienste im normalen Monatskalender ebenfalls gezielt einem Mitarbeiter zuweisen.
-- Bei bereits übernommenen Diensten kann die Teamleitung über **Zuordnung aufheben** die Mitarbeiterzuordnung entfernen. Der Dienst bleibt mit Datum und Uhrzeit bestehen und wird wieder als offen angezeigt. Der Vorgang wird protokolliert; ein bereits auf „Fertig“ gesetzter Monat wechselt bei der Änderung zurück auf „Bearbeitung“.
-- **Dienst löschen** entfernt dagegen den Pooldienst vollständig aus dem Kalender. Diese Aktion ist von der Freigabe einer Mitarbeiterzuordnung zu unterscheiden.
-- Die Jahreserzeugung wird abgebrochen, wenn im gewählten Jahr bereits Dienste im Team vorhanden sind. Vorhandene Einträge werden nicht überschrieben.
-- Für ein vollständiges Jahr entstehen 1.095 offene Dienste, in einem Schaltjahr 1.098.
+**Das Planungs-Stundenkonto ist ein Orientierungswert für die Teamleitung.** Es ist keine minutengenaue Lohnabrechnung, kein vollständiger arbeitsrechtlicher Arbeitszeitnachweis und keine eigenständige Bewertung der Dienstbelastung.
 
-Die Erzeugung erfolgt in einer Datenbanktransaktion und wird als zusammenfassendes Audit-Ereignis protokolliert.
+### 10.5 Auswertung richtig lesen
 
-## 11. Verwaltungsseite
+Dienstbelastung und Planungs-Stundenkonto beantworten unterschiedliche Fragen und dürfen nicht miteinander verwechselt werden:
 
-Die Verwaltungsseite bündelt selten benötigte Teamfunktionen. Sie ist über den Link **Verwaltung** erreichbar.
+- Die Dienstanzahl zeigt, wie viele Dienste jemand übernimmt.
+- Die Nachtdienstzahl zeigt die Häufigkeit der Nachtbelastung.
+- Die Wochenendübersicht zeigt, wie oft Wochenenden ganz oder teilweise betroffen sind.
+- Das Stundenkonto zeigt, wie sich die angerechneten Planungsstunden zum Vertragssoll verhalten.
 
-### 9.1 Monatliche Sollstunden
+Ein ausgeglichenes Stundenkonto bedeutet deshalb nicht automatisch eine ausgewogene Verteilung von Nacht- und Wochenenddiensten. Für die Beurteilung der Belastung sind die drei Dienstübersichten maßgeblich; das Stundenkonto ist eine zusätzliche Orientierung.
 
-Du kannst für ein Teammitglied ab einem ausgewählten Monat entweder die vertraglichen Wochenstunden oder ein abweichendes festes Monatssoll hinterlegen. Der Eintrag gilt ab diesem Monat und bleibt für Folgemonate gültig, bis ein neuer Wert gesetzt wird. Frühere Monate behalten den damals gültigen Wert.
+---
 
-Bei einem 50-%-Vertrag auf Basis einer 40-Stunden-Woche trägst du beispielsweise **20,00 Wochenstunden** ein. Die Anwendung berechnet daraus das Monatssoll mit Wochenstunden × 52 ÷ 12. Angezeigt werden zwei Nachkommastellen; intern bleibt der Wochenwert exakt erhalten und Quartals-/Jahressummen werden ohne vorzeitige Rundung berechnet. Die Historie wird zentral in MySQL gespeichert und ist auf allen Geräten des Teams verfügbar.
+# Teil C – Allgemeine Teamleitungsfunktionen
 
-### 9.2 Dienstarten festlegen
+## 11. Teams und Dienstplanmodell
 
-Du kannst Vorlagen hinzufügen, bearbeiten und löschen. Es muss mindestens eine Dienstart verbleiben. Kürzel und Standardzeiten werden lokal im Browser gespeichert (siehe Abschnitt 3); eine zentrale Team-Synchronisierung fehlt noch.
+Eine bestehende Teamleitung kann in der Verwaltung ein weiteres Team anlegen. Das neue Team wird zunächst ohne Dienstplanmodell angelegt. Anschließend kann die Teamleitung des neuen Teams unter **Verwaltung → Dienstplanmodell festlegen** zwischen diesen Varianten wählen:
 
-### 9.3 Teammitglieder verwalten
+- **Rotationsmodell:** feste Sechs-Wochen-Rotation mit Jahresvorlage.
+- **Poolmodell:** offene Früh-, Spät- und Nachtdienste, die Mitarbeiter selbst übernehmen können.
 
-Die Teamverwaltung bietet folgende Funktionen:
+Die Auswahl kann geändert werden, solange im Team noch kein Dienst gespeichert wurde. Sobald mindestens ein Dienst vorhanden ist, sperrt das Backend einen Modellwechsel.
+
+Die anlegende Teamleitung wird zunächst ebenfalls Teamleitung des neuen Teams. Mehrere Teamleitungen können für ein Team eingerichtet werden. Jede Person meldet sich mit einem eigenen Konto an; gemeinsame Teamleiterkonten sind nicht vorgesehen.
+
+## 12. Poolmodell verwalten
+
+Im Poolteam können offene Dienste für ein ganzes Kalenderjahr erzeugt werden. Für jeden Kalendertag werden zunächst offene Früh-, Spät- und Nachtdienste angelegt. Am Samstag und Sonntag werden die Wochenend-Dienstarten verwendet.
+
+- Mitarbeiter können offene Dienste selbst übernehmen.
+- Die Teamleitung kann offene Dienste im Monatskalender zuweisen.
+- Eine übernommene Zuordnung kann die Teamleitung wieder aufheben. Der Dienst bleibt dann als offener Dienst bestehen.
+- **Dienst löschen** entfernt dagegen den Pooldienst vollständig.
+- Die Jahreserzeugung wird abgebrochen, wenn im gewählten Jahr bereits Dienste im Team vorhanden sind. Bestehende Einträge werden nicht überschrieben.
+
+## 13. Teammitglieder verwalten
+
+Die Teamverwaltung bietet unter anderem:
 
 - Mitarbeiterkonto mit Anzeigename, E-Mail-Adresse und Initialpasswort anlegen;
 - optional zusätzlich Teamleiterrechte vergeben;
 - Konten aktivieren oder deaktivieren;
 - temporäres Passwort setzen und beim nächsten Login eine Passwortänderung erzwingen;
 - Kalenderfarbe ändern;
-- Mitglied aus dem aktuell verwalteten Team entfernen. Bestehende Mitgliedschaften in anderen Teams bleiben erhalten; ein globales Benutzerkonto wird nur entfernt, wenn keine weiteren Teammitgliedschaften bestehen.
+- Mitglied aus dem aktuell verwalteten Team entfernen.
+
+Eine Teammitgliedschaft und ein globales Benutzerkonto sind zu unterscheiden. Das Entfernen aus einem Team löscht nicht automatisch weitere Mitgliedschaften in anderen Teams.
 
 Initial- und temporäre Passwörter müssen mindestens 14 Zeichen lang sein. Übermittle sie dem Mitarbeiter über einen getrennten sicheren Kanal. Das bisherige Passwort kann nicht ausgelesen werden.
 
-Beim Deaktivieren wird das Benutzerkonto gesperrt. Die letzte aktive Teamleitung kann nicht deaktiviert oder gelöscht werden. Das eigene Teamleiterkonto kann sich nicht selbst deaktivieren oder löschen.
+## 14. Kalenderfarben, Drucken und iCal
 
-Beim Entfernen aus einem Team werden nur die Mitgliedschaft und die diesem Team zugeordneten Dienste entfernt. Mitgliedschaften in anderen Teams bleiben erhalten. Nur wenn das Konto danach keiner weiteren Teammitgliedschaft angehört, wird auch das globale Benutzerkonto gelöscht. Audit-Einträge bleiben mit den gespeicherten Identitäts-Schnappschüssen erhalten.
+Die Kalenderfarben werden je Teammitglied in der Teamverwaltung festgelegt. In der Teamleitungsansicht werden Dienste in der Farbe des zugeordneten Mitarbeiters dargestellt. In der persönlichen Mitarbeiteransicht werden eigene Dienste rot und die Dienste anderer Teammitglieder neutral angezeigt.
 
-## 12. Drucken und iCal-Export
+Die Druckfunktion druckt den ausgewählten Kalender. Über den Browserdruckdialog kann auch eine PDF-Ausgabe erstellt werden.
 
-Am Kalender stehen Druckfunktionen zur Verfügung. Die Druckschaltfläche druckt gezielt den ausgewählten Kalender statt der gesamten Verwaltungsseite. Der Browserdruckdialog ermöglicht auch die Ausgabe als PDF.
+Der iCal-Export lädt die Dienste des aktuell ausgewählten Monats als `.ics`-Datei herunter. Es handelt sich um einen einmaligen Export, nicht um ein abonnierbares Live-Kalenderfeed. Nach Änderungen muss erneut exportiert werden.
 
-Der iCal-Export lädt die Dienste des aktuell ausgewählten Monats als `.ics`-Datei herunter:
-- Teamleitungsansicht: alle im Monat geladenen Teamdienste;
-- Eigener Dienstplan: nur Dienste der angemeldeten Teamleitung.
+## 15. Empfohlener Arbeitsrhythmus
 
-Es handelt sich um einen einmaligen Export, nicht um ein abonnierbares Live-Kalenderfeed. Nach Änderungen muss erneut exportiert werden.
+### Vor dem Planungsjahr
 
-## 13. Empfohlener monatlicher Ablauf
+1. Team und Rotationsmitglieder kontrollieren.
+2. Vertragliche Wochenstunden für alle Rotationsmitglieder mit korrektem Gültigkeitsmonat hinterlegen.
+3. Alle bekannten Abwesenheiten des Planungsjahres erfassen.
+4. Teammodell und Planungsjahr kontrollieren.
+5. Jahresvorschau erzeugen und die Belastungsverteilung prüfen.
+6. Konflikte und Abwesenheitshinweise fachlich bewerten.
+7. Vorschlag nach ausdrücklicher Entscheidung übernehmen.
+8. Monatspläne kontrollieren und den Betriebsmodus beginnen.
 
-1. Den gewünschten Monat öffnen.
-2. Bestehende Dienste und Monatsstatus prüfen.
-3. Dienste eintragen bzw. Rotationsplan verwenden, falls die festgelegten Voraussetzungen zutreffen.
-4. Besetzungsprüfung und Kalender der offenen Dienste kontrollieren.
-5. Frei-Anträge bearbeiten und angenommene Tausche umsetzen.
-6. Nach jeder Änderung Besetzung erneut prüfen.
-7. Zentrale Sollstundenübersicht prüfen; ein integriertes Arbeitszeitkonto ist weiterhin nicht vorhanden.
-8. Status auf **Fertig** setzen, wenn der Monat organisatorisch abgeschlossen ist.
-9. Bei Bedarf drucken oder iCal exportieren.
+### Im laufenden Betrieb
 
-## 14. Grenzen und Verantwortlichkeit
+1. Neue Abwesenheiten zeitnah erfassen.
+2. Offene Frei-Anträge regelmäßig bearbeiten.
+3. Beidseitig angenommene Tausche prüfen und umsetzen.
+4. Nach jeder Änderung Besetzung und betroffene Monatskalender kontrollieren.
+5. Manuelle Ergänzungen und Korrekturen eintragen.
+6. Monitoring für Dienst-, Nacht- und Wochenendbelastung sowie Planungsstunden nutzen.
+7. Monatsstatus erst nach erneuter Prüfung auf **Fertig** setzen.
 
-Die Teamleitung ist für die fachliche Prüfung des Plans verantwortlich. Die Anwendung unterstützt die Planung, ersetzt aber keine Prüfung gesetzlicher, tariflicher oder betrieblicher Arbeitszeitvorgaben.
+---
 
-Der aktuelle Stand ist ein Entwicklungsprototyp. Die zentrale Dienstspeicherung und die getesteten Antrags-/Tauschabläufe bedeuten keine Produktivfreigabe. Insbesondere fehlen clientseitige Verschlüsselung, vollständige serverseitige Berechtigungsprüfungen für alle Aktionen, unabhängige Audit-Sicherung, Rate-Limiting und eine vollständige Sicherheitsprüfung. Bis zur Freigabe ausschließlich Testdaten verwenden.
+# Teil D – Grenzen und Verantwortlichkeit
 
+Die Teamleitung ist für die fachliche Prüfung des Plans und die laufende Dienstorganisation verantwortlich. Die Anwendung unterstützt die Planung, ersetzt aber keine Prüfung gesetzlicher, tariflicher oder betrieblicher Arbeitszeitvorgaben.
+
+Der automatische Planer kann nicht garantieren, dass jeder Konflikt im Voraus erkannt oder vermieden wird. Insbesondere die abschließende Bewertung von Ruhezeiten, individuellen Belastungssituationen und betrieblichen Ausnahmen bleibt Aufgabe der Teamleitung.
+
+Das Planungs-Stundenkonto ist ein Richtwert für die Dienstplanung. Die rechtlich maßgebliche Arbeitszeit- und Entgeltberechnung erfolgt davon getrennt.
+
+**Entwicklungs- und Sicherheitshinweis:** Die Anwendung befindet sich weiterhin im Entwicklungsstand. Vor einer Produktivnutzung müssen die noch offenen Sicherheits- und Datenschutzarbeiten abgeschlossen und geprüft werden. Bis dahin ausschließlich synthetische Testdaten verwenden. Insbesondere keine echten Gesundheitsdaten oder sonstigen besonders schützenswerten Beschäftigtendaten eintragen.

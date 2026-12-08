@@ -8,6 +8,7 @@ on:
       - finetuning
       - abwesenheit
       - test
+      - feintuning-2
   pull_request:
 
 jobs:
@@ -30,5 +31,6 @@ jobs:
           php-version: '8.2'
       - name: PHP-Syntax aller Anwendungsdateien prüfen
         run: |
-          find src public bin -name '*.php' -print0 | xargs -0 -n1 php -l
+          find src public bin tests -name '*.php' -print0 | xargs -0 -n1 php -l
           php -l config.local.example.php
+          php tests/year-planning-rules.php

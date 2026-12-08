@@ -557,19 +557,6 @@ export async function generateTeamPoolYear(teamId, year) {
     });
 }
 
-/**
- * Erzeugt den festen Rotationsplan 2027 serverseitig und speichert ihn in MySQL.
- * @param {number} teamId ID des Teams.
- * @returns {Promise<object>} Ergebnis mit Anzahl der Dienste und Rotationszuordnung.
- */
-export async function generateTeamRotation2027(teamId) {
-    return apiRequest('team/rotation/generate-2027', {
-        method: 'POST',
-        body: { team_id: teamId }
-    });
-}
-
-
 /** Lädt die offenen Frei-Anträge der Teamleitung oder eigene Anträge des Mitarbeiters. */
 export async function fetchFreeRequests(teamId) {
     return apiRequest(`team/free-requests?team_id=${encodeURIComponent(teamId)}`);

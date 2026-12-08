@@ -97,11 +97,11 @@ function renderPrototypePage(): void
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="Interaktiver Prototyp einer teamweiten Dienstplanung">
 <title><?= ($_GET['monitoring'] ?? '') === '1' ? 'Monitoring – Dienstplanung' : 'Verwaltung – Dienstplanung' ?></title>
-<link rel="stylesheet" href="/assets/css/app.css?v=20261207-07">
-<script type="module" src="/assets/js/app.js?v=20261207-29"></script>
+<link rel="stylesheet" href="/assets/css/app.css?v=20261208-04">
+<script type="module" src="/assets/js/app.js?v=20261208-06"></script>
 </head>
 <body class="<?= ($_GET['monitoring'] ?? '') === '1' ? 'monitoring-page' : 'admin-page' ?>">
-<header class="topbar"><strong>Dienstplanung</strong><div class="topbar-account"><select id="team-selector" class="team-selector" aria-label="Aktives Team" hidden></select><span id="current-user"></span><button id="password-toggle" class="button secondary" type="button" hidden>Kontoeinstellungen</button><a id="monitoring-link" class="button secondary" href="/monitoring.php" hidden>Monitoring</a><a id="dashboard-link" class="button secondary" href="<?= ($_GET['monitoring'] ?? '') === '1' ? '/verwaltung.php' : '/' ?>" hidden><?= ($_GET['monitoring'] ?? '') === '1' ? 'Zur Verwaltung' : 'Zur Dienstplanübersicht' ?></a><button id="logout-button" class="button secondary" type="button" hidden>Abmelden</button></div></header>
+<header class="topbar"><strong>Dienstplanung</strong><div class="topbar-account"><select id="team-selector" class="team-selector" aria-label="Aktives Team" hidden></select><span id="current-user"></span><button id="password-toggle" class="button secondary" type="button" hidden>Kontoeinstellungen</button><a id="monitoring-link" class="button secondary" href="/monitoring.php" hidden>Monitoring</a><a class="button secondary" href="/jahresplanung.php?team_id=<?= (int) ($_GET['team_id'] ?? 0) ?>">Jahresplanung</a><a id="dashboard-link" class="button secondary" href="<?= ($_GET['monitoring'] ?? '') === '1' ? '/verwaltung.php' : '/' ?>" hidden><?= ($_GET['monitoring'] ?? '') === '1' ? 'Zur Verwaltung' : 'Zur Dienstplanübersicht' ?></a><button id="logout-button" class="button secondary" type="button" hidden>Abmelden</button></div></header>
 <main class="page-shell">
 <section id="login-view" class="login-panel panel" hidden>
 <h1>Anmeldung</h1>
@@ -139,11 +139,30 @@ function renderPrototypePage(): void
  </form>
 </section>
 <section id="monitoring-panel" class="panel monitoring-panel" hidden>
- <div class="panel-heading"><div><h2>Dienstverteilung je Mitarbeiter</h2><p class="muted">Gezählt wird nach dem Startdatum des Dienstes. Montag bis Freitag gelten als Tagdienste, Samstag und Sonntag als Wochenenddienste. Ein Nachtdienst von Freitag auf Samstag zählt daher als Tagdienst – Nachtdienst.</p></div><div class="monitoring-year-control"><label for="monitoring-year">Kalenderjahr</label><select id="monitoring-year"></select></div></div>
- <p class="muted">Sollstunden werden aus den unter Verwaltung hinterlegten Monatswerten addiert. Ist-Stunden berücksichtigen die Anrechnungsregel für Nachtdienste. Die Sollstunden stammen aus der zentralen Vertragshistorie des Teams; Wochenverträge werden ungerundet mit 52/12 auf Quartale und Jahr verteilt.</p>
- <div class="table-wrap"><table class="monitoring-table"><thead><tr>
- <th>Mitarbeiter</th><th>Zeitraum</th><th>Sollstunden</th><th>Iststunden</th><th>Differenz</th><th>Tagdienste gesamt</th><th>Früh</th><th>Spät</th><th>Nacht</th><th>Wochenenddienste gesamt</th><th>Früh</th><th>Spät</th><th>Nacht</th>
- </tr></thead><tbody id="monitoring-body"><tr><td colspan="13">Auswertung wird vorbereitet …</td></tr></tbody></table></div>
+ <div class="panel-heading"><div><h2>Dienstbelastung und Planungs-Stundenkonto</h2><p class="muted">Jeder Dienst zählt als eine Belastungseinheit – ein Nachtdienst also genauso als ein Dienst wie ein Früh- oder Spätdienst. Für Dienstanzahlen zählt das Startdatum: Freitag-Nachtdienste zählen zu den Werktagen, Samstag- und Sonntagsdienste zum Wochenende. Bei der Frage, ob ein Wochenende vollständig frei ist, zählt ein Freitag-Nachtdienst wegen seines Endes am Samstagmorgen bereits als Wochenendbelastung.</p></div><div class="monitoring-year-control"><label for="monitoring-year">Kalenderjahr</label><select id="monitoring-year"></select></div></div>
+ <p class="muted">Die Nachtdienst-Anrechnung von derzeit 12,5&nbsp;% beeinflusst ausschließlich das Planungs-Stundenkonto. Sie verändert nicht die Dienstbelastung. Das Stundenkonto ist ein Planungsrichtwert und keine minutengenaue Lohn- oder Arbeitszeitabrechnung. Vertragssollwerte stammen aus der zentralen Vertragshistorie des Teams.</p>
+ <div id="monitoring-charts" class="monitoring-charts" aria-label="Grafische Jahresübersicht"></div>
+ <section class="monitoring-detail-section">
+  <h3>Dienstbelastung</h3>
+  <p class="muted">Alle Dienste des Zeitraums, unabhängig davon, ob sie an Werktagen oder am Wochenende beginnen. Jeder Früh-, Spät- und Nachtdienst zählt genau einmal.</p>
+  <div class="table-wrap"><table class="monitoring-table monitoring-detail-table"><thead><tr>
+   <th>Mitarbeiter</th><th>Zeitraum</th><th>Frühdienste</th><th>Spätdienste</th><th>Nachtdienste</th><th>Sonstige</th><th>Dienste gesamt</th>
+  </tr></thead><tbody id="monitoring-duty-body"><tr><td colspan="7">Auswertung wird vorbereitet …</td></tr></tbody></table></div>
+ </section>
+ <section class="monitoring-detail-section">
+  <h3>Wochenendbelastung</h3>
+  <p class="muted">Wochenenddienste werden nach ihrem Starttag gezählt. Ein Wochenende ist vollständig frei, wenn weder am Samstag noch am Sonntag ein Dienst beginnt; teilweise frei bedeutet, dass nur an einem der beiden Tage gearbeitet wird.</p>
+  <div class="table-wrap"><table class="monitoring-table monitoring-detail-table"><thead><tr>
+   <th>Mitarbeiter</th><th>Zeitraum</th><th>WE-Früh</th><th>WE-Spät</th><th>WE-Nacht</th><th>WE-sonstige</th><th>WE-Dienste gesamt</th><th>Frei</th><th>Teilweise frei</th>
+  </tr></thead><tbody id="monitoring-weekend-body"><tr><td colspan="9">Auswertung wird vorbereitet …</td></tr></tbody></table></div>
+ </section>
+ <section class="monitoring-detail-section">
+  <h3>Planungs-Stundenkonto</h3>
+  <p class="muted">Sollstunden gegenüber den angerechneten Iststunden. Nachtdienste werden hier mit dem teamweit eingestellten Prozentsatz berücksichtigt; diese Werte dienen ausschließlich der Orientierung bei der Dienstplanung.</p>
+  <div class="table-wrap"><table class="monitoring-table monitoring-detail-table"><thead><tr>
+   <th>Mitarbeiter</th><th>Zeitraum</th><th>Sollstunden</th><th>Angerechnete Iststunden</th><th>Differenz</th>
+  </tr></thead><tbody id="monitoring-hours-body"><tr><td colspan="5">Auswertung wird vorbereitet …</td></tr></tbody></table></div>
+ </section>
  <p id="monitoring-message" class="form-message" role="status" aria-live="polite"></p>
  </section>
  <section id="page-heading" class="page-heading"><div><p class="eyebrow">Dienstplanübersicht</p><h1 id="month-heading">Dienstplan</h1><p id="management-heading-note" class="muted">Mindestbesetzung: mindestens eine Person zu jeder Zeit</p></div><div class="month-controls"><button class="button secondary" id="previous-month" type="button">Zurück</button><button class="button secondary" id="next-month" type="button">Weiter</button></div></section>
@@ -271,10 +290,8 @@ function renderPrototypePage(): void
 </section>
 
 <section id="rotation-admin-panel" class="panel team-admin-panel" hidden>
-<div class="panel-heading"><div><h2>Dienstplan – Vorlagen</h2><p class="muted">Jahresvorlage für das feste Rotationsmodell. Die sechs Mitarbeiterplätze werden nach der hinterlegten Sechs-Wochen-Matrix zugeordnet; die Teamleitung bleibt außerhalb der festen Rotation.</p></div></div>
-<p class="muted">Die erste Rotationswoche beginnt am Montag, 28.12.2026. Für 2027 werden daraus nur der 01.–03.01. erzeugt; ab 04.01. läuft der vollständige Wochenrhythmus.</p>
-<button id="generate-rotation-2027" class="button primary" type="button">Rotationsplan 2027 erzeugen</button>
-<p id="rotation-message" class="form-message" role="status" aria-live="polite"></p>
+<div class="panel-heading"><div><h2>Jahresplanung Rotation</h2><p class="muted">Die sechs Rotationsplätze, Abwesenheiten, Berechnungsvarianten und die ausdrückliche Übernahme werden auf einer eigenen Seite verwaltet.</p></div></div>
+<a class="button primary" href="/jahresplanung.php?team_id=<?= (int) ($_GET['team_id'] ?? 0) ?>">Jahresplanung öffnen</a>
 </section>
 
 <section id="pool-plan-admin-panel" class="panel team-admin-panel" hidden>
@@ -306,8 +323,12 @@ function renderPrototypePage(): void
 <div><label for="absence-start">Erster Abwesenheitstag</label><input id="absence-start" name="start_date" type="date" required></div>
 <div><label for="absence-end">Letzter Abwesenheitstag (einschließlich)</label><input id="absence-end" name="end_date" type="date" required></div>
 </div>
-<label for="absence-type">Abwesenheitsgrund</label>
-<input id="absence-type" name="absence_type" maxlength="120" required placeholder="z. B. Urlaub, Krankheit, Kur/Reha, unbezahlter Urlaub">
+<div class="shift-type-time-fields">
+<div><label for="absence-category">Abwesenheitsart</label><select id="absence-category" name="absence_category" required><option value="urlaub">Urlaub</option><option value="fortbildung">Fortbildung</option><option value="elternzeit">Elternzeit</option><option value="sonstiges">Sonstiges</option></select></div>
+<div><label for="absence-status">Planungsstatus</label><select id="absence-status" name="absence_status" required><option value="fest">Fest</option><option value="vorlaeufig">Vorläufig</option></select></div>
+</div>
+<label for="absence-type">Bezeichnung / ergänzender Grund</label>
+<input id="absence-type" name="absence_type" maxlength="120" required placeholder="z. B. Sommerurlaub, Fortbildung Pflege">
 <label for="absence-note">Interne Notiz (optional)</label>
 <textarea id="absence-note" name="internal_note" maxlength="500" rows="2" placeholder="Nur für die Teamleitung sichtbar"></textarea>
 <div class="dialog-actions">
@@ -317,7 +338,7 @@ function renderPrototypePage(): void
 <p id="absence-message" class="form-message" role="status" aria-live="polite"></p>
 </form>
 <h3>Hinterlegte Abwesenheiten</h3>
-<div class="table-wrap"><table><thead><tr><th>Mitarbeiter</th><th>Zeitraum</th><th>Grund</th><th>Interne Notiz</th><th>Aktionen</th></tr></thead><tbody id="team-absences-body"><tr><td colspan="5">Abwesenheiten werden geladen …</td></tr></tbody></table></div>
+<div class="table-wrap"><table><thead><tr><th>Mitarbeiter</th><th>Zeitraum</th><th>Art</th><th>Status</th><th>Bezeichnung</th><th>Interne Notiz</th><th>Aktionen</th></tr></thead><tbody id="team-absences-body"><tr><td colspan="7">Abwesenheiten werden geladen …</td></tr></tbody></table></div>
 <p class="muted">Abwesenheiten werden über mehrere Tage automatisch auf jedem betroffenen Kalendertag angezeigt. Eine Abwesenheit löscht keine bereits eingetragenen Dienste. Solche Dienste werden in der Besetzungsprüfung als Konflikt ausgewiesen und zählen dort nicht als verfügbare Besetzung.</p>
 </section>
 

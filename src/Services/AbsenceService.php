@@ -88,7 +88,7 @@ final class AbsenceService
     {
         $statement = $this->database->prepare(
             "SELECT a.id, a.employee_user_id, u.display_name AS employee_name,
-                    a.start_date, a.end_date, a.absence_type, a.internal_note
+                    a.start_date, a.end_date, a.absence_type, a.absence_category, a.absence_status, a.internal_note
              FROM team_absences a
              INNER JOIN users u ON u.id = a.employee_user_id
              WHERE a.team_id = :team_id
@@ -104,6 +104,8 @@ final class AbsenceService
             'startDate' => (string) $row['start_date'],
             'endDate' => (string) $row['end_date'],
             'absenceType' => (string) $row['absence_type'],
+            'absenceCategory' => (string) $row['absence_category'],
+            'absenceStatus' => (string) $row['absence_status'],
             'internalNote' => (string) ($row['internal_note'] ?? ''),
         ], $rows);
     }
@@ -168,7 +170,8 @@ final class AbsenceService
         int $absenceId,
         string $employeeName,
         string $startDate,
-        string $endDate
+        string $endDate,
+        array $details = []
     ): void {
         $actorQuery = $this->database->prepare('SELECT display_name, email FROM users WHERE id = :id LIMIT 1');
         $actorQuery->execute(['id' => $actorUserId]);
@@ -192,7 +195,7 @@ final class AbsenceService
             'event_type' => $eventType,
             'object_id' => (string) $absenceId,
             'subject_name' => $employeeName,
-            'metadata' => json_encode(['start_date' => $startDate, 'end_date' => $endDate], JSON_THROW_ON_ERROR),
+            'metadata' => json_encode(array_merge(['start_date' => $startDate, 'end_date' => $endDate], $details), JSON_THROW_ON_ERROR),
         ]);
     }
 
@@ -204,17 +207,23 @@ final class AbsenceService
         $end = is_string($input['end_date'] ?? null) ? trim($input['end_date']) : '';
         $type = is_string($input['absence_type'] ?? null) ? trim($input['absence_type']) : '';
         $note = is_string($input['internal_note'] ?? null) ? trim($input['internal_note']) : '';
+        $category = is_string($input['absence_category'] ?? null) ? $input['absence_category'] : 'sonstiges';
+        $status = is_string($input['absence_status'] ?? null) ? $input['absence_status'] : 'fest';
         if (!is_int($employeeId) || $employeeId < 1) throw new RuntimeException('Bitte einen Mitarbeiter auswählen.');
         if (!$this->isValidDate($start) || !$this->isValidDate($end) || $end < $start) {
             throw new RuntimeException('Bitte einen gültigen Zeitraum mit Ende am oder nach dem Startdatum angeben.');
         }
         $typeLength = preg_match_all('/./us', $type);
         $noteLength = preg_match_all('/./us', $note);
+        if (!in_array($category, ['urlaub','fortbildung','elternzeit','sonstiges'], true)
+            || !in_array($status, ['fest','vorlaeufig'], true)) {
+            throw new RuntimeException('Bitte eine gültige Abwesenheitsart und einen gültigen Status auswählen.');
+        }
         if ($typeLength === false || $typeLength < 1 || $typeLength > 120
             || $noteLength === false || $noteLength > 500) {
             throw new RuntimeException('Bitte Abwesenheitsgrund (maximal 120 Zeichen) und interne Notiz (maximal 500 Zeichen) prüfen.');
         }
-        return [$employeeId, $start, $end, $type, $note];
+        return [$employeeId, $start, $end, $type, $note, $category, $status];
     }
 
     /** Verhindert überlappende Abwesenheiten desselben Mitarbeiters. */
@@ -241,25 +250,26 @@ final class AbsenceService
     /** Legt eine neue Abwesenheit an und protokolliert die Änderung. */
     public function create(int $teamId, int $actorUserId, array $input): int
     {
-        [$employeeId, $start, $end, $type, $note] = $this->validateInput($input);
+        [$employeeId, $start, $end, $type, $note, $category, $status] = $this->validateInput($input);
         $employeeName = $this->requireActiveMember($teamId, $employeeId);
         $this->assertNoOverlap($teamId, $employeeId, $start, $end, null);
         $this->database->beginTransaction();
         try {
             $insert = $this->database->prepare(
                 'INSERT INTO team_absences
-                    (team_id, employee_user_id, start_date, end_date, absence_type, internal_note, created_by, updated_by)
-                 VALUES (:team_id, :employee_id, :start_date, :end_date, :absence_type, :internal_note, :created_by, :updated_by)'
+                    (team_id, employee_user_id, start_date, end_date, absence_type, absence_category, absence_status, internal_note, created_by, updated_by)
+                 VALUES (:team_id, :employee_id, :start_date, :end_date, :absence_type, :absence_category, :absence_status, :internal_note, :created_by, :updated_by)'
             );
             $insert->execute([
                 'team_id' => $teamId, 'employee_id' => $employeeId,
                 'start_date' => $start, 'end_date' => $end, 'absence_type' => $type,
+                'absence_category' => $category, 'absence_status' => $status,
                 'internal_note' => $note !== '' ? $note : null,
                 'created_by' => $actorUserId, 'updated_by' => $actorUserId,
             ]);
             $id = (int) $this->database->lastInsertId();
             $this->reopenAffectedMonths($teamId, $actorUserId, $start, $end);
-            $this->audit($teamId, $actorUserId, 'absence.created', $id, $employeeName, $start, $end);
+            $this->audit($teamId, $actorUserId, 'absence.created', $id, $employeeName, $start, $end, ['absence_category' => $category, 'absence_status' => $status]);
             $this->database->commit();
             return $id;
         } catch (\Throwable $exception) {
@@ -278,7 +288,7 @@ final class AbsenceService
         $old = $oldQuery->fetch(PDO::FETCH_ASSOC);
         if (!$old) throw new RuntimeException('Die Abwesenheit wurde nicht gefunden.');
 
-        [$employeeId, $start, $end, $type, $note] = $this->validateInput($input);
+        [$employeeId, $start, $end, $type, $note, $category, $status] = $this->validateInput($input);
         $employeeName = $this->requireActiveMember($teamId, $employeeId);
         $this->assertNoOverlap($teamId, $employeeId, $start, $end, $absenceId);
         $this->database->beginTransaction();
@@ -286,12 +296,14 @@ final class AbsenceService
             $update = $this->database->prepare(
                 'UPDATE team_absences
                  SET employee_user_id = :employee_id, start_date = :start_date, end_date = :end_date,
-                     absence_type = :absence_type, internal_note = :internal_note, updated_by = :actor_id
+                     absence_type = :absence_type, absence_category = :absence_category,
+                     absence_status = :absence_status, internal_note = :internal_note, updated_by = :actor_id
                  WHERE id = :id AND team_id = :team_id'
             );
             $update->execute([
                 'employee_id' => $employeeId, 'start_date' => $start, 'end_date' => $end,
-                'absence_type' => $type, 'internal_note' => $note !== '' ? $note : null,
+                'absence_type' => $type, 'absence_category' => $category, 'absence_status' => $status,
+                'internal_note' => $note !== '' ? $note : null,
                 'actor_id' => $actorUserId, 'id' => $absenceId, 'team_id' => $teamId,
             ]);
             // Nur die tatsächlich alten und neuen Abwesenheitsmonate erneut öffnen.
@@ -300,7 +312,7 @@ final class AbsenceService
                 $teamId, $actorUserId, (string) $old['start_date'], (string) $old['end_date']
             );
             $this->reopenAffectedMonths($teamId, $actorUserId, $start, $end);
-            $this->audit($teamId, $actorUserId, 'absence.updated', $absenceId, $employeeName, $start, $end);
+            $this->audit($teamId, $actorUserId, 'absence.updated', $absenceId, $employeeName, $start, $end, ['absence_category' => $category, 'absence_status' => $status]);
             $this->database->commit();
         } catch (\Throwable $exception) {
             if ($this->database->inTransaction()) $this->database->rollBack();
@@ -314,7 +326,7 @@ final class AbsenceService
         $this->database->beginTransaction();
         try {
             $query = $this->database->prepare(
-                'SELECT a.start_date, a.end_date, u.display_name
+                'SELECT a.start_date, a.end_date, a.absence_category, a.absence_status, u.display_name
                  FROM team_absences a INNER JOIN users u ON u.id = a.employee_user_id
                  WHERE a.id = :id AND a.team_id = :team_id LIMIT 1'
             );
@@ -329,7 +341,8 @@ final class AbsenceService
             $this->reopenAffectedMonths($teamId, $actorUserId, (string) $row['start_date'], (string) $row['end_date']);
             $this->audit(
                 $teamId, $actorUserId, 'absence.deleted', $absenceId, (string) $row['display_name'],
-                (string) $row['start_date'], (string) $row['end_date']
+                (string) $row['start_date'], (string) $row['end_date'],
+                ['absence_category' => (string) $row['absence_category'], 'absence_status' => (string) $row['absence_status']]
             );
             $this->database->commit();
             return true;

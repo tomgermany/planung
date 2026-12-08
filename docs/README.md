@@ -1,13 +1,13 @@
 # Dokumentationsübersicht
 
-Diese Dokumente beschreiben den Entwicklungsstand des Branches `finetuning`, zuletzt fachlich aktualisiert am 07.12.2026. Der Sicherungsstand `checkpoint/poolmodell-2026-12-07` enthält den am selben Tag getesteten Pool-Selbstplanungsablauf. `main` ist davon getrennt und wird nicht automatisch aktualisiert.
+Diese Dokumente beschreiben den Entwicklungsstand des Branches `feintuning-2`. Die Dokumentation wird mit dem Entwicklungsstand aktualisiert. `main` ist davon getrennt und wird nicht automatisch aktualisiert.
 
 ## Handbücher
 
 | Dokument | Zielgruppe | Inhalt |
 |---|---|---|
 | [benutzer.md](benutzer.md) | Mitarbeiter | Anmeldung, eigener Dienstplan, offene Pooldienste übernehmen, Frei-Antrag, Diensttausch, Drucken und iCal |
-| [teamleitung.md](teamleitung.md) | Teamleitungen | Team- und Modellwahl, Dienstplanung, Poolverwaltung, Besetzungsprüfung, Sollstunden, Anträge, Tausche und Teamverwaltung |
+| [teamleitung.md](teamleitung.md) | Teamleitungen | Planungsmodus und Betriebsmodus, Vorbereitung der Jahresplanung, Vertragsstunden, bekannte Abwesenheiten, Jahresvorschau, laufende Abwesenheiten, Frei-Anträge, Diensttausche, detailliertes Belastungs- und Stundenmonitoring sowie Teamverwaltung |
 | [admin.md](admin.md) | Technische Administration | Installation, Updates, Datenbankschema, Konfiguration, Wartung, Sicherung und Sicherheitsstatus |
 
 ## Technische Dokumentation
@@ -21,6 +21,6 @@ Diese Dokumente beschreiben den Entwicklungsstand des Branches `finetuning`, zul
 
 ## Versions- und Statushinweis
 
-Die Dokumentation bezieht sich auf den Branch `finetuning`. Vor jeder Installation oder Aktualisierung Branch und Commit kontrollieren und die Hinweise in `admin.md` sowie `manitu-installation.md` beachten. Der Branch `checkpoint/poolmodell-2026-12-07` ist ein Rücksprungpunkt, kein eigener Entwicklungszweig.
+Die Dokumentation bezieht sich auf den Entwicklungszweig `feintuning-2`. Vor jeder Installation oder Aktualisierung Branch und Commit kontrollieren und die Hinweise in `admin.md` sowie `manitu-installation.md` beachten. Änderungen in diesem Entwicklungszweig werden nicht automatisch nach `main` übernommen.
 
-Die Anwendung ist weiterhin ein Entwicklungsprototyp. Dienstzeiten werden serverseitig im Klartext verarbeitet; clientseitige Verschlüsselung, vollständige Berechtigungsprüfung aller fachlichen API-Aktionen, unabhängige Audit-Sicherung und weitere Produktivfreigabepunkte sind noch offen. Bis zu deren Umsetzung und Prüfung ausschließlich synthetische Testdaten verwenden.
+Die Anwendung ist weiterhin ein Entwicklungsprototyp. Vor einer Produktivfreigabe müssen die offenen Sicherheits- und Datenschutzarbeiten abgeschlossen und geprüft werden. Bis dahin ausschließlich synthetische Testdaten verwenden.

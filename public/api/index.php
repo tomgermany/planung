@@ -14,6 +14,7 @@ use App\Services\ShiftSwapService;
 use App\Services\PoolService;
 use App\Services\ContractHoursService;
 use App\Services\AbsenceService;
+use App\Services\YearPlanningService;
 
 require_once dirname(__DIR__, 2) . '/src/Http/JsonResponse.php';
 require_once dirname(__DIR__, 2) . '/src/Config/Database.php';
@@ -28,6 +29,8 @@ require_once dirname(__DIR__, 2) . '/src/Services/ShiftSwapService.php';
 require_once dirname(__DIR__, 2) . '/src/Services/PoolService.php';
 require_once dirname(__DIR__, 2) . '/src/Services/ContractHoursService.php';
 require_once dirname(__DIR__, 2) . '/src/Services/AbsenceService.php';
+require_once dirname(__DIR__, 2) . '/src/Services/YearPlanningService.php';
+require_once dirname(__DIR__, 2) . '/src/Services/YearPlanningRules.php';
 
 SessionManager::start();
 
@@ -885,25 +888,88 @@ function handleApiRequest(): never
         JsonResponse::send(['success' => true, 'claim' => $result]);
     }
 
-    // Erzeugt den festen Sechs-Wochen-Rotationsplan für das Kalenderjahr 2027.
-    if ($method === 'POST' && $path === '/api/v1/team/rotation/generate-2027') {
+    // Eigenständige Jahresplanung: Konfiguration, reine Vorschau und explizite Übernahme.
+    if ($method === 'GET' && $path === '/api/v1/team/year-planning/members') {
+        $user = requireAuthenticatedUser();
+        $teamId = filter_input(INPUT_GET, 'team_id', FILTER_VALIDATE_INT);
+        if (!is_int($teamId) || $teamId < 1) JsonResponse::error('INVALID_TEAM', 'Die Team-ID ist ungültig.', 400);
+        $database = Database::connect();
+        if (!(new TeamService($database))->hasRole((int)$user['id'], $teamId, 'team_lead')) {
+            JsonResponse::error('FORBIDDEN', 'Nur die Teamleitung darf die Jahresplanung öffnen.', 403);
+        }
+        try {
+            $planner = new YearPlanningService($database);
+            JsonResponse::send(['success'=>true,'members'=>$planner->members($teamId),'slots'=>$planner->slots($teamId)]);
+        } catch (RuntimeException $exception) {
+            JsonResponse::error('YEAR_PLAN_SETUP_FAILED', $exception->getMessage(), 422);
+        }
+    }
+
+    if ($method === 'POST' && $path === '/api/v1/team/year-planning/slots') {
         $user = requireAuthenticatedUser();
         $input = readJsonBody();
-        $teamId = isset($input['team_id']) && is_numeric($input['team_id']) ? (int) $input['team_id'] : 0;
+        $teamId = (int)($input['team_id'] ?? 0);
+        $slotIds = is_array($input['employee_ids'] ?? null) ? $input['employee_ids'] : [];
         if ($teamId < 1) JsonResponse::error('INVALID_TEAM', 'Die Team-ID ist ungültig.', 400);
-
         $database = Database::connect();
-        $teamService = new TeamService($database);
-        if (!$teamService->hasRole((int) $user['id'], $teamId, 'team_lead')) {
-            JsonResponse::error('FORBIDDEN', 'Nur die Teamleitung darf die Rotation erzeugen.', 403);
+        if (!(new TeamService($database))->hasRole((int)$user['id'], $teamId, 'team_lead')) {
+            JsonResponse::error('FORBIDDEN', 'Nur die Teamleitung darf Rotationsplätze konfigurieren.', 403);
         }
+        try { (new YearPlanningService($database))->saveSlots($teamId, $slotIds, (int)$user['id']); }
+        catch (RuntimeException $exception) { JsonResponse::error('ROTATION_SLOTS_INVALID', $exception->getMessage(), 422); }
+        JsonResponse::send(['success'=>true]);
+    }
 
-        try {
-            $result = (new ShiftService($database))->generateRotation2027($teamId, (int) $user['id']);
-        } catch (RuntimeException $exception) {
-            JsonResponse::error('ROTATION_GENERATION_FAILED', $exception->getMessage(), 422);
+    if ($method === 'POST' && $path === '/api/v1/team/year-planning/preview') {
+        $user = requireAuthenticatedUser();
+        $input = readJsonBody();
+        $teamId = (int)($input['team_id'] ?? 0);
+        $year = (int)($input['year'] ?? 0);
+        $includeProvisional = ($input['include_provisional'] ?? false) === true;
+        if ($teamId < 1) JsonResponse::error('INVALID_TEAM', 'Die Team-ID ist ungültig.', 400);
+        $database = Database::connect();
+        if (!(new TeamService($database))->hasRole((int)$user['id'], $teamId, 'team_lead')) {
+            JsonResponse::error('FORBIDDEN', 'Nur die Teamleitung darf die Jahresplanung berechnen.', 403);
         }
-        JsonResponse::send(['success' => true] + $result, 201);
+        try { $result = (new YearPlanningService($database))->preview($teamId, $year, $includeProvisional); }
+        catch (RuntimeException $exception) { JsonResponse::error('YEAR_PLAN_PREVIEW_FAILED', $exception->getMessage(), 422); }
+        JsonResponse::send(['success'=>true,'preview'=>$result]);
+    }
+
+    if ($method === 'GET' && $path === '/api/v1/team/year-planning/operational-conflicts') {
+        $user = requireAuthenticatedUser();
+        $teamId = filter_input(INPUT_GET, 'team_id', FILTER_VALIDATE_INT);
+        $year = filter_input(INPUT_GET, 'year', FILTER_VALIDATE_INT);
+        if (!is_int($teamId) || $teamId < 1 || !is_int($year) || $year < 2027) {
+            JsonResponse::error('INVALID_YEAR_PLAN_QUERY', 'Team oder Planungsjahr ist ungültig.', 400);
+        }
+        $database = Database::connect();
+        if (!(new TeamService($database))->hasRole((int)$user['id'], $teamId, 'team_lead')) {
+            JsonResponse::error('FORBIDDEN', 'Nur die Teamleitung darf Dienstplankonflikte prüfen.', 403);
+        }
+        try {
+            $result = (new YearPlanningService($database))->operationalConflicts($teamId, $year);
+        } catch (RuntimeException $exception) {
+            JsonResponse::error('OPERATIONAL_CONFLICT_CHECK_FAILED', $exception->getMessage(), 422);
+        }
+        JsonResponse::send(['success'=>true,'result'=>$result]);
+    }
+
+    if ($method === 'POST' && $path === '/api/v1/team/year-planning/commit') {
+        $user = requireAuthenticatedUser();
+        $input = readJsonBody();
+        $teamId = (int)($input['team_id'] ?? 0);
+        $year = (int)($input['year'] ?? 0);
+        $includeProvisional = ($input['include_provisional'] ?? false) === true;
+        $previewHash = is_string($input['preview_hash'] ?? null) ? $input['preview_hash'] : '';
+        if ($teamId < 1) JsonResponse::error('INVALID_TEAM', 'Die Team-ID ist ungültig.', 400);
+        $database = Database::connect();
+        if (!(new TeamService($database))->hasRole((int)$user['id'], $teamId, 'team_lead')) {
+            JsonResponse::error('FORBIDDEN', 'Nur die Teamleitung darf einen Jahresplan übernehmen.', 403);
+        }
+        try { $result = (new YearPlanningService($database))->commit($teamId, (int)$user['id'], $year, $includeProvisional, $previewHash); }
+        catch (RuntimeException $exception) { JsonResponse::error('YEAR_PLAN_COMMIT_FAILED', $exception->getMessage(), 422); }
+        JsonResponse::send(['success'=>true] + $result, 201);
     }
 
     // Erzeugt für ein Poolteam alle offenen Dienste eines Kalenderjahres.
