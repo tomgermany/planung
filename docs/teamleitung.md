@@ -1,6 +1,6 @@
 # Handbuch für Teamleitungen
 
-**Geltungsbereich:** Entwicklungsstand des Branches `feintuning-2`  
+**Geltungsbereich:** Entwicklungsstand des Branches `sicherheit`  
 **Zielgruppe:** Benutzerkonten mit der Teamrolle `team_lead`
 
 Dieses Handbuch beschreibt die fachliche Arbeit der Teamleitung. Es unterscheidet zwei klar getrennte Arbeitsphasen:
@@ -468,3 +468,10 @@ Der automatische Planer kann nicht garantieren, dass jeder Konflikt im Voraus er
 Das Planungs-Stundenkonto ist ein Richtwert für die Dienstplanung. Die rechtlich maßgebliche Arbeitszeit- und Entgeltberechnung erfolgt davon getrennt.
 
 **Entwicklungs- und Sicherheitshinweis:** Die Anwendung befindet sich weiterhin im Entwicklungsstand. Vor einer Produktivnutzung müssen die noch offenen Sicherheits- und Datenschutzarbeiten abgeschlossen und geprüft werden. Bis dahin ausschließlich synthetische Testdaten verwenden. Insbesondere keine echten Gesundheitsdaten oder sonstigen besonders schützenswerten Beschäftigtendaten eintragen.
+
+
+## Plattform- und Hostingentscheidung
+
+Die Browseranwendung bleibt der vollständige, installationsfreie Zugang. Native Apps für Android und iOS sind als spätere Clients vorgesehen und greifen auf dieselbe PHP-API und dieselbe MySQL-Datenbank zu. Für Windows wird keine EXE und keine installierbare Desktop-Anwendung entwickelt; Windows-Nutzer verwenden den Browser. Fachlogik und Berechtigungen werden ausschließlich zentral im PHP-Backend durchgesetzt.
+
+Manitu wird als vertrauenswürdiger, vertraglich gebundener Hosting-Anbieter betrachtet. Vor Produktivbetrieb sind AVV nach Art. 28 DSGVO, TOM, Hostingbedingungen sowie Speicher- und Backup-Regelungen zu prüfen. Eine Ende-zu-Ende-Verschlüsselung mit dem Ziel, den Hoster technisch vom Klartext auszuschließen, ist kein Projektziel. HTTPS, sicherer Speicherschutz, restriktive Berechtigungen, Protokollierung und unabhängige Sicherheitsprüfung bleiben erforderlich.
