@@ -7,7 +7,7 @@ Diese Dokumente beschreiben den Entwicklungsstand des Branches `feintuning-2`. D
 | Dokument | Zielgruppe | Inhalt |
 |---|---|---|
 | [benutzer.md](benutzer.md) | Mitarbeiter | Anmeldung, eigener Dienstplan, offene Pooldienste übernehmen, Frei-Antrag, Diensttausch, Drucken und iCal |
-| [teamleitung.md](teamleitung.md) | Teamleitungen | Planungsmodus und Betriebsmodus, Vorbereitung der Jahresplanung, Vertragsstunden, bekannte Abwesenheiten, Jahresvorschau, laufende Abwesenheiten, Frei-Anträge, Diensttausche, Monitoring und Teamverwaltung |
+| [teamleitung.md](teamleitung.md) | Teamleitungen | Planungsmodus und Betriebsmodus, Vorbereitung der Jahresplanung, Vertragsstunden, bekannte Abwesenheiten, Jahresvorschau, laufende Abwesenheiten, Frei-Anträge, Diensttausche, detailliertes Belastungs- und Stundenmonitoring sowie Teamverwaltung |
 | [admin.md](admin.md) | Technische Administration | Installation, Updates, Datenbankschema, Konfiguration, Wartung, Sicherung und Sicherheitsstatus |
 
 ## Technische Dokumentation
