@@ -64,3 +64,9 @@ jobs:
           PLANUNG_TEST_DB_USER: root
           PLANUNG_TEST_DB_PASSWORD: root
         run: php tests/api-authorization.php
+      - name: Parallelzugriffstests für Teamleitungsänderungen
+        env:
+          PLANUNG_TEST_DSN: mysql:host=127.0.0.1;port=3306;dbname=planung_test;charset=utf8mb4
+          PLANUNG_TEST_DB_USER: root
+          PLANUNG_TEST_DB_PASSWORD: root
+        run: php tests/concurrency-team-membership.php
