@@ -103,9 +103,10 @@ final class AuthService
     {
         $user = $this->findUserByEmail($email);
 
-        // password_verify wird auch mit einem festen Dummy-Hash aufgerufen,
-        // wenn das Konto unbekannt ist, um einfache Timing-Unterschiede zu reduzieren.
-        $dummyHash = '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2uheWG/igi.';
+        // password_verify wird auch mit einem Argon2id-Dummy-Hash aufgerufen,
+        // wenn das Konto unbekannt ist. Algorithmus und Kosten entsprechen damit
+        // den regulären Passwort-Hashes und reduzieren Konto-Aufzählung per Timing.
+        $dummyHash = '$argon2id$v=19$m=65536,t=4,p=1$eURIN0R1VHh4RTAydHhCeQ$zbmV5s+T+UlOZytRGl8lHJrHtOd9VSJcs6Dp5rYj8/I';
         $hash = is_array($user) ? (string) $user['password_hash'] : $dummyHash;
         $passwordMatches = password_verify($password, $hash);
 
