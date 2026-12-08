@@ -1,6 +1,6 @@
 # Installation bei manitu (Shared Hosting)
 
-**Ziel:** Den Entwicklungsstand im Branch `finetuning` auf einem manitu-Webhosting-Paket betreiben, ohne Node.js auf dem Server.  
+**Ziel:** Den Entwicklungsstand im Branch `sicherheit` auf einem manitu-Webhosting-Paket betreiben, ohne Node.js auf dem Server.  
 **Stand:** 07.12.2026  
 **Wichtig:** Die Anwendung ist weiterhin ein Entwicklungsprototyp und nicht für echte Mitarbeiter- oder Dienstplandaten freigegeben.
 
@@ -16,9 +16,9 @@ SSH ist für die hier beschriebene Ersteinrichtung nicht erforderlich. Der erste
 
 ## 2. Branch herunterladen
 
-Für diese Variante den Branch `finetuning` verwenden:
+Für diese Variante den Branch `sicherheit` verwenden:
 
-https://github.com/tomgermany/planung/archive/refs/heads/finetuning.zip
+https://github.com/tomgermany/planung/archive/refs/heads/sicherheit.zip
 
 ZIP lokal entpacken und den Inhalt per SFTP/FTP auf den Webspace übertragen. Die Verzeichnisstruktur muss erhalten bleiben.
 
@@ -168,9 +168,9 @@ Eine Liste der aktuellen Migrationsdateien und Wartungshinweise steht in [admin.
 
 Das Working Model ist nicht produktionsreif. Insbesondere fehlen weiterhin:
 
-- clientseitige Verschlüsselung und eine tragfähige Schlüsselverwaltung; Dienstzeiten werden serverseitig im Klartext verarbeitet;
-- vollständige serverseitige Rollen- und Objektberechtigungsprüfung für alle fachlichen Aktionen;
-- Rate-Limiting und Schutz gegen automatisierte Anmeldeversuche;
+- Ende-zu-Ende-Verschlüsselung gegen den Hoster (nicht vorgesehen); serverseitige Datenverarbeitung ist Teil des gewählten Vertrauensmodells;
+- systematische Prüfung und Negativtests sämtlicher serverseitiger Rollen- und Objektberechtigungen;
+- Datenbank-Integrationstests und Sicherheitsabnahme des implementierten Login-Rate-Limitings;
 - sicherer automatisierter Passwort-Reset-Versand;
 - manipulationsgeschützte und unabhängig gesicherte Audit-Protokolle;
 - automatisierte Backups und getestete Wiederherstellung;
@@ -178,3 +178,10 @@ Das Working Model ist nicht produktionsreif. Insbesondere fehlen weiterhin:
 - vollständige arbeitszeitrechtliche Prüfungen.
 
 HTTPS, Argon2id, CSRF-Schutz und zentrale Speicherung allein stellen keine Produktivfreigabe dar. Bis zur unabhängigen Sicherheitsprüfung keine echten Beschäftigten-, Abwesenheits- oder Dienstplandaten eintragen.
+
+
+## Plattform- und Hostingentscheidung
+
+Die Browseranwendung bleibt der vollständige, installationsfreie Zugang. Native Apps für Android und iOS sind als spätere Clients vorgesehen und greifen auf dieselbe PHP-API und dieselbe MySQL-Datenbank zu. Für Windows wird keine EXE und keine installierbare Desktop-Anwendung entwickelt; Windows-Nutzer verwenden den Browser. Fachlogik und Berechtigungen werden ausschließlich zentral im PHP-Backend durchgesetzt.
+
+Manitu wird als vertrauenswürdiger, vertraglich gebundener Hosting-Anbieter betrachtet. Vor Produktivbetrieb sind AVV nach Art. 28 DSGVO, TOM, Hostingbedingungen sowie Speicher- und Backup-Regelungen zu prüfen. Eine Ende-zu-Ende-Verschlüsselung mit dem Ziel, den Hoster technisch vom Klartext auszuschließen, ist kein Projektziel. Das entbindet nicht von HTTPS, sicherer Speicherung, restriktiven Berechtigungen, Protokollierung und unabhängiger Sicherheitsprüfung.
