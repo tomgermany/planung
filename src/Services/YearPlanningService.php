@@ -371,6 +371,106 @@ final class YearPlanningService
             }
         }
 
+        // Wochenendblöcke werden zusätzlich wochenübergreifend zwischen den
+        // am stärksten und am wenigsten belasteten Mitarbeitern getauscht.
+        // Es werden ausschließlich identische Wochenend-Schichtarten getauscht:
+        // dadurch bleibt die Zahl der Diensttage je Mitarbeiter gleich.
+        // Jede Änderung wird trotzdem gegen den vollständigen Jahresplan geprüft,
+        // sodass Abwesenheiten und Ruhezeiten niemals zugunsten der Fairness steigen.
+        $weekendBalanceMoves = 0;
+        if ($runOptimization) {
+            // Begrenzte Best-Improvement-Suche: maximal sechs Tauschschritte und
+            // höchstens vier mögliche Wochen je Mitarbeiter und Wochenend-Schicht.
+            // Das hält die Berechnung auch auf einfachem PHP-Webhosting handhabbar.
+            for ($balancePass = 0; $balancePass < 6; $balancePass++) {
+                $weekendLoads = [];
+                foreach ($current['people'] as $employeeId => $person) {
+                    $weekendLoads[(int) $employeeId] = count($person['weekends']);
+                }
+                if ($weekendLoads === []) {
+                    break;
+                }
+                $highestLoad = max($weekendLoads);
+                $lowestLoad = min($weekendLoads);
+                if ($highestLoad <= $lowestLoad) {
+                    break;
+                }
+
+                $mostLoaded = array_keys(array_filter(
+                    $weekendLoads,
+                    static fn(int $load): bool => $load === $highestLoad
+                ));
+                $leastLoaded = array_keys(array_filter(
+                    $weekendLoads,
+                    static fn(int $load): bool => $load === $lowestLoad
+                ));
+
+                $bestAssignments = null;
+                $bestEvaluation = null;
+                foreach ($mostLoaded as $fromEmployee) {
+                    foreach ($leastLoaded as $toEmployee) {
+                        foreach (['FD-WE', 'SD-WE', 'ND-WE'] as $weekendCode) {
+                            $fromWeeks = [];
+                            $toWeeks = [];
+                            foreach ($weekAssignments as $weekKey => $assignment) {
+                                $assignedEmployee = $assignment[$weekendCode] ?? null;
+                                if (!is_int($assignedEmployee) && !is_numeric($assignedEmployee)) {
+                                    continue;
+                                }
+                                if ((int) $assignedEmployee === (int) $fromEmployee) {
+                                    $fromWeeks[] = $weekKey;
+                                } elseif ((int) $assignedEmployee === (int) $toEmployee) {
+                                    $toWeeks[] = $weekKey;
+                                }
+                            }
+
+                            // Die ersten vier Kalenderwochen je Seite reichen als
+                            // begrenzte Kandidatenmenge; alle übrigen Regeln prüft
+                            // anschließend die vollständige Jahresbewertung.
+                            $fromWeeks = array_slice($fromWeeks, 0, 4);
+                            $toWeeks = array_slice($toWeeks, 0, 4);
+                            foreach ($fromWeeks as $fromWeek) {
+                                foreach ($toWeeks as $toWeek) {
+                                    $candidateAssignments = $weekAssignments;
+                                    $candidateAssignments[$fromWeek][$weekendCode] = (int) $toEmployee;
+                                    $candidateAssignments[$toWeek][$weekendCode] = (int) $fromEmployee;
+                                    $candidateEvaluation = $this->evaluateBlockPlan(
+                                        $candidateAssignments, $start, $end, $anchor, $weekOffset, $people,
+                                        $absences, $includeProvisional, $nightCreditMinutes, $contracts, $year, $restVariant
+                                    );
+
+                                    // Wochenend-Fairness darf nur verbessert werden,
+                                    // wenn kein höherrangiges Ziel dadurch schlechter wird.
+                                    if ($candidateEvaluation['objective'][6] >= $current['objective'][6]
+                                        || $this->compareBlockObjectives(
+                                            $candidateEvaluation['objective'],
+                                            $current['objective']
+                                        ) >= 0) {
+                                        continue;
+                                    }
+                                    if ($bestEvaluation === null
+                                        || $this->compareBlockObjectives(
+                                            $candidateEvaluation['objective'],
+                                            $bestEvaluation['objective']
+                                        ) < 0) {
+                                        $bestAssignments = $candidateAssignments;
+                                        $bestEvaluation = $candidateEvaluation;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if ($bestAssignments === null || $bestEvaluation === null) {
+                    break;
+                }
+                $weekAssignments = $bestAssignments;
+                $current = $bestEvaluation;
+                $weekendBalanceMoves++;
+            }
+        }
+
         $shifts = $current['shifts'];
         $conflicts = $current['conflicts'];
         $provisionalWarnings = $current['provisional_warnings'];
@@ -486,9 +586,10 @@ final class YearPlanningService
                 ? 'Mindestens 24 Stunden nach Früh-/Spätdienst und 48 Stunden nach Nachtdienst.'
                 : 'Bisherige Regel: ein vollständiger freier Kalendertag nach Früh-/Spätdienst und zwei nach Nachtdienst.',
             'optimization' => [
-                'method' => 'whole_block_reassignment_and_exchange',
+                'method' => 'whole_block_reassignment_exchange_and_weekend_balance',
                 'passes' => $passes,
                 'absence_reassignments' => $absenceReassignments,
+                'weekend_balance_moves' => $weekendBalanceMoves,
                 'objective' => $current['objective'],
                 'block_exchanges' => $current['exchange_count'],
             ],
