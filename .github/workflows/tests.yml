@@ -11,6 +11,7 @@ on:
       - feintuning-2
       - sicherheit
       - feintuning
+      - viererBlock
   pull_request:
 
 jobs:
@@ -50,6 +51,7 @@ jobs:
           find src public bin tests -name '*.php' -print0 | xargs -0 -n1 php -l
           php -l config.local.example.php
           php tests/year-planning-rules.php
+          php tests/block-planning-rules.php
           php tests/authorization.php
       - name: MySQL-Schema für Integrationstests bereitstellen
         run: mysql --host=127.0.0.1 --port=3306 --user=root --password=root planung_test < database/schema.sql
