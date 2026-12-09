@@ -34,7 +34,7 @@ Der Solver läuft vollständig lokal auf Windows. Er greift weder auf Manitu noc
 - Werktagsblöcke dürfen nur in zwei Hälften geteilt werden (Montag/Dienstag und Mittwoch/Donnerstag); Wochenendblöcke bleiben unteilbar. Unnötige Teilungen werden vermieden.
 - Mindestens zwei vollständig freie Wochenenden je vollständigem Sechs-Wochen-Zyklus sind ein stark gewichtetes Optimierungsziel.
 - Feste Abwesenheiten sind harte Einschränkungen. Die Ruhezeitregeln folgen als zweites Optimierungsziel nach der vertraglich gewichteten Gesamtbelastung. Standardmäßig gilt die bisherige PHP-Regel mit einem vollständigen freien Kalendertag nach FD/SD und zwei nach ND. Die alternative Variante hours_24_48 prüft stattdessen mindestens 24 bzw. 48 Stunden.
-- Optimierungsreihenfolge: Belastung proportional zum Vertragsumfang, Wochenendbelastung, Verteilung Früh/Spät/Nacht, angerechnete Stunden.
+- Optimierungsreihenfolge innerhalb der zulässigen Pläne: Belastung proportional zum Vertragsumfang, freie Wochenenden, Verteilung Früh/Spät/Nacht, angerechnete Stunden. Unzulässige Mehrfachbelegungen und Ruhezeitverletzungen bleiben unabhängig davon harte Konflikte.
 - Nachtarbeit zählt bei der Belastung voll. Die eingestellte Nachtgutschrift wirkt nur auf das nachrangige Stundenkonto.
 
 ## Einschränkung
