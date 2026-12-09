@@ -1,6 +1,6 @@
 # Installation bei manitu (Shared Hosting)
 
-**Ziel:** Den Entwicklungsstand im Branch `sicherheit` auf einem manitu-Webhosting-Paket betreiben, ohne Node.js auf dem Server.  
+**Ziel:** Den Entwicklungsstand im Branch `feintuning` auf einem Manitu-Webhosting-Paket betreiben, ohne Node.js auf dem Server.  
 **Stand:** 08.12.2026  
 **Wichtig:** Die Anwendung ist weiterhin ein Entwicklungsprototyp und nicht für echte Mitarbeiter- oder Dienstplandaten freigegeben.
 
