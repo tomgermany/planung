@@ -309,8 +309,8 @@ public final class LocalOptimizerApplication {
                 .append("- Nachtgutschrift wirkt nur auf die nachrangige Stundenkonto-Bewertung.\n")
                 .append("- Feste Abwesenheiten sind harte Einschränkungen. Ruhezeitverletzungen folgen als zweites Optimierungsziel nach der Vertragsbelastung und werden ausgewiesen.\n")
                 .append("- SQL fügt nur fehlende Kombinationen ein; es löscht oder aktualisiert keine Zeile.\n")
-                .append("- Vorjahresdienste der letzten drei Tage werden nur als Ruhezeit-Kontext berücksichtigt.
-- Der Export enthält keine E-Mail-Adressen, Passwörter, Abwesenheitsgründe oder internen Notizen.\n");
+                .append("- Vorjahresdienste der letzten drei Tage werden nur als Ruhezeit-Kontext berücksichtigt.\n")
+                .append("- Der Export enthält keine E-Mail-Adressen, Passwörter, Abwesenheitsgründe oder internen Notizen.\n");
         Files.writeString(out.resolve("report.md"), report, StandardCharsets.UTF_8);
         JSON.writerWithDefaultPrettyPrinter().writeValue(out.resolve("result.json").toFile(),
                 Map.of("team_id", roster.teamId, "plan_year", roster.year, "start_phase", offset + 1,
