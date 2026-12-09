@@ -26,6 +26,7 @@ try {
     $db = \App\Config\Database::connect();
     $access = $db->prepare(
         "SELECT t.schedule_model FROM user_roles ur
+         INNER JOIN users actor ON actor.id=ur.user_id AND actor.is_active=1
          INNER JOIN teams t ON t.id=ur.team_id AND t.is_active=1
          INNER JOIN team_memberships tm ON tm.team_id=ur.team_id AND tm.user_id=ur.user_id AND tm.is_active=1
          WHERE ur.user_id=:user_id AND ur.team_id=:team_id AND ur.role_key='team_lead' LIMIT 1"
