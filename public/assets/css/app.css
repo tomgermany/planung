@@ -480,7 +480,8 @@ body.monitoring-page #employee-hours-admin-panel,
 body.monitoring-page #shift-type-admin-panel,
 body.monitoring-page #night-shift-credit-panel,
 body.monitoring-page #rotation-admin-panel,
-body.monitoring-page #team-admin-panel {
+body.monitoring-page #team-admin-panel,
+body.monitoring-page #team-create-panel {
     display:none !important;
 }
 body.monitoring-page #monitoring-panel { display:block !important; }
