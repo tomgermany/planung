@@ -26,7 +26,7 @@ function renderPrototypePage(): void
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="Interaktiver Prototyp einer teamweiten Dienstplanung">
 <title>Dienstplanung – Arbeitsmodell</title>
-<link rel="stylesheet" href="/assets/css/app.css?v=20261208-03">
+<link rel="stylesheet" href="/assets/css/app.css?v=20261209-01">
 <script type="module" src="/assets/js/app.js?v=20261208-07"></script>
 </head>
 <body class="dashboard-page">
