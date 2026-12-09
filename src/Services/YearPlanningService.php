@@ -246,10 +246,10 @@ final class YearPlanningService
     /**
      * Erstellt den Jahresplan aus vollständigen Wochenblöcken.
      *
-     * Ausgangspunkt ist die Sechs-Wochen-Matrix. Optimiert wird ausschließlich
-     * durch den Tausch kompletter Blockzuordnungen zwischen zwei Mitarbeitern
-     * innerhalb derselben Matrixwoche. Nach jedem Tausch wird der gesamte
-     * Jahresplan erneut gegen Abwesenheiten, Ruhezeiten und Wochenenden geprüft.
+     * Ausgangspunkt ist die Sechs-Wochen-Matrix. Abwesenheitskonflikte werden
+     * zuerst durch die Umverteilung vollständiger Wochenblöcke reduziert; danach
+     * verbessert eine lokale Blocktausch-Suche die übrige Verteilung. Nach jeder
+     * Änderung wird der gesamte Jahresplan erneut geprüft.
      */
     private function buildPreview(
         int $teamId,
