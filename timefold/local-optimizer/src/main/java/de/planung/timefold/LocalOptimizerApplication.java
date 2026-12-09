@@ -122,6 +122,16 @@ public final class LocalOptimizerApplication {
                     LocalDate.parse(requiredText(n, "start_date")),
                     LocalDate.parse(requiredText(n, "end_date")), requiredText(n, "status")));
         }
+        for (JsonNode n : root.path("prior_shifts")) {
+            LocalDate date = LocalDate.parse(requiredText(n, "date"));
+            LocalTime start = LocalTime.parse(requiredText(n, "start_time"));
+            LocalTime end = LocalTime.parse(requiredText(n, "end_time"));
+            LocalDateTime startAt = date.atTime(start);
+            LocalDateTime endAt = date.atTime(end);
+            if (!endAt.isAfter(startAt)) endAt = endAt.plusDays(1);
+            data.priorShifts.add(new PriorShift(requiredInt(n, "employee_id"), startAt, endAt,
+                    requiredText(n, "type_code")));
+        }
         if (data.employees.stream().map(Employee::getId).distinct().count() != 6)
             throw new IllegalArgumentException("Mitarbeiter-IDs sind nicht eindeutig.");
         return data;
@@ -141,7 +151,7 @@ public final class LocalOptimizerApplication {
         roster.teamId = data.teamId; roster.year = data.year; roster.exportedBy = data.exportedBy;
         roster.nightCreditPercent = data.nightCreditPercent; roster.includeProvisional = includeProvisional;
         roster.restVariant = data.restVariant;
-        roster.employees = data.employees; roster.absences = data.absences;
+        roster.employees = data.employees; roster.absences = data.absences; roster.priorShifts = data.priorShifts;
         LocalDate first = LocalDate.of(data.year, 1, 1), last = LocalDate.of(data.year, 12, 31);
         LocalDate monday = first.minusDays(first.getDayOfWeek().getValue() - 1L);
         LocalDate lastMonday = last.minusDays(last.getDayOfWeek().getValue() - 1L);
@@ -171,6 +181,8 @@ public final class LocalOptimizerApplication {
                         families.merge(family(code), 1L, Long::sum);
                     }
                 }
+                // Keine Blöcke außerhalb des Zieljahres planen; Vorjahresdienste kommen als feste Fakten hinein.
+                if (allDays.stream().noneMatch(ShiftDay::inYear)) continue;
                 int cycleId = Math.floorDiv(weekIndex, 6);
                 LocalDate cycleEnd = ANCHOR.plusWeeks((long) (cycleId + 1) * 6).minusDays(1);
                 boolean completeCycle = !cycleEnd.isAfter(last);
@@ -181,12 +193,18 @@ public final class LocalOptimizerApplication {
                             includeProvisional, cycleId, completeCycle, data.restVariant));
                 } else {
                     // Werktagsblöcke sind ausschließlich in zwei Hälften teilbar (Mo/Di und Mi/Do).
-                    roster.blocks.add(new ShiftBlock(parentId + "|A", parentId, week, code,
-                            new ArrayList<>(allDays.subList(0, 2)), data.employees.get(slot), data.absences,
-                            data.nightCreditPercent, includeProvisional, cycleId, completeCycle, data.restVariant));
-                    roster.blocks.add(new ShiftBlock(parentId + "|B", parentId, week, code,
-                            new ArrayList<>(allDays.subList(2, 4)), data.employees.get(slot), data.absences,
-                            data.nightCreditPercent, includeProvisional, cycleId, completeCycle, data.restVariant));
+                    List<ShiftDay> firstHalf = new ArrayList<>(allDays.subList(0, 2));
+                    List<ShiftDay> secondHalf = new ArrayList<>(allDays.subList(2, 4));
+                    if (firstHalf.stream().anyMatch(ShiftDay::inYear)) {
+                        roster.blocks.add(new ShiftBlock(parentId + "|A", parentId, week, code,
+                                firstHalf, data.employees.get(slot), data.absences, data.nightCreditPercent,
+                                includeProvisional, cycleId, completeCycle, data.restVariant));
+                    }
+                    if (secondHalf.stream().anyMatch(ShiftDay::inYear)) {
+                        roster.blocks.add(new ShiftBlock(parentId + "|B", parentId, week, code,
+                                secondHalf, data.employees.get(slot), data.absences, data.nightCreditPercent,
+                                includeProvisional, cycleId, completeCycle, data.restVariant));
+                    }
                 }
             }
         }
@@ -278,6 +296,9 @@ public final class LocalOptimizerApplication {
             ShiftBlock a = roster.blocks.get(i), b = roster.blocks.get(j);
             if (a.getAssignedEmployee() != null && a.getAssignedEmployee() == b.getAssignedEmployee() && a.hasRestConflict(b)) rest++;
         }
+        for (ShiftBlock block : roster.blocks) for (PriorShift prior : roster.priorShifts) {
+            if (block.hasRestConflict(prior)) rest++;
+        }
         report.append("\n## Konflikte\n\n")
                 .append("- Blöcke mit fester Abwesenheit: **").append(fixed).append("**\n")
                 .append("- Blöcke mit vorläufiger Abwesenheit: **").append(provisional).append("**\n")
@@ -288,7 +309,8 @@ public final class LocalOptimizerApplication {
                 .append("- Nachtgutschrift wirkt nur auf die nachrangige Stundenkonto-Bewertung.\n")
                 .append("- Feste Abwesenheiten sind harte Einschränkungen. Ruhezeitverletzungen folgen als zweites Optimierungsziel nach der Vertragsbelastung und werden ausgewiesen.\n")
                 .append("- SQL fügt nur fehlende Kombinationen ein; es löscht oder aktualisiert keine Zeile.\n")
-                .append("- Der Export enthält keine E-Mail-Adressen, Passwörter, Abwesenheitsgründe oder internen Notizen.\n");
+                .append("- Vorjahresdienste der letzten drei Tage werden nur als Ruhezeit-Kontext berücksichtigt.
+- Der Export enthält keine E-Mail-Adressen, Passwörter, Abwesenheitsgründe oder internen Notizen.\n");
         Files.writeString(out.resolve("report.md"), report, StandardCharsets.UTF_8);
         JSON.writerWithDefaultPrettyPrinter().writeValue(out.resolve("result.json").toFile(),
                 Map.of("team_id", roster.teamId, "plan_year", roster.year, "start_phase", offset + 1,
@@ -306,9 +328,11 @@ public final class LocalOptimizerApplication {
         String restVariant = "current";
         final List<Employee> employees = new ArrayList<>();
         final List<Absence> absences = new ArrayList<>();
+        final List<PriorShift> priorShifts = new ArrayList<>();
         InputData(int teamId, int year) { this.teamId = teamId; this.year = year; }
     }
     public record Absence(int employeeId, LocalDate startDate, LocalDate endDate, String status) { }
+    public record PriorShift(int employeeId, LocalDateTime startAt, LocalDateTime endAt, String code) { }
     public record ShiftDay(LocalDate date, LocalTime start, LocalTime end, String code, String name, boolean inYear) {
         LocalDateTime startAt() { return date.atTime(start); }
         LocalDateTime endAt() {
@@ -334,12 +358,15 @@ public final class LocalOptimizerApplication {
     public static class Roster {
         int teamId, year, exportedBy; double nightCreditPercent; boolean includeProvisional; String restVariant = "current";
         List<Employee> employees = new ArrayList<>(); List<Absence> absences = new ArrayList<>();
+        List<PriorShift> priorShifts = new ArrayList<>();
         List<ShiftBlock> blocks = new ArrayList<>(); HardSoftLongScore score;
         @ProblemFactCollectionProperty @ValueRangeProvider(id = "employeeRange")
         public List<Employee> getEmployees() { return employees; }
         public void setEmployees(List<Employee> value) { employees = value; }
         @ProblemFactCollectionProperty public List<Absence> getAbsences() { return absences; }
         public void setAbsences(List<Absence> value) { absences = value; }
+        @ProblemFactCollectionProperty public List<PriorShift> getPriorShifts() { return priorShifts; }
+        public void setPriorShifts(List<PriorShift> value) { priorShifts = value; }
         @PlanningEntityCollectionProperty public List<ShiftBlock> getBlocks() { return blocks; }
         public void setBlocks(List<ShiftBlock> value) { blocks = value; }
         @PlanningScore public HardSoftLongScore getScore() { return score; }
@@ -367,6 +394,7 @@ public final class LocalOptimizerApplication {
         public long getWorkloadUnits() { return days.stream().filter(ShiftDay::inYear).count(); }
         public long getWeekendUnits() { return code.endsWith("-WE") ? getWorkloadUnits() : 0; }
         public int getCycleId() { return cycleId; }
+        public int getAssignedEmployeeId() { return assignedEmployee == null ? -1 : assignedEmployee.id; }
         public LocalDate getWeekMonday() { return weekMonday; }
         public String getParentBlockId() { return parentBlockId; }
         public long getCreditUnits() {
@@ -380,6 +408,7 @@ public final class LocalOptimizerApplication {
             for (Absence absence : absences) {
                 if (absence.employeeId() != assignedEmployee.id || !absence.status().equals(status)) continue;
                 for (ShiftDay day : days) {
+                    if (!day.inYear()) continue;
                     LocalDate shiftEnd = day.code().startsWith("ND") ? day.date().plusDays(1) : day.date();
                     if (!day.date().isAfter(absence.endDate()) && !shiftEnd.isBefore(absence.startDate())) return true;
                 }
@@ -398,6 +427,34 @@ public final class LocalOptimizerApplication {
                 if (prev.block == next.block || prev.day.code().startsWith("ND")) continue;
                 long fullFreeDays = ChronoUnit.DAYS.between(prev.day.endAt().toLocalDate(), next.day.startAt().toLocalDate()) - 1;
                 if (fullFreeDays == 1) return true;
+            }
+            return false;
+        }
+        boolean hasPreferredRecoveryShortfall(PriorShift prior) {
+            if (assignedEmployee == null || assignedEmployee.id != prior.employeeId()) return false;
+            if (prior.code().startsWith("ND")) return false;
+            for (ShiftDay day : days) {
+                if (day.startAt().isBefore(prior.endAt())) continue;
+                long freeDays = ChronoUnit.DAYS.between(prior.endAt().toLocalDate(), day.startAt().toLocalDate()) - 1;
+                return freeDays == 1;
+            }
+            return false;
+        }
+        boolean hasRestConflict(PriorShift prior) {
+            if (assignedEmployee == null || assignedEmployee.id != prior.employeeId()) return false;
+            for (ShiftDay day : days) {
+                if (day.startAt().isBefore(prior.endAt())) {
+                    if (day.endAt().isAfter(prior.startAt())) return true;
+                    continue;
+                }
+                if (restVariant.equals("hours_24_48")) {
+                    long gap = ChronoUnit.MINUTES.between(prior.endAt(), day.startAt());
+                    long required = prior.code().startsWith("ND") ? 48 * 60L : 24 * 60L;
+                    return gap < required;
+                }
+                long fullFreeDays = ChronoUnit.DAYS.between(prior.endAt().toLocalDate(), day.startAt().toLocalDate()) - 1;
+                long requiredFreeDays = prior.code().startsWith("ND") ? 2 : 1;
+                return fullFreeDays < requiredFreeDays;
             }
             return false;
         }
@@ -428,8 +485,8 @@ public final class LocalOptimizerApplication {
 
     public static class RosterConstraintProvider implements ConstraintProvider {
         @Override public Constraint[] defineConstraints(ConstraintFactory f) {
-            return new Constraint[] { fixedAbsence(f), provisionalAbsenceHard(f), provisionalAbsenceSoft(f), rest(f),
-                    minimumFreeWeekends(f), preferredRecovery(f), splitWeekdayBlock(f), workload(f), weekend(f), family(f,"FD",Employee::getTargetFdMilli),
+            return new Constraint[] { fixedAbsence(f), provisionalAbsenceHard(f), provisionalAbsenceSoft(f), rest(f), restPriorShifts(f),
+                    minimumFreeWeekends(f), preferredRecovery(f), preferredRecoveryPriorShifts(f), splitWeekdayBlock(f), workload(f), weekend(f), family(f,"FD",Employee::getTargetFdMilli),
                     family(f,"SD",Employee::getTargetSdMilli), family(f,"ND",Employee::getTargetNdMilli),
                     creditedHours(f) };
         }
@@ -449,6 +506,20 @@ public final class LocalOptimizerApplication {
             return f.forEachUniquePair(ShiftBlock.class, Joiners.equal(ShiftBlock::getAssignedEmployee),
                             Joiners.filtering((a,b) -> a.getAssignedEmployee()!=null && a.hasRestConflict(b)))
                     .penalize(HardSoftLongScore.ofSoft(1_000_000_000L)).asConstraint("Ruhezeit und Ueberschneidung");
+        }
+        private Constraint restPriorShifts(ConstraintFactory f) {
+            return f.forEach(ShiftBlock.class)
+                    .join(PriorShift.class, Joiners.equal(ShiftBlock::getAssignedEmployeeId, PriorShift::employeeId))
+                    .filter((block, prior) -> block.hasRestConflict(prior))
+                    .penalize(HardSoftLongScore.ofSoft(1_000_000_000L))
+                    .asConstraint("Ruhezeit nach Vorjahresdienst");
+        }
+        private Constraint preferredRecoveryPriorShifts(ConstraintFactory f) {
+            return f.forEach(ShiftBlock.class)
+                    .join(PriorShift.class, Joiners.equal(ShiftBlock::getAssignedEmployeeId, PriorShift::employeeId))
+                    .filter((block, prior) -> block.hasPreferredRecoveryShortfall(prior))
+                    .penalize(HardSoftLongScore.ofSoft(10_000_000L))
+                    .asConstraint("Erholung nach Vorjahresdienst bevorzugen");
         }
         private Constraint minimumFreeWeekends(ConstraintFactory f) {
             return f.forEach(ShiftBlock.class)

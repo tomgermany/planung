@@ -14,6 +14,7 @@
     {"id": 105, "display_name": "Test E", "contract_weight": 24000, "contract_monthly_weekly_hundredths": [2000,2000,2000,2000,2000,2000,2000,2000,2000,2000,2000,2000]},
     {"id": 106, "display_name": "Test F", "contract_weight": 24000, "contract_monthly_weekly_hundredths": [2000,2000,2000,2000,2000,2000,2000,2000,2000,2000,2000,2000]}
   ],
+  "prior_shifts": [],
   "absences": [
     {"employee_id": 101, "start_date": "2027-02-01", "end_date": "2027-02-14", "status": "fest"},
     {"employee_id": 102, "start_date": "2027-03-01", "end_date": "2027-03-14", "status": "fest"},

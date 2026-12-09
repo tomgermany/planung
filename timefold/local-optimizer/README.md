@@ -19,6 +19,7 @@ Der Solver läuft vollständig lokal auf Windows. Er greift weder auf Manitu noc
 
 ## Import-Sicherheit
 - Der Solver liest nur die lokale JSON-Datei und hat keine Datenbankverbindung.
+- Die letzten drei Vorjahrestage werden als feste Ruhezeit-Information exportiert, damit der Jahreswechsel korrekt geprüft wird.
 - Exportiert werden keine E-Mail-Adressen, Passwörter, Abwesenheitsgründe oder internen Notizen.
 - SQL enthält nur INSERTs. Es werden keine vorhandenen Dienste gelöscht oder aktualisiert.
 - Bereits vorhandene Team/Datum/Beginn/Dienstcode-Kombinationen werden übersprungen. Für einen sauberen Test das Zieljahr nach einem Backup vorher leeren.

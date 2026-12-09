@@ -25,6 +25,20 @@
         }
       }
     },
+    "prior_shifts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["employee_id", "date", "start_time", "end_time", "type_code"],
+        "properties": {
+          "employee_id": { "type": "integer", "minimum": 1 },
+          "date": { "type": "string", "format": "date" },
+          "start_time": { "type": "string" },
+          "end_time": { "type": "string" },
+          "type_code": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
     "absences": {
       "type": "array",
       "items": {

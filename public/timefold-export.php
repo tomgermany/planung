@@ -90,6 +90,32 @@ try {
         'end_date'=>(string)$r['end_date'],'status'=>(string)$r['absence_status']
     ],$absenceQuery->fetchAll(PDO::FETCH_ASSOC));
 
+    // Die letzten drei Tage vor dem Jahresbeginn sind nötig, um Ruhezeiten über den Jahreswechsel korrekt zu prüfen.
+    $priorQuery=$db->prepare(
+        "SELECT employee_user_id,date_value,start_time,end_time,type_code FROM shifts
+         WHERE team_id=:team_id
+           AND employee_user_id IN (SELECT employee_user_id FROM rotation_slots WHERE team_id=:slot_team_id)
+           AND date_value BETWEEN :prior_start AND :prior_end
+         ORDER BY employee_user_id,date_value DESC,start_time DESC"
+    );
+    $priorQuery->execute([
+        'team_id'=>$teamId, 'slot_team_id'=>$teamId,
+        'prior_start'=>(new DateTimeImmutable(sprintf('%04d-01-01',$year)))->modify('-3 days')->format('Y-m-d'),
+        'prior_end'=>(new DateTimeImmutable(sprintf('%04d-01-01',$year)))->modify('-1 day')->format('Y-m-d')
+    ]);
+    $priorByEmployee=[];
+    foreach ($priorQuery->fetchAll(PDO::FETCH_ASSOC) as $row) {
+        $employeeId=(int)$row['employee_user_id'];
+        // Pro Person genügt der letzte Dienst; ein leerer Dienstcode ist für die Regelzuordnung nicht sicher.
+        if (isset($priorByEmployee[$employeeId]) || !is_string($row['type_code']) || $row['type_code']==='') continue;
+        $priorByEmployee[$employeeId]=[
+            'employee_id'=>$employeeId,'date'=>(string)$row['date_value'],
+            'start_time'=>(string)$row['start_time'],'end_time'=>(string)$row['end_time'],
+            'type_code'=>(string)$row['type_code']
+        ];
+    }
+    $priorShifts=array_values($priorByEmployee);
+
     $existing=$db->prepare('SELECT COUNT(*) FROM shifts WHERE team_id=:team_id AND date_value BETWEEN :start_date AND :end_date');
     $existing->execute(['team_id'=>$teamId,'start_date'=>sprintf('%04d-01-01',$year),'end_date'=>sprintf('%04d-12-31',$year)]);
     $night=$db->prepare('SELECT night_shift_credit_percent FROM team_settings WHERE team_id=:team_id');
@@ -101,7 +127,7 @@ try {
         'night_shift_credit_percent'=>is_numeric($nightPercent)?(float)$nightPercent:12.5,
         'rest_variant'=>$restVariant,
         'rotation_slots'=>array_map(static fn(array $r):int=>(int)$r['id'],$slots),
-        'employees'=>$employees,'absences'=>$absences,'exported_at'=>gmdate('c')
+        'employees'=>$employees,'absences'=>$absences,'prior_shifts'=>$priorShifts,'exported_at'=>gmdate('c')
     ];
     header('Content-Type: application/json; charset=utf-8');
     header('Content-Disposition: attachment; filename="planung-'.$teamId.'-'.$year.'.json"');
