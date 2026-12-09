@@ -586,6 +586,8 @@ final class YearPlanningService
 
         $nightRestViolations = 0;
         $otherRecoveryViolations = 0;
+        // Weiche Präferenz: Nach FD/SD sind zwei freie Tage besser als das Minimum von einem.
+        $preferredRecoveryShortfall = 0;
         foreach ($intervalsByEmployee as $employeeId => $employeeIntervals) {
             usort($employeeIntervals, static fn(array $a, array $b): int => $a['start_at'] <=> $b['start_at']);
             $last = null;
@@ -600,6 +602,9 @@ final class YearPlanningService
                 if ($last !== null && !$sameBlockContinuation) {
                     $freeDays = YearPlanningRules::fullFreeDaysBetween($last['end_at'], $interval['start_at']);
                     $required = YearPlanningRules::minimumFreeDaysAfter((string) $last['code']);
+                    if (!in_array($last['code'], ['ND', 'ND-WE'], true) && $freeDays === 1) {
+                        $preferredRecoveryShortfall++;
+                    }
                     if (in_array($last['code'], ['ND', 'ND-WE'], true)) {
                         $restHours = ($interval['start_at']->getTimestamp() - $last['end_at']->getTimestamp()) / 3600;
                         $currentMinimum = $people[$employeeId]['min_rest_after_night'];
@@ -742,6 +747,7 @@ final class YearPlanningService
                 $absenceViolations,
                 $nightRestViolations,
                 $otherRecoveryViolations,
+                $preferredRecoveryShortfall,
                 $weekendShortfall,
                 $weekendFairness,
                 $familyFairness,
@@ -765,14 +771,15 @@ final class YearPlanningService
     /** Wandelt die lexikografische Zielgröße nur für die bestehende Anzeige in eine Zahl um. */
     private function objectiveAsScore(array $objective): float
     {
-        return $objective[0] * 1000000000000.0
-            + $objective[1] * 10000000000.0
-            + $objective[2] * 100000000.0
-            + $objective[3] * 1000000.0
-            + $objective[4] * 10000.0
-            + $objective[5] * 1000.0
-            + $objective[6] * 100.0
-            + $objective[7];
+        return $objective[0] * 10000000000000.0
+            + $objective[1] * 100000000000.0
+            + $objective[2] * 1000000000.0
+            + $objective[3] * 10000000.0
+            + $objective[4] * 100000.0
+            + $objective[5] * 10000.0
+            + $objective[6] * 1000.0
+            + $objective[7] * 100.0
+            + $objective[8];
     }
 
     /** Liefert die Spannweite einer Belastungsverteilung. */
