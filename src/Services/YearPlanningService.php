@@ -587,8 +587,8 @@ final class YearPlanningService
             'min_rest_hours' => self::MIN_REST_HOURS,
             'rest_variant' => $restVariant,
             'rest_rule_description' => $restVariant === 'hours_24_48'
-                ? 'Mindestens 24 Stunden nach Früh-/Spätdienst und 48 Stunden nach Nachtdienst.'
-                : 'Bisherige Regel: ein vollständiger freier Kalendertag nach Früh-/Spätdienst und zwei nach Nachtdienst.',
+                ? 'Zusätzlich mindestens 24 Stunden nach Früh-/Spätdienst und 48 Stunden nach Nachtdienst; nach Nachtblöcken gelten stets drei vollständig freie Kalendertage.'
+                : 'Mindestens ein vollständig freier Kalendertag nach Früh-/Spätblöcken und drei vollständig freie Kalendertage nach Nachtblöcken.',
             'optimization' => [
                 'method' => 'whole_block_reassignment_exchange_and_weekend_balance',
                 'passes' => $passes,
@@ -1166,7 +1166,7 @@ final class YearPlanningService
 
     private function seedPriorAssignments(int $teamId, array $ids, DateTimeImmutable $yearStart, array &$people): void
     {
-        // Drei Vortage reichen aus, um einen ND zu erfassen, dessen zwei volle Ruhetage
+        // Drei Vortage reichen aus, um einen ND zu erfassen, dessen drei volle Ruhetage
         // bis in den Jahresbeginn hineinreichen können.
         $from = $yearStart->modify('-3 days')->format('Y-m-d');
         $until = $yearStart->modify('-1 day')->format('Y-m-d');
