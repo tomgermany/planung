@@ -349,6 +349,7 @@ final class YearPlanningService
         $report = [];
         $totalContractMinutes = 0;
         $weekendSaturdays = $this->listWeekendSaturdays($start, $end);
+        $weekendCycles = $this->listSixWeekWeekendCycles($start, $end);
         $optimizationScore = $this->objectiveAsScore($current['objective']);
         $totalWorkloadUnits = array_sum(array_map(
             static fn(array $person): int => (int) $person['assignments'],
@@ -380,10 +381,7 @@ final class YearPlanningService
             // Freie Wochenenden werden je vollständigem Sechs-Wochen-Zyklus bewertet,
             // passend zur Rotationsperiode (nicht fälschlich als Monatsquote).
             $weekendExceptions = [];
-            foreach (array_chunk($weekendSaturdays, 6) as $cycleIndex => $cycleWeekends) {
-                if (count($cycleWeekends) < 6) {
-                    continue; // Unvollständige Randzyklen werden nicht als Ausnahme gewertet.
-                }
+            foreach ($weekendCycles as $cycleIndex => $cycleWeekends) {
                 $worked = 0;
                 foreach ($cycleWeekends as $saturday) {
                     if (isset($person['weekends'][$this->weekendKey($saturday)])) {
@@ -675,10 +673,7 @@ final class YearPlanningService
             $weekendCounts[$id] = count($person['weekends']);
         }
         $weekendShortfall = 0;
-        $weekendCycles = array_values(array_filter(
-            array_chunk($this->listWeekendSaturdays($start, $end), 6),
-            static fn(array $cycle): bool => count($cycle) === 6
-        ));
+        $weekendCycles = $this->listSixWeekWeekendCycles($start, $end);
         foreach ($people as $person) {
             foreach ($weekendCycles as $cycle) {
                 $worked = 0;
@@ -1001,6 +996,27 @@ final class YearPlanningService
     {
         $date = new DateTimeImmutable($saturday);
         return $date->format('Y-m') . '|' . $date->format('Y-m-d');
+    }
+
+    /**
+     * Gruppiert die Wochenenden anhand des festen Rotationsankers in vollständige Sechs-Wochen-Zyklen.
+     * Randzyklen mit weniger als sechs Wochenenden werden nicht als Mindestziel bewertet.
+     */
+    private function listSixWeekWeekendCycles(DateTimeImmutable $start, DateTimeImmutable $end): array
+    {
+        $anchor = new DateTimeImmutable('2026-12-28');
+        $groups = [];
+        foreach ($this->listWeekendSaturdays($start, $end) as $saturday) {
+            $weekMonday = (new DateTimeImmutable($saturday))->modify('-5 days');
+            $daysFromAnchor = (int) $anchor->diff($weekMonday)->format('%r%a');
+            $cycleIndex = (int) floor($daysFromAnchor / 42);
+            $groups[$cycleIndex][] = $saturday;
+        }
+        ksort($groups);
+        return array_values(array_filter(
+            $groups,
+            static fn(array $cycle): bool => count($cycle) === 6
+        ));
     }
 
     /** Listet alle Samstage, deren Wochenende im gewählten Jahr beginnt. */
