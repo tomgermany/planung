@@ -1,6 +1,6 @@
 # Administrationshandbuch – Betrieb und technische Administration
 
-**Geltungsbereich:** Branch `sicherheit`, PHP/MySQL-Variante für Manitu Shared Hosting  
+**Geltungsbereich:** Branch `feintuning`, PHP/MySQL-Variante für Manitu Shared Hosting  
 **Zielgruppe:** Personen, die Installation, Datenbank, Webspace und technische Wartung verantworten
 
 Dieses Handbuch beschreibt die technische Administration der Anwendung. Die fachliche Bedienung durch Teamleitungen ist in [teamleitung.md](teamleitung.md) beschrieben.
@@ -46,7 +46,7 @@ Die Datei `config.local.php` darf weder in `public/` liegen noch in Git eingeche
 
 Die vollständige Upload-Anleitung mit Bildschirmablauf befindet sich in [manitu-installation.md](manitu-installation.md). Kurzfassung:
 
-1. Branch `sicherheit` als ZIP beziehen und Verzeichnisstruktur erhalten.
+1. Den freigegebenen Entwicklungsstand des Branches `feintuning` als ZIP beziehen und Verzeichnisstruktur erhalten.
 2. Dateien per SFTP/FTP hochladen.
 3. DocumentRoot auf `public/` setzen.
 4. Eigene MySQL-Datenbank und Datenbankbenutzer anlegen.
@@ -170,7 +170,7 @@ Der aktuelle Stand ist ein Entwicklungsprototyp. Insbesondere gilt:
 - Dienstzeiten werden serverseitig in PHP verarbeitet und in MySQL gespeichert.
 - Ende-zu-Ende-Verschlüsselung gegen den Hosting-Anbieter ist kein Projektziel. Manitu wird als vertraglich gebundener, vertrauenswürdiger Hosting-Anbieter betrachtet; AVV und TOM sind vor Produktivbetrieb zu prüfen.
 - Die systematische Prüfung und Negativtests sämtlicher Rollen- und Objektberechtigungen aller API-Aktionen sind noch offen.
-- Login-Rate-Limiting ist im Branch `sicherheit` implementiert; Datenbank-Integrationstests und Sicherheitsabnahme stehen noch aus.
+- Login-Rate-Limiting ist implementiert und in der CI durch MySQL-Integrationstests eingebunden. Die automatisierten Berechtigungs- und Parallelzugriffstests sind vorhanden; eine vollständige unabhängige Sicherheitsabnahme steht weiterhin aus.
 - Ein automatisierter sicherer Passwort-Reset-Versand fehlt.
 - Audit-Protokolle sind nicht manipulationsgeschützt und nicht unabhängig gesichert.
 - Dienstart-Vorlagen bleiben browserlokal; Vertragssollstunden werden zentral in MySQL gespeichert.
