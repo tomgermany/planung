@@ -28,3 +28,6 @@ jobs:
       - name: Build shaded application
         working-directory: timefold/local-optimizer
         run: mvn --batch-mode --no-transfer-progress clean package
+      - name: Run solver smoke test with synthetic data
+        working-directory: timefold/local-optimizer
+        run: java -jar target/local-optimizer-1.0.0.jar --input=input/beispiel.json --seconds=30
