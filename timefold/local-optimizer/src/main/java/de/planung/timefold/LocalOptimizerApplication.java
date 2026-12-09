@@ -430,7 +430,7 @@ public final class LocalOptimizerApplication {
         private Constraint rest(ConstraintFactory f) {
             return f.forEachUniquePair(ShiftBlock.class, Joiners.equal(ShiftBlock::getAssignedEmployee),
                             Joiners.filtering((a,b) -> a.getAssignedEmployee()!=null && a.hasRestConflict(b)))
-                    .penalize(HardSoftLongScore.ONE_HARD).asConstraint("Ruhezeit/Überschneidung");
+                    .penalize(HardSoftLongScore.ONE_HARD).asConstraint("Ruhezeit und Ueberschneidung");
         }
         private Constraint minimumFreeWeekends(ConstraintFactory f) {
             return f.forEach(ShiftBlock.class)
