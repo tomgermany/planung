@@ -254,23 +254,6 @@ function renderPrototypePage(): void
 <p id="team-member-message" class="form-message" role="status" aria-live="polite"></p>
 </form>
 </section>
-<dialog id="free-request-dialog" class="free-request-dialog" aria-labelledby="free-request-title">
-<form id="free-request-form">
-<h2 id="free-request-title">Antrag Frei</h2>
-<p id="free-request-summary" class="free-request-summary"></p>
-<p id="free-request-dialog-message" class="form-message" role="status" aria-live="polite">Der Dienst bleibt bis zur Entscheidung unverändert.</p>
-<div class="dialog-actions"><button id="free-request-close" class="button secondary" type="button">Abbrechen</button><button id="free-request-submit" class="button primary" type="submit">Antrag absenden</button></div>
-</form>
-</dialog>
-<footer class="page-footer"><span>Gemeinsamer Team-Dienstplan mit zentral gespeicherten Dienstzeiten.</span></footer>
-</div>
-</main>
-</body></html>
-<?php
-}
-
-renderPrototypePage();
-
 <section id="employee-hours-admin-panel" class="panel team-admin-panel" hidden>
 <div class="panel-heading"><div><h2>Monatliche Sollstunden festlegen</h2><p class="muted">Eine Änderung gilt ab dem ausgewählten Monat dauerhaft, bis eine weitere Änderung eingetragen wird. Frühere Monate bleiben unverändert.</p></div></div>
 <form id="monthly-hours-form" class="member-form">
@@ -291,8 +274,6 @@ renderPrototypePage();
 <h3>Bisher hinterlegte Änderungen</h3>
 <div class="table-wrap"><table><thead><tr><th>Mitarbeiter</th><th>Gültig ab</th><th>Vertragsgrundlage / Monatssoll</th></tr></thead><tbody id="monthly-hours-history-body"></tbody></table></div>
 <p class="muted">Wochenstunden werden exakt gespeichert. Das Monatssoll wird mit Wochenstunden × 52 ÷ 12 berechnet; erst die Anzeige rundet auf zwei Nachkommastellen. Bei abweichenden Monatsverträgen kann stattdessen ein festes Monatssoll eingetragen werden. Die Daten gelten teamweit auf allen Geräten.</p>
-<h3>Bisher hinterlegte Änderungen</h3>
-<div class="table-wrap"><table><thead><tr><th>Mitarbeiter</th><th>Gültig ab</th><th>Monatliches Soll</th></tr></thead><tbody id="monthly-hours-history-body"></tbody></table></div>
 <p class="muted">Die Wochenprüfung verwendet aus dem Monatssoll abgeleitete durchschnittliche Wochenstunden.</p>
 </section>
 
@@ -367,5 +348,19 @@ renderPrototypePage();
   <p id="team-create-message" class="form-message" role="status" aria-live="polite"></p>
  </form>
 </section>
+<dialog id="free-request-dialog" class="free-request-dialog" aria-labelledby="free-request-title">
+<form id="free-request-form">
+<h2 id="free-request-title">Antrag Frei</h2>
+<p id="free-request-summary" class="free-request-summary"></p>
+<p id="free-request-dialog-message" class="form-message" role="status" aria-live="polite">Der Dienst bleibt bis zur Entscheidung unverändert.</p>
+<div class="dialog-actions"><button id="free-request-close" class="button secondary" type="button">Abbrechen</button><button id="free-request-submit" class="button primary" type="submit">Antrag absenden</button></div>
+</form>
+</dialog>
+<footer class="page-footer"><span>Gemeinsamer Team-Dienstplan mit zentral gespeicherten Dienstzeiten.</span></footer>
+</div>
+</main>
+</body></html>
+<?php
+}
 
-
+renderPrototypePage();
