@@ -68,7 +68,15 @@ header("Content-Security-Policy: default-src 'self'; script-src 'self'; style-sr
 <section class="panel">
 <div class="panel-heading"><div><h2>3. Berechnungsversuche</h2><p class="muted">Die Berechnung verändert noch keine Dienste. Vorläufige Abwesenheiten können wahlweise als Planungshindernis berücksichtigt werden.</p></div></div>
 <label class="checkbox-label"><input id="include-provisional" type="checkbox"> Vorläufige Abwesenheiten bei der Berechnung wie feste Abwesenheiten behandeln</label>
-<div class="year-plan-actions"><button id="calculate-year-plan" class="button primary" type="button">Jahresplan berechnen</button><button id="commit-year-plan" class="button primary" type="button" disabled>Vorschlag übernehmen</button></div>
+<div class="year-plan-actions"><button id="calculate-year-plan" class="button primary" type="button">Beide Varianten berechnen</button><button id="commit-year-plan" class="button primary" type="button" disabled>Ausgewählte Variante übernehmen</button></div>
+<div id="year-plan-comparison" class="year-plan-comparison"></div>
+<div class="year-plan-variant-choice">
+<label for="year-plan-variant">Für die Detailansicht und spätere Übernahme auswählen</label>
+<select id="year-plan-variant">
+<option value="current">Variante 1 – bisherige Vorgaben</option>
+<option value="hours_24_48">Variante 2 – mindestens 24 Stunden nach Früh/Spät und 48 Stunden nach Nacht frei</option>
+</select>
+</div>
 <div class="planning-evaluation-rules">
 <h3>Vorgaben und Reihenfolge der Berechnung</h3>
 <p>Der Generator erstellt einen möglichst ausgewogenen Vorschlag. Die Kriterien werden in dieser Reihenfolge bewertet: Ein nachrangiges Ziel darf eine Verschlechterung eines vorrangigen Ziels nicht ausgleichen.</p>
