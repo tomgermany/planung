@@ -1,15 +1,15 @@
 # Betrieb – Administration, Manitu-Installation und Datenbank
 
-Dieses Dokument bündelt die technische Administration, die konkrete Installation auf Manitu und die Datenbankhinweise. Die Abschnitte dienen unterschiedlichen Arbeitssituationen; die Installationsanleitung ist für die erstmalige Einrichtung maßgeblich. Datenbank-Reset-Skripte sind ausschließlich für Test- und Entwicklungsdaten bestimmt.
+Dieses Dokument bündelt die technische Administration, die konkrete Installation auf Manitu und die Datenbankhinweise. Die Abschnitte dienen unterschiedlichen Arbeitssituationen; für die erstmalige Einrichtung ist die Installationsanleitung maßgeblich. Datenbank-Reset-Skripte sind ausschließlich für Test- und Entwicklungsdaten bestimmt.
 
-#### Administrationshandbuch
+## Administrationshandbuch
 
 **Geltungsbereich:** Branch `feintuning`, PHP/MySQL-Variante für Manitu Shared Hosting  
 **Zielgruppe:** Personen, die Installation, Datenbank, Webspace und technische Wartung verantworten
 
 Dieses Handbuch beschreibt die technische Administration der Anwendung. Die fachliche Bedienung durch Teamleitungen ist in [teamleitung.md](teamleitung.md) beschrieben.
 
-#### 1. Rollenverständnis
+### 1. Rollenverständnis
 
 Die Anwendung kennt derzeit teambezogene Rollen:
 
@@ -20,7 +20,7 @@ Ein Benutzer kann beide Rollen besitzen. Mehrere Teamleitungen pro Team sind mö
 
 Die technische Administration des Webspace und der Datenbank ist davon getrennt. Wer Zugriff auf Manitu-Kundenkonto, PHP-Dateien oder MySQL hat, besitzt weitreichende technische Macht und muss entsprechend geschützt werden.
 
-#### 2. Technische Voraussetzungen
+### 2. Technische Voraussetzungen
 
 - PHP 8.2 oder neuer (tatsächliche Kompatibilität beim Hoster prüfen);
 - PDO und PDO-MySQL;
@@ -32,7 +32,7 @@ Die technische Administration des Webspace und der Datenbank ist davon getrennt.
 
 Node.js ist auf dem Webserver nicht erforderlich. Das Frontend besteht aus nativen JavaScript-Modulen.
 
-#### 3. Verzeichnis- und Webroot-Konzept
+### 3. Verzeichnis- und Webroot-Konzept
 
 Das Repository enthält unter anderem:
 
@@ -46,7 +46,7 @@ Der DocumentRoot der Domain soll auf `planung/public` zeigen. Dadurch sind Konfi
 
 Die Datei `config.local.php` darf weder in `public/` liegen noch in Git eingecheckt werden. Die Datei enthält mindestens Datenbankzugangsdaten und während der Ersteinrichtung zusätzlich den Installationsschlüssel.
 
-#### 4. Erstinstallation
+### 4. Erstinstallation
 
 Die vollständige Upload-Anleitung mit Bildschirmablauf befindet sich in [manitu-installation.md](manitu-installation.md). Kurzfassung:
 
@@ -63,7 +63,7 @@ Die vollständige Upload-Anleitung mit Bildschirmablauf befindet sich in [manitu
 
 Die Installationsseite ist für die einmalige Ersteinrichtung gedacht. Sie verweigert eine weitere Einrichtung, sobald bereits ein Team oder Benutzerkonto vorhanden ist.
 
-#### 5. Updates und Datenbankmigrationen
+### 5. Updates und Datenbankmigrationen
 
 Vor jedem Update:
 
@@ -93,7 +93,7 @@ Die Dateien werden bei einer bestehenden Datenbank in dieser Reihenfolge jeweils
 Für eine neue, leere Datenbank ist keine zusätzliche Migration erforderlich; alle Änderungen sind bereits in `schema.sql` enthalten.
 
 Die früheren Einzelmigrationen 001 bis 006 sind im aktuellen Arbeitsmodell nicht mehr enthalten. `schema.sql` darf nicht über eine bestehende Datenbank importiert werden.
-#### 6. Konfiguration und Geheimnisse
+### 6. Konfiguration und Geheimnisse
 
 Die lokale Konfiguration wird außerhalb des Webroots gespeichert. Sie darf nicht in GitHub, Tickets, Screenshots oder Chatnachrichten veröffentlicht werden.
 
@@ -117,7 +117,7 @@ return [
 
 Der Schlüssel ist kein Ersatz für das Datenbankpasswort. Nach der Einrichtung den kompletten Eintrag `installer_key` entfernen. Das Datenbankpasswort bleibt bestehen.
 
-#### 7. Benutzer- und Teamverwaltung
+### 7. Benutzer- und Teamverwaltung
 
 Die alltägliche Verwaltung von Teamkonten erfolgt durch Teamleitungen in der Anwendung. Technische Administratoren sollen Konten nicht direkt per SQL bearbeiten, solange die Anwendung dafür eine Verwaltungsfunktion bereitstellt.
 
@@ -133,7 +133,7 @@ Ein Initial- oder temporäres Passwort muss mindestens 14 Zeichen lang sein. Es 
 
 Die letzte aktive Teamleitung kann innerhalb des betroffenen Teams nicht entfernt oder deaktiviert werden. Beim Entfernen eines Mitglieds wird nur die Mitgliedschaft im ausgewählten Team beendet; andere Teammitgliedschaften bleiben bestehen. Das eigene Teamleiterkonto kann sich nicht selbst aus dem Team entfernen.
 
-#### 8. Datenbank und Wartung
+### 8. Datenbank und Wartung
 
 Die Datenbank enthält Konten, Rollen, Mitgliedschaften, Dienste, Frei-Anträge, Tauschangebote, Monatsstatus und Audit-Ereignisse.
 
@@ -146,7 +146,7 @@ Wartungsarbeiten nur mit einer aktuellen Sicherung durchführen. Insbesondere di
 
 Diese Skripte sind destruktiv und nicht Teil des normalen Betriebs. Nicht ausführen, wenn die zu löschenden Daten nicht ausdrücklich als Testdaten freigegeben und gesichert sind.
 
-#### 9. Sicherung und Wiederherstellung
+### 9. Sicherung und Wiederherstellung
 
 Vor produktivem Betrieb muss ein dokumentierter Sicherungsprozess eingerichtet werden. Mindestens erforderlich:
 
@@ -159,7 +159,7 @@ Vor produktivem Betrieb muss ein dokumentierter Sicherungsprozess eingerichtet w
 
 Ein Backup ist erst dann verlässlich, wenn eine Wiederherstellung erfolgreich getestet wurde. Die Anwendung enthält derzeit keinen vollständig automatisierten Backup-/Restore-Workflow.
 
-#### 10. Protokollierung
+### 10. Protokollierung
 
 Die Anwendung schreibt Audit-Ereignisse für wesentliche Aktionen, darunter Dienständerungen, Mitarbeiterverwaltung, Frei-Anträge, Entscheidungen, Rotationsgenerierung und Tauschumsetzung.
 
@@ -167,7 +167,7 @@ Audit-Einträge enthalten Identitäts-Schnappschüsse, damit sie nach dem Lösch
 
 **Einschränkung:** Die Audit-Tabelle ist derzeit nicht manipulationsgeschützt und wird nicht automatisch in ein unabhängiges externes System gespiegelt. Ein Datenbankadministrator mit ausreichenden Rechten kann Einträge verändern oder löschen. Das Protokoll ist daher aktuell ein Anwendungshistorien- und Nachvollziehbarkeitsmechanismus, kein revisionssicherer Nachweis.
 
-#### 11. Sicherheitsstatus und Produktivfreigabe
+### 11. Sicherheitsstatus und Produktivfreigabe
 
 Der aktuelle Stand ist ein Entwicklungsprototyp. Insbesondere gilt:
 
@@ -184,7 +184,7 @@ Der aktuelle Stand ist ein Entwicklungsprototyp. Insbesondere gilt:
 
 Bis zur Umsetzung und unabhängigen Prüfung der Sicherheitsmaßnahmen dürfen keine echten sensiblen Mitarbeiter- oder Dienstplandaten verarbeitet werden. HTTPS, Argon2id, CSRF-Schutz oder zentrale MySQL-Speicherung allein bedeuten keine Produktivfreigabe.
 
-#### 12. Update-Checkliste
+### 12. Update-Checkliste
 
 - [ ] Richtigen Branch und Commit geprüft
 - [ ] Backup von Datenbank und Anwendung erstellt
@@ -199,21 +199,21 @@ Bis zur Umsetzung und unabhängigen Prüfung der Sicherheitsmaßnahmen dürfen k
 - [ ] Wiederherstellbarkeit der Sicherung nicht ungeprüft vorausgesetzt
 
 
-#### Plattform- und Hostingentscheidung
+### Plattform- und Hostingentscheidung
 
 Die Browseranwendung bleibt der vollständige, installationsfreie Zugang. Native Apps für Android und iOS sind als spätere Clients vorgesehen und greifen auf dieselbe PHP-API und dieselbe MySQL-Datenbank zu. Für Windows wird keine EXE und keine installierbare Desktop-Anwendung entwickelt; Windows-Nutzer verwenden den Browser. Fachlogik und Berechtigungen werden ausschließlich zentral im PHP-Backend durchgesetzt.
 
 Manitu wird als vertrauenswürdiger, vertraglich gebundener Hosting-Anbieter betrachtet. Vor Produktivbetrieb sind AVV nach Art. 28 DSGVO, TOM, Hostingbedingungen sowie Speicher- und Backup-Regelungen zu prüfen. Eine Ende-zu-Ende-Verschlüsselung mit dem Ziel, den Hoster technisch vom Klartext auszuschließen, ist kein Projektziel. Das entbindet nicht von HTTPS, sicherer Speicherung, restriktiven Berechtigungen, Protokollierung und unabhängiger Sicherheitsprüfung.
- 
+
 ---
 
-#### Installation und Aktualisierung auf Manitu Shared Hosting
+## Installation und Aktualisierung auf Manitu Shared Hosting
 
 **Ziel:** Den Entwicklungsstand im Branch `feintuning` auf einem Manitu-Webhosting-Paket betreiben, ohne Node.js auf dem Server.  
 **Stand:** 08.12.2026  
 **Wichtig:** Die Anwendung ist weiterhin ein Entwicklungsprototyp und nicht für echte Mitarbeiter- oder Dienstplandaten freigegeben.
 
-#### 1. Voraussetzungen
+### 1. Voraussetzungen
 
 - Webhosting-Paket mit PHP und MySQL/MariaDB;
 - eigene Datenbank und eigener Datenbankbenutzer;
@@ -223,7 +223,7 @@ Manitu wird als vertrauenswürdiger, vertraglich gebundener Hosting-Anbieter bet
 
 SSH ist für die hier beschriebene Ersteinrichtung nicht erforderlich. Der erste Teamleiter wird über die geschützte PHP-Installationsseite angelegt.
 
-#### 2. Branch herunterladen
+### 2. Branch herunterladen
 
 Für diese Variante den Branch `feintuning` verwenden:
 
@@ -231,7 +231,7 @@ https://github.com/tomgermany/planung/archive/refs/heads/sicherheit.zip
 
 ZIP lokal entpacken und den Inhalt per SFTP/FTP auf den Webspace übertragen. Die Verzeichnisstruktur muss erhalten bleiben.
 
-#### 3. Webroot festlegen
+### 3. Webroot festlegen
 
 **Empfohlen:** Im manitu-Kundenmenü den DocumentRoot/VHost auf das Verzeichnis `planung/public` setzen.
 
@@ -257,7 +257,7 @@ Damit liegen Datenbankkonfiguration, Quellcode, SQL-Schema und interne Skripte a
 
 Falls das Paket keinen frei konfigurierbaren DocumentRoot erlaubt, kann die Repository-Wurzel nur als Ausweichlösung verwendet werden: Die mitgelieferte Apache-Konfiguration sperrt interne Verzeichnisse und die lokale Konfigurationsdatei. Diese Variante muss nach dem Upload ausdrücklich geprüft werden. Ein frei erreichbares Projektverzeichnis ohne funktionierende Apache-Regeln ist nicht akzeptabel.
 
-#### 4. Datenbank anlegen und Schema importieren
+### 4. Datenbank anlegen und Schema importieren
 
 1. Im manitu-Kundenmenü eine eigene MySQL-Datenbank und einen eigenen Datenbankbenutzer anlegen.
 2. Hostname, Datenbankname, Benutzername und Passwort notieren.
@@ -276,7 +276,7 @@ Die Updates erhalten bestehende Dienste und bestehende Teammodelle. Bei einer vo
 
 Manitu stellt phpMyAdmin unter https://phpmyadmin.manitu.de/ bereit.
 
-#### 5. Lokale Datenbankkonfiguration einrichten
+### 5. Lokale Datenbankkonfiguration einrichten
 
 Im Projektverzeichnis neben `src/` und `public/` die Datei `config.local.php` anlegen. Dazu `config.local.example.php` kopieren und die vier Datenbankwerte ersetzen.
 
@@ -301,7 +301,7 @@ Die Datei muss außerhalb von `public/` liegen und darf nicht in Git hochgeladen
 
 Alternativ unterstützt die Anwendung die Umgebungsvariablen `APP_DB_HOST`, `APP_DB_NAME`, `APP_DB_USER` und `APP_DB_PASSWORD` (optional `APP_DB_PORT`). Umgebungsvariablen haben Vorrang vor den Werten der lokalen Datei.
 
-#### 6. Erstes Teamleiterkonto über den Browser anlegen
+### 6. Erstes Teamleiterkonto über den Browser anlegen
 
 1. Rufe `https://DEINE-DOMAIN/setup.php` auf.
 2. Die Seite prüft die Datenbankverbindung und die Argon2id-Unterstützung der tatsächlich verwendeten PHP-FPM-Umgebung.
@@ -315,7 +315,7 @@ Die Installationsseite akzeptiert ausschließlich HTTPS, prüft ein sitzungsgebu
 
 Das CLI-Skript `bin/create-first-team.php` bleibt als Alternative für Server mit SSH-/CLI-Zugang erhalten; es ist für die Browserinstallation nicht erforderlich.
 
-#### 7. Erster Aufruf und Funktionstest
+### 7. Erster Aufruf und Funktionstest
 
 1. Domain per HTTPS öffnen.
 2. Mit dem soeben angelegten Teamleiterkonto anmelden.
@@ -327,7 +327,7 @@ Das CLI-Skript `bin/create-first-team.php` bleibt als Alternative für Server mi
 
 Nur synthetische Testdaten verwenden.
 
-#### 8. Aktuelle Funktionen und Datenhaltung
+### 8. Aktuelle Funktionen und Datenhaltung
 
 - Dienstzeiten werden zentral in MySQL gespeichert und sind auf angemeldeten Geräten teamweit verfügbar.
 - Monatsstatus wird je Team und Monat in MySQL gespeichert.
@@ -342,7 +342,7 @@ Nur synthetische Testdaten verwenden.
 
 **Weiterhin browserlokal:** Dienstart-Vorlagen und individuelle Vorlageneinstellungen werden im Browser gespeichert und nicht automatisch zwischen Geräten synchronisiert.
 
-#### 9. Frei-Anträge
+### 9. Frei-Anträge
 
 Mitarbeiter können im eigenen Dienstplan bei einem eigenen Dienst über **Antrag Frei** einen Antrag stellen. Der Antrag wird zentral gespeichert und erscheint bei der Teamleitung in einer Liste über alle Monate. Ein offener Antrag verändert den Dienstplan noch nicht.
 
@@ -353,7 +353,7 @@ Die Teamleitung kann genehmigen oder ablehnen:
 
 Bei bestehenden Datenbanken ist Migration 004 Voraussetzung.
 
-#### 10. Diensttausch
+### 10. Diensttausch
 
 Mitarbeiter A kann einen eigenen Dienst gegen einen konkreten Dienst von Mitarbeiter B anbieten. B nimmt an oder lehnt ab. Bei Ablehnung bleibt der Vorgang in der Historie sichtbar. Bei Annahme erscheint der Tausch für die Teamleitung zur administrativen Umsetzung.
 
@@ -361,7 +361,7 @@ Die Teamleitung genehmigt den Tausch nicht, sondern übernimmt ihn nach beidseit
 
 Hinweise werden bei geöffneter Anwendung etwa alle 30 Sekunden aktualisiert. E-Mail- oder Push-Benachrichtigungen sind nicht enthalten. Bei bestehenden Datenbanken ist Migration 006 Voraussetzung.
 
-#### 11. Updates
+### 11. Updates
 
 Bei einem Update:
 1. Branch und Commit kontrollieren.
@@ -374,7 +374,7 @@ Bei einem Update:
 
 Eine Liste der aktuellen Migrationsdateien und Wartungshinweise steht in [admin.md](admin.md).
 
-#### 12. Grenzen und Sicherheitsstatus
+### 12. Grenzen und Sicherheitsstatus
 
 Das Working Model ist nicht produktionsreif. Im Branch `feintuning` sind Login-Rate-Limiting, teambezogene Berechtigungsprüfungen sowie automatisierte MySQL-, HTTP- und Parallelzugriffstests umgesetzt. Diese gezielten Tests sind keine vollständige Sicherheitsabnahme; ein unabhängiger Sicherheitsreview und weitere Freigabepunkte bleiben erforderlich.
 
@@ -391,9 +391,9 @@ Vor Produktivbetrieb sind AVV nach Art. 28 DSGVO, TOM, Hostingbedingungen sowie 
 
 ---
 
-#### Datenbank, Schema und Reset-Skripte
+## Datenbank, Schema und Reset-Skripte
 
-#### Neue Datenbank einrichten
+### Neue Datenbank einrichten
 
 Für eine neue, leere Datenbank ist ausschließlich `schema.sql` vorgesehen.
 
@@ -403,7 +403,7 @@ Für eine neue, leere Datenbank ist ausschließlich `schema.sql` vorgesehen.
 
 `schema.sql` enthält den vollständigen aktuellen Tabellenstand. Es werden keine Migrationsdateien benötigt. Das Skript ist nicht dafür gedacht, eine bereits befüllte oder ältere Datenbank zu aktualisieren.
 
-#### Testdaten zurücksetzen
+### Testdaten zurücksetzen
 
 Die folgenden Dateien sind ausschließlich für die Entwicklung und das Working-Modell vorgesehen:
 
@@ -424,12 +424,12 @@ Das Löschskript entfernt alle Zeiträume, nicht nur das Kalenderjahr 2027. Pool
 
 **Achtung:** Diese Skripte sind destruktive Testwerkzeuge und nicht für produktive Datenbanken bestimmt. Vor der Ausführung immer die ausgewählte Datenbank und die angezeigten Team-IDs prüfen.
 
-#### Mehrtägige Abwesenheiten
+### Mehrtägige Abwesenheiten
 
 Die Tabelle `team_absences` ist Bestandteil des vollständigen `schema.sql`. Bei einer neu angelegten Testdatenbank genügt der Import des vollständigen Schemas. Für eine bereits bestehende Datenbank muss `update-team-absences.sql` einmalig importiert werden. Das Skript nicht erneut ausführen, wenn die Tabelle bereits existiert. Das vollständige Schema darf nicht über eine bestehende Datenbank importiert werden.
 
 
-#### Jahresplanung für Rotationsteams
+### Jahresplanung für Rotationsteams
 
 Das vollständige `schema.sql` enthält zusätzlich:
 
