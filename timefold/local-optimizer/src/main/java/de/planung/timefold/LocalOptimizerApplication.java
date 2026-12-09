@@ -345,9 +345,10 @@ public final class LocalOptimizerApplication {
 
     @PlanningEntity
     public static class ShiftBlock {
-        final String id; final String parentBlockId; final LocalDate weekMonday; final String code; final List<ShiftDay> days;
-        final List<Absence> absences; final double nightPercent; final boolean includeProvisional;
-        final int cycleId; final boolean completeCycle; final String restVariant; Employee assignedEmployee;
+        String id; String parentBlockId; LocalDate weekMonday; String code; List<ShiftDay> days;
+        List<Absence> absences; double nightPercent; boolean includeProvisional;
+        int cycleId; boolean completeCycle; String restVariant; Employee assignedEmployee;
+        public ShiftBlock() { }
         ShiftBlock(String id, String parentBlockId, LocalDate weekMonday, String code, List<ShiftDay> days,
                    Employee employee, List<Absence> absences, double nightPercent, boolean includeProvisional,
                    int cycleId, boolean completeCycle, String restVariant) {
