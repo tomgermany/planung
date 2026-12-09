@@ -371,17 +371,16 @@ final class YearPlanningService
             }
         }
 
-        // Wochenendblöcke werden zusätzlich wochenübergreifend zwischen den
-        // am stärksten und am wenigsten belasteten Mitarbeitern getauscht.
-        // Es werden ausschließlich identische Wochenend-Schichtarten getauscht:
-        // dadurch bleibt die Zahl der Diensttage je Mitarbeiter gleich.
-        // Jede Änderung wird trotzdem gegen den vollständigen Jahresplan geprüft,
-        // sodass Abwesenheiten und Ruhezeiten niemals zugunsten der Fairness steigen.
+        // Wochenendblöcke werden zusätzlich zwischen unterschiedlich belasteten
+        // Mitarbeitern umverteilt. Ein Block wechselt nur dann den Mitarbeiter,
+        // wenn die empfangende Person an diesem Wochenende noch keinen anderen
+        // Wochenendblock hat. So wird tatsächlich ein freies Wochenende übertragen,
+        // statt durch einen bloßen Wochen-zu-Wochen-Tausch die Anzahl gleich zu lassen.
         $weekendBalanceMoves = 0;
         if ($runOptimization) {
-            // Begrenzte Best-Improvement-Suche: maximal sechs Tauschschritte und
-            // höchstens vier mögliche Wochen je Mitarbeiter und Wochenend-Schicht.
-            // Das hält die Berechnung auch auf einfachem PHP-Webhosting handhabbar.
+            // Begrenzte Best-Improvement-Suche: maximal sechs Umverteilungen und
+            // höchstens acht über das Jahr verteilte Kandidatenwochen je Person.
+            // Die vollständige Jahresbewertung schützt weiterhin alle höher priorisierten Ziele.
             for ($balancePass = 0; $balancePass < 6; $balancePass++) {
                 $weekendLoads = [];
                 foreach ($current['people'] as $employeeId => $person) {
@@ -409,54 +408,61 @@ final class YearPlanningService
                 $bestEvaluation = null;
                 foreach ($mostLoaded as $fromEmployee) {
                     foreach ($leastLoaded as $toEmployee) {
-                        foreach (['FD-WE', 'SD-WE', 'ND-WE'] as $weekendCode) {
-                            $fromWeeks = [];
-                            $toWeeks = [];
-                            foreach ($weekAssignments as $weekKey => $assignment) {
+                        $candidateWeeks = [];
+                        foreach ($weekAssignments as $weekKey => $assignment) {
+                            $fromCode = null;
+                            $recipientAlreadyWorks = false;
+                            foreach (['FD-WE', 'SD-WE', 'ND-WE'] as $weekendCode) {
                                 $assignedEmployee = $assignment[$weekendCode] ?? null;
-                                if (!is_int($assignedEmployee) && !is_numeric($assignedEmployee)) {
-                                    continue;
-                                }
                                 if ((int) $assignedEmployee === (int) $fromEmployee) {
-                                    $fromWeeks[] = $weekKey;
-                                } elseif ((int) $assignedEmployee === (int) $toEmployee) {
-                                    $toWeeks[] = $weekKey;
+                                    $fromCode = $weekendCode;
+                                }
+                                if ((int) $assignedEmployee === (int) $toEmployee) {
+                                    $recipientAlreadyWorks = true;
                                 }
                             }
+                            if ($fromCode !== null && !$recipientAlreadyWorks) {
+                                $candidateWeeks[] = [$weekKey, $fromCode];
+                            }
+                        }
 
-                            // Die ersten vier Kalenderwochen je Seite reichen als
-                            // begrenzte Kandidatenmenge; alle übrigen Regeln prüft
-                            // anschließend die vollständige Jahresbewertung.
-                            $fromWeeks = array_slice($fromWeeks, 0, 4);
-                            $toWeeks = array_slice($toWeeks, 0, 4);
-                            foreach ($fromWeeks as $fromWeek) {
-                                foreach ($toWeeks as $toWeek) {
-                                    $candidateAssignments = $weekAssignments;
-                                    $candidateAssignments[$fromWeek][$weekendCode] = (int) $toEmployee;
-                                    $candidateAssignments[$toWeek][$weekendCode] = (int) $fromEmployee;
-                                    $candidateEvaluation = $this->evaluateBlockPlan(
-                                        $candidateAssignments, $start, $end, $anchor, $weekOffset, $people,
-                                        $absences, $includeProvisional, $nightCreditMinutes, $contracts, $year, $restVariant
-                                    );
+                        // Kandidaten gleichmäßig über das Jahr verteilen, damit
+                        // Abwesenheiten und Ruhezeitgrenzen nicht nur im Januar geprüft werden.
+                        $candidateCount = count($candidateWeeks);
+                        if ($candidateCount > 8) {
+                            $sampled = [];
+                            for ($sample = 0; $sample < 8; $sample++) {
+                                $sampleIndex = (int) round($sample * ($candidateCount - 1) / 7);
+                                $sampled[$sampleIndex] = $candidateWeeks[$sampleIndex];
+                            }
+                            $candidateWeeks = array_values($sampled);
+                        }
 
-                                    // Wochenend-Fairness darf nur verbessert werden,
-                                    // wenn kein höherrangiges Ziel dadurch schlechter wird.
-                                    if ($candidateEvaluation['objective'][6] >= $current['objective'][6]
-                                        || $this->compareBlockObjectives(
-                                            $candidateEvaluation['objective'],
-                                            $current['objective']
-                                        ) >= 0) {
-                                        continue;
-                                    }
-                                    if ($bestEvaluation === null
-                                        || $this->compareBlockObjectives(
-                                            $candidateEvaluation['objective'],
-                                            $bestEvaluation['objective']
-                                        ) < 0) {
-                                        $bestAssignments = $candidateAssignments;
-                                        $bestEvaluation = $candidateEvaluation;
-                                    }
-                                }
+                        foreach ($candidateWeeks as [$weekKey, $weekendCode]) {
+                            $candidateAssignments = $weekAssignments;
+                            $candidateAssignments[$weekKey][$weekendCode] = (int) $toEmployee;
+                            $candidateEvaluation = $this->evaluateBlockPlan(
+                                $candidateAssignments, $start, $end, $anchor, $weekOffset, $people,
+                                $absences, $includeProvisional, $nightCreditMinutes, $contracts, $year, $restVariant
+                            );
+
+                            // Nur eine echte Verbesserung der Wochenendverteilung
+                            // wird akzeptiert. Abwesenheiten, Belastung und Ruhezeiten
+                            // bleiben durch den lexikografischen Vergleich vorrangig.
+                            if ($candidateEvaluation['objective'][6] >= $current['objective'][6]
+                                || $this->compareBlockObjectives(
+                                    $candidateEvaluation['objective'],
+                                    $current['objective']
+                                ) >= 0) {
+                                continue;
+                            }
+                            if ($bestEvaluation === null
+                                || $this->compareBlockObjectives(
+                                    $candidateEvaluation['objective'],
+                                    $bestEvaluation['objective']
+                                ) < 0) {
+                                $bestAssignments = $candidateAssignments;
+                                $bestEvaluation = $candidateEvaluation;
                             }
                         }
                     }
