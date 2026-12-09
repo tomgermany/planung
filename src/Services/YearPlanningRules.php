@@ -103,7 +103,7 @@ final class YearPlanningRules
 
     /**
      * Liefert die drei festen Tagesdienste in zeitlicher Reihenfolge.
-     * ND-WE wird ausdrücklich an Samstag UND Sonntag erzeugt.
+     * ND-WE wird an Freitag, Samstag und Sonntag erzeugt.
      */
     public static function dailyShifts(DateTimeImmutable $date, array $matrixRow): array
     {
