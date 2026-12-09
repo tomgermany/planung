@@ -2879,7 +2879,8 @@ async function initializeApplication(user) {
             }
         }
         const modelPending = activeTeam?.schedule_model === 'pending';
-        document.querySelector('#plan-status-admin').hidden = isOwnScheduleView || modelPending;
+        // Die Statussteuerung ist ausschließlich für Teamleitungen sichtbar.
+        document.querySelector('#plan-status-admin').hidden = !canManageShifts || isOwnScheduleView || modelPending;
         document.querySelector('#team-admin-panel').hidden = isOwnScheduleView;
         const absencePanel = document.querySelector('#absence-admin-panel');
         if (absencePanel) absencePanel.hidden = isOwnScheduleView || document.body.classList.contains('monitoring-page');
