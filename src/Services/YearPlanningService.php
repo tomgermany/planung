@@ -350,10 +350,22 @@ final class YearPlanningService
         $totalContractMinutes = 0;
         $weekendSaturdays = $this->listWeekendSaturdays($start, $end);
         $optimizationScore = $this->objectiveAsScore($current['objective']);
+        $totalWorkloadUnits = array_sum(array_map(
+            static fn(array $person): int => (int) $person['assignments'],
+            $current['people']
+        ));
+        $totalContractTargetMinutes = 0;
+        foreach ($people as $id => $_person) {
+            $totalContractTargetMinutes += $this->targetMinutesForYear($contracts[$id] ?? [], $year);
+        }
         foreach ($people as $id => $person) {
             $person = $current['people'][$id];
             $targetMinutes = $this->targetMinutesForYear($contracts[$id] ?? [], $year);
             $totalContractMinutes += $targetMinutes;
+            $workloadShare = $totalContractTargetMinutes > 0
+                ? $targetMinutes / $totalContractTargetMinutes
+                : 1 / max(1, count($people));
+            $targetWorkloadUnits = $totalWorkloadUnits * $workloadShare;
             $freeWeekends = 0;
             $partlyFreeWeekends = 0;
             foreach ($weekendSaturdays as $saturday) {
@@ -399,6 +411,8 @@ final class YearPlanningService
                 'credited_hours' => round($person['credited_minutes'] / 60, 1),
                 'difference_hours' => round(($person['credited_minutes'] - $targetMinutes) / 60, 1),
                 'assignments' => $person['assignments'],
+                'target_workload_units' => round($targetWorkloadUnits, 1),
+                'workload_difference' => round($person['assignments'] - $targetWorkloadUnits, 1),
                 'night_assignments' => $person['night_assignments'],
                 'duty_blocks' => $person['blocks'],
                 'max_consecutive_days' => $person['max_consecutive_days'],
