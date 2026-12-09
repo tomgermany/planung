@@ -1147,8 +1147,74 @@ function renderMonitoringBarTable(title, employees, valueForEmployee, noteForEmp
 }
 
 /**
- * Lädt alle Monatsdienste eines Kalenderjahres und erstellt drei getrennte
- * Belastungs-/Wochenend-/Stunden-Auswertungen für Quartale und Gesamtjahr.
+ * Rendert die vierte Monitoringgrafik als Vergleich von Vertragsstunden und
+ * proportional abgeleiteten Dienststunden pro Woche.
+ *
+ * Die Vertragsstunden werden aus dem Jahressoll zurückgerechnet. Dadurch werden
+ * auch unterjährige Vertragsänderungen zeitanteilig berücksichtigt.
+ * Die 168 Besetzungsstunden werden ausschließlich nach Vertragsanteilen verteilt;
+ * die Nachtdienst-Anrechnung hat auf diese Verteilung keinen Einfluss.
+ *
+ * @param {Array<object>} employees Mitarbeiter mit totalTarget (Jahressoll in Stunden).
+ * @returns {string} HTML der Vergleichsgrafik.
+ */
+function renderMonitoringWeeklyHoursChart(employees) {
+    // Die Teamleitung wird nicht in die 168 Stunden der regulären Teambesetzung eingerechnet.
+    const rosterEmployees = employees.filter((employee) => !employee.isTeamLead);
+    const totalContractHours = rosterEmployees.reduce((sum, employee) =>
+        sum + Math.max(0, Number(employee.totalTarget || 0) / 52), 0);
+    const rows = rosterEmployees.map((employee) => {
+        const weeklyContractHours = Math.max(0, Number(employee.totalTarget || 0) / 52);
+        const weeklyServiceHours = totalContractHours > 0
+            ? weeklyContractHours / totalContractHours * 168
+            : 0;
+        return { ...employee, weeklyContractHours, weeklyServiceHours };
+    });
+    const maximum = Math.max(1, ...rows.flatMap((employee) =>
+        [employee.weeklyContractHours, employee.weeklyServiceHours]));
+    const cells = rows.map((employee) => {
+        const contractHeight = employee.weeklyContractHours > 0
+            ? Math.max(3, Math.round(employee.weeklyContractHours / maximum * 76)) : 0;
+        const serviceHeight = employee.weeklyServiceHours > 0
+            ? Math.max(3, Math.round(employee.weeklyServiceHours / maximum * 76)) : 0;
+        const contractY = 108 - contractHeight;
+        const serviceY = 108 - serviceHeight;
+        const contractLabel = employee.weeklyContractHours.toLocaleString('de-DE', {
+            minimumFractionDigits: 1, maximumFractionDigits: 1
+        });
+        const serviceLabel = employee.weeklyServiceHours.toLocaleString('de-DE', {
+            minimumFractionDigits: 1, maximumFractionDigits: 1
+        });
+        return '<td><div class="monitoring-chart-cell">' +
+            '<svg class="monitoring-bar-chart monitoring-hours-chart" viewBox="0 0 84 124" role="img" aria-label="' +
+            escapeHtml(employee.name) + ': Vertrag ' + contractLabel + ' Stunden, Dienstanteil ' + serviceLabel + ' Stunden pro Woche">' +
+            '<text class="monitoring-bar-value" x="42" y="16">' + serviceLabel + '</text>' +
+            '<line class="monitoring-bar-baseline" x1="8" y1="109" x2="76" y2="109"></line>' +
+            '<rect class="monitoring-bar monitoring-bar-contract" x="18" y="' + contractY + '" width="18" height="' + contractHeight + '" rx="3"></rect>' +
+            '<rect class="monitoring-bar monitoring-bar-service" x="47" y="' + serviceY + '" width="18" height="' + serviceHeight + '" rx="3"></rect>' +
+            '</svg>' +
+            '<small class="monitoring-chart-note">' + contractLabel + ' h Vertrag<br>' + serviceLabel + ' h Dienst</small>' +
+            '</div></td>';
+    }).join('');
+    const totalServiceHours = rows.reduce((sum, employee) => sum + employee.weeklyServiceHours, 0);
+    return '<section class="monitoring-chart-section monitoring-weekly-hours-section">' +
+        '<h3>Verteilung der Dienststunden pro Woche</h3>' +
+        '<p class="monitoring-chart-intro">Vertragsanteil und daraus abgeleitete Dienststunden bei 168 Stunden Gesamtbesetzung.</p>' +
+        '<div class="monitoring-chart-legend"><span class="monitoring-legend-contract">Vertragliche Wochenstunden</span>' +
+        '<span class="monitoring-legend-service">Anteil an 168 Dienststunden</span></div>' +
+        '<div class="table-wrap"><table class="monitoring-chart-table"><thead><tr><th scope="col">Mitarbeiter</th>' +
+        rows.map((employee) => '<th scope="col">' + escapeHtml(employee.name) + '</th>').join('') +
+        '</tr></thead><tbody><tr><th scope="row">Stunden / Woche</th>' + cells + '</tr></tbody></table></div>' +
+        '<p class="monitoring-chart-footnote">Gesamt: ' +
+        totalContractHours.toLocaleString('de-DE', { maximumFractionDigits: 1 }) +
+        ' Vertragsstunden → ' + totalServiceHours.toLocaleString('de-DE', { maximumFractionDigits: 1 }) +
+        ' Dienststunden pro Woche. Die Nachtdienst-Anrechnung verändert diese Verteilung nicht.</p>' +
+        '</section>';
+}
+
+/**
+ * Lädt alle Monatsdienste eines Kalenderjahres und erstellt die drei bestehenden
+ * Belastungsübersichten sowie die zusätzliche Vertrags-/Dienststundenverteilung.
  * Die Dienstbelastung zählt Dienste, während nur das Planungs-Stundenkonto
  * die konfigurierte Anrechnung für Nachtdienste berücksichtigt.
  * @param {number} teamId Team-ID.
@@ -1184,6 +1250,8 @@ async function loadMonitoringData(teamId, year) {
                 employees.set(String(member.id), {
                     id: String(member.id),
                     name: member.display_name,
+                    // Die Teamleitung gehört nicht zur Verteilung der 168 regulären Besetzungsstunden.
+                    isTeamLead: Array.isArray(member.roles) && member.roles.includes('team_lead'),
                     quarters: Array.from({ length: 4 }, () => createMonitoringCounter()),
                     total: createMonitoringCounter(),
                     weekendDays: new Map(),
@@ -1202,6 +1270,7 @@ async function loadMonitoringData(teamId, year) {
                 employees.set(employeeId, {
                     id: employeeId,
                     name: shift.employeeName || 'Unbekannt',
+                    isTeamLead: false,
                     quarters: Array.from({ length: 4 }, () => createMonitoringCounter()),
                     total: createMonitoringCounter(),
                     weekendDays: new Map(),
@@ -1269,7 +1338,8 @@ async function loadMonitoringData(teamId, year) {
             return;
         }
 
-        // Die drei Balkentabellen zeigen ausschließlich die Jahresbelastung in Dienstanzahlen.
+        // Die drei bestehenden Belastungsgrafiken bleiben inhaltlich unverändert.
+        // Die vierte Grafik ergänzt den proportionalen Wochenstundenvergleich.
         charts.innerHTML =
             renderMonitoringBarTable('Dienste gesamt', rows, (employee) =>
                 employee.total.weekday.total + employee.total.weekend.total) +
@@ -1277,7 +1347,8 @@ async function loadMonitoringData(teamId, year) {
                 employee.total.weekday.night + employee.total.weekend.night) +
             renderMonitoringBarTable('Vollständig freie Wochenenden', rows, (employee) =>
                 getMonitoringWeekendSummary(employee.weekendDays, year).free, (employee) =>
-                getMonitoringWeekendSummary(employee.weekendDays, year).partlyFree + ' teilweise frei');
+                getMonitoringWeekendSummary(employee.weekendDays, year).partlyFree + ' teilweise frei') +
+            renderMonitoringWeeklyHoursChart(rows);
 
         const dutyRows = [];
         const weekendRows = [];
