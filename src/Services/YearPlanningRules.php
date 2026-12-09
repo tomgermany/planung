@@ -6,8 +6,8 @@ namespace App\Services;
 use DateTimeImmutable;
 
 /**
- * Reine, datenbankunabhängige Regeln für die feste Sechs-Wochen-Rotation.
- * Diese Klasse kann deshalb ohne MySQL separat getestet werden.
+ * Legacy-Regeln für die bisherige Matrix sowie gemeinsame Schicht-Hilfsfunktionen.
+ * Das neue 2-/4-Tage-Modell verwendet ergänzend BlockPlanningRules.
  */
 final class YearPlanningRules
 {
@@ -71,11 +71,11 @@ final class YearPlanningRules
 
     /**
      * Mindestzahl vollständig dienstfreier Kalendertage nach einem abgeschlossenen Shift.
-     * Beide Nachtdienst-Shifts benötigen mindestens zwei vollständige freie Tage.
+     * Nach einem Nachtdienstblock sind drei vollständig freie Kalendertage vorgeschrieben.
      */
     public static function minimumFreeDaysAfter(string $code): int
     {
-        return in_array($code, ['ND', 'ND-WE'], true) ? 2 : 1;
+        return in_array($code, ['ND', 'ND-WE'], true) ? 3 : 1;
     }
 
     /**
