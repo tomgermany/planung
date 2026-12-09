@@ -279,7 +279,7 @@ public final class LocalOptimizerApplication {
         report.append("\n## Konflikte\n\n")
                 .append("- Blöcke mit fester Abwesenheit: **").append(fixed).append("**\n")
                 .append("- Blöcke mit vorläufiger Abwesenheit: **").append(provisional).append("**\n")
-                .append("- Konfliktpaare mit zu kurzer Ruhezeit/Überschneidung: **").append(rest).append("**\n\n")
+                .append("- Konfliktpaare mit zu kurzer Ruhezeit und Überschneidung: **").append(rest).append("**\n\n")
                 .append("## Hinweise\n\n")
                 .append("- Dienstbelastung zählt tatsächliche Diensttage; Nachtdienste zählen voll.\n")
                 .append("- Nachtgutschrift wirkt nur auf die nachrangige Stundenkonto-Bewertung.\n")
