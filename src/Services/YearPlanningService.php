@@ -544,63 +544,79 @@ final class YearPlanningService
         // (sechs Blöcke, fünf Alternativen) und ist damit hostingfreundlicher als
         // eine wiederholte globale Suche über alle bereits geprüften Blöcke.
         foreach ($affectedBlocks as [$weekKey, $code]) {
-            $currentEmployee = (int) $weekAssignments[$weekKey][$code];
+            // Ein Block kann wegen einer beliebigen Teilüberschneidung noch Konflikte
+            // enthalten, obwohl die erste Umverteilung bereits einige Tage entlastet hat.
+            // Deshalb wird derselbe Block bei Bedarf mehrfach weitergegeben, bis keine
+            // Verbesserung mehr möglich ist. Jede akzeptierte Änderung senkt strikt die
+            // Gesamtzahl der Abwesenheitskonflikte; dadurch entstehen keine Tauschschleifen.
+            $attempts = 0;
+            $maxAttempts = count($peopleTemplate) - 1;
 
-            // Frühere Umverteilungen können einen Konflikt bereits beseitigt haben.
-            $stillConflicted = false;
-            foreach ($current['conflicts'] as $conflict) {
-                if (!str_contains((string) ($conflict['message'] ?? ''), 'Abwesenheit')
-                    || (string) $conflict['code'] !== $code) {
-                    continue;
+            while ($attempts < $maxAttempts) {
+                $currentEmployee = (int) $weekAssignments[$weekKey][$code];
+
+                // Frühere Umverteilungen können den Konflikt bereits vollständig beseitigt haben.
+                $stillConflicted = false;
+                foreach ($current['conflicts'] as $conflict) {
+                    if (!str_contains((string) ($conflict['message'] ?? ''), 'Abwesenheit')
+                        || (string) $conflict['code'] !== $code) {
+                        continue;
+                    }
+                    $conflictDate = new DateTimeImmutable((string) $conflict['date']);
+                    $conflictMonday = $conflictDate
+                        ->modify('-' . ((int) $conflictDate->format('N') - 1) . ' days')
+                        ->format('Y-m-d');
+                    if ($conflictMonday === $weekKey) {
+                        $stillConflicted = true;
+                        break;
+                    }
                 }
-                $conflictDate = new DateTimeImmutable((string) $conflict['date']);
-                $conflictMonday = $conflictDate
-                    ->modify('-' . ((int) $conflictDate->format('N') - 1) . ' days')
-                    ->format('Y-m-d');
-                if ($conflictMonday === $weekKey) {
-                    $stillConflicted = true;
+                if (!$stillConflicted) {
                     break;
                 }
-            }
-            if (!$stillConflicted) {
-                continue;
-            }
 
-            $bestAssignments = null;
-            $bestEvaluation = null;
-            foreach (array_keys($peopleTemplate) as $candidateEmployee) {
-                $candidateEmployee = (int) $candidateEmployee;
-                if ($candidateEmployee === $currentEmployee) {
-                    continue;
+                $bestAssignments = null;
+                $bestEvaluation = null;
+                foreach (array_keys($peopleTemplate) as $candidateEmployee) {
+                    $candidateEmployee = (int) $candidateEmployee;
+                    if ($candidateEmployee === $currentEmployee) {
+                        continue;
+                    }
+
+                    // Einzelne vollständige Blöcke dürfen auf bereits belastete
+                    // Mitarbeiter wechseln; die Rotationsplätze bleiben unverändert.
+                    // Die Abwesenheitsprüfung erfolgt anhand der tatsächlichen Tages-
+                    // und Schichtintervalle, nicht anhand eines pauschalen Monatswertes.
+                    $candidateAssignments = $weekAssignments;
+                    $candidateAssignments[$weekKey][$code] = $candidateEmployee;
+                    $candidateEvaluation = $this->evaluateBlockPlan(
+                        $candidateAssignments, $start, $end, $anchor, $weekOffset, $peopleTemplate,
+                        $absences, $includeProvisional, $nightCreditMinutes, $contracts, $year, $restVariant
+                    );
+
+                    // Nur eine echte Verringerung der Abwesenheitskonflikte zählt.
+                    if ($candidateEvaluation['objective'][0] >= $current['objective'][0]) {
+                        continue;
+                    }
+                    if ($bestEvaluation === null
+                        || $this->compareBlockObjectives(
+                            $candidateEvaluation['objective'],
+                            $bestEvaluation['objective']
+                        ) < 0) {
+                        $bestAssignments = $candidateAssignments;
+                        $bestEvaluation = $candidateEvaluation;
+                    }
                 }
 
-                // Einzelne vollständige Blöcke dürfen auf bereits belastete
-                // Mitarbeiter wechseln; die Rotationsplätze bleiben unverändert.
-                $candidateAssignments = $weekAssignments;
-                $candidateAssignments[$weekKey][$code] = $candidateEmployee;
-                $candidateEvaluation = $this->evaluateBlockPlan(
-                    $candidateAssignments, $start, $end, $anchor, $weekOffset, $peopleTemplate,
-                    $absences, $includeProvisional, $nightCreditMinutes, $contracts, $year, $restVariant
-                );
-
-                // Nur eine echte Verringerung der Abwesenheitskonflikte zählt.
-                if ($candidateEvaluation['objective'][0] >= $current['objective'][0]) {
-                    continue;
+                if ($bestEvaluation === null || $bestAssignments === null) {
+                    // Kein anderer Mitarbeiter kann diesen Block weiter konfliktärmer übernehmen.
+                    break;
                 }
-                if ($bestEvaluation === null
-                    || $this->compareBlockObjectives(
-                        $candidateEvaluation['objective'],
-                        $bestEvaluation['objective']
-                    ) < 0) {
-                    $bestAssignments = $candidateAssignments;
-                    $bestEvaluation = $candidateEvaluation;
-                }
-            }
 
-            if ($bestEvaluation !== null && $bestAssignments !== null) {
                 $weekAssignments = $bestAssignments;
                 $current = $bestEvaluation;
                 $moves++;
+                $attempts++;
             }
         }
 
