@@ -109,6 +109,22 @@ for ($week = 0; $week < 6; $week++) {
     $row = YearPlanningRules::matrixRow($week);
     assertSameValue(6, count(array_unique($row)), 'Jede Rotationswoche muss alle sechs Blockarten genau einmal enthalten');
 }
+// Eine Sechs-Wochen-Periode enthält 4 Werktage je FD/SD/ND-Block und 3 Tage je Wochenendblock.
+$blockDayCounts = ['FD' => 0, 'SD' => 0, 'ND' => 0, 'FD-WE' => 0, 'SD-WE' => 0, 'ND-WE' => 0];
+$cycleStart = new DateTimeImmutable('2026-12-28');
+for ($day = 0; $day < 42; $day++) {
+    $date = $cycleStart->modify('+' . $day . ' days');
+    $weekIndex = (int) floor($day / 7);
+    foreach (YearPlanningRules::dailyShifts($date, YearPlanningRules::matrixRow($weekIndex)) as $shift) {
+        $blockDayCounts[$shift['code']]++;
+    }
+}
+assertSameValue([
+    'FD' => 24, 'SD' => 24, 'ND' => 24,
+    'FD-WE' => 18, 'SD-WE' => 18, 'ND-WE' => 18,
+], $blockDayCounts, 'Sechs Wochen müssen 72 Werktags- und 54 Wochenend-Diensttage enthalten');
+assertSameValue(126, array_sum($blockDayCounts), 'Die Sechs-Wochen-Periode muss 126 Belastungseinheiten umfassen');
+
 // Über sechs Wochen muss jeder Rotationsplatz jeden der sechs Blöcke genau einmal erhalten.
 for ($slot = 0; $slot < 6; $slot++) {
     $column = [];
