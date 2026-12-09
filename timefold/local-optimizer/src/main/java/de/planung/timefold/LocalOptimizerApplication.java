@@ -364,6 +364,7 @@ public final class LocalOptimizerApplication {
         public long getWorkloadUnits() { return days.stream().filter(ShiftDay::inYear).count(); }
         public long getWeekendUnits() { return code.endsWith("-WE") ? getWorkloadUnits() : 0; }
         public int getCycleId() { return cycleId; }
+        public LocalDate getWeekMonday() { return weekMonday; }
         public String getParentBlockId() { return parentBlockId; }
         public long getCreditUnits() {
             return code.startsWith("ND") ? Math.round(getWorkloadUnits() * 1000 * nightPercent / 100.0) : getWorkloadUnits() * 1000;
