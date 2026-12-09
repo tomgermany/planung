@@ -323,12 +323,18 @@ final class YearPlanningService
         // auf andere Rotationsmitglieder beseitigt. Anders als ein reiner Tausch
         // erlaubt dieser Schritt ausdrücklich auch zwei Blöcke für eine Person
         // und keinen Block für eine andere Person in derselben Matrixwoche.
-        $absenceOptimization = $this->optimizeAbsenceAssignments(
-            $weekAssignments, $current, $start, $end, $anchor, $weekOffset, $people,
-            $absences, $includeProvisional, $nightCreditMinutes, $contracts, $year, $restVariant
-        );
-        $weekAssignments = $absenceOptimization['assignments'];
-        $current = $absenceOptimization['evaluation'];
+        $absenceReassignments = 0;
+        if ($runOptimization) {
+            // Die sechs Startphasen werden zunächst kostengünstig unverändert verglichen.
+            // Die aufwendige Abwesenheits-Umverteilung läuft nur für den ausgewählten Start.
+            $absenceOptimization = $this->optimizeAbsenceAssignments(
+                $weekAssignments, $current, $start, $end, $anchor, $weekOffset, $people,
+                $absences, $includeProvisional, $nightCreditMinutes, $contracts, $year, $restVariant
+            );
+            $weekAssignments = $absenceOptimization['assignments'];
+            $current = $absenceOptimization['evaluation'];
+            $absenceReassignments = $absenceOptimization['moves'];
+        }
 
         $passes = 0;
         // Die Suche läuft nur für den zuvor ausgewählten Start und nur einen Durchlauf.
