@@ -514,73 +514,87 @@ final class YearPlanningService
         int $year,
         string $restVariant
     ): array {
+        // Betroffene Blöcke einmalig aus der aktuellen Bewertung sammeln.
+        // Ein Block kann mehrere tägliche Konflikte erzeugen und wird deshalb dedupliziert.
+        $affectedBlocks = [];
+        foreach ($current['conflicts'] as $conflict) {
+            if (!str_contains((string) ($conflict['message'] ?? ''), 'Abwesenheit')) {
+                continue;
+            }
+            $conflictDate = new DateTimeImmutable((string) $conflict['date']);
+            $monday = $conflictDate
+                ->modify('-' . ((int) $conflictDate->format('N') - 1) . ' days')
+                ->format('Y-m-d');
+            $code = (string) $conflict['code'];
+            if (isset($weekAssignments[$monday][$code])) {
+                $affectedBlocks[$monday . '|' . $code] = [$monday, $code];
+            }
+        }
+
         $moves = 0;
-        // Jede erfolgreiche Umverteilung reduziert mindestens einen Konflikt.
-        // Die Obergrenze schützt zusätzlich vor unerwartet großen Suchräumen.
-        $maximumMoves = count($weekAssignments) * 6;
+        // Jeder betroffene Block wird höchstens einmal neu zugeordnet. Das hält
+        // die Zahl der vollständigen Jahresbewertungen auf maximal 30 pro Blockwoche
+        // (sechs Blöcke, fünf Alternativen) und ist damit hostingfreundlicher als
+        // eine wiederholte globale Suche über alle bereits geprüften Blöcke.
+        foreach ($affectedBlocks as [$weekKey, $code]) {
+            $currentEmployee = (int) $weekAssignments[$weekKey][$code];
 
-        while ($moves < $maximumMoves && $current['objective'][0] > 0) {
-            $bestAssignments = null;
-            $bestEvaluation = null;
-
-            // Nur Blöcke prüfen, die aktuell tatsächlich eine Abwesenheit verletzen.
-            $affectedBlocks = [];
+            // Frühere Umverteilungen können einen Konflikt bereits beseitigt haben.
+            $stillConflicted = false;
             foreach ($current['conflicts'] as $conflict) {
-                if (!str_contains((string) ($conflict['message'] ?? ''), 'Abwesenheit')) {
+                if (!str_contains((string) ($conflict['message'] ?? ''), 'Abwesenheit')
+                    || (string) $conflict['code'] !== $code) {
                     continue;
                 }
                 $conflictDate = new DateTimeImmutable((string) $conflict['date']);
-                $monday = $conflictDate
+                $conflictMonday = $conflictDate
                     ->modify('-' . ((int) $conflictDate->format('N') - 1) . ' days')
                     ->format('Y-m-d');
-                $code = (string) $conflict['code'];
-                if (isset($weekAssignments[$monday][$code])) {
-                    $affectedBlocks[$monday . '|' . $code] = [$monday, $code];
+                if ($conflictMonday === $weekKey) {
+                    $stillConflicted = true;
+                    break;
+                }
+            }
+            if (!$stillConflicted) {
+                continue;
+            }
+
+            $bestAssignments = null;
+            $bestEvaluation = null;
+            foreach (array_keys($peopleTemplate) as $candidateEmployee) {
+                $candidateEmployee = (int) $candidateEmployee;
+                if ($candidateEmployee === $currentEmployee) {
+                    continue;
+                }
+
+                // Einzelne vollständige Blöcke dürfen auf bereits belastete
+                // Mitarbeiter wechseln; die Rotationsplätze bleiben unverändert.
+                $candidateAssignments = $weekAssignments;
+                $candidateAssignments[$weekKey][$code] = $candidateEmployee;
+                $candidateEvaluation = $this->evaluateBlockPlan(
+                    $candidateAssignments, $start, $end, $anchor, $weekOffset, $peopleTemplate,
+                    $absences, $includeProvisional, $nightCreditMinutes, $contracts, $year, $restVariant
+                );
+
+                // Nur eine echte Verringerung der Abwesenheitskonflikte zählt.
+                if ($candidateEvaluation['objective'][0] >= $current['objective'][0]) {
+                    continue;
+                }
+                if ($bestEvaluation === null
+                    || $this->compareBlockObjectives(
+                        $candidateEvaluation['objective'],
+                        $bestEvaluation['objective']
+                    ) < 0) {
+                    $bestAssignments = $candidateAssignments;
+                    $bestEvaluation = $candidateEvaluation;
                 }
             }
 
-            // Für jeden betroffenen Block alle anderen Rotationsmitglieder testen.
-            foreach ($affectedBlocks as [$weekKey, $code]) {
-                $currentEmployee = (int) $weekAssignments[$weekKey][$code];
-                foreach (array_keys($peopleTemplate) as $candidateEmployee) {
-                    $candidateEmployee = (int) $candidateEmployee;
-                    if ($candidateEmployee === $currentEmployee) {
-                        continue;
-                    }
-
-                    $candidateAssignments = $weekAssignments;
-                    $candidateAssignments[$weekKey][$code] = $candidateEmployee;
-                    $candidateEvaluation = $this->evaluateBlockPlan(
-                        $candidateAssignments, $start, $end, $anchor, $weekOffset, $peopleTemplate,
-                        $absences, $includeProvisional, $nightCreditMinutes, $contracts, $year, $restVariant
-                    );
-
-                    // Ein Tausch auf eine ebenfalls abwesende Person ist keine Lösung.
-                    // Nur eine echte Verringerung der Konfliktzahl wird übernommen.
-                    if ($candidateEvaluation['objective'][0] >= $current['objective'][0]) {
-                        continue;
-                    }
-
-                    if ($bestEvaluation === null
-                        || $this->compareBlockObjectives(
-                            $candidateEvaluation['objective'],
-                            $bestEvaluation['objective']
-                        ) < 0) {
-                        $bestAssignments = $candidateAssignments;
-                        $bestEvaluation = $candidateEvaluation;
-                    }
-                }
+            if ($bestEvaluation !== null && $bestAssignments !== null) {
+                $weekAssignments = $bestAssignments;
+                $current = $bestEvaluation;
+                $moves++;
             }
-
-            // Kein weiterer konfliktmindernder Schritt möglich: verbleibende Fälle
-            // sind mit der aktuellen Besetzung nicht automatisch lösbar.
-            if ($bestEvaluation === null || $bestAssignments === null) {
-                break;
-            }
-
-            $weekAssignments = $bestAssignments;
-            $current = $bestEvaluation;
-            $moves++;
         }
 
         return [
