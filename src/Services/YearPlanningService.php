@@ -628,7 +628,7 @@ final class YearPlanningService
                     $freeDays = YearPlanningRules::fullFreeDaysBetween($last['end_at'], $interval['start_at']);
                     $isNightBlock = in_array($last['code'], ['ND', 'ND-WE'], true);
                     $restHours = ($interval['start_at']->getTimestamp() - $last['end_at']->getTimestamp()) / 3600;
-                    $requiredHours = $isNightBlock ? 48 : 24;
+                    $requiredHours = YearPlanningRules::minimumRestHoursAfter((string) $last['code']);
                     $requiredDays = YearPlanningRules::minimumFreeDaysAfter((string) $last['code']);
                     if (!$isNightBlock && $freeDays === 1) {
                         // Die bisherige weiche Präferenz für zwei freie Tage bleibt in beiden Varianten erhalten.
