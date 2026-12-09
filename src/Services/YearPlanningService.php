@@ -310,9 +310,10 @@ final class YearPlanningService
         }
         ksort($weekAssignments);
 
-        // Lokale Suche: nur ganze Blöcke tauschen. Die Kriterien werden lexikografisch
-        // verglichen, damit ein Vorteil bei der Gleichverteilung niemals eine
-        // Verletzung der höher priorisierten Ruhe- oder Wochenendregeln kompensiert.
+        // Lokale Suche: nur ganze Blöcke tauschen. Feste Abwesenheiten (und bei
+        // aktivierter Auswahl auch vorläufige Abwesenheiten) haben Vorrang vor allen
+        // Verteilungszielen. Erst wenn die Abwesenheitskonflikte minimiert sind,
+        // folgen Belastung, Ruhezeiten und freie Wochenenden.
         $current = $this->evaluateBlockPlan(
             $weekAssignments, $start, $end, $anchor, $weekOffset, $people,
             $absences, $includeProvisional, $nightCreditMinutes, $contracts, $year, $restVariant
@@ -339,11 +340,9 @@ final class YearPlanningService
                             $candidateAssignments, $start, $end, $anchor, $weekOffset, $people,
                             $absences, $includeProvisional, $nightCreditMinutes, $contracts, $year, $restVariant
                         );
-                        // Zwei vollständig freie Wochenenden je Sechs-Wochen-Zyklus
-                        // sind eine Mindestgrenze. Die Lastoptimierung darf sie nicht aufzehren.
-                        if ($candidate['weekend_floor_violations'] > 0) {
-                            continue;
-                        }
+                        // Die Wochenend-Mindestgrenze bleibt ein Optimierungsziel,
+                        // darf aber eine Verringerung von Abwesenheitskonflikten nicht blockieren.
+                        // Die lexikografische Bewertung priorisiert Abwesenheiten ausdrücklich.
                         if ($this->compareBlockObjectives($candidate['objective'], $current['objective']) < 0) {
                             $weekAssignments = $candidateAssignments;
                             $current = $candidate;
@@ -775,11 +774,13 @@ final class YearPlanningService
             'replacement_count' => $replacementCount,
             'exchange_count' => (int) floor($changedBlockAssignments / 2),
             'weekend_floor_violations' => $weekendShortfall,
-            // Lexikografische Bewertung: ein nachrangiges Ziel darf niemals
-            // eine Verschlechterung eines vorrangigen Ziels ausgleichen.
+            // Feste Abwesenheiten sind eine vorrangige Ausschlussbedingung.
+            // Bei vorläufigen Abwesenheiten gilt dies nur, wenn die Teamleitung
+            // deren Berücksichtigung in der Vorschau aktiviert hat.
+            // Danach bleibt die vereinbarte Reihenfolge der Optimierungsziele bestehen.
             'objective' => [
-                $workloadDeviation,
                 $absenceViolations,
+                $workloadDeviation,
                 $nightRestViolations,
                 $otherRecoveryViolations,
                 $preferredRecoveryShortfall,
