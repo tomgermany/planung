@@ -292,9 +292,13 @@ public final class LocalOptimizerApplication {
         long fixed = roster.blocks.stream().filter(ShiftBlock::hasFixedAbsenceConflict).count();
         long provisional = roster.blocks.stream().filter(ShiftBlock::hasProvisionalAbsenceConflict).count();
         long rest = 0;
+        long sameDay = 0;
         for (int i = 0; i < roster.blocks.size(); i++) for (int j = i + 1; j < roster.blocks.size(); j++) {
             ShiftBlock a = roster.blocks.get(i), b = roster.blocks.get(j);
-            if (a.getAssignedEmployee() != null && a.getAssignedEmployee() == b.getAssignedEmployee() && a.hasRestConflict(b)) rest++;
+            if (a.getAssignedEmployee() != null && a.getAssignedEmployee() == b.getAssignedEmployee()) {
+                if (a.hasSameCalendarDay(b)) sameDay++;
+                if (a.hasRestConflict(b)) rest++;
+            }
         }
         for (ShiftBlock block : roster.blocks) for (PriorShift prior : roster.priorShifts) {
             if (block.hasRestConflict(prior)) rest++;
@@ -302,7 +306,8 @@ public final class LocalOptimizerApplication {
         report.append("\n## Konflikte\n\n")
                 .append("- Blöcke mit fester Abwesenheit: **").append(fixed).append("**\n")
                 .append("- Blöcke mit vorläufiger Abwesenheit: **").append(provisional).append("**\n")
-                .append("- Konfliktpaare mit zu kurzer Ruhezeit und Überschneidung: **").append(rest).append("**\n\n")
+                .append("- Konfliktpaare mit zu kurzer Ruhezeit: **").append(rest).append("**\n")
+                .append("- Mehrfachbelegungen am selben Kalendertag: **").append(sameDay).append("**\n\n")
                 .append("## Hinweise\n\n")
                 .append("- Dienstbelastung zählt tatsächliche Diensttage; Nachtdienste zählen voll.\n")
                 .append("- Mindestens zwei freie Wochenenden je vollständigem Sechs-Wochen-Zyklus werden als starkes Optimierungsziel berücksichtigt.\n")
@@ -315,7 +320,8 @@ public final class LocalOptimizerApplication {
         JSON.writerWithDefaultPrettyPrinter().writeValue(out.resolve("result.json").toFile(),
                 Map.of("team_id", roster.teamId, "plan_year", roster.year, "start_phase", offset + 1,
                         "score", roster.getScore().toString(), "rest_variant", roster.restVariant, "assigned_shifts", shifts.size(),
-                        "fixed_absence_conflicts", fixed, "rest_conflict_pairs", rest));
+                        "fixed_absence_conflicts", fixed, "rest_conflict_pairs", rest,
+                        "same_day_conflict_pairs", sameDay));
     }
     private static String csv(String value) { return "\"" + value.replace("\"", "\"\"") + "\""; }
     private static String sql(String value) { return value.replace("'", "''"); }
@@ -440,6 +446,13 @@ public final class LocalOptimizerApplication {
             }
             return false;
         }
+        boolean hasSameCalendarDay(ShiftBlock other) {
+            if (assignedEmployee == null || assignedEmployee != other.assignedEmployee) return false;
+            for (ShiftDay day : days) for (ShiftDay otherDay : other.days) {
+                if (day.inYear() && otherDay.inYear() && day.date().equals(otherDay.date())) return true;
+            }
+            return false;
+        }
         boolean hasRestConflict(PriorShift prior) {
             if (assignedEmployee == null || assignedEmployee.id != prior.employeeId()) return false;
             for (ShiftDay day : days) {
@@ -485,7 +498,8 @@ public final class LocalOptimizerApplication {
 
     public static class RosterConstraintProvider implements ConstraintProvider {
         @Override public Constraint[] defineConstraints(ConstraintFactory f) {
-            return new Constraint[] { fixedAbsence(f), provisionalAbsenceHard(f), provisionalAbsenceSoft(f), rest(f), restPriorShifts(f),
+            return new Constraint[] { fixedAbsence(f), provisionalAbsenceHard(f), provisionalAbsenceSoft(f),
+                    sameCalendarDay(f), rest(f), restPriorShifts(f),
                     minimumFreeWeekends(f), preferredRecovery(f), preferredRecoveryPriorShifts(f), splitWeekdayBlock(f), workload(f), weekend(f), family(f,"FD",Employee::getTargetFdMilli),
                     family(f,"SD",Employee::getTargetSdMilli), family(f,"ND",Employee::getTargetNdMilli),
                     creditedHours(f) };
@@ -502,10 +516,19 @@ public final class LocalOptimizerApplication {
             return f.forEach(ShiftBlock.class).filter(b -> !b.includeProvisional && b.hasProvisionalAbsenceConflict())
                     .penalize(HardSoftLongScore.ofSoft(100)).asConstraint("Vorläufige Abwesenheit (weich)");
         }
+        private Constraint sameCalendarDay(ConstraintFactory f) {
+            // Eine Person darf an einem Kalendertag höchstens einen Dienstblock übernehmen.
+            // Diese Regel ist hart: Eine gute Stundenverteilung kann sie niemals aufwiegen.
+            return f.forEachUniquePair(ShiftBlock.class, Joiners.equal(ShiftBlock::getAssignedEmployee),
+                            Joiners.filtering((a, b) -> a.getAssignedEmployee() != null && a.hasSameCalendarDay(b)))
+                    .penalize(HardSoftLongScore.ONE_HARD)
+                    .asConstraint("Höchstens ein Dienst pro Kalendertag");
+        }
         private Constraint rest(ConstraintFactory f) {
             return f.forEachUniquePair(ShiftBlock.class, Joiners.equal(ShiftBlock::getAssignedEmployee),
                             Joiners.filtering((a,b) -> a.getAssignedEmployee()!=null && a.hasRestConflict(b)))
-                    .penalize(HardSoftLongScore.ofSoft(1_000_000_000L)).asConstraint("Ruhezeit und Ueberschneidung");
+                    .penalize(HardSoftLongScore.ONE_HARD)
+                    .asConstraint("Mindest-Ruhezeit");
         }
         private Constraint restPriorShifts(ConstraintFactory f) {
             return f.forEach(ShiftBlock.class)
