@@ -377,28 +377,25 @@ final class YearPlanningService
                 }
             }
 
-            $monthlyWeekendShortfall = 0;
+            // Freie Wochenenden werden je vollständigem Sechs-Wochen-Zyklus bewertet,
+            // passend zur Rotationsperiode (nicht fälschlich als Monatsquote).
             $weekendExceptions = [];
-            foreach ($this->monthWeekendCounts($year) as $month => $count) {
+            foreach (array_chunk($weekendSaturdays, 6) as $cycleIndex => $cycleWeekends) {
+                if (count($cycleWeekends) < 6) {
+                    continue; // Unvollständige Randzyklen werden nicht als Ausnahme gewertet.
+                }
                 $worked = 0;
-                $partlyFree = 0;
-                foreach ($person['weekends'] as $weekendKey => $days) {
-                    if (!str_starts_with($weekendKey, $month . '|')) {
-                        continue;
-                    }
-                    $worked++;
-                    if (!$days['friday'] || !$days['saturday'] || !$days['sunday']) {
-                        $partlyFree++;
+                foreach ($cycleWeekends as $saturday) {
+                    if (isset($person['weekends'][$this->weekendKey($saturday)])) {
+                        $worked++;
                     }
                 }
-                $free = $count - $worked;
-                $monthlyWeekendShortfall += max(0, 2 - $free);
+                $free = count($cycleWeekends) - $worked;
                 if ($free < 2) {
                     $weekendExceptions[] = [
-                        'month' => $month,
+                        'period' => 'Zyklus ' . ($cycleIndex + 1),
                         'free_weekends' => $free,
-                        'partly_free_weekends' => $partlyFree,
-                        'note' => 'Weniger als zwei vollständig freie Wochenenden.',
+                        'note' => 'Weniger als zwei vollständig freie Wochenenden im Sechs-Wochen-Zyklus.',
                     ];
                 }
             }
@@ -678,15 +675,19 @@ final class YearPlanningService
             $weekendCounts[$id] = count($person['weekends']);
         }
         $weekendShortfall = 0;
+        $weekendCycles = array_values(array_filter(
+            array_chunk($this->listWeekendSaturdays($start, $end), 6),
+            static fn(array $cycle): bool => count($cycle) === 6
+        ));
         foreach ($people as $person) {
-            foreach ($this->monthWeekendCounts((int) $start->format('Y')) as $month => $count) {
+            foreach ($weekendCycles as $cycle) {
                 $worked = 0;
-                foreach ($person['weekends'] as $key => $days) {
-                    if (str_starts_with($key, $month . '|')) {
+                foreach ($cycle as $saturday) {
+                    if (isset($person['weekends'][$this->weekendKey($saturday)])) {
                         $worked++;
                     }
                 }
-                $weekendShortfall += max(0, 2 - ($count - $worked));
+                $weekendShortfall += max(0, 2 - (count($cycle) - $worked));
             }
         }
         // 1. Belastung: Die Zahl der tatsächlich geleisteten Schichttage zählt.
