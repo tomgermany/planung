@@ -560,7 +560,8 @@ body.monitoring-page #monitoring-panel { display:block !important; }
 /* Monitoring: Dienstbelastung und Planungs-Stundenkonto klar getrennt darstellen. */
 .monitoring-charts {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(420px, 1fr));
+    /* Zwei Grafiken pro Zeile; auf schmalen Bildschirmen wird auf eine Spalte gewechselt. */
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 14px;
     margin: 20px 0 26px;
 }
@@ -650,7 +651,39 @@ body.monitoring-page #monitoring-panel { display:block !important; }
 .monitoring-detail-table td:nth-child(2) {
     text-align: left;
 }
-@media(max-width:980px) {
+.monitoring-chart-intro {
+    margin: 0 0 8px;
+    color: #69758a;
+    font-size: .78rem;
+}
+.monitoring-chart-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 14px;
+    margin: 0 0 8px;
+    color: #536176;
+    font-size: .7rem;
+}
+.monitoring-chart-legend span::before {
+    content: "";
+    display: inline-block;
+    width: 9px;
+    height: 9px;
+    margin-right: 5px;
+    border-radius: 2px;
+    vertical-align: -1px;
+}
+.monitoring-legend-contract::before { background: #3971b9; }
+.monitoring-legend-service::before { background: #26856b; }
+.monitoring-bar-contract { fill: #3971b9; }
+.monitoring-bar-service { fill: #26856b; }
+.monitoring-weekly-hours-section .monitoring-chart-table { min-width: 440px; }
+.monitoring-weekly-hours-section .monitoring-chart-footnote {
+    margin: 8px 0 0;
+    color: #69758a;
+    font-size: .7rem;
+}
+@media(max-width:760px) {
     .monitoring-charts { grid-template-columns: 1fr; }
 }
 
