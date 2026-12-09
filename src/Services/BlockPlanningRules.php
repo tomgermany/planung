@@ -80,9 +80,11 @@ final class BlockPlanningRules
         $previousFamily = (string) ($previous['family'] ?? '');
         $nextFamily = (string) ($next['family'] ?? '');
         $previousLength = (int) ($previous['length'] ?? 0);
+        $nextLength = (int) ($next['length'] ?? 0);
 
-        if (!self::isAllowedBlockLength($previousLength)) {
-            $errors[] = 'Ein Block muss zwei oder vier aufeinanderfolgende Tage umfassen.';
+        if (!self::isAllowedBlockLength($previousLength)
+            || !self::isAllowedBlockLength($nextLength)) {
+            $errors[] = 'Jeder Block muss zwei oder vier aufeinanderfolgende Tage umfassen.';
         }
         if (!in_array($previousFamily, self::FAMILIES, true)
             || !in_array($nextFamily, self::FAMILIES, true)) {
