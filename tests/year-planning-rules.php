@@ -78,15 +78,15 @@ assertSameValue(null, YearPlanningRules::weekendStart($friday, 'SD'), 'Ein alter
 assertSameValue('2027-01-02', YearPlanningRules::weekendStart($saturday, 'ND-WE'), 'Samstagnacht gehört zum Samstag-Wochenende');
 assertSameValue('2027-01-02', YearPlanningRules::weekendStart($sunday, 'ND-WE'), 'Sonntagnacht gehört zum Samstag-Wochenende');
 
-// Nach FD/SD mindestens ein voller freier Tag; nach jeder ND-Runde mindestens zwei.
+// Nach FD/SD mindestens ein voller freier Tag; nach jeder ND-Runde mindestens drei.
 assertSameValue(24, YearPlanningRules::minimumRestHoursAfter('FD'), 'Alternative Ruhezeit nach FD beträgt 24 Stunden');
 assertSameValue(24, YearPlanningRules::minimumRestHoursAfter('SD-WE'), 'Alternative Ruhezeit nach SD-WE beträgt 24 Stunden');
 assertSameValue(48, YearPlanningRules::minimumRestHoursAfter('ND'), 'Alternative Ruhezeit nach ND beträgt 48 Stunden');
 assertSameValue(48, YearPlanningRules::minimumRestHoursAfter('ND-WE'), 'Alternative Ruhezeit nach ND-WE beträgt 48 Stunden');
 assertSameValue(1, YearPlanningRules::minimumFreeDaysAfter('FD'), 'FD benötigt mindestens einen freien Tag');
 assertSameValue(1, YearPlanningRules::minimumFreeDaysAfter('SD-WE'), 'SD-WE benötigt mindestens einen freien Tag');
-assertSameValue(2, YearPlanningRules::minimumFreeDaysAfter('ND'), 'ND benötigt mindestens zwei freie Tage');
-assertSameValue(2, YearPlanningRules::minimumFreeDaysAfter('ND-WE'), 'ND-WE benötigt mindestens zwei freie Tage');
+assertSameValue(3, YearPlanningRules::minimumFreeDaysAfter('ND'), 'ND benötigt mindestens drei vollständig freie Tage');
+assertSameValue(3, YearPlanningRules::minimumFreeDaysAfter('ND-WE'), 'ND-WE benötigt mindestens drei vollständig freie Tage');
 
 $fridayEnd = new DateTimeImmutable('2027-01-08 22:00:00');
 $sundayStart = new DateTimeImmutable('2027-01-10 06:00:00');
@@ -95,11 +95,11 @@ assertSameValue(1, YearPlanningRules::fullFreeDaysBetween($fridayEnd, $sundaySta
 assertSameValue(2, YearPlanningRules::fullFreeDaysBetween($fridayEnd, $mondayStart), 'Samstag und Sonntag sind vollständig frei');
 
 $weekdayNightEnd = new DateTimeImmutable('2027-01-09 06:00:00');
-$tuesdayStart = new DateTimeImmutable('2027-01-12 06:00:00');
+$wednesdayStart = new DateTimeImmutable('2027-01-13 06:00:00');
 $weekendNightEnd = new DateTimeImmutable('2027-01-11 06:00:00');
-$thursdayStart = new DateTimeImmutable('2027-01-14 06:00:00');
-assertSameValue(2, YearPlanningRules::fullFreeDaysBetween($weekdayNightEnd, $tuesdayStart), 'Nach ND müssen Sonntag und Montag vollständig frei sein');
-assertSameValue(2, YearPlanningRules::fullFreeDaysBetween($weekendNightEnd, $thursdayStart), 'Nach ND-WE müssen Dienstag und Mittwoch vollständig frei sein');
+$fridayStart = new DateTimeImmutable('2027-01-15 06:00:00');
+assertSameValue(3, YearPlanningRules::fullFreeDaysBetween($weekdayNightEnd, $wednesdayStart), 'Nach ND müssen Sonntag, Montag und Dienstag vollständig frei sein');
+assertSameValue(3, YearPlanningRules::fullFreeDaysBetween($weekendNightEnd, $fridayStart), 'Nach ND-WE müssen Dienstag, Mittwoch und Donnerstag vollständig frei sein');
 
 assertSameValue(true, YearPlanningRules::isSameShiftContinuation(
     ['code' => 'ND', 'date' => '2027-01-04'], 'ND', '2027-01-05'
