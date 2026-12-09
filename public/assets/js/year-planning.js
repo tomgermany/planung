@@ -425,7 +425,8 @@ async function checkOperationalConflicts() {
         message('operational-conflict-message', 'Bestehende Dienste werden geprüft …');
         const year = Number(byId('year-value').value);
         const data = await api('team/year-planning/operational-conflicts?team_id='
-            + encodeURIComponent(activeTeamId) + '&year=' + encodeURIComponent(year));
+            + encodeURIComponent(activeTeamId) + '&year=' + encodeURIComponent(year)
+            + '&rest_variant=' + encodeURIComponent(selectedRestVariant));
         const result = data.result;
         if (!result.checked_shifts) {
             message('operational-conflict-message', 'Für ' + year + ' sind noch keine gespeicherten Dienste vorhanden.');
