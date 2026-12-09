@@ -259,7 +259,7 @@ function renderPreview(result) {
     const table = document.createElement('table');
     const head = document.createElement('thead');
     const header = document.createElement('tr');
-    ['Mitarbeiter', 'Wochenstunden ab Januar', 'Sollstunden Jahr', 'Angerechnet', 'Abweichung', 'Belastungstage', 'Nachtdiensttage', 'Wochenblöcke', 'Max. Folgetage', 'Freie Wochenenden', 'Min. Ruhe nach ND', 'Wochenend-Ausnahmen', 'Vertragsdaten'].forEach((value) => {
+    ['Mitarbeiter', 'Wochenstunden ab Januar', 'Sollstunden Jahr', 'Angerechnet', 'Abweichung Stunden', 'Belastungstage Ist', 'Belastungstage Soll', 'Abweichung Belastung', 'Nachtdiensttage', 'Wochenblöcke', 'Max. Folgetage', 'Freie Wochenenden', 'Min. Ruhe nach ND', 'Wochenend-Ausnahmen', 'Vertragsdaten'].forEach((value) => {
         const th = document.createElement('th'); th.textContent = value; header.append(th);
     });
     head.append(header);
@@ -268,7 +268,9 @@ function renderPreview(result) {
         const row = document.createElement('tr');
         [entry.employee_name, hours(entry.weekly_hours), hours(entry.target_hours),
             hours(entry.credited_hours), hours(entry.difference_hours),
-            String(entry.assignments), String(entry.night_assignments), String(entry.duty_blocks),
+            String(entry.assignments), Number(entry.target_workload_units).toLocaleString('de-DE', { maximumFractionDigits: 1 }),
+            Number(entry.workload_difference).toLocaleString('de-DE', { maximumFractionDigits: 1 }),
+            String(entry.night_assignments), String(entry.duty_blocks),
             String(entry.max_consecutive_days), String(entry.free_weekends),
             entry.min_rest_after_night_hours === null ? '–' : hours(entry.min_rest_after_night_hours),
             entry.weekend_exceptions.length
