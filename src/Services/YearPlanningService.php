@@ -371,53 +371,61 @@ final class YearPlanningService
             }
         }
 
-        // Wochenendblöcke werden zusätzlich zwischen unterschiedlich belasteten
-        // Mitarbeitern umverteilt. Ein Block wechselt nur dann den Mitarbeiter,
-        // wenn die empfangende Person an diesem Wochenende noch keinen anderen
-        // Wochenendblock hat. So wird tatsächlich ein freies Wochenende übertragen,
-        // statt durch einen bloßen Wochen-zu-Wochen-Tausch die Anzahl gleich zu lassen.
+        // Wochenendblöcke werden über das ganze Jahr hinweg verteilt.
+        // Maßstab ist dabei der Vertragsumfang: Beschäftigte mit mehr Wochenstunden
+        // übernehmen anteilig mehr Wochenendblöcke als Beschäftigte mit Teilzeit.
+        // Jede Änderung wird weiterhin gegen den vollständigen Jahresplan geprüft.
         $weekendBalanceMoves = 0;
         if ($runOptimization) {
-            // Begrenzte Best-Improvement-Suche: maximal sechs Umverteilungen und
-            // höchstens acht über das Jahr verteilte Kandidatenwochen je Person.
-            // Die vollständige Jahresbewertung schützt weiterhin alle höher priorisierten Ziele.
             for ($balancePass = 0; $balancePass < 6; $balancePass++) {
                 $weekendLoads = [];
+                $contractTargets = [];
+                $totalContractTarget = 0.0;
                 foreach ($current['people'] as $employeeId => $person) {
                     $weekendLoads[(int) $employeeId] = count($person['weekends']);
+                    $target = (float) $this->targetMinutesForYear($contracts[$employeeId] ?? [], $year);
+                    $contractTargets[(int) $employeeId] = $target;
+                    $totalContractTarget += $target;
                 }
-                if ($weekendLoads === []) {
-                    break;
-                }
-                $highestLoad = max($weekendLoads);
-                $lowestLoad = min($weekendLoads);
-                if ($highestLoad <= $lowestLoad) {
+                if (count($weekendLoads) < 2) {
                     break;
                 }
 
-                $mostLoaded = array_keys(array_filter(
-                    $weekendLoads,
-                    static fn(int $load): bool => $load === $highestLoad
-                ));
-                $leastLoaded = array_keys(array_filter(
-                    $weekendLoads,
-                    static fn(int $load): bool => $load === $lowestLoad
-                ));
-
+                // Alle sinnvollen Paarungen berücksichtigen, nicht nur den
+                // Mitarbeiter mit dem absoluten Maximum und Minimum.
+                $employeeIds = array_keys($weekendLoads);
                 $bestAssignments = null;
                 $bestEvaluation = null;
-                foreach ($mostLoaded as $fromEmployee) {
-                    foreach ($leastLoaded as $toEmployee) {
+                foreach ($employeeIds as $fromEmployee) {
+                    foreach ($employeeIds as $toEmployee) {
+                        if ($fromEmployee === $toEmployee) {
+                            continue;
+                        }
+                        $fromShare = $totalContractTarget > 0
+                            ? $contractTargets[$fromEmployee] / $totalContractTarget
+                            : 1 / count($employeeIds);
+                        $toShare = $totalContractTarget > 0
+                            ? $contractTargets[$toEmployee] / $totalContractTarget
+                            : 1 / count($employeeIds);
+                        $fromLoad = $weekendLoads[$fromEmployee] / max(0.0001, $fromShare);
+                        $toLoad = $weekendLoads[$toEmployee] / max(0.0001, $toShare);
+
+                        // Nur von relativ stärker zu relativ schwächer belasteten
+                        // Mitarbeitern übertragen.
+                        if ($fromLoad <= $toLoad) {
+                            continue;
+                        }
+
                         $candidateWeeks = [];
                         foreach ($weekAssignments as $weekKey => $assignment) {
                             $fromCode = null;
                             $recipientAlreadyWorks = false;
                             foreach (['FD-WE', 'SD-WE', 'ND-WE'] as $weekendCode) {
                                 $assignedEmployee = $assignment[$weekendCode] ?? null;
-                                if ((int) $assignedEmployee === (int) $fromEmployee) {
+                                if (!is_array($assignedEmployee) && (int) $assignedEmployee === (int) $fromEmployee) {
                                     $fromCode = $weekendCode;
                                 }
-                                if ((int) $assignedEmployee === (int) $toEmployee) {
+                                if (!is_array($assignedEmployee) && (int) $assignedEmployee === (int) $toEmployee) {
                                     $recipientAlreadyWorks = true;
                                 }
                             }
@@ -426,8 +434,9 @@ final class YearPlanningService
                             }
                         }
 
-                        // Kandidaten gleichmäßig über das Jahr verteilen, damit
-                        // Abwesenheiten und Ruhezeitgrenzen nicht nur im Januar geprüft werden.
+                        // Über das Jahr verteilte Stichprobe statt einer Beschränkung
+                        // auf die ersten Wochen; so werden Urlaube und Ruhezeiten
+                        // in unterschiedlichen Jahresabschnitten mitgeprüft.
                         $candidateCount = count($candidateWeeks);
                         if ($candidateCount > 8) {
                             $sampled = [];
@@ -446,9 +455,8 @@ final class YearPlanningService
                                 $absences, $includeProvisional, $nightCreditMinutes, $contracts, $year, $restVariant
                             );
 
-                            // Nur eine echte Verbesserung der Wochenendverteilung
-                            // wird akzeptiert. Abwesenheiten, Belastung und Ruhezeiten
-                            // bleiben durch den lexikografischen Vergleich vorrangig.
+                            // Harte Abwesenheits- und Ruhezeitziele sowie die
+                            // proportionale Gesamtbelastung bleiben vorrangig.
                             if ($candidateEvaluation['objective'][6] >= $current['objective'][6]
                                 || $this->compareBlockObjectives(
                                     $candidateEvaluation['objective'],
@@ -1068,9 +1076,19 @@ final class YearPlanningService
             static fn(array $conflict): bool => str_contains($conflict['message'], 'Abwesenheit')
         ));
 
-        // 3. Wochenenden: möglichst gleichmäßig verteilen; ein Wochenende zählt
-        //    als gearbeitet, sobald ein Dienstblock Freitag bis Sonntag zugeordnet ist.
-        $weekendFairness = $this->rangeOfValues(array_values($weekendCounts));
+        // 3. Wochenenden proportional zum Vertragsumfang verteilen.
+        //    Die Kennzahl misst die Abweichung vom erwarteten Anteil an allen
+        //    gearbeiteten Wochenenden; Teilzeitkräfte werden dadurch nicht wie
+        //    Vollzeitkräfte auf dieselbe absolute Wochenendzahl verpflichtet.
+        $weekendFairness = 0.0;
+        $totalWeekendAssignments = array_sum($weekendCounts);
+        foreach ($people as $id => $_person) {
+            $share = $totalContractTarget > 0
+                ? $contractTargets[$id] / $totalContractTarget
+                : 1 / max(1, count($people));
+            $expectedWeekends = $totalWeekendAssignments * $share;
+            $weekendFairness += abs(($weekendCounts[$id] ?? 0) - $expectedWeekends);
+        }
 
         // 4. Früh-, Spät- und Nachtdienst möglichst gleichmäßig verteilen.
         //    Die Nachtanrechnung fließt ausdrücklich NICHT in diese Belastungswerte ein.
