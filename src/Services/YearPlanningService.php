@@ -156,9 +156,12 @@ final class YearPlanningService
      * Prüft sechs mögliche Startphasen der Sechs-Wochen-Matrix und liefert die beste.
      * Die Vorschau ist vollständig schreibfrei.
      */
-    public function preview(int $teamId, int $year, bool $includeProvisional = false): array
+    public function preview(int $teamId, int $year, bool $includeProvisional = false, string $restVariant = 'current'): array
     {
         $this->assertRotationTeam($teamId);
+        if (!in_array($restVariant, ['current', 'hours_24_48'], true)) {
+            throw new RuntimeException('Die ausgewählte Ruhezeitvariante ist ungültig.');
+        }
         if ($year < 2027 || $year > 2035) {
             throw new RuntimeException('Bitte ein Kalenderjahr zwischen 2027 und 2035 auswählen.');
         }
@@ -181,7 +184,7 @@ final class YearPlanningService
         // Zuerst werden nur die sechs unveränderten Matrixstarts verglichen.
         // Die teure Blocktausch-Suche läuft anschließend genau einmal für den besten Start.
         for ($offset = 0; $offset < 6; $offset++) {
-            $candidate = $this->buildPreview($teamId, $year, $includeProvisional, $slots, $offset, false);
+            $candidate = $this->buildPreview($teamId, $year, $includeProvisional, $slots, $offset, false, $restVariant);
             $alternatives[] = [
                 'start_week' => $offset + 1,
                 'score' => round($candidate['optimization_score'], 2),
@@ -203,7 +206,7 @@ final class YearPlanningService
         }
 
         // Nur den aussichtsreichsten Matrixstart lokal verbessern.
-        $best = $this->buildPreview($teamId, $year, $includeProvisional, $slots, $bestOffset, true);
+        $best = $this->buildPreview($teamId, $year, $includeProvisional, $slots, $bestOffset, true, $restVariant);
         $alternatives[$bestOffset] = [
             'start_week' => $bestOffset + 1,
             'score' => round($best['optimization_score'], 2),
@@ -227,11 +230,13 @@ final class YearPlanningService
             'employee_report' => $best['employee_report'],
             'capacity_summary' => $best['capacity_summary'],
             'multiple_absences' => $best['multiple_absences'],
+            'multiple_vacations' => $best['multiple_vacations'],
             'provisional_absence_dates' => $best['provisional_absence_dates'],
             'provisional_warnings' => $best['provisional_warnings'],
             'replacement_count' => $best['replacement_count'],
             'existing_shift_count' => $best['existing_shift_count'],
             'include_provisional' => $includeProvisional,
+            'rest_variant' => $restVariant,
         ], JSON_THROW_ON_ERROR));
 
         return $best;
@@ -252,7 +257,8 @@ final class YearPlanningService
         bool $includeProvisional,
         array $slots,
         int $weekOffset,
-        bool $runOptimization = true
+        bool $runOptimization = true,
+        string $restVariant = 'current'
     ): array {
         $start = new DateTimeImmutable(sprintf('%04d-01-01', $year));
         $end = new DateTimeImmutable(sprintf('%04d-12-31', $year));
@@ -309,7 +315,7 @@ final class YearPlanningService
         // Verletzung der höher priorisierten Ruhe- oder Wochenendregeln kompensiert.
         $current = $this->evaluateBlockPlan(
             $weekAssignments, $start, $end, $anchor, $weekOffset, $people,
-            $absences, $includeProvisional, $nightCreditMinutes, $contracts, $year
+            $absences, $includeProvisional, $nightCreditMinutes, $contracts, $year, $restVariant
         );
         $passes = 0;
         // Die Suche läuft nur für den zuvor ausgewählten Start und nur einen Durchlauf.
@@ -331,7 +337,7 @@ final class YearPlanningService
                         $candidateAssignments[$weekKey][$codeB] = $employeeA;
                         $candidate = $this->evaluateBlockPlan(
                             $candidateAssignments, $start, $end, $anchor, $weekOffset, $people,
-                            $absences, $includeProvisional, $nightCreditMinutes, $contracts, $year
+                            $absences, $includeProvisional, $nightCreditMinutes, $contracts, $year, $restVariant
                         );
                         // Zwei vollständig freie Wochenenden je Sechs-Wochen-Zyklus
                         // sind eine Mindestgrenze. Die Lastoptimierung darf sie nicht aufzehren.
@@ -438,6 +444,7 @@ final class YearPlanningService
         ];
 
         $multipleAbsences = $this->buildAbsenceOverview($absences, $start, $end, $includeProvisional);
+        $multipleVacations = $this->buildVacationOverlapOverview($absences, $start, $end, $includeProvisional);
         $provisionalAbsenceDates = $this->buildProvisionalAbsenceOverview($absences, $start, $end);
         return [
             'year' => $year,
@@ -448,6 +455,7 @@ final class YearPlanningService
             'employee_report' => $report,
             'capacity_summary' => $capacitySummary,
             'multiple_absences' => $multipleAbsences,
+            'multiple_vacations' => $multipleVacations,
             'provisional_absence_dates' => $provisionalAbsenceDates,
             'provisional_absences' => $includeProvisional,
             'shift_count' => count($shifts),
@@ -456,6 +464,10 @@ final class YearPlanningService
             'optimization_score' => $optimizationScore,
             'total_days' => (int) $start->diff($end)->format('%a') + 1,
             'min_rest_hours' => self::MIN_REST_HOURS,
+            'rest_variant' => $restVariant,
+            'rest_rule_description' => $restVariant === 'hours_24_48'
+                ? 'Mindestens 24 Stunden nach Früh-/Spätdienst und 48 Stunden nach Nachtdienst.'
+                : 'Bisherige Regel: ein vollständiger freier Kalendertag nach Früh-/Spätdienst und zwei nach Nachtdienst.',
             'optimization' => [
                 'method' => 'whole_block_exchange',
                 'passes' => $passes,
@@ -480,7 +492,8 @@ final class YearPlanningService
         bool $includeProvisional,
         int $nightCreditMinutes,
         array $contracts,
-        int $year
+        int $year,
+        string $restVariant = 'current'
     ): array {
         $people = $peopleTemplate;
         $intervalsByEmployee = [];
@@ -613,24 +626,31 @@ final class YearPlanningService
                     && (new DateTimeImmutable($last['date']))->modify('+1 day')->format('Y-m-d') === $interval['date'];
                 if ($last !== null && !$sameBlockContinuation) {
                     $freeDays = YearPlanningRules::fullFreeDaysBetween($last['end_at'], $interval['start_at']);
-                    $required = YearPlanningRules::minimumFreeDaysAfter((string) $last['code']);
-                    if (!in_array($last['code'], ['ND', 'ND-WE'], true) && $freeDays === 1) {
+                    $isNightBlock = in_array($last['code'], ['ND', 'ND-WE'], true);
+                    $restHours = ($interval['start_at']->getTimestamp() - $last['end_at']->getTimestamp()) / 3600;
+                    $requiredHours = $isNightBlock ? 48 : 24;
+                    $requiredDays = YearPlanningRules::minimumFreeDaysAfter((string) $last['code']);
+                    if (!$isNightBlock && $freeDays === 1) {
+                        // Die bisherige weiche Präferenz für zwei freie Tage bleibt in beiden Varianten erhalten.
                         $preferredRecoveryShortfall++;
                     }
-                    if (in_array($last['code'], ['ND', 'ND-WE'], true)) {
-                        $restHours = ($interval['start_at']->getTimestamp() - $last['end_at']->getTimestamp()) / 3600;
+                    if ($isNightBlock) {
                         $currentMinimum = $people[$employeeId]['min_rest_after_night'];
                         $people[$employeeId]['min_rest_after_night'] = $currentMinimum === null
                             ? $restHours : min($currentMinimum, $restHours);
                     }
-                    if ($freeDays < $required) {
+                    $restViolation = $restVariant === 'hours_24_48'
+                        ? $restHours < $requiredHours
+                        : $freeDays < $requiredDays;
+                    if ($restViolation) {
                         if (in_array($last['code'], ['ND', 'ND-WE'], true)) {
                             $nightRestViolations++;
                             $conflicts[] = [
                                 'date' => $interval['date'],
                                 'code' => $interval['code'],
-                                'message' => 'Nach ' . $last['code'] . ' liegen nur ' . $freeDays
-                                    . ' vollständig dienstfreie Tage; erforderlich sind ' . $required . '.',
+                                'message' => $restVariant === 'hours_24_48'
+                                    ? 'Nach ' . $last['code'] . ' liegen nur ' . round($restHours, 1) . ' Stunden Ruhezeit; erforderlich sind mindestens ' . $requiredHours . ' Stunden.'
+                                    : 'Nach ' . $last['code'] . ' liegen nur ' . $freeDays . ' vollständig dienstfreie Tage; erforderlich sind ' . $requiredDays . '.',
                                 'base_employee' => $people[$employeeId]['name'],
                                 'suggested_substitute' => null,
                             ];
@@ -639,8 +659,9 @@ final class YearPlanningService
                             $conflicts[] = [
                                 'date' => $interval['date'],
                                 'code' => $interval['code'],
-                                'message' => 'Nach ' . $last['code'] . ' liegen nur ' . $freeDays
-                                    . ' vollständig dienstfreie Tage; erforderlich ist mindestens ' . $required . '.',
+                                'message' => $restVariant === 'hours_24_48'
+                                    ? 'Nach ' . $last['code'] . ' liegen nur ' . round($restHours, 1) . ' Stunden Ruhezeit; erforderlich sind mindestens ' . $requiredHours . ' Stunden.'
+                                    : 'Nach ' . $last['code'] . ' liegen nur ' . $freeDays . ' vollständig dienstfreie Tage; erforderlich ist mindestens ' . $requiredDays . '.',
                                 'base_employee' => $people[$employeeId]['name'],
                                 'suggested_substitute' => null,
                             ];
@@ -1025,6 +1046,41 @@ final class YearPlanningService
         ));
     }
 
+    /**
+     * Markiert Tage, an denen mehr als eine Person gleichzeitig Urlaub hat.
+     * Andere Abwesenheitsarten werden bewusst nicht als Urlaub gezählt.
+     */
+    private function buildVacationOverlapOverview(
+        array $absences,
+        DateTimeImmutable $start,
+        DateTimeImmutable $end,
+        bool $includeProvisional
+    ): array {
+        $result = [];
+        for ($date = $start; $date <= $end; $date = $date->modify('+1 day')) {
+            $key = $date->format('Y-m-d');
+            $vacationers = [];
+            foreach ($absences as $absence) {
+                if (($absence['absence_category'] ?? '') !== 'urlaub'
+                    || $key < $absence['start_date'] || $key > $absence['end_date']) {
+                    continue;
+                }
+                if ($absence['absence_status'] === 'fest'
+                    || ($includeProvisional && $absence['absence_status'] === 'vorlaeufig')) {
+                    $vacationers[(int) $absence['employee_user_id']] = (string) $absence['employee_name'];
+                }
+            }
+            if (count($vacationers) > 1) {
+                $result[] = [
+                    'date' => $key,
+                    'vacationer_count' => count($vacationers),
+                    'employee_names' => array_values($vacationers),
+                ];
+            }
+        }
+        return $result;
+    }
+
     /** Listet alle Samstage, deren Wochenende im gewählten Jahr beginnt. */
     private function listWeekendSaturdays(DateTimeImmutable $start, DateTimeImmutable $end): array
     {
@@ -1353,7 +1409,8 @@ final class YearPlanningService
         int $actorId,
         int $year,
         bool $includeProvisional,
-        string $expectedHash
+        string $expectedHash,
+        string $restVariant = 'current'
     ): array {
         if (!preg_match('/^[a-f0-9]{64}$/', $expectedHash)) {
             throw new RuntimeException('Die Vorschaukennung ist ungültig. Bitte neu berechnen.');
@@ -1380,7 +1437,7 @@ final class YearPlanningService
                 throw new RuntimeException('Im Zieljahr sind bereits Dienste vorhanden. Es wurde nichts überschrieben.');
             }
 
-            $preview = $this->preview($teamId, $year, $includeProvisional);
+            $preview = $this->preview($teamId, $year, $includeProvisional, $restVariant);
             if (!hash_equals($expectedHash, $preview['preview_hash'])) {
                 throw new RuntimeException('Die Planungsgrundlagen haben sich seit der Vorschau geändert. Bitte neu berechnen und erneut prüfen.');
             }
@@ -1429,6 +1486,7 @@ final class YearPlanningService
                 'created_by' => $actorId,
                 'options_json' => json_encode([
                     'include_provisional' => $includeProvisional,
+                    'rest_variant' => $restVariant,
                     'selected_start_week' => $preview['selected_start_week'],
                     'preview_hash' => $preview['preview_hash'],
                 ], JSON_THROW_ON_ERROR),
@@ -1441,6 +1499,7 @@ final class YearPlanningService
                     'provisional_absence_dates' => $preview['provisional_absence_dates'],
                     'employee_report' => $preview['employee_report'],
                     'multiple_absences' => $preview['multiple_absences'],
+                    'multiple_vacations' => $preview['multiple_vacations'],
                 ], JSON_THROW_ON_ERROR),
             ]);
 
