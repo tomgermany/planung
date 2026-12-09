@@ -309,7 +309,7 @@ final class YearPlanningService
         // Verletzung der höher priorisierten Ruhe- oder Wochenendregeln kompensiert.
         $current = $this->evaluateBlockPlan(
             $weekAssignments, $start, $end, $anchor, $weekOffset, $people,
-            $absences, $includeProvisional, $nightCreditMinutes
+            $absences, $includeProvisional, $nightCreditMinutes, $contracts, $year
         );
         $passes = 0;
         // Die Suche läuft nur für den zuvor ausgewählten Start und nur einen Durchlauf.
@@ -331,7 +331,7 @@ final class YearPlanningService
                         $candidateAssignments[$weekKey][$codeB] = $employeeA;
                         $candidate = $this->evaluateBlockPlan(
                             $candidateAssignments, $start, $end, $anchor, $weekOffset, $people,
-                            $absences, $includeProvisional, $nightCreditMinutes
+                            $absences, $includeProvisional, $nightCreditMinutes, $contracts, $year
                         );
                         if ($this->compareBlockObjectives($candidate['objective'], $current['objective']) < 0) {
                             $weekAssignments = $candidateAssignments;
@@ -360,7 +360,7 @@ final class YearPlanningService
                 $weekend = $person['weekends'][$this->weekendKey($saturday)] ?? null;
                 if ($weekend === null) {
                     $freeWeekends++;
-                } elseif (!$weekend['saturday'] || !$weekend['sunday']) {
+                } elseif (!$weekend['friday'] || !$weekend['saturday'] || !$weekend['sunday']) {
                     $partlyFreeWeekends++;
                 }
             }
@@ -375,7 +375,7 @@ final class YearPlanningService
                         continue;
                     }
                     $worked++;
-                    if (!$days['saturday'] || !$days['sunday']) {
+                    if (!$days['friday'] || !$days['saturday'] || !$days['sunday']) {
                         $partlyFree++;
                     }
                 }
@@ -466,7 +466,9 @@ final class YearPlanningService
         array $peopleTemplate,
         array $absences,
         bool $includeProvisional,
-        int $nightCreditMinutes
+        int $nightCreditMinutes,
+        array $contracts,
+        int $year
     ): array {
         $people = $peopleTemplate;
         $intervalsByEmployee = [];
@@ -525,9 +527,13 @@ final class YearPlanningService
                 if ($interval['weekend_start'] !== null) {
                     $key = $this->weekendKey($interval['weekend_start']);
                     if (!isset($people[$employeeId]['weekends'][$key])) {
-                        $people[$employeeId]['weekends'][$key] = ['saturday' => false, 'sunday' => false];
+                        $people[$employeeId]['weekends'][$key] = ['friday' => false, 'saturday' => false, 'sunday' => false];
                     }
-                    $people[$employeeId]['weekends'][$key][(int) $date->format('N') === 7 ? 'sunday' : 'saturday'] = true;
+                    $weekday = (int) $date->format('N');
+                    $dayKey = [5 => 'friday', 6 => 'saturday', 7 => 'sunday'][$weekday] ?? null;
+                    if ($dayKey !== null) {
+                        $people[$employeeId]['weekends'][$key][$dayKey] = true;
+                    }
                 }
                 if ($this->isAbsentForShift($absences, $employeeId, $startAt, $endAt, $includeProvisional)) {
                     $conflicts[] = [
@@ -783,9 +789,12 @@ final class YearPlanningService
             if ($weekendStart !== null) {
                 $key = $this->weekendKey($weekendStart);
                 if (!isset($people[$id]['weekends'][$key])) {
-                    $people[$id]['weekends'][$key] = ['saturday' => false, 'sunday' => false];
+                    $people[$id]['weekends'][$key] = ['friday' => false, 'saturday' => false, 'sunday' => false];
                 }
-                $people[$id]['weekends'][$key][$weekday === 7 ? 'sunday' : 'saturday'] = true;
+                $dayKey = [5 => 'friday', 6 => 'saturday', 7 => 'sunday'][$weekday] ?? null;
+                if ($dayKey !== null) {
+                    $people[$id]['weekends'][$key][$dayKey] = true;
+                }
             }
         }
     }
