@@ -14,6 +14,19 @@ CREATE TABLE teams (
     CONSTRAINT chk_teams_schedule_model CHECK (schedule_model IN ('pending', 'rotation', 'pool'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- Fehlversuche bei der Anmeldung: Es werden nur gehashte Kennungen gespeichert,
+-- niemals Klartext-IP-Adressen oder E-Mail-Adressen. Zähler laufen nach 15 Minuten ab.
+CREATE TABLE login_rate_limits (
+    bucket_type VARCHAR(16) NOT NULL,
+    identifier_hash CHAR(64) NOT NULL,
+    window_started_at DATETIME NOT NULL,
+    attempt_count SMALLINT UNSIGNED NOT NULL DEFAULT 0,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (bucket_type, identifier_hash),
+    KEY idx_login_rate_limits_window (window_started_at),
+    CONSTRAINT chk_login_rate_limits_bucket CHECK (bucket_type IN ('ip', 'account_ip'))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE users (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
     email VARCHAR(254) NOT NULL,

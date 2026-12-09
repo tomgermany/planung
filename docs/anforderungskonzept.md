@@ -111,25 +111,18 @@ Die Anwendung speichert Audit-Ereignisse zu wesentlichen Aktionen, darunter Dien
 
 ## 12. Sicherheit und Datenschutz
 
-HTTPS, Argon2id-Passwort-Hashing, Sitzungsverwaltung, CSRF-Schutz und serverseitige Prüfungen für einzelne Verwaltungsfunktionen sind implementiert.
+Verbindliches Betriebsmodell: Manitu wird als vertrauenswürdiger, vertraglich gebundener Hosting-Anbieter behandelt. Vor Produktivbetrieb sind AVV nach Art. 28 DSGVO, TOM, Hostingbedingungen und Backup-Regelungen zu prüfen. Eine Ende-zu-Ende-Verschlüsselung mit dem Ziel, den Hoster technisch vom Klartext auszuschließen, ist ausdrücklich kein Projektziel.
 
-**Noch nicht umgesetzt bzw. nicht vollständig abgenommen:**
-- clientseitige Verschlüsselung und Schlüsselverwaltung;
-- Schutz davor, dass der Hosting-Anbieter Klartext erhält;
-- vollständige serverseitige Rollen- und Objektberechtigungsprüfung sämtlicher API-Aktionen;
-- Rate-Limiting;
-- unabhängige Audit-Sicherung;
-- sichere administrative Wiederherstellung und unabhängige Benachrichtigung;
-- vollständiger Sicherheitsreview.
+HTTPS, Argon2id-Passwort-Hashing, serverseitige Sitzungen, CSRF-Schutz und Login-Rate-Limiting sind im Entwicklungsstand vorhanden. Die vollständige Rollen- und Objektberechtigungsprüfung aller API-Aktionen, Negativtests, Integrationstests des Rate-Limitings, unabhängige Audit-Sicherung, sichere Wiederherstellung und unabhängiger Sicherheitsreview sind noch offen.
 
-Dienstzeiten werden derzeit serverseitig im Klartext verarbeitet und in MySQL gespeichert. Daher dürfen bis zur Umsetzung und Prüfung der Sicherheitsarchitektur keine echten sensiblen Mitarbeiter- oder Dienstplandaten verwendet werden.
+Dienstplandaten werden serverseitig verarbeitet und in MySQL gespeichert. Erforderlich bleiben angemessener Schutz der gespeicherten Daten und Backups, restriktive Berechtigungen, Protokollierung, Aufbewahrungs- und Löschregeln. Bis zur Produktivfreigabe ausschließlich synthetische Testdaten verwenden.
 
 ## 13. Plattform und technische Leitlinien
 
 - Zuerst responsive Webanwendung.
 - PHP-Backend und MySQL auf dem Manitu-Hosting.
 - JavaScript-Frontend ohne Node.js-Laufzeit auf dem Webserver.
-- Spätere Apps sollen dieselbe zentrale API verwenden.
+- Native Android- und iOS-Apps verwenden dieselbe zentrale API; Windows nutzt den Browser. Keine Windows-EXE oder Desktopinstallation.
 - Serverseitige Berechtigungsprüfung ist verpflichtend.
 - Keine selbst entwickelten kryptografischen Verfahren.
 - Automatisierte Tests und nachvollziehbare Änderungen.
@@ -142,11 +135,18 @@ Dienstzeiten werden derzeit serverseitig im Klartext verarbeitet und in MySQL ge
 4. Genehmigungs- und Abbildungsregeln für Urlaub und Fortbildung.
 5. Vollständige Veröffentlichung und Benachrichtigung.
 6. Externes Arbeitszeitkonto und Erfassung tatsächlicher Nachtbereitschaftseinsätze.
-7. Verschlüsselungs- und Wiederherstellungsmodell.
+7. Backup-, Wiederherstellungs- und Speicherschutzkonzept.
 8. Unabhängige Audit-Sicherung und Benachrichtigung.
 9. Aufbewahrungsfristen und Löschung.
-10. Native Android- und iOS-App.
+10. Native Android- und iOS-Apps als Clients derselben PHP-API; Windows-Zugang ausschließlich über den Browser.
 
 ---
 
 **Leitprinzip:** Die fachlichen Regeln und Berechtigungen müssen zentral und nachvollziehbar umgesetzt werden. Die Weboberfläche und spätere Apps sind unterschiedliche Zugänge zu derselben Anwendung. Der aktuelle Entwicklungsstand ist keine Produktivfreigabe.
+
+
+## Plattform- und Hostingentscheidung
+
+Die Browseranwendung bleibt der vollständige, installationsfreie Zugang. Native Apps für Android und iOS sind als spätere Clients vorgesehen und greifen auf dieselbe PHP-API und dieselbe MySQL-Datenbank zu. Für Windows wird keine EXE und keine installierbare Desktop-Anwendung entwickelt; Windows-Nutzer verwenden den Browser. Fachlogik und Berechtigungen werden ausschließlich zentral im PHP-Backend durchgesetzt.
+
+Manitu wird als vertrauenswürdiger, vertraglich gebundener Hosting-Anbieter betrachtet. Vor Produktivbetrieb sind AVV nach Art. 28 DSGVO, TOM, Hostingbedingungen sowie Speicher- und Backup-Regelungen zu prüfen. Eine Ende-zu-Ende-Verschlüsselung mit dem Ziel, den Hoster technisch vom Klartext auszuschließen, ist kein Projektziel. Das entbindet nicht von HTTPS, sicherer Speicherung, restriktiven Berechtigungen, Protokollierung und unabhängiger Sicherheitsprüfung.

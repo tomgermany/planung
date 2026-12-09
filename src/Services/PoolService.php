@@ -217,9 +217,10 @@ final class PoolService
         $this->database->beginTransaction();
         try {
             $query = $this->database->prepare(
-                'SELECT id, date_value, start_time, end_time, type_code, type_name
-                 FROM shifts
-                 WHERE id = :shift_id AND team_id = :team_id AND is_pool_open = 1
+                'SELECT s.id, s.date_value, s.start_time, s.end_time, s.type_code, s.type_name
+                 FROM shifts s
+                 INNER JOIN teams t ON t.id = s.team_id AND t.is_active = 1
+                 WHERE s.id = :shift_id AND s.team_id = :team_id AND s.is_pool_open = 1
                  FOR UPDATE'
             );
             $query->execute(['shift_id' => $shiftId, 'team_id' => $teamId]);
@@ -229,11 +230,15 @@ final class PoolService
             }
 
             $member = $this->database->prepare(
-                'SELECT 1 FROM team_memberships tm
-                 INNER JOIN users u ON u.id = tm.user_id
+                "SELECT 1 FROM team_memberships tm
+                 INNER JOIN users u ON u.id = tm.user_id AND u.is_active = 1
+                 INNER JOIN teams t ON t.id = tm.team_id AND t.is_active = 1
+                 INNER JOIN user_roles ur
+                     ON ur.team_id = tm.team_id AND ur.user_id = tm.user_id
+                    AND ur.role_key = 'employee'
                  WHERE tm.team_id = :team_id AND tm.user_id = :user_id
-                   AND tm.is_active = 1 AND u.is_active = 1
-                 LIMIT 1'
+                   AND tm.is_active = 1
+                 LIMIT 1"
             );
             $member->execute(['team_id' => $teamId, 'user_id' => $employeeUserId]);
             if ($member->fetchColumn() === false) {
@@ -316,9 +321,10 @@ final class PoolService
         $this->database->beginTransaction();
         try {
             $query = $this->database->prepare(
-                'SELECT id, date_value, start_time, end_time, type_code
-                 FROM shifts
-                 WHERE id = :shift_id AND team_id = :team_id AND is_pool_open = 1
+                'SELECT s.id, s.date_value, s.start_time, s.end_time, s.type_code
+                 FROM shifts s
+                 INNER JOIN teams t ON t.id = s.team_id AND t.is_active = 1
+                 WHERE s.id = :shift_id AND s.team_id = :team_id AND s.is_pool_open = 1
                  FOR UPDATE'
             );
             $query->execute(['shift_id' => $shiftId, 'team_id' => $teamId]);
@@ -327,10 +333,11 @@ final class PoolService
 
             $member = $this->database->prepare(
                 'SELECT 1 FROM team_memberships tm
-                 INNER JOIN users u ON u.id = tm.user_id
+                 INNER JOIN users u ON u.id = tm.user_id AND u.is_active = 1
+                 INNER JOIN teams t ON t.id = tm.team_id AND t.is_active = 1
                  INNER JOIN user_roles ur ON ur.user_id = tm.user_id AND ur.team_id = tm.team_id
                  WHERE tm.team_id = :team_id AND tm.user_id = :user_id
-                   AND tm.is_active = 1 AND u.is_active = 1 AND ur.role_key = \'employee\'
+                   AND tm.is_active = 1 AND ur.role_key = \'employee\'
                  LIMIT 1'
             );
             $member->execute(['team_id' => $teamId, 'user_id' => $memberUserId]);
@@ -405,6 +412,7 @@ final class PoolService
                  LEFT JOIN users u ON u.id = s.employee_user_id
                  WHERE s.id = :shift_id
                    AND s.team_id = :team_id
+                   AND t.is_active = 1
                    AND t.schedule_model = 'pool'
                    AND s.is_pool_open = 0
                    AND s.employee_user_id IS NOT NULL

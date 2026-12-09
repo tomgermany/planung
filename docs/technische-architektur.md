@@ -1,35 +1,49 @@
 # Technische Architektur – Dienstplanung
 
-**Status:** Beschreibung des aktuellen Entwicklungsstands und der noch offenen Zielarchitektur  
-**Stand:** 07.12.2026  
-**Zielplattform:** Shared Webhosting mit PHP und MySQL
+**Stand:** 08.12.2026  
+**Entwicklungsbranch:** `sicherheit`  
+**Zielplattform:** Browseranwendung bei Manitu; native Smartphone-Apps für Android und iOS als spätere Clients
 
-## 1. Architektur
+## 1. Verbindliche Architekturentscheidung
 
-Die Anwendung ist eine klassische Webanwendung mit Trennung zwischen Browser und Server.
+Die Anwendung besitzt eine gemeinsame serverseitige Geschäftslogik und eine zentrale Datenhaltung.
 
-| Ebene | Technologie | Aktuelle Aufgabe |
+| Client | Ziel |
+|---|---|
+| Browser auf Desktop und Laptop | Vollständiger, installationsfreier Zugang; bleibt Hauptzugang |
+| Browser auf Windows | Vollständiger Zugang über den Browser |
+| Native Android-App | Spätere Smartphone-App mit gleichem Funktionsumfang |
+| Native iOS-App | Spätere Smartphone-App mit gleichem Funktionsumfang |
+| Windows-Desktop-Programm | Nicht vorgesehen; keine EXE und keine Installation |
+
+Alle Clients greifen auf dieselbe PHP-API und dieselbe MySQL-Datenbank zu. Rollen, Teamzugehörigkeit, Objektberechtigungen und fachliche Regeln werden zentral im Backend durchgesetzt. Es gibt keine getrennte Geschäftslogik pro Client.
+
+## 2. Hosting- und Vertrauensmodell
+
+Manitu wird als vertrauenswürdiger, vertraglich gebundener Hosting-Anbieter betrachtet. Vor Produktivbetrieb sind AVV nach Art. 28 DSGVO, technische und organisatorische Maßnahmen (TOM), Hostingbedingungen, Speicherorte und Backup-Regelungen zu prüfen.
+
+Eine Ende-zu-Ende-Verschlüsselung mit dem Ziel, Manitu technisch vom Klartext auszuschließen, ist nicht vorgesehen. Die serverseitige PHP-Anwendung muss fachliche Daten lesen können, um Dienstplanregeln und Berechtigungen zentral durchzusetzen.
+
+Daraus folgt keine pauschale Datenschutzfreigabe: Transportverschlüsselung, Schutz der gespeicherten Daten, Berechtigungen, Protokollierung, Aufbewahrung und Löschung bleiben verbindliche Anforderungen.
+
+## 3. Technische Schichten
+
+| Ebene | Technologie | Aufgabe |
 |---|---|---|
-| Oberfläche | HTML5, CSS, JavaScript-ES-Module | Kalender, Formulare, Mitarbeiter- und Teamleitungsansichten |
-| API | PHP 8.2+, JSON | Anmeldung, Kontoverwaltung, Dienstzeiten, Anträge, Tausche und Monatsstatus |
-| Datenbank | MySQL/MariaDB | Benutzer, Rollen, Mitgliedschaften, Dienste, Anträge, Tausche, Monatsstatus und Audit-Ereignisse |
-| Kommunikation | HTTPS, JSON, REST | Browser-Server-Kommunikation |
-| Kryptografie | PHP `password_hash()` mit Argon2id | Passwort-Hashing |
+| Browseroberfläche | HTML5, CSS, JavaScript-ES-Module | Kalender, Formulare, Mitarbeiter- und Teamleitungsansichten |
+| Smartphone-Clients | Native Android-/iOS-Technologie (später festzulegen) | Mobile Oberfläche und sichere API-Anbindung |
+| API | PHP 8.2+, JSON | Anmeldung, Kontoverwaltung, Dienstzeiten, Anträge, Tausche, Monitoring |
+| Datenbank | MySQL/MariaDB | Benutzer, Rollen, Mitgliedschaften, Dienste, Anträge, Audit-Ereignisse |
+| Kommunikation | HTTPS, REST/JSON | Einheitliche Client-Server-Kommunikation |
+| Passwortschutz | PHP `password_hash()` mit Argon2id | Passwort-Hashing |
 
-Die Web Crypto API ist als mögliche Grundlage einer späteren clientseitigen Datenverschlüsselung vorgesehen, aber im aktuellen Stand noch nicht für die Dienstplandaten implementiert. Auf dem Webserver ist kein Node.js erforderlich.
+Auf dem Manitu-Webserver ist kein Node.js erforderlich. Die Browseranwendung wird als JavaScript-Module und PHP-Seiten ausgeliefert.
 
-## 2. Projektstruktur
+## 4. Projektstruktur
 
 ```text
 planung/
 ├── docs/
-│   ├── benutzer.md
-│   ├── teamleitung.md
-│   ├── admin.md
-│   ├── manitu-installation.md
-│   ├── anforderungskonzept.md
-│   ├── sicherheitsarchitektur.md
-│   └── technische-architektur.md
 ├── public/
 │   ├── index.php
 │   ├── verwaltung.php
@@ -41,99 +55,78 @@ planung/
 │   ├── Security/
 │   └── Services/
 ├── database/
-│   ├── schema.sql
-│   └── migrations/
+├── tests/
 └── README.md
 ```
 
 Nur Dateien aus `public/` sollen direkt vom Webserver ausgeliefert werden. Konfiguration, Quellcode, SQL-Dateien und Dokumentation bleiben außerhalb des Webroots.
 
-## 3. Backend und Persistenz
+## 5. Backend und Persistenz
 
-Das Backend verwendet PHP und PDO mit Prepared Statements. Die Datenbankverbindung wird zentral konfiguriert. Geheimnisse liegen in einer lokalen Konfigurationsdatei außerhalb des Webroots oder in Umgebungsvariablen.
+Das Backend verwendet PHP und PDO mit Prepared Statements. Geheimnisse liegen in einer lokalen Konfigurationsdatei außerhalb des Webroots oder in geeigneten Umgebungsvariablen.
 
 Zentrale MySQL-Persistenz:
-- Teams, Benutzerkonten, Teammitgliedschaften und Rollen;
-- Dienstplaneinträge mit Zuordnung zu echten Benutzerkonten;
-- Frei-Anträge und Entscheidungsstatus;
-- Tauschangebote und Umsetzungsstatus;
-- Monatsstatus je Team;
-- Audit-Ereignisse und Identitäts-Schnappschüsse.
+- Teams, globale Benutzerkonten, teambezogene Mitgliedschaften und Rollen;
+- Dienstplaneinträge und Poolstatus;
+- Frei-Anträge und Tauschangebote;
+- Monatsstatus;
+- Vertragliche Sollstunden mit Gültig-ab-Monat-Historie;
+- mehrtägige Abwesenheiten;
+- Audit-Ereignisse.
 
-Browserlokal:
-- Dienstart-Vorlagen und individuelle Vorlageneinstellungen.
+Dienstart-Vorlagen und individuelle Vorlageneinstellungen liegen derzeit lokal im Browser und werden nicht automatisch zwischen Geräten synchronisiert.
 
-Zentral in MySQL:
-- Vertragliche Sollstunden mit Gültig-ab-Monat-Historie, Wochenstunden- oder festem Monatssoll.
+## 6. Fachliche Funktionen
 
-Dienstart-Vorlagen werden nicht automatisch zwischen Geräten synchronisiert. Vertragssollstunden und mehrtägige Abwesenheiten sind dagegen teamweit zentral verfügbar.
+Die Anwendung enthält unter anderem Monatskalender, Dienste über Mitternacht, Besetzungsprüfung, Monatsstatus Entwurf/Bearbeitung/Fertig, Teamverwaltung, Frei-Anträge, Diensttausch, Rotationsmodell, Poolmodell, Abwesenheiten, Druck/iCal und Jahresmonitoring.
 
-## 4. Fachliche Funktionen
+Die feste Rotation 2027 ist in `docs/ROTATIONSPLAN-2027.md` beschrieben. Sie ist keine allgemeine, frei konfigurierbare Rotations-Engine.
 
-- Monatskalender mit Monatsnavigation;
-- Dienste mit Dienstartkürzel, Uhrzeiten und optionaler Notiz;
-- Nachtdienste über Mitternacht mit Darstellung auf beiden Kalendertagen;
-- Überschneidungsprüfung für Dienste;
-- minutengenaue Besetzungsprüfung gegen mindestens eine Person;
-- Monatsstatus Entwurf/Bearbeitung/Fertig;
-- Teamkontenverwaltung und Kalenderfarben;
-- Frei-Anträge mit Genehmigung/Ablehnung und Historie;
-- Diensttausch mit Zustimmung beider Mitarbeiter und anschließender administrativer Umsetzung;
-- teambezogene Auswahl zwischen Rotationsmodell und Poolmodell; neue Teams wählen das Modell vor dem ersten Dienst, nach Speicherung eines Dienstes ist ein Modellwechsel gesperrt;
-- mehrtägige teambezogene Abwesenheiten mit frei wählbarem Grund, vertraulicher Teamleitungsnotiz und datenschutzreduzierter Kalenderdarstellung; Pool-Selbstübernahmen während einer Abwesenheit werden serverseitig verhindert;
-- fest definierte Sechs-Wochen-Rotation 2027 für sechs konfigurierte Konten;
-- Jahres-Poolplan mit offenen Früh-, Spät- und Nachtdiensten; Mitarbeiter-Selbstübernahme, direkte Teamleiterzuweisung und Freigabe bereits zugewiesener Dienste;
-- Kalenderdruck und iCalendar-Monatsexport;
-- Jahresmonitoring mit grafischen Übersichten und Quartals-/Jahresdetails: getrennte Zählung der Dienstbelastung, Wochenendbelastung einschließlich vollständig/teilweise freier Wochenenden sowie separates Planungs-Stundenkonto mit konfigurierter Nachtdienst-Anrechnung.
+## 7. API- und Berechtigungsregeln
 
-Die Rotation ist keine allgemeine, frei konfigurierbare Rotations-Engine. Sie ist eine konkrete serverseitige Umsetzung der in `docs/ROTATIONSPLAN-2027.md` dokumentierten Matrix und Kontenzuordnung.
-
-## 5. API-Konventionen
-
-- Basis: `/api/v1/`
+- API-Basis: `/api/v1/`
 - Datenformat: JSON in UTF-8
-- Schreibende Aufrufe benötigen CSRF-Schutz.
-- Sitzung und Benutzerstatus werden serverseitig geprüft.
-- Teamleiteraktionen prüfen die Teamleiterrolle in der Datenbank.
-- Berechtigungen müssen für jede Route und jedes betroffene Objekt serverseitig geprüft werden; die Oberfläche ist keine Sicherheitsgrenze.
+- Schreibende Aufrufe benötigen CSRF-Schutz bzw. für native Clients ein gleichwertiges Schutzverfahren.
+- Identität, Sitzungsstatus, globale Kontosperre und Teammitgliedschaft werden serverseitig geprüft.
+- Teamrollen gelten nur innerhalb des jeweiligen Teams.
+- Objekt-IDs werden gegen Team und Eigentümer geprüft.
+- Die Oberfläche und die App sind keine Sicherheitsgrenze.
 
-Die vollständige aktuelle Routenübersicht steht in [backend-einstieg.md](backend-einstieg.md).
+Browser und Smartphone müssen dieselben fachlichen API-Endpunkte und Berechtigungsregeln verwenden. Für native Apps wird vor deren Implementierung das geeignete Authentifizierungs- und Token-Widerrufskonzept festgelegt.
 
-## 6. Frontend-Regeln
+## 8. Frontend- und Clientregeln
 
-- JavaScript wird als native ES-Module organisiert.
+- JavaScript wird im Browser als native ES-Module organisiert.
 - Fachliche Berechnungen sollen unabhängig von der Darstellung testbar sein.
-- Benutzereingaben sind vor Ausgabe zu validieren und korrekt zu escapen.
-- Funktionen erhalten deutsche JSDoc-Kommentare mit Zweck, Parametern, Rückgabewert und Seiteneffekten.
+- Benutzereingaben sind serverseitig zu validieren und korrekt auszugeben.
+- Funktionen erhalten aussagekräftige deutsche Kommentare.
 - Keine fremden Analyse- oder Werbeskripte ohne gesonderte Prüfung.
+- Native Apps speichern Sitzungstokens nur in den geschützten Speichermechanismen des jeweiligen Betriebssystems.
+- Abmelden und Geräteverlust müssen einen serverseitigen Sitzungswiderruf ermöglichen.
 
-## 7. Tests und Qualität
+## 9. Sicherheit und Datenschutz
 
-GitHub Actions führt automatisierte Syntax- und Projektprüfungen aus. Der Umfang dieser Prüfungen ist nicht mit einer vollständigen Sicherheits- oder fachlichen Abnahme gleichzusetzen.
+Vorhanden sind unter anderem Argon2id, serverseitige Sitzungen, CSRF-Schutz, Sicherheitsheader und Login-Rate-Limiting. Der Branch `sicherheit` enthält außerdem eine Korrektur der teambezogenen Mitgliedsaktivierung.
 
-Vor Produktivfreigabe sind unter anderem erforderlich:
-- API- und Berechtigungstests für alle Rollen und Objektzugriffe;
-- Tests für Nachtdienste, Monatsgrenzen und parallele Änderungen;
-- Tests für Frei-Anträge und Tauschtransaktionen;
-- Tests für Datenbanksicherung und Wiederherstellung;
-- unabhängiger Sicherheitsreview.
+Offen sind die systematische Prüfung sämtlicher Objektberechtigungen, Integrationstests des Rate-Limiters, sichere Passwortwiederherstellung, unabhängige Audit-Sicherung, Wiederherstellungstests und ein unabhängiger Sicherheitsreview.
+
+Details und Freigabekriterien stehen in [sicherheitsarchitektur.md](sicherheitsarchitektur.md).
+
+## 10. Tests und Qualität
+
+GitHub Actions führt automatisierte Syntax- und Projektprüfungen aus. Diese Prüfungen sind keine vollständige Sicherheits- oder fachliche Abnahme.
+
+Vor Produktivfreigabe sind API- und Negativtests für alle Rollen, Teams und Objektzugriffe, Datenbank-Integrationstests für Login-Rate-Limiting, Tests für parallele Änderungen, Nachtdienste und Monatsgrenzen, Tests für Frei-Anträge und Tauschtransaktionen, Backup-/Restore-Tests und ein unabhängiger Sicherheitsreview erforderlich.
 
 Tests müssen synthetische Daten verwenden.
 
-## 8. Noch offene Zielarchitektur
+## 11. Entwicklungsschritte
 
-Noch nicht umgesetzt sind insbesondere:
-- clientseitige Verschlüsselung mit tragfähiger Schlüsselverteilung und Wiederherstellung;
-- unabhängige, manipulationsgeschützte Audit-Ablage;
-- Rate-Limiting;
-- sicherer Passwort-Reset und E-Mail-/Push-Benachrichtigungen;
-- zentrale Datenhaltung für Dienstart-Vorlagen und monatliche Sollstunden;
-- ein Arbeitszeitkonto sowie Erfassung tatsächlicher Nachtbereitschaftseinsätze;
-- Blocktageverwaltung;
-- native Android- und iOS-Apps.
+1. Serverseitige Rollen- und Objektberechtigungen vollständig prüfen und testen.
+2. Login-Schutz und Sitzungsverwaltung einschließlich Datenbanktests abschließen.
+3. Auditierung, Benachrichtigungen, Backup und Wiederherstellung absichern.
+4. AVV/TOM und Datenschutzanforderungen für den Hostingbetrieb prüfen.
+5. Browseranwendung als vollständigen, installationsfreien Client absichern und freigeben.
+6. API-Authentifizierung und native Android-/iOS-Apps auf derselben Backend-Architektur aufbauen.
 
-## 9. Hosting und Installation
-
-Die Manitu-Installation verwendet `public/` als DocumentRoot, `config.local.php` außerhalb des Webroots und phpMyAdmin zum Import des Schemas bzw. der Migrationen. Details stehen in [manitu-installation.md](manitu-installation.md).
-
-Ein produktiver Einsatz erfolgt erst nach Umsetzung und Prüfung der offenen Sicherheitsanforderungen.
+Eine Windows-EXE oder installierbare Desktop-Anwendung ist nicht Teil der Planung.

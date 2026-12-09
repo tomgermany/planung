@@ -9,11 +9,25 @@ on:
       - abwesenheit
       - test
       - feintuning-2
+      - sicherheit
   pull_request:
 
 jobs:
   checks:
     runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: planung_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
     steps:
       - name: Repository auschecken
         uses: actions/checkout@v4
@@ -29,8 +43,30 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: '8.2'
+          extensions: pdo_sqlite, pdo_mysql
       - name: PHP-Syntax aller Anwendungsdateien prüfen
         run: |
           find src public bin tests -name '*.php' -print0 | xargs -0 -n1 php -l
           php -l config.local.example.php
           php tests/year-planning-rules.php
+          php tests/authorization.php
+      - name: MySQL-Schema für Integrationstests bereitstellen
+        run: mysql --host=127.0.0.1 --port=3306 --user=root --password=root planung_test < database/schema.sql
+      - name: MySQL-Integrationstests für Objektberechtigungen
+        env:
+          PLANUNG_TEST_DSN: mysql:host=127.0.0.1;port=3306;dbname=planung_test;charset=utf8mb4
+          PLANUNG_TEST_DB_USER: root
+          PLANUNG_TEST_DB_PASSWORD: root
+        run: php tests/authorization-mysql.php
+      - name: HTTP-Integrationstests für API-Berechtigungen
+        env:
+          PLANUNG_TEST_DSN: mysql:host=127.0.0.1;port=3306;dbname=planung_test;charset=utf8mb4
+          PLANUNG_TEST_DB_USER: root
+          PLANUNG_TEST_DB_PASSWORD: root
+        run: php tests/api-authorization.php
+      - name: Parallelzugriffstests für Teamleitungsänderungen
+        env:
+          PLANUNG_TEST_DSN: mysql:host=127.0.0.1;port=3306;dbname=planung_test;charset=utf8mb4
+          PLANUNG_TEST_DB_USER: root
+          PLANUNG_TEST_DB_PASSWORD: root
+        run: php tests/concurrency-team-membership.php

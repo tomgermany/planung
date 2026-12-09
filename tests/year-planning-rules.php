@@ -44,9 +44,9 @@ for ($date = $start; $date <= $end; $date = $date->modify('+1 day')) {
     $weekday = (int) $date->format('N');
     $nightCode = $shifts[2]['code'];
     assertSameValue(
-        $weekday >= 6 ? 'ND-WE' : 'ND',
+        $weekday >= 5 ? 'ND-WE' : 'ND',
         $nightCode,
-        'ND-WE muss Samstag und Sonntag gelten; ND Montag bis Freitag'
+        'ND-WE muss Freitag bis Sonntag gelten; ND Montag bis Donnerstag'
     );
 
     if ($nightCode === 'ND-WE') {
@@ -64,15 +64,21 @@ for ($date = $start; $date <= $end; $date = $date->modify('+1 day')) {
 $friday = new DateTimeImmutable('2027-01-01');
 $saturday = new DateTimeImmutable('2027-01-02');
 $sunday = new DateTimeImmutable('2027-01-03');
-assertSameValue('2027-01-02', YearPlanningRules::weekendStart($friday, 'ND'), 'Freitagnacht gehört zum Wochenende');
+assertSameValue(true, YearPlanningRules::isScheduled('FD', 4), 'FD gilt Montag bis Donnerstag');
+assertSameValue(false, YearPlanningRules::isScheduled('FD', 5), 'FD gilt nicht am Freitag');
+assertSameValue(true, YearPlanningRules::isScheduled('FD-WE', 5), 'FD-WE beginnt am Freitag');
+assertSameValue(true, YearPlanningRules::isScheduled('FD-WE', 7), 'FD-WE umfasst den Sonntag');
+assertSameValue(false, YearPlanningRules::isScheduled('ND', 5), 'ND gilt nicht am Freitag');
+assertSameValue(true, YearPlanningRules::isScheduled('ND-WE', 5), 'ND-WE beginnt am Freitag');
+assertSameValue('2027-01-02', YearPlanningRules::weekendStart($friday, 'FD-WE'), 'Freitag-Frühdienst gehört zum Freitag-bis-Sonntag-Wochenende');
+assertSameValue('2027-01-02', YearPlanningRules::weekendStart($friday, 'ND-WE'), 'Freitagnacht gehört zum Wochenende');
 assertSameValue('2027-01-02', YearPlanningRules::weekendStart($friday, 'N1'), 'Legacy-Freitagnacht gehört ebenfalls zum Wochenende');
-assertSameValue(null, YearPlanningRules::weekendStart($friday, 'FD'), 'Freitag-Frühdienst ist kein Wochenenddienst');
-assertSameValue(null, YearPlanningRules::weekendStart($friday, 'SD'), 'Freitag-Spätdienst ist kein Wochenenddienst');
+assertSameValue(null, YearPlanningRules::weekendStart($friday, 'FD'), 'Ein alter Freitag-Frühdienst ist kein Wochenenddienst');
+assertSameValue(null, YearPlanningRules::weekendStart($friday, 'SD'), 'Ein alter Freitag-Spätdienst ist kein Wochenenddienst');
 assertSameValue('2027-01-02', YearPlanningRules::weekendStart($saturday, 'ND-WE'), 'Samstagnacht gehört zum Samstag-Wochenende');
 assertSameValue('2027-01-02', YearPlanningRules::weekendStart($sunday, 'ND-WE'), 'Sonntagnacht gehört zum Samstag-Wochenende');
 
-// Nach jedem Tag-/Spätdienst-Shift mindestens ein voller freier Tag;
-// nach jeder Nachtdienst-Runde (ND und ND-WE) mindestens zwei.
+// Nach FD/SD mindestens ein voller freier Tag; nach jeder ND-Runde mindestens zwei.
 assertSameValue(1, YearPlanningRules::minimumFreeDaysAfter('FD'), 'FD benötigt mindestens einen freien Tag');
 assertSameValue(1, YearPlanningRules::minimumFreeDaysAfter('SD-WE'), 'SD-WE benötigt mindestens einen freien Tag');
 assertSameValue(2, YearPlanningRules::minimumFreeDaysAfter('ND'), 'ND benötigt mindestens zwei freie Tage');
@@ -103,6 +109,22 @@ for ($week = 0; $week < 6; $week++) {
     $row = YearPlanningRules::matrixRow($week);
     assertSameValue(6, count(array_unique($row)), 'Jede Rotationswoche muss alle sechs Blockarten genau einmal enthalten');
 }
+// Eine Sechs-Wochen-Periode enthält 4 Werktage je FD/SD/ND-Block und 3 Tage je Wochenendblock.
+$blockDayCounts = ['FD' => 0, 'SD' => 0, 'ND' => 0, 'FD-WE' => 0, 'SD-WE' => 0, 'ND-WE' => 0];
+$cycleStart = new DateTimeImmutable('2026-12-28');
+for ($day = 0; $day < 42; $day++) {
+    $date = $cycleStart->modify('+' . $day . ' days');
+    $weekIndex = (int) floor($day / 7);
+    foreach (YearPlanningRules::dailyShifts($date, YearPlanningRules::matrixRow($weekIndex)) as $shift) {
+        $blockDayCounts[$shift['code']]++;
+    }
+}
+assertSameValue([
+    'FD' => 24, 'SD' => 24, 'ND' => 24,
+    'FD-WE' => 18, 'SD-WE' => 18, 'ND-WE' => 18,
+], $blockDayCounts, 'Sechs Wochen müssen 72 Werktags- und 54 Wochenend-Diensttage enthalten');
+assertSameValue(126, array_sum($blockDayCounts), 'Die Sechs-Wochen-Periode muss 126 Belastungseinheiten umfassen');
+
 // Über sechs Wochen muss jeder Rotationsplatz jeden der sechs Blöcke genau einmal erhalten.
 for ($slot = 0; $slot < 6; $slot++) {
     $column = [];
@@ -114,4 +136,4 @@ for ($slot = 0; $slot < 6; $slot++) {
 
 assertSameValue(365 * 6, $checkedDays, 'Alle sechs Matrixstartphasen müssen vollständig geprüft werden');
 assertSameValue(365 * 6 * 3, $checkedShifts, 'Jede Tagesvariante muss drei Schichten enthalten');
-echo "Jahresplanungsregeln erfolgreich geprüft: {$checkedDays} Tagesvarianten, {$checkedShifts} Schichten, beide ND-WE-Nächte." . PHP_EOL;
+echo "Jahresplanungsregeln erfolgreich geprüft: {$checkedDays} Tagesvarianten, {$checkedShifts} Schichten, alle drei ND-WE-Nächte." . PHP_EOL;

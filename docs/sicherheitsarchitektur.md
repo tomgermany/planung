@@ -1,203 +1,141 @@
 # Sicherheitsarchitektur – Dienstplanung
 
-**Status:** Zielkonzept und Bedrohungsmodell; die beschriebenen Verschlüsselungsmechanismen sind noch nicht implementiert.  
-**Stand:** 07.12.2026  
-**Geltungsbereich:** Webanwendung mit JavaScript-Frontend, PHP-Backend und MySQL
+**Geltungsbereich:** Browseranwendung mit PHP-Backend und MySQL bei Manitu; spätere native Android- und iOS-Clients  
+**Stand:** 08.12.2026  
+**Status:** Sicherheitsarbeiten auf Branch `sicherheit`; noch keine Produktivfreigabe
 
-## 0. Tatsächlicher Sicherheitsstand
+## 1. Verbindliches Vertrauens- und Betriebsmodell
 
-Dieses Dokument beschreibt sowohl Sicherheitsziele als auch offene Architekturarbeiten. Die Zielmaßnahmen dürfen nicht als bereits umgesetzt verstanden werden.
+Manitu wird als vertrauenswürdiger, vertraglich gebundener Hosting-Anbieter betrachtet. Vor Produktivbetrieb sind insbesondere die Vereinbarung zur Auftragsverarbeitung (AVV) nach Art. 28 DSGVO, die technischen und organisatorischen Maßnahmen (TOM), Hostingbedingungen, Unterauftragnehmer, Speicherorte sowie Backup- und Löschregelungen zu prüfen.
 
-Im aktuellen Branch `finetuning` gilt:
+Eine AVV oder ein deutscher Serverstandort allein beweist keine vollständige DSGVO-Konformität. Die konkrete Verarbeitung, Rechtsgrundlage, Informationspflichten, Aufbewahrung und Zugriffsorganisation müssen ebenfalls geprüft werden.
 
-- Anmeldung mit PHP-Sitzung und Argon2id-Passwort-Hashing;
-- CSRF-Schutz für schreibende API-Aufrufe;
-- restriktive Content-Security-Policy und Basis-Sicherheitsheader;
-- zentrale Speicherung von Konten, Diensten, Anträgen und Tauschen;
-- serverseitige Rollenprüfung für bestimmte Verwaltungsfunktionen und serverseitige Zugriffssperre der Verwaltungsseite;
-- Audit-Ereignisse in derselben MySQL-Datenbank.
+**Nicht Projektziel:** Eine Ende-zu-Ende-Verschlüsselung, die Manitu technisch vom Klartext ausschließt. Die PHP-Anwendung darf fachliche Daten serverseitig verarbeiten, damit Berechtigungen, Dienstplanregeln und Validierungen zentral durchgesetzt werden können. Der Hosting-Anbieter gehört damit ausdrücklich zur Vertrauenskette.
 
-Noch nicht umgesetzt oder nicht vollständig abgenommen:
-- clientseitige Ende-zu-Ende-Verschlüsselung und Schlüsselverwaltung;
-- vollständige Rollen- und Objektberechtigungsprüfung sämtlicher fachlicher API-Endpunkte;
-- Rate-Limiting;
-- manipulationsgeschützte und unabhängige Audit-Sicherung;
-- unabhängige Benachrichtigung über administrative Zugriffe;
-- vollständiger Sicherheitsreview und Wiederherstellungstest.
+## 2. Plattformarchitektur
 
-**Kritisch:** Dienstzeiten und weitere fachliche Daten werden derzeit serverseitig im Klartext verarbeitet und in MySQL gespeichert. HTTPS verschlüsselt die Übertragung, aber nicht die Inhalte in der Datenbank. Die Anwendung ist deshalb nicht für echte sensible Mitarbeiter- oder Dienstplandaten freigegeben.
+- Browser: vollständiger, installationsfreier Zugang; bleibt der primäre Zugang.
+- Android und iOS: native Apps als spätere Clients.
+- Windows: Browserzugang; keine EXE und keine installierbare Desktop-Anwendung.
+- Alle Clients verwenden dieselbe PHP-API, dieselben Benutzerkonten, Rollen und die zentrale MySQL-Datenbank.
+- Fachliche Regeln und Berechtigungsentscheidungen liegen im PHP-Backend. Die Clientoberfläche ist keine Sicherheitsgrenze.
 
-## 1. Sicherheitsziel
+Die Smartphone-Apps dürfen keine abweichenden Berechtigungsregeln oder eine zweite Fachlogik erhalten. API-Authentifizierung und Sitzungskonzept müssen für Browser und native Clients geeignet sein; die konkrete Token-/Sitzungslösung wird vor der App-Implementierung festgelegt.
 
-Die langfristige Zielanforderung ist, dass der Hosting-Anbieter im regulären Betrieb keine fachlichen Inhalte im Klartext lesen kann.
+## 3. Zu schützende Werte und Risiken
 
-Die Architektur soll folgende Ziele erreichen:
-1. Verbindungen ausschließlich über HTTPS;
-2. Passwort-Hashing mit geeignetem Algorithmus;
-3. fachliche Inhalte vor der Übertragung im Browser verschlüsseln;
-4. Schlüssel nicht auf dem Webspace speichern;
-5. Berechtigungen serverseitig prüfen;
-6. sicherheitsrelevante Vorgänge nachvollziehbar protokollieren;
-7. keine unbelegte Sicherheitsgarantie gegen einen aktiv bösartigen Hosting-Anbieter abgeben.
+Zu schützen sind Kontodaten, Namen und Kontaktdaten, Dienstpläne, Abwesenheiten, Frei-Anträge, Tausche, Vertragsstunden, interne Teamleitungsnotizen, Audit-Ereignisse, Sitzungen und Zugangsdaten.
 
-## 2. Bedrohungsmodell
+| Bedrohung | Gegenmaßnahmen |
+|---|---|
+| Externer Internetangreifer | HTTPS, sichere Sitzungen, Eingabevalidierung, Prepared Statements, CSRF-Schutz, CSP und Rate-Limiting |
+| Gestohlene Datenbankkopie | Zugriffsbeschränkung, verschlüsselte Datenträger und Backups durch Hosting-/Backup-System; zusätzliche Feldverschlüsselung bei begründetem Bedarf prüfen |
+| Unberechtigter Benutzer | Serverseitige Rollen-, Team- und Objektberechtigungen bei jeder API-Aktion |
+| Missbrauch durch Teamleitung | Teambezogene Rechte, Protokollierung und begründete Zugriffe |
+| Kompromittiertes Endgerät | Gerätesperre, aktuelle Browser-/App-Versionen, begrenzte Sitzungen und sichere lokale Speicherung |
+| Missbrauch technischer Administration | Getrennte Konten, minimale Zugriffsrechte, sichere Geheimnisverwaltung und Protokollierung |
+| Manipulation von Audit-Daten | unabhängige Sicherung bzw. externe Ablage und regelmäßige Kontrolle |
 
-### 2.1 Zu schützende Werte
+## 4. Verschlüsselung und Datenhaltung
 
-- Namen, Kontaktdaten und Kontoeinstellungen;
-- Arbeitszeitumfang und Abwesenheiten;
-- Dienstzeiten, Dienstzuordnungen und Monatsübersichten;
-- Anträge, Änderungswünsche und Schichttauschvorgänge;
-- Begründungen administrativer Zugriffe;
-- Verschlüsselungsschlüssel und Wiederherstellungsinformationen;
-- Sitzungskennungen und Zugangsdaten;
-- Änderungs- und Zugriffsprotokolle.
+- Sämtliche Verbindungen müssen HTTPS verwenden.
+- Passwörter werden mit Argon2id gehasht, nicht im Klartext gespeichert.
+- Datenbank- und Backup-Schutz auf Infrastrukturebene ist mit dem Hoster zu klären und nachzuweisen.
+- Geheimnisse und Datenbankzugangsdaten liegen außerhalb des Webroots und nicht im Git-Repository.
+- Der Datenbankbenutzer erhält nur notwendige Rechte.
+- Für besonders sensible Felder kann zusätzliche anwendungsseitige Verschlüsselung geprüft werden. Sie muss mit Suche, Dienstplanung, Berechtigungen und Wiederherstellung vereinbar sein und ist derzeit nicht pauschal als umgesetzt anzusehen.
 
-### 2.2 Angreifer und Risiken
+Die serverseitige Verarbeitung fachlicher Daten ist eine bewusste Architekturentscheidung. Die Anwendung verspricht nicht, dass der Hosting-Anbieter technisch keinen Klartextzugriff haben könnte.
 
-| Bedrohung | Geplante Schutzmaßnahme | Verbleibendes Risiko |
-|---|---|---|
-| Fremder Internetangreifer | HTTPS, sichere Sitzungen, Eingabevalidierung, Prepared Statements, CSRF-Schutz, CSP | Unbekannte Schwachstellen bleiben möglich |
-| Gestohlene Datenbankkopie | Clientseitig verschlüsselte fachliche Nutzdaten | Unverschlüsselte Metadaten können Rückschlüsse erlauben |
-| Unberechtigter Mitarbeiter | Serverseitige Rollen- und Objektberechtigungen | Berechtigte Nutzer können sichtbare Inhalte kopieren |
-| Missbrauch durch Teamleitung | Getrennte Konten, begrenzte Rechte, Protokollierung und Benachrichtigung | Gültige Team-Schlüssel ermöglichen Zugriff auf freigegebene Inhalte |
-| Kompromittiertes Endgerät | Gerätesperre, begrenzte Sitzungen, geschützte Schlüssel | Malware und kompromittierte Browser bleiben erhebliches Risiko |
-| Bösartiger Hosting-Anbieter | Clientseitige Verschlüsselung und unabhängige Client-Auslieferung | Der Anbieter kann im üblichen Shared Hosting den ausgelieferten JavaScript-Code verändern |
-| Manipulation von Protokollen | Externe, unabhängige Ablage und Prüfsummen | Eine nur beim selben Hosting gespeicherte Hash-Kette ist nicht unabhängig beweiskräftig |
+## 5. Anmeldung und Sitzungen
 
-### 2.3 Vertrauensgrenzen
+Vorhanden sind Argon2id-Passwort-Hashing, serverseitige Sitzungen, Sitzungsregeneration nach Anmeldung, CSRF-Schutz für schreibende API-Aufrufe und grundlegende Sicherheitsheader.
 
-Es gibt drei getrennte Vertrauensbereiche:
-- **Endgerät:** Hier werden Klartexte angezeigt und fachliche Daten ver- bzw. entschlüsselt.
-- **Anwendungsserver:** PHP prüft Anmeldung, Rollen, Rechte, Sitzungen und speichert derzeit auch fachliche Klartexte.
-- **Datenbank:** MySQL speichert derzeit Kontodaten und fachliche Dienstplandaten; eine clientseitige Verschlüsselung der Dienstplandaten ist noch nicht umgesetzt.
+Für alle Clients gelten eindeutige persönliche Konten, generische Anmeldefehler, sichere Sitzungs- bzw. Tokenverwaltung, begrenzte Gültigkeit, Widerrufsmöglichkeit, erneute Authentifizierung für sensible Aktionen und sichere Abmeldung.
 
-Der Hosting-Anbieter kontrolliert in einem gewöhnlichen Shared-Hosting-Modell sowohl PHP-Dateien als auch die Auslieferung der JavaScript-Dateien. Er ist deshalb trotz einer späteren clientseitigen Verschlüsselung nicht vollständig aus der Vertrauenskette entfernt.
+Für native Apps ist vor Implementierung ein geeignetes API-Authentifizierungsverfahren festzulegen. Langzeitgeheimnisse dürfen nicht ungeschützt in der App oder im Klartextspeicher liegen.
 
-## 3. Geplantes Verschlüsselungsmodell
+## 6. Login-Rate-Limiting (Branch `sicherheit`)
 
-### 3.1 Datenverschlüsselung
+Die Login-Route verwendet datenbankgestütztes Rate-Limiting, das ohne Redis auf PHP-/MySQL-Shared-Hosting funktioniert:
 
-Fachliche Datensätze sollen im Browser verschlüsselt werden, bevor sie die REST-API erreichen. Für symmetrische Verschlüsselung ist AES-256-GCM über die Web Crypto API vorgesehen.
+- höchstens 10 fehlgeschlagene Versuche je Konto-/IP-Kombination innerhalb von 15 Minuten;
+- höchstens 30 fehlgeschlagene Versuche je IP-Adresse innerhalb von 15 Minuten;
+- bei Überschreitung HTTP 429 mit `Retry-After`;
+- keine dauerhafte Kontosperre;
+- gespeicherte Kennungen sind SHA-256-pseudonymisiert; rohe E-Mail-Adressen und IP-Adressen werden nicht in der Rate-Limit-Tabelle abgelegt;
+- ein erfolgreicher Login löscht nur den Konto-/IP-Zähler, nicht den gemeinsamen IP-Zähler;
+- ausgewertet wird `REMOTE_ADDR`; `X-Forwarded-For` wird ohne ausdrücklich konfigurierte vertrauenswürdige Proxy-Kette nicht verwendet.
 
-Jede Verschlüsselungsoperation benötigt einen frischen, kryptografisch zufälligen Initialisierungsvektor (IV). IV und Chiffrat werden gemeinsam gespeichert. Eine Wiederverwendung desselben IV mit demselben AES-GCM-Schlüssel ist unzulässig.
+Für bestehende Datenbanken muss einmalig `database/add-login-rate-limits.sql` ausgeführt werden. Neue Datenbanken erhalten die Tabelle über `database/schema.sql`.
 
-Die Web Crypto API stellt kryptografische Grundfunktionen bereit, ist aber keine fertige Anwendungsarchitektur. Schlüsselverteilung, Rotation, Wiederherstellung und Zugriffskontrolle müssen zusätzlich korrekt entworfen und getestet werden.
+Die Implementierung ist durch Syntax-/CI-Prüfungen und separate Tests der zentralen Rollenentscheidung geprüft. SQL-Verhalten, Parallelzugriffe und Grenzfälle benötigen weiterhin MySQL-Datenbank-Integrationstests. Rate-Limiting ist implementiert, aber noch nicht abschließend sicherheitsabgenommen.
 
-### 3.2 Datensatzschlüssel und Schlüsselumschläge
+## 7. Rollen-, Team- und Objektberechtigungen
 
-Als Entwurf wird Envelope Encryption geprüft:
-1. Der Client erzeugt für einen Datensatz einen zufälligen Datenschlüssel.
-2. Der Datensatz wird mit diesem Datenschlüssel verschlüsselt.
-3. Der Datenschlüssel wird für jeden berechtigten Empfänger bzw. eine definierte Team-Schlüsselgruppe verpackt.
-4. Der Server erhält nur Chiffrat, IV, Formatversion und verschlüsselte Schlüsselumschläge.
-5. Der Server erhält keinen privaten Entschlüsselungsschlüssel.
+Jede fachliche API-Aktion muss serverseitig prüfen:
+1. Ist die Sitzung gültig und das globale Benutzerkonto aktiv?
+2. Ist der Benutzer aktives Mitglied des angefragten Teams?
+3. Besitzt er die erforderliche Rolle in genau diesem Team?
+4. Gehört das angefragte Objekt zu diesem Team?
+5. Gehört ein persönlicher Antrag/Tausch dem angemeldeten Benutzer oder liegt eine zulässige Teamleitungsaktion vor?
+6. Ist die Aktion im aktuellen Status des Objekts zulässig?
 
-Die endgültige Empfänger- und Gruppenverwaltung ist noch zu spezifizieren. Sie muss Teambeitritte, Austritte, Schlüsselrotation, Geräteverlust und Wiederherstellung behandeln.
+IDs, ausgeblendete Schaltflächen oder clientseitige Prüfungen sind kein Berechtigungsnachweis.
 
-### 3.3 Schlüssel nicht an das Passwort koppeln
+### Globales Konto und teambezogene Mitgliedschaft
 
-Anmeldepasswort und Datenverschlüsselung sind zwei getrennte Sicherheitsmechanismen.
-- Passwörter werden serverseitig mit Argon2id gehasht.
-- Ein Passwort-Reset darf nicht automatisch den Datenbestand unlesbar machen.
-- Ein Passwort-Hash ist kein Verschlüsselungsschlüssel.
-- Für die Wiederherstellung von Datenverschlüsselungsschlüsseln wird ein separates Verfahren benötigt.
+- Benutzerkonto und Passwort sind global und gelten für alle Teams.
+- Rollen und Mitgliedschaftsstatus sind teambezogen.
+- Aktivieren/Deaktivieren betrifft nur die Mitgliedschaft im ausgewählten Team.
+- Ein Passwort-Reset durch eine Teamleitung betrifft ausdrücklich das globale Benutzerkonto und muss vor Ausführung angezeigt und protokolliert werden.
 
-### 3.4 Teamleitung und administrativer Zugriff
+### Bereits behobener Fehler
 
-Die fachliche Anforderung erlaubt mehreren Teamleitungen den Zugriff auf erforderliche Mitarbeiterdaten. Deshalb muss die spätere Schlüsselarchitektur diese Rolle ausdrücklich berücksichtigen.
+Im Branch `sicherheit` wurde ein Fehler korrigiert, bei dem die Deaktivierung eines Teammitglieds das globale Benutzerkonto deaktivierte. Die Funktion arbeitet nun auf `team_memberships.is_active`, prüft die letzte aktive Teamleitung innerhalb des ausgewählten Teams und lässt deaktivierte Mitgliedschaften zur Reaktivierung sichtbar.
 
-Ein administrativer Zugriff soll:
-1. erneute Authentifizierung verlangen;
-2. Mitarbeiter und erforderlichen Datenumfang festlegen;
-3. eine Begründung verlangen;
-4. serverseitig protokolliert werden;
-5. eine Benachrichtigung über einen unabhängigen Kanal auslösen;
-6. Umfang, Identität und Zeitpunkt nachvollziehbar erfassen.
+Die erste vollständige Routeninventur umfasst sämtliche fachlichen Endpunkte unter `/api/v1/team/*`. Die Rollenprüfung erfolgt über `TeamService::hasRole()`; diese prüft nun zusätzlich das globale Benutzerkonto und den Aktivstatus des Teams. Die Objektzugriffe in den Services wurden anhand ihrer SQL-Abfragen geprüft und teambezogene Bedingungen bei Änderungen ergänzt.
 
-Dieser Mechanismus ist noch nicht implementiert. Ein Browserclient allein kann einen böswilligen Teamleiter nicht zuverlässig daran hindern, bereits erhaltene Schlüssel außerhalb der Oberfläche zu verwenden.
+Zusätzlich wurden Dienstzuweisungen und Abwesenheiten auf aktive Beschäftigtenrollen begrenzt. Tauschaktionen prüfen die aktive Teammitgliedschaft und Beschäftigtenrolle beider Beteiligten erneut; Statusänderungen an Tauschangeboten sind auch im UPDATE nochmals auf die Team-ID begrenzt. Teammitglied-Deaktivierung und -Entfernung sperren das Team während der Prüfung, damit parallele Änderungen nicht alle Teamleitungen entfernen können.
 
-## 4. Grenze der Ende-zu-Ende-Verschlüsselung
+Automatisierte SQLite-Tests prüfen die zentrale Rollenentscheidung für aktive/inaktive Konten, Mitgliedschaften, Teams und Rollen. Ergänzend führt die CI jetzt das vollständige `database/schema.sql` in einer frischen MySQL-8-Datenbank aus und testet reale Service-Operationen: teamübergreifende Frei-Anträge, Tauschangebote, Abwesenheiten sowie Poolübernahme, -zuweisung und -freigabe. Die Tests prüfen außerdem, dass eine Pool-Selbstübernahme eine aktive Beschäftigtenrolle verlangt. Zusätzlich startet `tests/api-authorization.php` den echten PHP-API-Einstieg in einem lokalen Testserver und führt HTTP-Anfragen mit Login, Sitzungs-Cookies und CSRF-Token aus. Geprüft werden nicht angemeldete Zugriffe, Lesen und Schreiben über fremde Team-IDs, Rollenunterschiede zwischen Teamleitung und Beschäftigten sowie der sofortige Entzug bei deaktivierter Mitgliedschaft oder deaktiviertem Benutzerkonto. Diese Tests belegen die geprüften API-Pfade; sie sind keine vollständige Sicherheitsabnahme aller API-Routen. Ergänzend führt `tests/concurrency-team-membership.php` zwei echte Mehrprozess-Tests gegen MySQL aus: Während eine Verbindung die Teamzeile sperrt und eine Teamleitung deaktiviert bzw. entfernt, wartet eine zweite Verbindung mit einer konkurrierenden Änderung. Nach Freigabe der Sperre muss der zweite Vorgang den aktualisierten Zustand lesen und die Entfernung der letzten aktiven Teamleitung ablehnen. Damit wird die Serialisierung durch `SELECT ... FOR UPDATE` für diese beiden Abläufe gezielt geprüft. Die Tests ersetzen keine vollständige Parallelitätsanalyse aller Datenbankoperationen. MariaDB-/Manitu-Integration bleibt ein zusätzlicher Prüfschritt.
 
-Wenn der Server nur Chiffrate sieht, kann er fachliche Inhalte nicht selbst auswerten. Das betrifft insbesondere Mindestbesetzung, Überschneidungen, Monatsstunden und Konfliktprüfung beim Schichttausch.
+## 8. Teamleitungszugriff auf sensible Mitarbeiterdaten
 
-Diese Prüfungen müssten dann im Browser stattfinden. Der Server kann weiterhin Identität, Rolle, Zugriffsrechte, Datensatzbesitz, Versionsnummern und zulässige API-Aktionen prüfen, aber nicht ohne Weiteres die fachliche Korrektheit verschlüsselter Inhalte beweisen.
+Teamleitungen dürfen erforderliche Informationen nur im Rahmen ihrer Aufgaben und für Teams abrufen, in denen sie die entsprechende Rolle besitzen. Für besonders sensible Daten sind zweckgebundener Zugriff, enger Datenumfang, nachvollziehbare Protokollierung, Begründung und gegebenenfalls erneute Authentifizierung vorzusehen. Benachrichtigungen betroffener Mitarbeiter sind entsprechend der fachlichen und rechtlichen Vorgaben umzusetzen.
 
-Daraus entsteht ein Zielkonflikt zwischen maximalem Schutz vor dem Hosting-Anbieter und zentraler fachlicher Durchsetzung. Die endgültige Architektur muss diesen Konflikt ausdrücklich lösen.
+Die konkrete Funktion für begründete Einzelzugriffe und automatische Benachrichtigungen ist noch nicht vollständig umgesetzt.
 
-## 5. JavaScript-Auslieferung als kritischer Punkt
+## 9. Audit, Backups und Wiederherstellung
 
-Bei einer Browseranwendung lädt der Browser JavaScript-Dateien vom Webserver. Ein Anbieter, der diese Dateien austauschen kann, könnte theoretisch Code ausliefern, der Klartext oder Schlüssel abgreift.
+Audit-Ereignisse liegen derzeit in derselben MySQL-Datenbank wie die Anwendung. Sie sind deshalb nicht manipulationsgeschützt und kein revisionssicherer Nachweis.
 
-HTTPS verhindert Manipulation durch gewöhnliche Netzwerkteilnehmer, nicht aber durch den Betreiber des Ursprungsservers selbst.
+Vor Produktivbetrieb erforderlich sind unabhängige oder manipulationserschwerte Sicherung sicherheitsrelevanter Ereignisse, dokumentierte Backup-Zyklen, getrennte zugriffsgeschützte Ablage, verschlüsselte Backups, regelmäßige Wiederherstellungstests sowie fachlich und rechtlich festgelegte Aufbewahrungs- und Löschfristen.
 
-Für einen produktiven Einsatz sind deshalb reproduzierbare Builds, signierte Release-Artefakte, veröffentlichte Prüfsummen, restriktive CSP, minimale Drittanbieter-Abhängigkeiten und eine unabhängige Client-Auslieferung zu prüfen. Eine Signatur allein löst das Problem nicht, wenn der kompromittierte Server auch die Prüflogik austauschen kann.
+## 10. Sicherheitsanforderungen für native Smartphone-Apps
 
-## 6. Anmeldung und Sitzungen
+Die späteren Android- und iOS-Apps verwenden dieselbe API und dieselben serverseitigen Berechtigungen wie der Browser. Zusätzlich umzusetzen sind sichere Speicherung von Sitzungstokens im Betriebssystem-Schlüsselspeicher, TLS-Zertifikatsprüfung, kontrollierte App-Updates, unterstützte Mindestversionen und serverseitiger Sitzungswiderruf bei Geräteverlust. Fachliche Berechtigungslogik darf nicht ausschließlich in der App liegen.
 
-Aktuell umgesetzt sind Argon2id-Passwort-Hashing, serverseitige Sitzungen, Sitzungsregeneration nach Anmeldung, CSRF-Schutz für schreibende Aufrufe und grundlegende Sicherheitsheader.
+Es wird keine Windows-EXE und keine installierbare Desktop-Anwendung geben.
 
-Die Sicherheitsarchitektur sieht zusätzlich vor:
-- generische Anmeldefehler;
-- begrenzte Sitzungsdauer;
-- Cookies mit `Secure`, `HttpOnly` und geeignetem `SameSite`;
-- erneute Authentifizierung für besonders schützenswerte Aktionen;
-- Rate-Limits gegen automatisierte Anmeldeversuche.
+## 11. Freigabekriterien
 
-Nicht alle Zielmaßnahmen sind derzeit vollständig implementiert oder unabhängig geprüft. Insbesondere fehlt Rate-Limiting.
-
-## 7. API und Datenbank
-
-- PHP verwendet PDO mit Prepared Statements.
-- SQL-Zugriffe sollen nicht durch Verkettung ungeprüfter Benutzereingaben erzeugt werden.
-- Der Datenbankbenutzer soll nur notwendige Rechte erhalten.
-- API-Fehler dürfen keine Stacktraces, SQL-Fehler oder Geheimnisse an Clients ausgeben.
-- Jede API-Aktion muss Berechtigungen serverseitig prüfen.
-- IDs allein sind kein Berechtigungsnachweis.
-- Rate-Limits sind vorzusehen.
-
-Die vollständige Berechtigungsprüfung aller fachlichen API-Endpunkte ist noch zu vervollständigen und zu testen.
-
-## 8. Protokollierung und Benachrichtigung
-
-Die Anwendung speichert Audit-Ereignisse für wesentliche Aktionen. Identitäts-Schnappschüsse bleiben auch nach einer Kontolöschung erhalten.
-
-Die Audit-Ereignisse liegen derzeit in derselben MySQL-Datenbank wie die Anwendung. Sie sind nicht manipulationsgeschützt und werden nicht automatisch in ein unabhängiges externes System gespiegelt. Sie sind deshalb kein revisionssicherer Nachweis.
-
-Für den produktiven Betrieb ist ein unabhängiges Ziel für sicherheitsrelevante Ereignisse erforderlich. Die Benachrichtigung über administrative Zugriffe darf nicht ausschließlich in der Sitzung oder im Postfach des zugreifenden Teamleiters erscheinen.
-
-## 9. Backups, Löschung und Schlüsselrotation
-
-Vor Produktivbetrieb sind erforderlich:
-- verschlüsselte Datenbank-Backups außerhalb des Webspaces;
-- getrennte und zugriffsgeschützte Ablage;
-- regelmäßige Wiederherstellungstests;
-- dokumentierte Schlüsselrotation;
-- Prüfung von Zugriffsrechten und Schlüsselumschlägen beim Ausscheiden eines Mitarbeiters;
-- fachlich und rechtlich festgelegte Lösch- und Aufbewahrungsfristen.
-
-Ein vollständiger automatisierter Backup-/Restore-Workflow ist derzeit nicht Bestandteil der Anwendung.
-
-## 10. Freigabekriterien
-
-Vor Verwendung echter Daten sind mindestens erforderlich:
-1. Clientseitige Verschlüsselung und Schlüsselverwaltung;
-2. überprüfte Schlüsselverteilung und Wiederherstellung;
-3. vollständige Rollen- und Objektberechtigungsprüfungen;
-4. unabhängige Audit-Sicherung und administrative Benachrichtigung;
-5. Rate-Limiting und sicherer Passwort-Reset;
-6. Backup- und Wiederherstellungstest;
+Vor produktiver Nutzung echter Beschäftigtendaten sind mindestens erforderlich:
+1. vollständige Rollen- und Objektberechtigungsprüfung mit Negativtests;
+2. Datenbank-Integrationstests für Login-Rate-Limiting;
+3. Prüfung des sicheren Passwort-Reset- und Sitzungswiderrufs;
+4. unabhängige Audit-Sicherung und vorgesehene Benachrichtigungen;
+5. nachgewiesene Backup- und Wiederherstellungsfähigkeit;
+6. Prüfung von AVV, TOM und Hostingbedingungen;
 7. unabhängiger Sicherheitsreview;
-8. überprüftes Auslieferungsverfahren für den Clientcode.
+8. Datenschutzprüfung einschließlich Informationspflichten, Aufbewahrung und Löschung.
 
-## 11. Quellen und technische Referenzen
+## 12. Technische Referenzen
 
 - OWASP Password Storage Cheat Sheet: https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html
 - OWASP Session Management Cheat Sheet: https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html
-- OWASP Cryptographic Storage Cheat Sheet: https://cheatsheetseries.owasp.org/cheatsheets/Cryptographic_Storage_Cheat_Sheet.html
-- MDN Web Crypto API: https://developer.mozilla.org/en-US/docs/Web/API/Web_Crypto_API
+- OWASP Authorization Cheat Sheet: https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html
+- OWASP Logging Cheat Sheet: https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html
 - PHP password_hash(): https://www.php.net/manual/en/function.password-hash.php
 
----
-
-**Wichtige Festlegung:** Der aktuelle Stand ist ein Entwicklungsprototyp mit zentral gespeicherten Dienstzeiten, die serverseitig im Klartext verarbeitet werden. Er darf nicht als produktiv sichere Dienstplanlösung für echte Mitarbeiterdaten verstanden werden.
+**Freigabestatus:** Entwicklungsstand. Vorhandene Schutzmaßnahmen und CI-Prüfungen stellen keine vollständige Sicherheitsabnahme oder Produktivfreigabe dar.

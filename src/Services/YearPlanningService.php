@@ -309,7 +309,7 @@ final class YearPlanningService
         // Verletzung der höher priorisierten Ruhe- oder Wochenendregeln kompensiert.
         $current = $this->evaluateBlockPlan(
             $weekAssignments, $start, $end, $anchor, $weekOffset, $people,
-            $absences, $includeProvisional, $nightCreditMinutes
+            $absences, $includeProvisional, $nightCreditMinutes, $contracts, $year
         );
         $passes = 0;
         // Die Suche läuft nur für den zuvor ausgewählten Start und nur einen Durchlauf.
@@ -331,8 +331,13 @@ final class YearPlanningService
                         $candidateAssignments[$weekKey][$codeB] = $employeeA;
                         $candidate = $this->evaluateBlockPlan(
                             $candidateAssignments, $start, $end, $anchor, $weekOffset, $people,
-                            $absences, $includeProvisional, $nightCreditMinutes
+                            $absences, $includeProvisional, $nightCreditMinutes, $contracts, $year
                         );
+                        // Zwei vollständig freie Wochenenden je Sechs-Wochen-Zyklus
+                        // sind eine Mindestgrenze. Die Lastoptimierung darf sie nicht aufzehren.
+                        if ($candidate['weekend_floor_violations'] > 0) {
+                            continue;
+                        }
                         if ($this->compareBlockObjectives($candidate['objective'], $current['objective']) < 0) {
                             $weekAssignments = $candidateAssignments;
                             $current = $candidate;
@@ -349,46 +354,51 @@ final class YearPlanningService
         $report = [];
         $totalContractMinutes = 0;
         $weekendSaturdays = $this->listWeekendSaturdays($start, $end);
+        $weekendCycles = $this->listSixWeekWeekendCycles($start, $end);
         $optimizationScore = $this->objectiveAsScore($current['objective']);
+        $totalWorkloadUnits = array_sum(array_map(
+            static fn(array $person): int => (int) $person['assignments'],
+            $current['people']
+        ));
+        $totalContractTargetMinutes = 0;
+        foreach ($people as $id => $_person) {
+            $totalContractTargetMinutes += $this->targetMinutesForYear($contracts[$id] ?? [], $year);
+        }
         foreach ($people as $id => $person) {
             $person = $current['people'][$id];
             $targetMinutes = $this->targetMinutesForYear($contracts[$id] ?? [], $year);
             $totalContractMinutes += $targetMinutes;
+            $workloadShare = $totalContractTargetMinutes > 0
+                ? $targetMinutes / $totalContractTargetMinutes
+                : 1 / max(1, count($people));
+            $targetWorkloadUnits = $totalWorkloadUnits * $workloadShare;
             $freeWeekends = 0;
             $partlyFreeWeekends = 0;
             foreach ($weekendSaturdays as $saturday) {
                 $weekend = $person['weekends'][$this->weekendKey($saturday)] ?? null;
                 if ($weekend === null) {
                     $freeWeekends++;
-                } elseif (!$weekend['saturday'] || !$weekend['sunday']) {
+                } elseif (!$weekend['friday'] || !$weekend['saturday'] || !$weekend['sunday']) {
                     $partlyFreeWeekends++;
                 }
             }
 
-            $monthlyWeekendShortfall = 0;
+            // Freie Wochenenden werden je vollständigem Sechs-Wochen-Zyklus bewertet,
+            // passend zur Rotationsperiode (nicht fälschlich als Monatsquote).
             $weekendExceptions = [];
-            foreach ($this->monthWeekendCounts($year) as $month => $count) {
+            foreach ($weekendCycles as $cycleIndex => $cycleWeekends) {
                 $worked = 0;
-                $partlyFree = 0;
-                foreach ($person['weekends'] as $weekendKey => $days) {
-                    if (!str_starts_with($weekendKey, $month . '|')) {
-                        continue;
-                    }
-                    $worked++;
-                    if (!$days['saturday'] || !$days['sunday']) {
-                        $partlyFree++;
+                foreach ($cycleWeekends as $saturday) {
+                    if (isset($person['weekends'][$this->weekendKey($saturday)])) {
+                        $worked++;
                     }
                 }
-                $free = $count - $worked;
-                $monthlyWeekendShortfall += max(0, 2 - $free);
-                if ($free < 2 || ($free >= 2 && $partlyFree < 1)) {
+                $free = count($cycleWeekends) - $worked;
+                if ($free < 2) {
                     $weekendExceptions[] = [
-                        'month' => $month,
+                        'period' => 'Zyklus ' . ($cycleIndex + 1),
                         'free_weekends' => $free,
-                        'partly_free_weekends' => $partlyFree,
-                        'note' => $free < 2
-                            ? 'Weniger als zwei vollständig freie Wochenenden.'
-                            : 'Kein zusätzliches teilweise freies Wochenende.',
+                        'note' => 'Weniger als zwei vollständig freie Wochenenden im Sechs-Wochen-Zyklus.',
                     ];
                 }
             }
@@ -401,6 +411,8 @@ final class YearPlanningService
                 'credited_hours' => round($person['credited_minutes'] / 60, 1),
                 'difference_hours' => round(($person['credited_minutes'] - $targetMinutes) / 60, 1),
                 'assignments' => $person['assignments'],
+                'target_workload_units' => round($targetWorkloadUnits, 1),
+                'workload_difference' => round($person['assignments'] - $targetWorkloadUnits, 1),
                 'night_assignments' => $person['night_assignments'],
                 'duty_blocks' => $person['blocks'],
                 'max_consecutive_days' => $person['max_consecutive_days'],
@@ -466,7 +478,9 @@ final class YearPlanningService
         array $peopleTemplate,
         array $absences,
         bool $includeProvisional,
-        int $nightCreditMinutes
+        int $nightCreditMinutes,
+        array $contracts,
+        int $year
     ): array {
         $people = $peopleTemplate;
         $intervalsByEmployee = [];
@@ -525,9 +539,13 @@ final class YearPlanningService
                 if ($interval['weekend_start'] !== null) {
                     $key = $this->weekendKey($interval['weekend_start']);
                     if (!isset($people[$employeeId]['weekends'][$key])) {
-                        $people[$employeeId]['weekends'][$key] = ['saturday' => false, 'sunday' => false];
+                        $people[$employeeId]['weekends'][$key] = ['friday' => false, 'saturday' => false, 'sunday' => false];
                     }
-                    $people[$employeeId]['weekends'][$key][(int) $date->format('N') === 7 ? 'sunday' : 'saturday'] = true;
+                    $weekday = (int) $date->format('N');
+                    $dayKey = [5 => 'friday', 6 => 'saturday', 7 => 'sunday'][$weekday] ?? null;
+                    if ($dayKey !== null) {
+                        $people[$employeeId]['weekends'][$key][$dayKey] = true;
+                    }
                 }
                 if ($this->isAbsentForShift($absences, $employeeId, $startAt, $endAt, $includeProvisional)) {
                     $conflicts[] = [
@@ -580,6 +598,8 @@ final class YearPlanningService
 
         $nightRestViolations = 0;
         $otherRecoveryViolations = 0;
+        // Weiche Präferenz: Nach FD/SD sind zwei freie Tage besser als das Minimum von einem.
+        $preferredRecoveryShortfall = 0;
         foreach ($intervalsByEmployee as $employeeId => $employeeIntervals) {
             usort($employeeIntervals, static fn(array $a, array $b): int => $a['start_at'] <=> $b['start_at']);
             $last = null;
@@ -594,6 +614,9 @@ final class YearPlanningService
                 if ($last !== null && !$sameBlockContinuation) {
                     $freeDays = YearPlanningRules::fullFreeDaysBetween($last['end_at'], $interval['start_at']);
                     $required = YearPlanningRules::minimumFreeDaysAfter((string) $last['code']);
+                    if (!in_array($last['code'], ['ND', 'ND-WE'], true) && $freeDays === 1) {
+                        $preferredRecoveryShortfall++;
+                    }
                     if (in_array($last['code'], ['ND', 'ND-WE'], true)) {
                         $restHours = ($interval['start_at']->getTimestamp() - $last['end_at']->getTimestamp()) / 3600;
                         $currentMinimum = $people[$employeeId]['min_rest_after_night'];
@@ -640,7 +663,7 @@ final class YearPlanningService
             }
         }
 
-        // Belastungsausgleich erst nach den drei vorrangigen Planungszielen.
+        // Die nachrangigen Verteilungsziele werden erst nach Belastung, Abwesenheiten und Ruhezeiten bewertet.
         $blockCounts = [];
         $nightCounts = [];
         $weekendCounts = [];
@@ -655,27 +678,68 @@ final class YearPlanningService
             $weekendCounts[$id] = count($person['weekends']);
         }
         $weekendShortfall = 0;
+        $weekendCycles = $this->listSixWeekWeekendCycles($start, $end);
         foreach ($people as $person) {
-            foreach ($this->monthWeekendCounts((int) $start->format('Y')) as $month => $count) {
+            foreach ($weekendCycles as $cycle) {
                 $worked = 0;
-                foreach ($person['weekends'] as $key => $days) {
-                    if (str_starts_with($key, $month . '|')) {
+                foreach ($cycle as $saturday) {
+                    if (isset($person['weekends'][$this->weekendKey($saturday)])) {
                         $worked++;
                     }
                 }
-                $weekendShortfall += max(0, 2 - ($count - $worked));
+                $weekendShortfall += max(0, 2 - (count($cycle) - $worked));
             }
         }
-        $fairness = 0.0;
-        foreach (['FD', 'SD', 'ND', 'FD-WE', 'SD-WE', 'ND-WE'] as $code) {
+        // 1. Belastung: Die Zahl der tatsächlich geleisteten Schichttage zählt.
+        //    Eine Nachtschicht ist dabei genauso eine Belastungseinheit wie FD oder SD.
+        //    Die Vertragsstunden bestimmen nur den proportionalen Zielanteil.
+        $totalWorkload = array_sum(array_map(
+            static fn(array $person): int => (int) $person['assignments'],
+            $people
+        ));
+        $totalContractTarget = 0;
+        $contractTargets = [];
+        foreach ($people as $id => $_person) {
+            $target = $this->targetMinutesForYear($contracts[$id] ?? [], $year);
+            $contractTargets[$id] = $target;
+            $totalContractTarget += $target;
+        }
+        $workloadDeviation = 0.0;
+        foreach ($people as $id => $person) {
+            $share = $totalContractTarget > 0
+                ? $contractTargets[$id] / $totalContractTarget
+                : 1 / max(1, count($people));
+            $workloadDeviation += abs($person['assignments'] - ($totalWorkload * $share));
+        }
+
+        // 2. Abwesenheiten und Ruhezeiten: möglichst vermeiden, aber als
+        //    dokumentierte Konflikte nicht die Erzeugung des Vorschlags verhindern.
+        $absenceViolations = count(array_filter(
+            $conflicts,
+            static fn(array $conflict): bool => str_contains($conflict['message'], 'Abwesenheit')
+        ));
+
+        // 3. Wochenenden: möglichst gleichmäßig verteilen; ein Wochenende zählt
+        //    als gearbeitet, sobald ein Dienstblock Freitag bis Sonntag zugeordnet ist.
+        $weekendFairness = $this->rangeOfValues(array_values($weekendCounts));
+
+        // 4. Früh-, Spät- und Nachtdienst möglichst gleichmäßig verteilen.
+        //    Die Nachtanrechnung fließt ausdrücklich NICHT in diese Belastungswerte ein.
+        $familyFairness = 0.0;
+        foreach (['FD', 'SD', 'ND'] as $family) {
             $values = [];
-            foreach ($people as $id => $_person) {
-                $values[] = $blockCounts[$id][$code] ?? 0;
+            foreach ($people as $person) {
+                $values[] = (int) ($person['family_counts'][$family] ?? 0);
             }
-            $fairness += $this->rangeOfValues($values) * 10.0;
+            $familyFairness += $this->rangeOfValues($values);
         }
-        $fairness += $this->rangeOfValues(array_values($nightCounts)) * 5.0;
-        $fairness += $this->rangeOfValues(array_values($weekendCounts)) * 3.0;
+
+        // 5. Erst zuletzt wird die rechnerische Stundenabweichung berücksichtigt.
+        //    Nachtdienste fließen hier nur mit dem konfigurierten Gutschrift-Prozentsatz ein.
+        $hoursDeviation = 0.0;
+        foreach ($people as $id => $person) {
+            $hoursDeviation += abs($person['credited_minutes'] - $contractTargets[$id]);
+        }
 
         $replacementCount = count(array_filter(
             $shifts,
@@ -689,12 +753,19 @@ final class YearPlanningService
             'provisional_warnings' => $provisionalWarnings,
             'replacement_count' => $replacementCount,
             'exchange_count' => (int) floor($changedBlockAssignments / 2),
+            'weekend_floor_violations' => $weekendShortfall,
+            // Lexikografische Bewertung: ein nachrangiges Ziel darf niemals
+            // eine Verschlechterung eines vorrangigen Ziels ausgleichen.
             'objective' => [
-                count(array_filter($conflicts, static fn(array $c): bool => str_contains($c['message'], 'Abwesenheit'))),
+                $workloadDeviation,
+                $absenceViolations,
                 $nightRestViolations,
-                $weekendShortfall,
                 $otherRecoveryViolations,
-                $fairness,
+                $preferredRecoveryShortfall,
+                $weekendShortfall,
+                $weekendFairness,
+                $familyFairness,
+                $hoursDeviation,
             ],
         ];
     }
@@ -714,11 +785,15 @@ final class YearPlanningService
     /** Wandelt die lexikografische Zielgröße nur für die bestehende Anzeige in eine Zahl um. */
     private function objectiveAsScore(array $objective): float
     {
-        return $objective[0] * 1000000000.0
-            + $objective[1] * 10000000.0
-            + $objective[2] * 100000.0
-            + $objective[3] * 1000.0
-            + $objective[4];
+        return $objective[0] * 10000000000000.0
+            + $objective[1] * 100000000000.0
+            + $objective[2] * 1000000000.0
+            + $objective[3] * 10000000.0
+            + $objective[4] * 100000.0
+            + $objective[5] * 10000.0
+            + $objective[6] * 1000.0
+            + $objective[7] * 100.0
+            + $objective[8];
     }
 
     /** Liefert die Spannweite einer Belastungsverteilung. */
@@ -783,9 +858,12 @@ final class YearPlanningService
             if ($weekendStart !== null) {
                 $key = $this->weekendKey($weekendStart);
                 if (!isset($people[$id]['weekends'][$key])) {
-                    $people[$id]['weekends'][$key] = ['saturday' => false, 'sunday' => false];
+                    $people[$id]['weekends'][$key] = ['friday' => false, 'saturday' => false, 'sunday' => false];
                 }
-                $people[$id]['weekends'][$key][$weekday === 7 ? 'sunday' : 'saturday'] = true;
+                $dayKey = [5 => 'friday', 6 => 'saturday', 7 => 'sunday'][$weekday] ?? null;
+                if ($dayKey !== null) {
+                    $people[$id]['weekends'][$key][$dayKey] = true;
+                }
             }
         }
     }
@@ -924,6 +1002,27 @@ final class YearPlanningService
     {
         $date = new DateTimeImmutable($saturday);
         return $date->format('Y-m') . '|' . $date->format('Y-m-d');
+    }
+
+    /**
+     * Gruppiert die Wochenenden anhand des festen Rotationsankers in vollständige Sechs-Wochen-Zyklen.
+     * Randzyklen mit weniger als sechs Wochenenden werden nicht als Mindestziel bewertet.
+     */
+    private function listSixWeekWeekendCycles(DateTimeImmutable $start, DateTimeImmutable $end): array
+    {
+        $anchor = new DateTimeImmutable('2026-12-28');
+        $groups = [];
+        foreach ($this->listWeekendSaturdays($start, $end) as $saturday) {
+            $weekMonday = (new DateTimeImmutable($saturday))->modify('-5 days');
+            $daysFromAnchor = (int) $anchor->diff($weekMonday)->format('%r%a');
+            $cycleIndex = (int) floor($daysFromAnchor / 42);
+            $groups[$cycleIndex][] = $saturday;
+        }
+        ksort($groups);
+        return array_values(array_filter(
+            $groups,
+            static fn(array $cycle): bool => count($cycle) === 6
+        ));
     }
 
     /** Listet alle Samstage, deren Wochenende im gewählten Jahr beginnt. */

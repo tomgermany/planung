@@ -34,6 +34,8 @@ final class TeamService
              FROM user_roles ur
              INNER JOIN team_memberships tm
                  ON tm.user_id = ur.user_id AND tm.team_id = ur.team_id
+             INNER JOIN users u ON u.id = ur.user_id AND u.is_active = 1
+             INNER JOIN teams t ON t.id = ur.team_id AND t.is_active = 1
              WHERE ur.user_id = :user_id
                AND ur.team_id = :team_id
                AND ur.role_key = :role_key
@@ -58,7 +60,9 @@ final class TeamService
     public function listMembers(int $teamId): array
     {
         $statement = $this->database->prepare(
-            "SELECT u.id, u.email, u.display_name, u.is_active,
+            "SELECT u.id, u.email, u.display_name,
+                    u.is_active AS account_is_active,
+                    tm.is_active AS membership_is_active,
                     CASE WHEN tm.calendar_color IS NULL OR UPPER(tm.calendar_color) = '#3971B9'
                          THEN CASE MOD(u.id, 8)
                          WHEN 0 THEN '#3971B9'
@@ -75,8 +79,8 @@ final class TeamService
              FROM team_memberships tm
              INNER JOIN users u ON u.id = tm.user_id
              LEFT JOIN user_roles ur ON ur.user_id = tm.user_id AND ur.team_id = tm.team_id
-             WHERE tm.team_id = :team_id AND tm.is_active = 1
-             GROUP BY u.id, u.email, u.display_name, u.is_active, tm.calendar_color
+             WHERE tm.team_id = :team_id
+             GROUP BY u.id, u.email, u.display_name, u.is_active, tm.is_active, tm.calendar_color
              ORDER BY u.display_name"
         );
         $statement->execute(['team_id' => $teamId]);
@@ -86,7 +90,11 @@ final class TeamService
                 'id' => (int) $row['id'],
                 'email' => (string) $row['email'],
                 'display_name' => (string) $row['display_name'],
-                'is_active' => (bool) $row['is_active'],
+                // Der effektive Teamzugang hängt sowohl vom globalen Konto als auch
+                // von der Aktivierung dieser konkreten Teammitgliedschaft ab.
+                'is_active' => (bool) $row['account_is_active'] && (bool) $row['membership_is_active'],
+                'account_is_active' => (bool) $row['account_is_active'],
+                'membership_is_active' => (bool) $row['membership_is_active'],
                 'calendar_color' => (string) $row['calendar_color'],
                 'roles' => $row['roles'] === null || $row['roles'] === ''
                     ? []
@@ -227,19 +235,55 @@ final class TeamService
         if ($memberId === $actorUserId && !$active) {
             throw new RuntimeException('Die eigene Teamleitung kann sich nicht selbst deaktivieren.');
         }
-        $member = $this->findMember($teamId, $memberId);
-        if (!$member) {
-            throw new RuntimeException('Das Teammitglied wurde nicht gefunden.');
-        }
-        if (!$active && $this->isLastActiveTeamLeadInAnyTeam($memberId)) {
-            throw new RuntimeException('Dieses Konto ist die letzte aktive Teamleitung mindestens eines zugehörigen Teams und kann deshalb nicht deaktiviert werden.');
-        }
 
         $this->database->beginTransaction();
         try {
-            $update = $this->database->prepare('UPDATE users SET is_active = :active WHERE id = :id');
-            $update->execute(['active' => $active ? 1 : 0, 'id' => $memberId]);
-            $this->writeMemberAudit($teamId, $actorUserId, $member, $active ? 'team_member.activated' : 'team_member.deactivated');
+            // Die Teamsperre serialisiert parallele Änderungen, damit nicht zwei
+            // Teamleitungen gleichzeitig jeweils die vermeintlich letzte andere deaktivieren.
+            $teamLock = $this->database->prepare(
+                'SELECT id FROM teams WHERE id = :team_id AND is_active = 1 FOR UPDATE'
+            );
+            $teamLock->execute(['team_id' => $teamId]);
+            if ($teamLock->fetchColumn() === false) {
+                throw new RuntimeException('Das Team wurde nicht gefunden oder ist deaktiviert.');
+            }
+
+            $member = $this->findMember($teamId, $memberId);
+            if (!$member) {
+                throw new RuntimeException('Das Teammitglied wurde nicht gefunden.');
+            }
+            // Eine Teamleitung darf nur den Zugang im ausgewählten Team ändern.
+            // Ein global deaktiviertes Konto kann nicht durch eine Teamleitung reaktiviert werden.
+            if ($active && !$member['account_is_active']) {
+                throw new RuntimeException('Das Benutzerkonto ist global deaktiviert. Eine Teamleitung kann diese Kontosperre nicht aufheben.');
+            }
+            if ($member['membership_is_active'] === $active) {
+                $this->database->commit();
+                return;
+            }
+            if (!$active && in_array('team_lead', $member['roles'], true)
+                && $this->isLastActiveTeamLeadInTeam($teamId, $memberId)) {
+                throw new RuntimeException('Die letzte aktive Teamleitung dieses Teams kann nicht deaktiviert werden.');
+            }
+
+            $update = $this->database->prepare(
+                'UPDATE team_memberships SET is_active = :active WHERE team_id = :team_id AND user_id = :id'
+            );
+            $update->execute([
+                'active' => $active ? 1 : 0,
+                'team_id' => $teamId,
+                'id' => $memberId,
+            ]);
+            if ($update->rowCount() !== 1) {
+                throw new RuntimeException('Die Teammitgliedschaft konnte nicht geändert werden.');
+            }
+            $this->writeMemberAudit(
+                $teamId,
+                $actorUserId,
+                $member,
+                $active ? 'team_member.activated' : 'team_member.deactivated',
+                ['scope' => 'team_membership']
+            );
             $this->database->commit();
         } catch (\Throwable $exception) {
             if ($this->database->inTransaction()) $this->database->rollBack();
@@ -252,8 +296,6 @@ final class TeamService
      */
     public function resetMemberPassword(int $teamId, int $actorUserId, int $memberId, string $temporaryPassword): void
     {
-        $member = $this->findMember($teamId, $memberId);
-        if (!$member) throw new RuntimeException('Das Teammitglied wurde nicht gefunden.');
         if (strlen($temporaryPassword) < 14 || strlen($temporaryPassword) > 1024) {
             throw new RuntimeException('Das temporäre Passwort muss mindestens 14 Zeichen lang sein.');
         }
@@ -261,15 +303,41 @@ final class TeamService
             throw new RuntimeException('Diese PHP-Installation unterstützt Argon2id nicht.');
         }
         $hash = password_hash($temporaryPassword, PASSWORD_ARGON2ID);
-        if (!is_string($hash)) throw new RuntimeException('Das Passwort konnte nicht sicher verarbeitet werden.');
+        if (!is_string($hash)) {
+            throw new RuntimeException('Das Passwort konnte nicht sicher verarbeitet werden.');
+        }
 
         $this->database->beginTransaction();
         try {
+            // Der Teamkontext wird bis zum globalen Passwort-Update gesperrt geprüft.
+            $membership = $this->database->prepare(
+                'SELECT tm.user_id
+                 FROM team_memberships tm
+                 INNER JOIN teams t ON t.id = tm.team_id AND t.is_active = 1
+                 WHERE tm.team_id = :team_id AND tm.user_id = :member_id
+                 FOR UPDATE'
+            );
+            $membership->execute(['team_id' => $teamId, 'member_id' => $memberId]);
+            if ($membership->fetchColumn() === false) {
+                throw new RuntimeException('Das Teammitglied wurde nicht gefunden.');
+            }
+
             $update = $this->database->prepare(
                 'UPDATE users SET password_hash = :hash, must_change_password = 1 WHERE id = :id'
             );
             $update->execute(['hash' => $hash, 'id' => $memberId]);
-            $this->writeMemberAudit($teamId, $actorUserId, $member, 'team_member.password_reset');
+            if ($update->rowCount() !== 1) {
+                throw new RuntimeException('Das globale Benutzerkonto konnte nicht aktualisiert werden.');
+            }
+
+            $member = $this->findMember($teamId, $memberId);
+            if (!$member) {
+                throw new RuntimeException('Das Teammitglied wurde während des Vorgangs entfernt.');
+            }
+            $this->writeMemberAudit($teamId, $actorUserId, $member, 'team_member.password_reset', [
+                // Das Passwort ist Teil des globalen Benutzerkontos, nicht nur der Teammitgliedschaft.
+                'scope' => 'global_user_account',
+            ]);
             $this->database->commit();
         } catch (\Throwable $exception) {
             if ($this->database->inTransaction()) $this->database->rollBack();
@@ -310,17 +378,28 @@ final class TeamService
         if ($memberId === $actorUserId) {
             throw new RuntimeException('Die eigene Teamleitung kann nicht aus dem Team entfernt werden.');
         }
-        $member = $this->findMember($teamId, $memberId);
-        if (!$member) throw new RuntimeException('Das Teammitglied wurde nicht gefunden.');
-
-        // Eine Teamleitung darf nur entfernt werden, wenn im betroffenen Team
-        // mindestens eine weitere aktive Teamleitung verbleibt.
-        if (in_array('team_lead', $member['roles'], true) && $this->isLastActiveTeamLeadInTeam($teamId, $memberId)) {
-            throw new RuntimeException('Die letzte aktive Teamleitung dieses Teams kann nicht entfernt werden.');
-        }
 
         $this->database->beginTransaction();
         try {
+            // Dieselbe Teamsperre wie bei der Deaktivierung verhindert, dass
+            // parallele Teamleitungsänderungen das Team ohne Leitung zurücklassen.
+            $teamLock = $this->database->prepare(
+                'SELECT id FROM teams WHERE id = :team_id AND is_active = 1 FOR UPDATE'
+            );
+            $teamLock->execute(['team_id' => $teamId]);
+            if ($teamLock->fetchColumn() === false) {
+                throw new RuntimeException('Das Team wurde nicht gefunden oder ist deaktiviert.');
+            }
+
+            $member = $this->findMember($teamId, $memberId);
+            if (!$member) {
+                throw new RuntimeException('Das Teammitglied wurde nicht gefunden.');
+            }
+            if (in_array('team_lead', $member['roles'], true)
+                && $this->isLastActiveTeamLeadInTeam($teamId, $memberId)) {
+                throw new RuntimeException('Die letzte aktive Teamleitung dieses Teams kann nicht entfernt werden.');
+            }
+
             // Nur Dienste dieses Teams werden entfernt; Dienste anderer Teams bleiben erhalten.
             $removeShifts = $this->database->prepare(
                 'DELETE FROM shifts WHERE team_id = :team_id AND employee_user_id = :user_id'
@@ -333,7 +412,6 @@ final class TeamService
                 'removed_from_team' => true,
             ]);
 
-            // Rollen werden durch den Fremdschlüssel automatisch nur für dieses Team entfernt.
             $removeMembership = $this->database->prepare(
                 'DELETE FROM team_memberships WHERE team_id = :team_id AND user_id = :user_id'
             );
@@ -536,13 +614,15 @@ final class TeamService
     private function findMember(int $teamId, int $memberId): ?array
     {
         $query = $this->database->prepare(
-            "SELECT u.id, u.email, u.display_name, u.is_active,
+            "SELECT u.id, u.email, u.display_name,
+                    u.is_active AS account_is_active,
+                    tm.is_active AS membership_is_active,
                     GROUP_CONCAT(ur.role_key ORDER BY ur.role_key SEPARATOR ',') AS roles
              FROM team_memberships tm
              INNER JOIN users u ON u.id = tm.user_id
              LEFT JOIN user_roles ur ON ur.user_id = tm.user_id AND ur.team_id = tm.team_id
              WHERE tm.team_id = :team_id AND tm.user_id = :user_id
-             GROUP BY u.id, u.email, u.display_name, u.is_active"
+             GROUP BY u.id, u.email, u.display_name, u.is_active, tm.is_active"
         );
         $query->execute(['team_id' => $teamId, 'user_id' => $memberId]);
         $row = $query->fetch();
@@ -551,7 +631,9 @@ final class TeamService
             'id' => (int) $row['id'],
             'email' => (string) $row['email'],
             'display_name' => (string) $row['display_name'],
-            'is_active' => (bool) $row['is_active'],
+            'is_active' => (bool) $row['account_is_active'] && (bool) $row['membership_is_active'],
+            'account_is_active' => (bool) $row['account_is_active'],
+            'membership_is_active' => (bool) $row['membership_is_active'],
             'roles' => $row['roles'] ? explode(',', (string) $row['roles']) : [],
         ];
     }
@@ -628,35 +710,5 @@ final class TeamService
         return (int) $query->fetchColumn() > 0;
     }
 
-    /** Verhindert das Sperren/Löschen der letzten aktiven Teamleitung in irgendeinem zugehörigen Team. */
-    private function isLastActiveTeamLeadInAnyTeam(int $memberId): bool
-    {
-        $query = $this->database->prepare(
-            "SELECT COUNT(*)
-             FROM team_memberships target_membership
-             INNER JOIN users target_user
-                 ON target_user.id = target_membership.user_id AND target_user.is_active = 1
-             INNER JOIN user_roles target_role
-                 ON target_role.user_id = target_membership.user_id
-                AND target_role.team_id = target_membership.team_id
-                AND target_role.role_key = 'team_lead'
-             WHERE target_membership.user_id = :member_id
-               AND target_membership.is_active = 1
-               AND (
-                   SELECT COUNT(*)
-                   FROM team_memberships active_membership
-                   INNER JOIN users active_user
-                       ON active_user.id = active_membership.user_id AND active_user.is_active = 1
-                   INNER JOIN user_roles active_role
-                       ON active_role.user_id = active_membership.user_id
-                      AND active_role.team_id = active_membership.team_id
-                      AND active_role.role_key = 'team_lead'
-                   WHERE active_membership.team_id = target_membership.team_id
-                     AND active_membership.is_active = 1
-               ) <= 1"
-        );
-        $query->execute(['member_id' => $memberId]);
-        return (int) $query->fetchColumn() > 0;
-    }
 
 }

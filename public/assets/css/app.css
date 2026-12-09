@@ -480,7 +480,8 @@ body.monitoring-page #employee-hours-admin-panel,
 body.monitoring-page #shift-type-admin-panel,
 body.monitoring-page #night-shift-credit-panel,
 body.monitoring-page #rotation-admin-panel,
-body.monitoring-page #team-admin-panel {
+body.monitoring-page #team-admin-panel,
+body.monitoring-page #team-create-panel {
     display:none !important;
 }
 body.monitoring-page #monitoring-panel { display:block !important; }
@@ -559,7 +560,8 @@ body.monitoring-page #monitoring-panel { display:block !important; }
 /* Monitoring: Dienstbelastung und Planungs-Stundenkonto klar getrennt darstellen. */
 .monitoring-charts {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(420px, 1fr));
+    /* Zwei Grafiken pro Zeile; auf schmalen Bildschirmen wird auf eine Spalte gewechselt. */
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 14px;
     margin: 20px 0 26px;
 }
@@ -649,6 +651,113 @@ body.monitoring-page #monitoring-panel { display:block !important; }
 .monitoring-detail-table td:nth-child(2) {
     text-align: left;
 }
-@media(max-width:980px) {
+.monitoring-chart-intro {
+    margin: 0 0 8px;
+    color: #69758a;
+    font-size: .78rem;
+}
+.monitoring-chart-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 14px;
+    margin: 0 0 8px;
+    color: #536176;
+    font-size: .7rem;
+}
+.monitoring-chart-legend span::before {
+    content: "";
+    display: inline-block;
+    width: 9px;
+    height: 9px;
+    margin-right: 5px;
+    border-radius: 2px;
+    vertical-align: -1px;
+}
+.monitoring-legend-contract::before { background: #3971b9; }
+.monitoring-legend-service::before { background: #26856b; }
+.monitoring-bar-contract { fill: #3971b9; }
+.monitoring-bar-service { fill: #26856b; }
+.monitoring-weekly-hours-section .monitoring-chart-table { min-width: 440px; }
+.monitoring-weekly-hours-section .monitoring-chart-footnote {
+    margin: 8px 0 0;
+    color: #69758a;
+    font-size: .7rem;
+}
+@media(max-width:760px) {
     .monitoring-charts { grid-template-columns: 1fr; }
+}
+
+
+/* Teamleitungsstartseite: Monatsübersicht kompakt in den Kopf des Bereichs Geplante Dienste integrieren. */
+body.dashboard-page .calendar-overview-heading {
+    align-items: center;
+    margin: -2px 0 12px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid #e8ecf1;
+}
+body.dashboard-page .calendar-overview-heading h1 {
+    margin: 2px 0 3px;
+    font-size: clamp(1.35rem, 2.4vw, 1.8rem);
+}
+body.dashboard-page .calendar-overview-heading .muted {
+    margin-top: 2px;
+}
+body.dashboard-page .calendar-overview-heading .month-controls .button {
+    min-height: 36px;
+    padding: 7px 12px;
+}
+body.dashboard-page .calendar-panel > .summary-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 9px;
+    margin: 0 0 14px;
+}
+body.dashboard-page .calendar-panel > .summary-grid .summary-card {
+    padding: 9px 12px;
+    box-shadow: none;
+    background: #f8fafc;
+}
+body.dashboard-page .calendar-panel > .summary-grid .summary-card span {
+    margin-bottom: 3px;
+    font-size: .73rem;
+}
+body.dashboard-page .calendar-panel > .summary-grid .summary-card strong {
+    font-size: 1.18rem;
+}
+body.dashboard-page .calendar-panel > .calendar-panel-heading {
+    align-items: center;
+    margin: 0 0 12px;
+}
+@media(max-width:760px) {
+    body.dashboard-page .calendar-overview-heading {
+        align-items: flex-start;
+        flex-direction: row;
+        gap: 10px;
+    }
+    body.dashboard-page .calendar-overview-heading .month-controls {
+        width: auto;
+        flex: 0 0 auto;
+    }
+    body.dashboard-page .calendar-overview-heading .month-controls .button {
+        flex: 0 0 auto;
+        padding: 7px 9px;
+        font-size: .75rem;
+    }
+    body.dashboard-page .calendar-panel > .summary-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    body.dashboard-page .calendar-panel > .calendar-panel-heading {
+        align-items: flex-start;
+        flex-wrap: wrap;
+    }
+}
+@media(max-width:420px) {
+    body.dashboard-page .calendar-overview-heading {
+        flex-direction: column;
+    }
+    body.dashboard-page .calendar-overview-heading .month-controls {
+        width: 100%;
+    }
+    body.dashboard-page .calendar-overview-heading .month-controls .button {
+        flex: 1;
+    }
 }

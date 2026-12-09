@@ -41,20 +41,23 @@ final class YearPlanningRules
     public static function isScheduled(string $code, int $weekday): bool
     {
         return match ($code) {
-            'FD', 'SD', 'ND' => $weekday >= 1 && $weekday <= 5,
-            'FD-WE', 'SD-WE', 'ND-WE' => $weekday === 6 || $weekday === 7,
+            // Werktagsblöcke laufen künftig Montag bis Donnerstag.
+            'FD', 'SD', 'ND' => $weekday >= 1 && $weekday <= 4,
+            // Wochenendblöcke umfassen Freitag bis Sonntag und bleiben ungeteilt.
+            'FD-WE', 'SD-WE', 'ND-WE' => $weekday >= 5 && $weekday <= 7,
             default => false,
         };
     }
 
     /**
-     * Ordnet eine Schicht dem Wochenende zu, wenn sie Samstag oder Sonntag beginnt
-     * oder als Freitagnacht in den Samstag hineinragt.
+     * Ordnet einen Wochenenddienst dem Wochenende ab Samstag zu.
+     * Im neuen Modell gehören Freitag bis Sonntag zum selben Wochenendblock.
+     * Alte Freitagnächte bleiben für die Auswertung vorhandener Pläne erkennbar.
      */
     public static function weekendStart(DateTimeImmutable $date, string $code): ?string
     {
         $weekday = (int) $date->format('N');
-        if ($weekday === 5 && str_starts_with($code, 'N')) {
+        if ($weekday === 5 && (str_ends_with($code, '-WE') || str_starts_with($code, 'N'))) {
             return $date->modify('+1 day')->format('Y-m-d');
         }
         if ($weekday === 6) {
@@ -100,7 +103,7 @@ final class YearPlanningRules
 
     /**
      * Liefert die drei festen Tagesdienste in zeitlicher Reihenfolge.
-     * ND-WE wird ausdrücklich an Samstag UND Sonntag erzeugt.
+     * ND-WE wird an Freitag, Samstag und Sonntag erzeugt.
      */
     public static function dailyShifts(DateTimeImmutable $date, array $matrixRow): array
     {

@@ -61,3 +61,10 @@ Dieser Rotationsplan beschreibt ausschließlich das feste Rotationsmodell für 2
 ## Für eine spätere Ausbaustufe vorgemerkt
 
 Eine zusätzliche Kontrollausgabe soll später vor der Erzeugung bzw. Veröffentlichung die Rotation auswerten. Vorgesehen sind insbesondere Blockvollständigkeit, Wochenendverteilung, Ruhezeiten zwischen den Blöcken und die Zuordnung aller sechs Mitarbeiter. Diese Kontrollen sind in der aktuellen Umsetzung ausdrücklich noch nicht enthalten.
+
+
+## Plattform- und Hostingentscheidung
+
+Die Browseranwendung bleibt der vollständige, installationsfreie Zugang. Native Apps für Android und iOS sind als spätere Clients vorgesehen und greifen auf dieselbe PHP-API und dieselbe MySQL-Datenbank zu. Für Windows wird keine EXE und keine installierbare Desktop-Anwendung entwickelt; Windows-Nutzer verwenden den Browser. Fachlogik und Berechtigungen werden ausschließlich zentral im PHP-Backend durchgesetzt.
+
+Manitu wird als vertrauenswürdiger, vertraglich gebundener Hosting-Anbieter betrachtet. Vor Produktivbetrieb sind AVV nach Art. 28 DSGVO, TOM, Hostingbedingungen sowie Speicher- und Backup-Regelungen zu prüfen. Eine Ende-zu-Ende-Verschlüsselung mit dem Ziel, den Hoster technisch vom Klartext auszuschließen, ist kein Projektziel. Das entbindet nicht von HTTPS, sicherer Speicherung, restriktiven Berechtigungen, Protokollierung und unabhängiger Sicherheitsprüfung.
