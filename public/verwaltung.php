@@ -129,15 +129,6 @@ function renderPrototypePage(): void
 <p id="password-message" class="form-message" role="status" aria-live="polite"></p>
 </form>
 </section>
-<section id="team-create-panel" class="panel team-admin-panel" hidden>
- <div class="panel-heading"><div><h2>Weiteres Team einrichten</h2><p class="muted">Ein Benutzerkonto kann mehrere Teams verwalten. Jedes Team besitzt eine getrennte Mitgliedsliste und entscheidet selbst über sein Dienstplanmodell.</p></div></div>
- <form id="team-create-form" class="member-form">
-  <label for="team-create-name">Teamname</label><input id="team-create-name" name="name" maxlength="120" required>
-  <p class="muted">Das neue Team wird zunächst ohne Dienstplanmodell angelegt. Die Teamleitung des neuen Teams entscheidet später selbst über Rotation oder Pool.</p>
-  <button class="button primary" type="submit">Team anlegen</button>
-  <p id="team-create-message" class="form-message" role="status" aria-live="polite"></p>
- </form>
-</section>
 <section id="monitoring-panel" class="panel monitoring-panel" hidden>
  <div class="panel-heading"><div><h2>Dienstbelastung und Planungs-Stundenkonto</h2><p class="muted">Jeder Dienst zählt als eine Belastungseinheit – ein Nachtdienst also genauso als ein Dienst wie ein Früh- oder Spätdienst. Für Dienstanzahlen zählt das Startdatum: Freitag-Nachtdienste zählen zu den Werktagen, Samstag- und Sonntagsdienste zum Wochenende. Bei der Frage, ob ein Wochenende vollständig frei ist, zählt ein Freitag-Nachtdienst wegen seines Endes am Samstagmorgen bereits als Wochenendbelastung.</p></div><div class="monitoring-year-control"><label for="monitoring-year">Kalenderjahr</label><select id="monitoring-year"></select></div></div>
  <p class="muted">Die Nachtdienst-Anrechnung von derzeit 12,5&nbsp;% beeinflusst ausschließlich das Planungs-Stundenkonto. Sie verändert nicht die Dienstbelastung. Das Stundenkonto ist ein Planungsrichtwert und keine minutengenaue Lohn- oder Arbeitszeitabrechnung. Vertragssollwerte stammen aus der zentralen Vertragshistorie des Teams.</p>
@@ -280,16 +271,6 @@ function renderPrototypePage(): void
 
 renderPrototypePage();
 
-<section id="team-create-panel" class="panel team-admin-panel" hidden>
- <div class="panel-heading"><div><h2>Weiteres Team einrichten</h2><p class="muted">Ein Benutzerkonto kann mehrere Teams verwalten. Jedes Team besitzt eine getrennte Mitgliedsliste und entscheidet selbst über sein Dienstplanmodell.</p></div></div>
- <form id="team-create-form" class="member-form">
-  <label for="team-create-name">Teamname</label><input id="team-create-name" name="name" maxlength="120" required>
-  <p class="muted">Das neue Team wird zunächst ohne Dienstplanmodell angelegt. Die Teamleitung des neuen Teams entscheidet später selbst über Rotation oder Pool.</p>
-  <button class="button primary" type="submit">Team anlegen</button>
-  <p id="team-create-message" class="form-message" role="status" aria-live="polite"></p>
- </form>
-</section>
-
 <section id="employee-hours-admin-panel" class="panel team-admin-panel" hidden>
 <div class="panel-heading"><div><h2>Monatliche Sollstunden festlegen</h2><p class="muted">Eine Änderung gilt ab dem ausgewählten Monat dauerhaft, bis eine weitere Änderung eingetragen wird. Frühere Monate bleiben unverändert.</p></div></div>
 <form id="monthly-hours-form" class="member-form">
@@ -377,32 +358,14 @@ renderPrototypePage();
 <p id="pool-plan-message" class="form-message" role="status" aria-live="polite"></p>
 </section>
 
-<section id="team-admin-panel" class="panel team-admin-panel" hidden>
-<div class="panel-heading"><div><h2>Teammitglieder verwalten</h2><p class="muted">Konten können aktiviert, deaktiviert, zurückgesetzt oder endgültig gelöscht werden. Kalenderfarben gelten teamweit.</p></div></div>
-<div class="table-wrap"><table><thead><tr><th>Name</th><th>E-Mail</th><th>Rollen</th><th>Status</th><th>Kalenderfarbe / Aktionen</th></tr></thead><tbody id="team-members-body"></tbody></table></div>
-<h3>Neues Konto anlegen</h3>
-<form id="team-member-form" class="member-form">
-<label for="member-name">Name</label><input id="member-name" name="display_name" maxlength="120" required>
-<label for="member-email">E-Mail-Adresse</label><input id="member-email" name="email" type="email" maxlength="254" required>
-<label for="member-password">Initialpasswort (mindestens 14 Zeichen)</label><input id="member-password" name="initial_password" type="password" minlength="14" maxlength="1024" required>
-<label class="checkbox-label"><input id="member-team-lead" name="also_team_lead" type="checkbox"> Zusätzlich Teamleiterrechte vergeben</label>
-<button class="button primary" type="submit">Mitarbeiterkonto anlegen</button>
-<p id="team-member-message" class="form-message" role="status" aria-live="polite"></p>
-</form>
+<section id="team-create-panel" class="panel team-admin-panel" hidden>
+ <div class="panel-heading"><div><h2>Weiteres Team einrichten</h2><p class="muted">Ein Benutzerkonto kann mehrere Teams verwalten. Jedes Team besitzt eine getrennte Mitgliedsliste und entscheidet selbst über sein Dienstplanmodell.</p></div></div>
+ <form id="team-create-form" class="member-form">
+  <label for="team-create-name">Teamname</label><input id="team-create-name" name="name" maxlength="120" required>
+  <p class="muted">Das neue Team wird zunächst ohne Dienstplanmodell angelegt. Die Teamleitung des neuen Teams entscheidet später selbst über Rotation oder Pool.</p>
+  <button class="button primary" type="submit">Team anlegen</button>
+  <p id="team-create-message" class="form-message" role="status" aria-live="polite"></p>
+ </form>
 </section>
-<dialog id="free-request-dialog" class="free-request-dialog" aria-labelledby="free-request-title">
-<form id="free-request-form">
-<h2 id="free-request-title">Antrag Frei</h2>
-<p id="free-request-summary" class="free-request-summary"></p>
-<p id="free-request-dialog-message" class="form-message" role="status" aria-live="polite">Der Dienst bleibt bis zur Entscheidung unverändert.</p>
-<div class="dialog-actions"><button id="free-request-close" class="button secondary" type="button">Abbrechen</button><button id="free-request-submit" class="button primary" type="submit">Antrag absenden</button></div>
-</form>
-</dialog>
-<footer class="page-footer"><span>Gemeinsamer Team-Dienstplan mit zentral gespeicherten Dienstzeiten.</span></footer>
-</div>
-</main>
-</body></html>
-<?php
-}
 
-renderPrototypePage();
+
