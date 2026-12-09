@@ -40,6 +40,7 @@ $dayBlock = [
 ];
 assertBlockRule([], BlockPlanningRules::validateBlockPair($dayBlock, [
     'family' => 'S',
+    'length' => 2,
     'start_date' => '2027-01-06',
 ]), 'Ein Tagesblock mit einem freien Tag ist gültig');
 
@@ -50,11 +51,13 @@ $nightBlock = [
 ];
 assertBlockRule([], BlockPlanningRules::validateBlockPair($nightBlock, [
     'family' => 'F',
+    'length' => 4,
     'start_date' => '2027-01-08',
 ]), 'Ein Nachtblock mit drei freien Tagen ist gültig');
 
 $nightViolation = BlockPlanningRules::validateBlockPair($nightBlock, [
     'family' => 'F',
+    'length' => 2,
     'start_date' => '2027-01-07',
 ]);
 assertBlockRule(1, count($nightViolation), 'Zwei freie Tage nach Nacht reichen nicht');
