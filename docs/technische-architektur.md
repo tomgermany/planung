@@ -1,7 +1,7 @@
 # Technische Architektur – Dienstplanung
 
 **Stand:** 08.12.2026  
-**Entwicklungsbranch:** `sicherheit`  
+**Entwicklungsbranch:** `feintuning`  
 **Zielplattform:** Browseranwendung bei Manitu; native Smartphone-Apps für Android und iOS als spätere Clients
 
 ## 1. Verbindliche Architekturentscheidung
@@ -106,7 +106,7 @@ Browser und Smartphone müssen dieselben fachlichen API-Endpunkte und Berechtigu
 
 ## 9. Sicherheit und Datenschutz
 
-Vorhanden sind unter anderem Argon2id, serverseitige Sitzungen, CSRF-Schutz, Sicherheitsheader und Login-Rate-Limiting. Der Branch `sicherheit` enthält außerdem eine Korrektur der teambezogenen Mitgliedsaktivierung.
+Vorhanden sind unter anderem Argon2id, serverseitige Sitzungen, CSRF-Schutz, Sicherheitsheader und Login-Rate-Limiting. Der aktuelle Entwicklungsstand enthält außerdem eine Korrektur der teambezogenen Mitgliedsaktivierung.
 
 Offen sind die systematische Prüfung sämtlicher Objektberechtigungen, Integrationstests des Rate-Limiters, sichere Passwortwiederherstellung, unabhängige Audit-Sicherung, Wiederherstellungstests und ein unabhängiger Sicherheitsreview.
 
