@@ -333,6 +333,11 @@ final class YearPlanningService
                             $candidateAssignments, $start, $end, $anchor, $weekOffset, $people,
                             $absences, $includeProvisional, $nightCreditMinutes, $contracts, $year
                         );
+                        // Zwei vollständig freie Wochenenden je Sechs-Wochen-Zyklus
+                        // sind eine Mindestgrenze. Die Lastoptimierung darf sie nicht aufzehren.
+                        if ($candidate['weekend_floor_violations'] > 0) {
+                            continue;
+                        }
                         if ($this->compareBlockObjectives($candidate['objective'], $current['objective']) < 0) {
                             $weekAssignments = $candidateAssignments;
                             $current = $candidate;
@@ -748,6 +753,7 @@ final class YearPlanningService
             'provisional_warnings' => $provisionalWarnings,
             'replacement_count' => $replacementCount,
             'exchange_count' => (int) floor($changedBlockAssignments / 2),
+            'weekend_floor_violations' => $weekendShortfall,
             // Lexikografische Bewertung: ein nachrangiges Ziel darf niemals
             // eine Verschlechterung eines vorrangigen Ziels ausgleichen.
             'objective' => [
