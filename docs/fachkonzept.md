@@ -1,20 +1,20 @@
 # Fachkonzept – Dienstplanung und Jahresrotation
 
-Dieses Dokument bündelt die fachlichen Anforderungen, die Bewertungslogik der Jahresplanung und die konkrete Rotationsmatrix. Bei Abweichungen zwischen älteren allgemeinen Anforderungen und der konkreten Rotationsdefinition ist die aktuelle Rotationsdefinition maßgeblich. Die Teamleitung bleibt für die abschließende fachliche Prüfung verantwortlich.
+Dieses Dokument bündelt die fachlichen Anforderungen, die Bewertungslogik der Jahresplanung und die konkrete Rotationsmatrix. Bei Abweichungen zwischen allgemeinen Anforderungen und der konkreten Rotationsdefinition ist die aktuelle Rotationsdefinition maßgeblich. Die Teamleitung bleibt für die abschließende fachliche Prüfung verantwortlich.
 
-#### Fachliche Anforderungen
+## Fachliche Anforderungen
 
 **Status:** Fachlicher Anforderungskatalog mit Umsetzungsabgleich  
 **Stand:** 07.12.2026  
 **Ziel:** Gemeinsame Grundlage für Fachkonzept, Architektur und weitere Entwicklung
 
-#### 1. Ziel und Gegenstand
+### 1. Ziel und Gegenstand
 
 Entwickelt wird eine Webanwendung zur Planung, Veröffentlichung und Verwaltung des Dienstplans eines Teams. Die Webanwendung wird zuerst entwickelt. Eine spätere Smartphone-App für Android und iOS soll dieselbe API und Datenbasis verwenden.
 
 Dieses Dokument unterscheidet zwischen fachlichen Zielanforderungen und dem aktuell tatsächlich implementierten Stand. Eine beschriebene Zielanforderung ist nicht automatisch bereits umgesetzt.
 
-#### 2. Grundlegende Rahmenbedingungen
+### 2. Grundlegende Rahmenbedingungen
 
 - Dienstbetrieb an sieben Wochentagen einschließlich Wochenenden und Feiertagen.
 - Abdeckung von 24 Stunden täglich.
@@ -26,7 +26,7 @@ Dieses Dokument unterscheidet zwischen fachlichen Zielanforderungen und dem aktu
 
 **Aktuell umgesetzt:** Monatskalender, zentrale Speicherung von Diensten, Nachtdienste über Mitternacht und minutengenaue Besetzungsprüfung. Eine vollständige arbeitszeitrechtliche Prüfung, Feiertagslogik und verbindliche Veröffentlichung sind noch nicht abgeschlossen.
 
-#### 3. Benutzerrollen und Berechtigungen
+### 3. Benutzerrollen und Berechtigungen
 
 #### 3.1 Mitarbeiter
 
@@ -49,7 +49,7 @@ Mehrere Personen können die Rolle `team_lead` besitzen. Jede Teamleitung nutzt 
 
 Es gibt derzeit keine separate globale Superadmin-Rolle in der Anwendung. Die technische Administration von Webspace und Datenbank ist von den Teamrollen getrennt.
 
-#### 4. Schichtmodelle und Dienstplanung
+### 4. Schichtmodelle und Dienstplanung
 
 Schichtvorlagen enthalten Kürzel, Bezeichnung, Beginn und Ende. Die Uhrzeiten eines konkreten Dienstes können nach Auswahl einer Vorlage angepasst werden.
 
@@ -57,7 +57,7 @@ Schichtvorlagen enthalten Kürzel, Bezeichnung, Beginn und Ende. Die Uhrzeiten e
 
 Dienste über Mitternacht werden im Kalender auf Start- und Folgetag dargestellt. Die Stundenberechnung berücksichtigt Monatsgrenzen.
 
-#### 5. Besetzung und Arbeitszeit
+### 5. Besetzung und Arbeitszeit
 
 Die Mindestbesetzung beträgt mindestens eine Person. Die Anwendung zeigt fehlende Zeiträume in einer kalenderbasierten Besetzungsprüfung.
 
@@ -69,7 +69,7 @@ Die Dienstbelastung zählt jeden Diensttag genau einmal. Im aktuellen Rotationsm
 
 Vertragliche Sollstunden werden zentral in MySQL je Teammitglied mit Gültig-ab-Monat-Historie gespeichert. Wochenstunden werden als Hundertstelstunden gespeichert; die Monatsberechnung verwendet Wochenstunden × 52 ÷ 12 ohne vorzeitige Rundung. Alternativ kann ein festes Monatssoll hinterlegt werden. Nur das Planungs-Stundenkonto berücksichtigt die konfigurierte Nachtdienst-Anrechnung (standardmäßig 12,5 %); Dienstanzahl und Belastungsbewertung bleiben davon unberührt. Die Auswertung ist kein integriertes Arbeitszeitkonto und keine verbindliche Arbeitszeitabrechnung; tatsächliche Einsätze während Nachtbereitschaften werden nicht erfasst.
 
-#### 6. Monatsstatus und Veröffentlichung
+### 6. Monatsstatus und Veröffentlichung
 
 Der Monatsstatus wird je Team und Kalendermonat getrennt geführt:
 - Entwurf;
@@ -80,11 +80,11 @@ Der Monatsstatus wird je Team und Kalendermonat getrennt geführt:
 
 Der Status ist eine organisatorische Kennzeichnung. Eine vollständige Veröffentlichungshistorie, elektronische Freigabe oder rechtlich verbindliche Zustellung ist damit nicht verbunden.
 
-#### 7. Frei-Anträge
+### 7. Frei-Anträge
 
 **Aktuell umgesetzt:** Mitarbeiter beantragen Frei für einen eigenen Dienst. Der Dienst bleibt bis zur Entscheidung bestehen. Die Teamleitung genehmigt oder lehnt ab. Bei Genehmigung wird der Dienst entfernt und der Monat auf Bearbeitung gesetzt; bei Ablehnung bleibt der Dienst bestehen. Abgelehnte Anträge bleiben für den Mitarbeiter sichtbar und können erneut beantragt werden, ohne die Historie zu löschen.
 
-#### 8. Schichttausch
+### 8. Schichttausch
 
 Der fachlich vereinbarte Ablauf lautet:
 1. Mitarbeiter A bietet einen eigenen Dienst gegen einen konkreten Dienst von Mitarbeiter B an.
@@ -95,25 +95,25 @@ Der fachlich vereinbarte Ablauf lautet:
 
 **Aktuell umgesetzt:** Dieser Ablauf ist einschließlich erneuter Konfliktprüfung und transaktionaler Umsetzung serverseitig implementiert. Die Teamleitung genehmigt den Tausch nicht, sondern führt die Vereinbarung beider Mitarbeiter aus.
 
-#### 9. Abwesenheiten und Blocktage
+### 9. Abwesenheiten und Blocktage
 
 Mehrtägige Abwesenheiten können durch die Teamleitung erfasst werden. Die Jahresplanung berücksichtigt feste und – je nach Vorschauoption – vorläufige Abwesenheiten. Mitarbeiterseitige Abwesenheitsanträge und persönliche Blocktage sind nicht umgesetzt.
 
 Blocktage sollen nicht mit genehmigtem Urlaub gleichgesetzt werden. Anzahl, Vorlaufzeit und Änderungsregeln müssen fachlich noch festgelegt werden.
 
-#### 10. Benachrichtigungen
+### 10. Benachrichtigungen
 
 **Aktuell umgesetzt:** Tausch- und Antragsinformationen werden in der Anwendung angezeigt. Tauschübersichten aktualisieren sich bei geöffneter Anwendung ungefähr alle 30 Sekunden.
 
 Nicht umgesetzt sind automatische E-Mail- und Push-Benachrichtigungen sowie ein unabhängiger Benachrichtigungskanal für administrative Zugriffe.
 
-#### 11. Audit und Nachvollziehbarkeit
+### 11. Audit und Nachvollziehbarkeit
 
 Die Anwendung speichert Audit-Ereignisse zu wesentlichen Aktionen, darunter Dienste, Mitarbeiterverwaltung, Frei-Anträge, Tauschvorgänge und Rotation. Identitäts-Schnappschüsse ermöglichen eine Zuordnung auch nach Kontolöschung.
 
 **Einschränkung:** Die Audit-Tabelle ist nicht manipulationsgeschützt und nicht unabhängig gesichert. Sie ist derzeit kein revisionssicherer Nachweis.
 
-#### 12. Sicherheit und Datenschutz
+### 12. Sicherheit und Datenschutz
 
 Verbindliches Betriebsmodell: Manitu wird als vertrauenswürdiger, vertraglich gebundener Hosting-Anbieter behandelt. Vor Produktivbetrieb sind AVV nach Art. 28 DSGVO, TOM, Hostingbedingungen und Backup-Regelungen zu prüfen. Eine Ende-zu-Ende-Verschlüsselung mit dem Ziel, den Hoster technisch vom Klartext auszuschließen, ist ausdrücklich kein Projektziel.
 
@@ -121,7 +121,7 @@ HTTPS, Argon2id-Passwort-Hashing, serverseitige Sitzungen, CSRF-Schutz und Login
 
 Dienstplandaten werden serverseitig verarbeitet und in MySQL gespeichert. Erforderlich bleiben angemessener Schutz der gespeicherten Daten und Backups, restriktive Berechtigungen, Protokollierung, Aufbewahrungs- und Löschregeln. Bis zur Produktivfreigabe ausschließlich synthetische Testdaten verwenden.
 
-#### 13. Plattform und technische Leitlinien
+### 13. Plattform und technische Leitlinien
 
 - Zuerst responsive Webanwendung.
 - PHP-Backend und MySQL auf dem Manitu-Hosting.
@@ -131,7 +131,7 @@ Dienstplandaten werden serverseitig verarbeitet und in MySQL gespeichert. Erford
 - Keine selbst entwickelten kryptografischen Verfahren.
 - Automatisierte Tests und nachvollziehbare Änderungen.
 
-#### 14. Noch offene fachliche und technische Entscheidungen
+### 14. Noch offene fachliche und technische Entscheidungen
 
 1. Regeln für Pausen, Ruhezeiten, maximale Arbeitszeiten und Feiertage.
 2. Verbindliche Monatsstundenberechnung bei Teilzeit, Eintritt/Austritt und Abwesenheiten.
@@ -149,20 +149,20 @@ Dienstplandaten werden serverseitig verarbeitet und in MySQL gespeichert. Erford
 **Leitprinzip:** Die fachlichen Regeln und Berechtigungen müssen zentral und nachvollziehbar umgesetzt werden. Die Weboberfläche und spätere Apps sind unterschiedliche Zugänge zu derselben Anwendung. Der aktuelle Entwicklungsstand ist keine Produktivfreigabe.
 
 
-#### Plattform- und Hostingentscheidung
+### Plattform- und Hostingentscheidung
 
 Die Browseranwendung bleibt der vollständige, installationsfreie Zugang. Native Apps für Android und iOS sind als spätere Clients vorgesehen und greifen auf dieselbe PHP-API und dieselbe MySQL-Datenbank zu. Für Windows wird keine EXE und keine installierbare Desktop-Anwendung entwickelt; Windows-Nutzer verwenden den Browser. Fachlogik und Berechtigungen werden ausschließlich zentral im PHP-Backend durchgesetzt.
 
 Manitu wird als vertrauenswürdiger, vertraglich gebundener Hosting-Anbieter betrachtet. Vor Produktivbetrieb sind AVV nach Art. 28 DSGVO, TOM, Hostingbedingungen sowie Speicher- und Backup-Regelungen zu prüfen. Eine Ende-zu-Ende-Verschlüsselung mit dem Ziel, den Hoster technisch vom Klartext auszuschließen, ist kein Projektziel. Das entbindet nicht von HTTPS, sicherer Speicherung, restriktiven Berechtigungen, Protokollierung und unabhängiger Sicherheitsprüfung.
- 
+
 ---
 
-#### Berechnungs- und Bewertungslogik der Jahresplanung
+## Berechnungs- und Bewertungslogik der Jahresplanung
 
 **Status:** Entwicklungs- und Testgrundlage, keine Produktivfreigabe.  
 **Geltungsbereich:** Rotationsteam mit sechs Rotationsplätzen; Jahresvorschau und Übernahme durch die Teamleitung.
 
-#### 1. Dienstblöcke und Abdeckung
+### 1. Dienstblöcke und Abdeckung
 
 Jeder Kalendertag benötigt drei Dienste:
 
@@ -181,7 +181,7 @@ Ein Werktagsblock umfasst vier aufeinanderfolgende Dienste; ein Wochenendblock u
 
 Damit entstehen in einer vollständigen Sechs-Wochen-Periode 18 Werktagsblöcke und 18 Wochenendblöcke. Die Belastung beträgt 72 Werktags-Diensttage plus 54 Wochenend-Diensttage, insgesamt 126 Belastungseinheiten.
 
-#### 2. Belastung und Vertragsanteile
+### 2. Belastung und Vertragsanteile
 
 Für die Belastungsverteilung zählt jeder tatsächlich zugeordnete Diensttag als eine Einheit:
 
@@ -208,7 +208,7 @@ Beispiel für 126 Einheiten und 184 Wochenstunden im Team:
 
 Die Werte sind Zielgrößen, keine starren Zuteilungsgrenzen. Abweichungen können sinnvoll sein, wenn dadurch Ruhezeiten, freie Wochenenden oder die Abdeckung verbessert werden. Der Generator sucht die kleinste Gesamtabweichung zwischen tatsächlicher und proportionaler Belastung.
 
-#### 3. Ruhezeiten und Abwesenheiten
+### 3. Ruhezeiten und Abwesenheiten
 
 Die Regeln werden geprüft, aber nicht als unerreichbare Perfektionsbedingung verwendet:
 
@@ -219,7 +219,7 @@ Die Regeln werden geprüft, aber nicht als unerreichbare Perfektionsbedingung ve
 
 Eine Ruhezeit- oder Abwesenheitsverletzung wird als Konflikt in der Vorschau dokumentiert. Sie verhindert nicht automatisch die Erzeugung oder Übernahme des Vorschlags. Die Teamleitung prüft die Hinweise und entscheidet, welche Änderungen manuell erforderlich sind.
 
-#### 4. Freie Wochenenden
+### 4. Freie Wochenenden
 
 Ein Wochenendblock umfasst Freitag, Samstag und Sonntag. Ein Wochenende gilt vollständig frei, wenn keinem dieser drei Tage ein Dienst zugeordnet ist.
 
@@ -227,11 +227,11 @@ Mindestgrenze sind zwei vollständig freie Wochenenden je Mitarbeiter und vollst
 
 Da ein vollständiger Wochenendblock nicht geteilt wird, gibt es in diesem Modell keine automatische Teilfreistellung einzelner Tage innerhalb eines zugeordneten Wochenendblocks.
 
-#### 5. Verteilung der Dienstfamilien
+### 5. Verteilung der Dienstfamilien
 
 Erst nach Belastung, Abwesenheiten, Ruhezeiten und Wochenendverteilung wird die Zahl der Früh-, Spät- und Nachtdiensttage je Mitarbeiter möglichst ausgeglichen. Für diesen Vergleich zählt jeder einzelne Diensttag. Die ND-Stundengutschrift wird hier nicht verwendet.
 
-#### 6. Stundenkonto
+### 6. Stundenkonto
 
 Die Stundenbewertung ist das letzte Optimierungsziel:
 
@@ -241,7 +241,7 @@ Die Stundenbewertung ist das letzte Optimierungsziel:
 
 Die Berechnung des Stundenkontos ist eine Planungsgröße. Sie ersetzt keine abschließende arbeitsrechtliche oder lohnabrechnungstechnische Bewertung von Urlaub, Krankheit, Fortbildung oder anderen Abwesenheiten.
 
-#### 7. Technische Bewertungsreihenfolge
+### 7. Technische Bewertungsreihenfolge
 
 Die Vergleichsfunktion verwendet eine lexikografische Reihenfolge. Das bedeutet: Ein besseres Ergebnis in einem nachrangigen Kriterium kann ein schlechteres Ergebnis in einem vorrangigen Kriterium nicht ausgleichen.
 
@@ -257,7 +257,7 @@ Die Vergleichsfunktion verwendet eine lexikografische Reihenfolge. Das bedeutet:
 
 Die Mindestgrenze von zwei freien Wochenenden wird als Zulässigkeitsprüfung vor jedem Blocktausch geschützt. Unter den zulässigen Varianten werden die sechs möglichen Startphasen der Sechs-Wochen-Matrix verglichen. Anschließend versucht eine lokale Suche, durch Tausch vollständiger Blöcke innerhalb derselben Planwoche das Ergebnis zu verbessern. Die Suche ist bewusst begrenzt, damit sie auch auf einfachem PHP-Webhosting ausführbar bleibt. Sie garantiert kein mathematisches Optimum.
 
-#### 8. Rolle der Teamleitung und Übernahme
+### 8. Rolle der Teamleitung und Übernahme
 
 Der Generator ist ein Entscheidungshilfsmittel. Er soll eine möglichst gute Ausgangsplanung liefern und die Teamleitung von Routinearbeit entlasten. Er kann nicht jeden betrieblichen Einzelfall und jede persönliche oder organisatorische Besonderheit automatisch lösen.
 
@@ -270,7 +270,7 @@ Die Teamleitung erhält deshalb:
 
 Die Teamleitung kann den Vorschlag nach Prüfung ausdrücklich übernehmen und Konflikte anschließend manuell korrigieren. Technische Schutzprüfungen bleiben bestehen: Im Zieljahr dürfen noch keine Dienste gespeichert sein, für alle sechs Rotationsmitglieder müssen Vertragsdaten vorliegen und die vertragliche Gesamtkapazität muss ausreichen. Bestehende Dienste werden niemals überschrieben.
 
-#### 9. Bekannte Grenzen dieser Version
+### 9. Bekannte Grenzen dieser Version
 
 - Die automatische Optimierung tauscht vollständige Blöcke; eine automatische Teilung eines Vier-Tages-Blocks ist noch nicht implementiert.
 - Die lokale Suche mit einem Optimierungsdurchlauf ist eine pragmatische Heuristik und findet nicht zwingend die bestmögliche Lösung.
@@ -279,11 +279,11 @@ Die Teamleitung kann den Vorschlag nach Prüfung ausdrücklich übernehmen und K
 
 ---
 
-#### Konkrete Sechs-Wochen-Matrix und Jahresbeginn 2027
+## Konkrete Sechs-Wochen-Matrix und Jahresbeginn 2027
 
 **Geltungsbereich:** Sechs feste Rotationsplätze eines Rotationsteams. Die Teamleitung gehört nicht zur Rotation und kann bei Bedarf manuell Dienste übernehmen.
 
-#### 1. Sechs-Wochen-Matrix
+### 1. Sechs-Wochen-Matrix
 
 | Rotationsplatz | Woche 1 | Woche 2 | Woche 3 | Woche 4 | Woche 5 | Woche 6 |
 |---|---|---|---|---|---|---|
@@ -296,7 +296,7 @@ Die Teamleitung kann den Vorschlag nach Prüfung ausdrücklich übernehmen und K
 
 Jede Woche enthält jede der sechs Blockarten genau einmal. Jeder Rotationsplatz durchläuft innerhalb von sechs Wochen jede Blockart genau einmal. Die Matrix ist im Backend in src/Services/YearPlanningRules.php hinterlegt und durch tests/year-planning-rules.php geprüft.
 
-#### 2. Schichtblöcke
+### 2. Schichtblöcke
 
 | Kürzel | Wochentage | Zeit | Umfang |
 |---|---|---|---:|
@@ -309,7 +309,7 @@ Jede Woche enthält jede der sechs Blockarten genau einmal. Jeder Rotationsplatz
 
 Der ND-WE-Block besteht aus Freitag auf Samstag, Samstag auf Sonntag und Sonntag auf Montag. Die letzte Nacht endet am Montag um 06:00 Uhr. Wochenendblöcke werden nicht geteilt. Vier-Tages-Blöcke werden vom automatischen Optimierer ebenfalls nicht geteilt; Sonderaufteilungen bleiben eine manuelle Entscheidung der Teamleitung.
 
-#### 3. Belastung und Ruhezeiten
+### 3. Belastung und Ruhezeiten
 
 Jeder Diensttag zählt als eine Belastungseinheit. Ein Nachtdienst zählt für die Belastungsverteilung genauso wie ein Früh- oder Spätdienst. Die prozentuale Nachtanrechnung wirkt ausschließlich auf das Planungs-Stundenkonto.
 
@@ -318,13 +318,13 @@ Jeder Diensttag zählt als eine Belastungseinheit. Ein Nachtdienst zählt für d
 - Der Morgen nach der letzten Nachtschicht ist kein freier Kalendertag.
 - Abwesenheiten und erkannte Ruhezeitkonflikte werden in der Jahresvorschau ausgewiesen. Die Teamleitung prüft und korrigiert sie fachlich.
 
-#### 4. Sechs-Wochen-Umfang
+### 4. Sechs-Wochen-Umfang
 
 Eine vollständige Sechs-Wochen-Periode enthält 3 Werktagsblöcke × 4 Tage × 6 Wochen = 72 Diensttage und 3 Wochenendblöcke × 3 Tage × 6 Wochen = 54 Diensttage, insgesamt 126 Belastungseinheiten.
 
 Die Rotation ist eine Ausgangsmatrix. Der Jahresplaner prüft sechs mögliche Startphasen und kann vollständige Blockzuordnungen tauschen, um die Belastung zu verbessern. Die Suche ist eine begrenzte Heuristik und garantiert kein mathematisches Optimum.
 
-#### 5. Kalenderbeginn 2027
+### 5. Kalenderbeginn 2027
 
 - Rotationswoche 1 beginnt am Montag, 28.12.2026.
 - Für das Kalenderjahr 2027 werden aus dieser ersten Woche nur Freitag, 01.01., bis Sonntag, 03.01., erzeugt.
@@ -332,12 +332,12 @@ Die Rotation ist eine Ausgangsmatrix. Der Jahresplaner prüft sechs mögliche St
 - Danach wiederholt sich die Sechs-Wochen-Matrix bis zum 31.12.2027.
 - Es werden nur Dienste mit Datum im Kalenderjahr 2027 angelegt. Der Dezember 2026 bleibt unberührt.
 
-#### 6. Erzeugung und Übernahme
+### 6. Erzeugung und Übernahme
 
 Die Erzeugung erfolgt serverseitig in einer MySQL-Transaktion. Dienste werden echten Benutzerkonten zugeordnet; die Teamleitung wird als Ersteller protokolliert. Eine erneute Erzeugung wird abgebrochen, wenn im Team bereits Dienste im Zieljahr vorhanden sind. Bestehende Dienste werden niemals überschrieben.
 
 Die Vorschau speichert noch keine Dienste. Konflikte sind kein generelles Übernahmeverbot: Die Teamleitung kann den Vorschlag nach Prüfung ausdrücklich übernehmen und anschließend manuell korrigieren. Technische Schutzprüfungen wie ausreichende Gesamtkapazität, vollständige Vertragsdaten und unveränderte Vorschau bleiben bestehen.
 
-#### 7. Abgrenzung zum Poolmodell
+### 7. Abgrenzung zum Poolmodell
 
 Dieses Dokument beschreibt ausschließlich das Rotationsmodell. Poolteams verwenden stattdessen den Jahres-Poolplan unter Verwaltung → Dienstplan – Vorlagen. Dort werden offene Dienste für das gewählte Kalenderjahr bereitgestellt und können von Mitarbeitern übernommen oder von der Teamleitung zugewiesen.
