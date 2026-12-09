@@ -672,16 +672,56 @@ final class YearPlanningService
                 $weekendShortfall += max(0, 2 - ($count - $worked));
             }
         }
-        $fairness = 0.0;
-        foreach (['FD', 'SD', 'ND', 'FD-WE', 'SD-WE', 'ND-WE'] as $code) {
-            $values = [];
-            foreach ($people as $id => $_person) {
-                $values[] = $blockCounts[$id][$code] ?? 0;
-            }
-            $fairness += $this->rangeOfValues($values) * 10.0;
+        // 1. Belastung: Die Zahl der tatsächlich geleisteten Schichttage zählt.
+        //    Eine Nachtschicht ist dabei genauso eine Belastungseinheit wie FD oder SD.
+        //    Die Vertragsstunden bestimmen nur den proportionalen Zielanteil.
+        $totalWorkload = array_sum(array_map(
+            static fn(array $person): int => (int) $person['assignments'],
+            $people
+        ));
+        $totalContractTarget = 0;
+        $contractTargets = [];
+        foreach ($people as $id => $_person) {
+            $target = $this->targetMinutesForYear($contracts[$id] ?? [], $year);
+            $contractTargets[$id] = $target;
+            $totalContractTarget += $target;
         }
-        $fairness += $this->rangeOfValues(array_values($nightCounts)) * 5.0;
-        $fairness += $this->rangeOfValues(array_values($weekendCounts)) * 3.0;
+        $workloadDeviation = 0.0;
+        foreach ($people as $id => $person) {
+            $share = $totalContractTarget > 0
+                ? $contractTargets[$id] / $totalContractTarget
+                : 1 / max(1, count($people));
+            $workloadDeviation += abs($person['assignments'] - ($totalWorkload * $share));
+        }
+
+        // 2. Abwesenheiten und Ruhezeiten: möglichst vermeiden, aber als
+        //    dokumentierte Konflikte nicht die Erzeugung des Vorschlags verhindern.
+        $absenceViolations = count(array_filter(
+            $conflicts,
+            static fn(array $conflict): bool => str_contains($conflict['message'], 'Abwesenheit')
+        ));
+
+        // 3. Wochenenden: möglichst gleichmäßig verteilen; ein Wochenende zählt
+        //    als gearbeitet, sobald ein Dienstblock Freitag bis Sonntag zugeordnet ist.
+        $weekendFairness = $this->rangeOfValues(array_values($weekendCounts));
+
+        // 4. Früh-, Spät- und Nachtdienst möglichst gleichmäßig verteilen.
+        //    Die Nachtanrechnung fließt ausdrücklich NICHT in diese Belastungswerte ein.
+        $familyFairness = 0.0;
+        foreach (['FD', 'SD', 'ND'] as $family) {
+            $values = [];
+            foreach ($people as $person) {
+                $values[] = (int) ($person['family_counts'][$family] ?? 0);
+            }
+            $familyFairness += $this->rangeOfValues($values);
+        }
+
+        // 5. Erst zuletzt wird die rechnerische Stundenabweichung berücksichtigt.
+        //    Nachtdienste fließen hier nur mit dem konfigurierten Gutschrift-Prozentsatz ein.
+        $hoursDeviation = 0.0;
+        foreach ($people as $id => $person) {
+            $hoursDeviation += abs($person['credited_minutes'] - $contractTargets[$id]);
+        }
 
         $replacementCount = count(array_filter(
             $shifts,
@@ -695,12 +735,17 @@ final class YearPlanningService
             'provisional_warnings' => $provisionalWarnings,
             'replacement_count' => $replacementCount,
             'exchange_count' => (int) floor($changedBlockAssignments / 2),
+            // Lexikografische Bewertung: ein nachrangiges Ziel darf niemals
+            // eine Verschlechterung eines vorrangigen Ziels ausgleichen.
             'objective' => [
-                count(array_filter($conflicts, static fn(array $c): bool => str_contains($c['message'], 'Abwesenheit'))),
+                $workloadDeviation,
+                $absenceViolations,
                 $nightRestViolations,
-                $weekendShortfall,
                 $otherRecoveryViolations,
-                $fairness,
+                $weekendShortfall,
+                $weekendFairness,
+                $familyFairness,
+                $hoursDeviation,
             ],
         ];
     }
@@ -720,11 +765,14 @@ final class YearPlanningService
     /** Wandelt die lexikografische Zielgröße nur für die bestehende Anzeige in eine Zahl um. */
     private function objectiveAsScore(array $objective): float
     {
-        return $objective[0] * 1000000000.0
-            + $objective[1] * 10000000.0
-            + $objective[2] * 100000.0
-            + $objective[3] * 1000.0
-            + $objective[4];
+        return $objective[0] * 1000000000000.0
+            + $objective[1] * 10000000000.0
+            + $objective[2] * 100000000.0
+            + $objective[3] * 1000000.0
+            + $objective[4] * 10000.0
+            + $objective[5] * 1000.0
+            + $objective[6] * 100.0
+            + $objective[7];
     }
 
     /** Liefert die Spannweite einer Belastungsverteilung. */
