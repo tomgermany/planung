@@ -47,14 +47,10 @@ MySQL speichert Benutzerkonten, Teammitgliedschaften, Rollen, Dienstzeiten, Pool
 - [Dokumentationsübersicht](docs/README.md)
 - [Mitarbeiterhandbuch](docs/benutzer.md)
 - [Teamleitungshandbuch](docs/teamleitung.md)
-- [Administrationshandbuch](docs/admin.md)
-- [Manitu-Installationsanleitung](docs/manitu-installation.md)
-- [Datenbankhinweise](database/README.md)
-- [Jahresplanung und Berechnungslogik](docs/jahresplanung-berechnungslogik.md)
-- [Fachliches Anforderungskonzept](docs/anforderungskonzept.md)
-- [Technische Architektur](docs/technische-architektur.md)
+- [Fachkonzept und Jahresrotation](docs/fachkonzept.md)
+- [Technik: Architektur, PHP-Backend und API](docs/technik.md)
+- [Betrieb: Administration, Manitu und Datenbank](docs/betrieb.md)
 - [Sicherheitsarchitektur](docs/sicherheitsarchitektur.md)
-- [PHP-Backend und API](docs/backend-einstieg.md)
 
 ## Entwicklungsregeln
 
