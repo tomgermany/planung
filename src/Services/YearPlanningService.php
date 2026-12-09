@@ -381,14 +381,12 @@ final class YearPlanningService
                 }
                 $free = $count - $worked;
                 $monthlyWeekendShortfall += max(0, 2 - $free);
-                if ($free < 2 || ($free >= 2 && $partlyFree < 1)) {
+                if ($free < 2) {
                     $weekendExceptions[] = [
                         'month' => $month,
                         'free_weekends' => $free,
                         'partly_free_weekends' => $partlyFree,
-                        'note' => $free < 2
-                            ? 'Weniger als zwei vollständig freie Wochenenden.'
-                            : 'Kein zusätzliches teilweise freies Wochenende.',
+                        'note' => 'Weniger als zwei vollständig freie Wochenenden.',
                     ];
                 }
             }
@@ -651,7 +649,7 @@ final class YearPlanningService
             }
         }
 
-        // Belastungsausgleich erst nach den drei vorrangigen Planungszielen.
+        // Die nachrangigen Verteilungsziele werden erst nach Belastung, Abwesenheiten und Ruhezeiten bewertet.
         $blockCounts = [];
         $nightCounts = [];
         $weekendCounts = [];
