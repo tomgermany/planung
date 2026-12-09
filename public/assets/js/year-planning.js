@@ -474,6 +474,7 @@ async function checkOperationalConflicts() {
 function invalidatePreview() {
     previewResults = {};
     selectedRestVariant = 'current';
+    byId('year-plan-variant').value = 'current';
     byId('commit-year-plan').disabled = true;
     byId('year-plan-summary').hidden = true;
     byId('year-plan-comparison').replaceChildren();
