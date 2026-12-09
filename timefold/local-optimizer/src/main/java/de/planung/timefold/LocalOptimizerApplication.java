@@ -192,7 +192,9 @@ public final class LocalOptimizerApplication {
         }
         for (Employee e : roster.employees) {
             e.targetWorkloadMilli = target(workload, e.contractWeight, totalContract);
-            e.targetWeekendMilli = target(totalWeekendWeeks, e.contractWeight, totalContract);
+            // Pro Wochenende gibt es drei zu besetzende Dienste; die Zahl der gearbeiteten Wochenenden
+            // wird proportional zu diesen 3 × Wochenenddiensten verteilt.
+            e.targetWeekendMilli = target(totalWeekendWeeks * 3, e.contractWeight, totalContract);
             e.targetCreditMilli = target(credits, e.contractWeight, totalContract);
             e.targetFdMilli = target(families.getOrDefault("FD", 0L), e.contractWeight, totalContract);
             e.targetSdMilli = target(families.getOrDefault("SD", 0L), e.contractWeight, totalContract);
