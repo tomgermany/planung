@@ -16,7 +16,7 @@ SSH ist für die hier beschriebene Ersteinrichtung nicht erforderlich. Der erste
 
 ## 2. Branch herunterladen
 
-Für diese Variante den Branch `sicherheit` verwenden:
+Für diese Variante den Branch `feintuning` verwenden:
 
 https://github.com/tomgermany/planung/archive/refs/heads/sicherheit.zip
 
@@ -167,7 +167,7 @@ Eine Liste der aktuellen Migrationsdateien und Wartungshinweise steht in [admin.
 
 ## 12. Grenzen und Sicherheitsstatus
 
-Das Working Model ist nicht produktionsreif. Im Branch `sicherheit` sind Login-Rate-Limiting und erste Berechtigungsverbesserungen umgesetzt. Die vollständige Prüfung aller API-Objektberechtigungen, Negativtests und Datenbank-Integrationstests des Rate-Limitings stehen noch aus.
+Das Working Model ist nicht produktionsreif. Im Branch `feintuning` sind Login-Rate-Limiting, teambezogene Berechtigungsprüfungen sowie automatisierte MySQL-, HTTP- und Parallelzugriffstests umgesetzt. Diese gezielten Tests sind keine vollständige Sicherheitsabnahme; ein unabhängiger Sicherheitsreview und weitere Freigabepunkte bleiben erforderlich.
 
 Weitere offene Punkte sind:
 - sicherer Passwort-Reset- und Sitzungswiderrufsprozess;
