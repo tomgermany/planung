@@ -9,27 +9,25 @@ Die Dokumentation beschreibt den aktuellen Entwicklungsstand des Branches `feint
 | [benutzer.md](benutzer.md) | Mitarbeiter | Anmeldung, eigener Dienstplan, Pooldienste, Frei-Antrag, Diensttausch, Drucken und iCal |
 | [teamleitung.md](teamleitung.md) | Teamleitungen | Jahresplanung, Vertragssollstunden, Abwesenheiten, Dienstplanpflege, Frei-Anträge, Tausche, Monitoring und Teamverwaltung |
 
-## Betrieb und Technik
+## Fachlichkeit und Technik
 
 | Dokument | Inhalt |
 |---|---|
-| [admin.md](admin.md) | Technische Administration, Updates, Datenbank, Wartung, Backups und Freigabestatus |
-| [manitu-installation.md](manitu-installation.md) | Installation und Aktualisierung auf Manitu Shared Hosting |
-| [../database/README.md](../database/README.md) | Schema, Datenbankupdates und Reset-Skripte |
-| [backend-einstieg.md](backend-einstieg.md) | PHP-Backend, API-Endpunkte, Services und Datenmodell |
-| [technische-architektur.md](technische-architektur.md) | Gemeinsame Browser-/Smartphone-Architektur |
-| [sicherheitsarchitektur.md](sicherheitsarchitektur.md) | Vertrauensmodell, Schutzmaßnahmen, Tests und offene Freigabepunkte |
+| [fachkonzept.md](fachkonzept.md) | Anforderungen, 4-/3-Tage-Schichtblöcke, Belastungs- und Optimierungslogik, Ruhezeiten, Wochenenden und Rotationsmatrix 2027 |
+| [technik.md](technik.md) | Gesamtarchitektur, Projektstruktur, PHP-Backend, API, Services und Tests |
+| [sicherheitsarchitektur.md](sicherheitsarchitektur.md) | Vertrauensmodell, Schutzmaßnahmen, Berechtigungstests und offene Freigabepunkte |
 
-## Fachliche Planung
+## Betrieb
 
 | Dokument | Inhalt |
 |---|---|
-| [anforderungskonzept.md](anforderungskonzept.md) | Fachliche Anforderungen und Umsetzungsstand |
-| [jahresplanung-berechnungslogik.md](jahresplanung-berechnungslogik.md) | Schichtblöcke, Belastungsziele, Ruhezeiten, Wochenenden und Optimierungsreihenfolge |
-| [ROTATIONSPLAN-2027.md](ROTATIONSPLAN-2027.md) | Konkrete Sechs-Wochen-Matrix und Jahresbeginn 2027 |
+| [betrieb.md](betrieb.md) | Administration, Installation und Updates auf Manitu, Datenbankschema, Wartung, Backups und Reset-Skripte |
 
-## Versions- und Freigabehinweis
+## Pflege- und Freigabehinweise
 
-Vor jeder Installation oder Aktualisierung Branch und Commit kontrollieren und die Hinweise in `admin.md` sowie `manitu-installation.md` beachten. Die Anwendung ist noch nicht produktiv freigegeben. Bis zum Abschluss der Sicherheits-, Datenschutz- und Wiederherstellungsprüfungen ausschließlich synthetische Testdaten verwenden.
-
-**Hinweis zur Dokumentationspflege:** Fachliche Regeln sollen nur an einer maßgeblichen Stelle ausführlich beschrieben werden. Die Bedienungs- und Betriebsdokumente verweisen darauf, statt dieselben Regeln mehrfach zu wiederholen.
+- Fachliche Planungsregeln werden zentral in `fachkonzept.md` gepflegt. Das Teamleitungshandbuch erklärt die Bedienung und verweist bei Bedarf auf das Fachkonzept.
+- Technische Architektur und Backendbeschreibung stehen gemeinsam in `technik.md`.
+- Installation, Datenbank und Wartung stehen gemeinsam in `betrieb.md`.
+- Sicherheitsanforderungen und Freigabekriterien stehen ausschließlich in `sicherheitsarchitektur.md`; andere Dokumente verweisen darauf.
+- Vor jeder Installation oder Aktualisierung Branch und Commit kontrollieren und die Hinweise in `betrieb.md` beachten.
+- Die Anwendung ist noch nicht produktiv freigegeben. Bis zum Abschluss der Sicherheits-, Datenschutz- und Wiederherstellungsprüfungen ausschließlich synthetische Testdaten verwenden.
