@@ -1208,9 +1208,12 @@ final class YearPlanningService
      * Prüft einen bereits bestehenden Jahresdienstplan auf Abwesenheits- und Ruhezeitkonflikte.
      * Für jeden Konflikt wird eine aktuell konfliktfreie Ersatzperson vorgeschlagen, sofern vorhanden.
      */
-    public function operationalConflicts(int $teamId, int $year): array
+    public function operationalConflicts(int $teamId, int $year, string $restVariant = 'current'): array
     {
         $this->assertRotationTeam($teamId);
+        if (!in_array($restVariant, ['current', 'hours_24_48'], true)) {
+            throw new RuntimeException('Die ausgewählte Ruhezeitvariante ist ungültig.');
+        }
         if ($year < 2027 || $year > 2035) {
             throw new RuntimeException('Bitte ein Kalenderjahr zwischen 2027 und 2035 auswählen.');
         }
@@ -1230,7 +1233,7 @@ final class YearPlanningService
         );
         $query->execute([
             'team_id' => $teamId,
-            'from_date' => $yearStart->modify('-2 days')->format('Y-m-d'),
+            'from_date' => $yearStart->modify('-3 days')->format('Y-m-d'),
             'until_date' => $yearEnd->modify('+1 day')->format('Y-m-d'),
         ]);
 
@@ -1283,13 +1286,22 @@ final class YearPlanningService
                     }
                 } else {
                     $minimumFreeDays = YearPlanningRules::minimumFreeDaysAfter((string) $previous['code']);
-                    $earliestNextDate = $previous['end_at']->setTime(0, 0)
-                        ->modify('+' . ($minimumFreeDays + 1) . ' days');
-                    if ($startAt->setTime(0, 0) < $earliestNextDate) {
-                        $actualFreeDays = YearPlanningRules::fullFreeDaysBetween($previous['end_at'], $startAt);
-                        $reasons[] = 'Nach dem vorherigen Shift liegen nur ' . $actualFreeDays
-                            . ' vollständig dienstfreie Tage; erforderlich sind mindestens '
-                            . $minimumFreeDays . '.';
+                    $restHours = ($startAt->getTimestamp() - $previous['end_at']->getTimestamp()) / 3600;
+                    if ($restVariant === 'hours_24_48') {
+                        $requiredHours = YearPlanningRules::minimumRestHoursAfter((string) $previous['code']);
+                        if ($restHours < $requiredHours) {
+                            $reasons[] = 'Nach dem vorherigen Shift liegen nur ' . round($restHours, 1)
+                                . ' Stunden Ruhezeit; erforderlich sind mindestens ' . $requiredHours . ' Stunden.';
+                        }
+                    } else {
+                        $earliestNextDate = $previous['end_at']->setTime(0, 0)
+                            ->modify('+' . ($minimumFreeDays + 1) . ' days');
+                        if ($startAt->setTime(0, 0) < $earliestNextDate) {
+                            $actualFreeDays = YearPlanningRules::fullFreeDaysBetween($previous['end_at'], $startAt);
+                            $reasons[] = 'Nach dem vorherigen Shift liegen nur ' . $actualFreeDays
+                                . ' vollständig dienstfreie Tage; erforderlich sind mindestens '
+                                . $minimumFreeDays . '.';
+                        }
                     }
                 }
             }
