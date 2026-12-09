@@ -1,6 +1,6 @@
 # Handbuch für Teamleitungen
 
-**Geltungsbereich:** Entwicklungsstand des Branches `sicherheit`  
+**Geltungsbereich:** Entwicklungsstand des Branches `feintuning`  
 **Zielgruppe:** Benutzerkonten mit der Teamrolle `team_lead`
 
 Dieses Handbuch beschreibt die fachliche Arbeit der Teamleitung. Es unterscheidet zwei klar getrennte Arbeitsphasen:
