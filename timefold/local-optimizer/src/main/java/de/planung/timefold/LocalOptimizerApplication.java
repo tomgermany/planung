@@ -383,6 +383,21 @@ public final class LocalOptimizerApplication {
             }
             return false;
         }
+        boolean hasPreferredRecoveryShortfall(ShiftBlock other) {
+            if (parentBlockId.equals(other.parentBlockId)) return false;
+            if (assignedEmployee == null || assignedEmployee != other.assignedEmployee) return false;
+            List<DayWithBlock> all = new ArrayList<>();
+            for (ShiftDay day : days) all.add(new DayWithBlock(day, this));
+            for (ShiftDay day : other.days) all.add(new DayWithBlock(day, other));
+            all.sort(Comparator.comparing(x -> x.day.startAt()));
+            for (int i=1; i<all.size(); i++) {
+                DayWithBlock prev=all.get(i-1), next=all.get(i);
+                if (prev.block == next.block || prev.day.code().startsWith("ND")) continue;
+                long fullFreeDays = ChronoUnit.DAYS.between(prev.day.endAt().toLocalDate(), next.day.startAt().toLocalDate()) - 1;
+                if (fullFreeDays == 1) return true;
+            }
+            return false;
+        }
         boolean hasRestConflict(ShiftBlock other) {
             if (parentBlockId.equals(other.parentBlockId)) return false;
             if (assignedEmployee == null || assignedEmployee != other.assignedEmployee) return false;
@@ -411,7 +426,7 @@ public final class LocalOptimizerApplication {
     public static class RosterConstraintProvider implements ConstraintProvider {
         @Override public Constraint[] defineConstraints(ConstraintFactory f) {
             return new Constraint[] { fixedAbsence(f), provisionalAbsenceHard(f), provisionalAbsenceSoft(f), rest(f),
-                    minimumFreeWeekends(f), splitWeekdayBlock(f), workload(f), weekend(f), family(f,"FD",Employee::getTargetFdMilli),
+                    minimumFreeWeekends(f), preferredRecovery(f), splitWeekdayBlock(f), workload(f), weekend(f), family(f,"FD",Employee::getTargetFdMilli),
                     family(f,"SD",Employee::getTargetSdMilli), family(f,"ND",Employee::getTargetNdMilli),
                     creditedHours(f) };
         }
@@ -430,7 +445,7 @@ public final class LocalOptimizerApplication {
         private Constraint rest(ConstraintFactory f) {
             return f.forEachUniquePair(ShiftBlock.class, Joiners.equal(ShiftBlock::getAssignedEmployee),
                             Joiners.filtering((a,b) -> a.getAssignedEmployee()!=null && a.hasRestConflict(b)))
-                    .penalize(HardSoftLongScore.ONE_HARD).asConstraint("Ruhezeit und Ueberschneidung");
+                    .penalize(HardSoftLongScore.ofSoft(1_000_000_000L)).asConstraint("Ruhezeit und Ueberschneidung");
         }
         private Constraint minimumFreeWeekends(ConstraintFactory f) {
             return f.forEach(ShiftBlock.class)
@@ -438,8 +453,15 @@ public final class LocalOptimizerApplication {
                     .groupBy(ShiftBlock::getAssignedEmployee, ShiftBlock::getCycleId,
                             ConstraintCollectors.countDistinct(ShiftBlock::getWeekMonday))
                     .filter((employee, cycle, workedWeekends) -> workedWeekends > 4)
-                    .penalizeLong(HardSoftLongScore.ONE_HARD, (employee, cycle, workedWeekends) -> workedWeekends - 4)
+                    .penalizeLong(HardSoftLongScore.ofSoft(1_000_000L), (employee, cycle, workedWeekends) -> workedWeekends - 4)
                     .asConstraint("Mindestens zwei freie Wochenenden je Sechs-Wochen-Zyklus");
+        }
+        private Constraint preferredRecovery(ConstraintFactory f) {
+            return f.forEachUniquePair(ShiftBlock.class, Joiners.equal(ShiftBlock::getAssignedEmployee),
+                            Joiners.filtering((a, b) -> a.getAssignedEmployee() != null
+                                    && a.hasPreferredRecoveryShortfall(b)))
+                    .penalize(HardSoftLongScore.ofSoft(10_000_000L))
+                    .asConstraint("Zwei freie Tage nach Früh/Spät bevorzugen");
         }
         private Constraint splitWeekdayBlock(ConstraintFactory f) {
             return f.forEachUniquePair(ShiftBlock.class, Joiners.equal(ShiftBlock::getParentBlockId))
@@ -451,7 +473,7 @@ public final class LocalOptimizerApplication {
         private Constraint workload(ConstraintFactory f) {
             return f.forEach(ShiftBlock.class).filter(b -> b.getAssignedEmployee()!=null && b.getWorkloadUnits()>0)
                     .groupBy(ShiftBlock::getAssignedEmployee, ConstraintCollectors.sumLong(ShiftBlock::getWorkloadUnits))
-                    .penalizeLong(HardSoftLongScore.ofSoft(1_000_000L),
+                    .penalizeLong(HardSoftLongScore.ofSoft(1_000_000_000_000L),
                             (e,actual) -> Math.abs(actual*1000L-e.targetWorkloadMilli))
                     .asConstraint("Belastung nach Vertragsumfang");
         }
