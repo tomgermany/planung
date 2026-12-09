@@ -48,7 +48,7 @@ Die Datei `config.local.php` darf weder in `public/` liegen noch in Git eingeche
 
 ### 4. Erstinstallation
 
-Die vollständige Upload-Anleitung mit Bildschirmablauf befindet sich in [manitu-installation.md](manitu-installation.md). Kurzfassung:
+Die vollständige Upload-Anleitung mit Bildschirmablauf befindet sich in [Abschnitt „Installation und Aktualisierung auf Manitu Shared Hosting“](#installation-und-aktualisierung-auf-manitu-shared-hosting). Kurzfassung:
 
 1. Den freigegebenen Entwicklungsstand des Branches `feintuning` als ZIP beziehen und Verzeichnisstruktur erhalten.
 2. Dateien per SFTP/FTP hochladen.
@@ -372,7 +372,7 @@ Bei einem Update:
 6. Bei Änderungen an JavaScript/CSS die aktuellen Cache-Versionen aus den PHP-Einstiegsseiten mit hochladen.
 7. Anmeldung, Mitarbeiteransicht, Teamleitungsansicht und die geänderte Funktion testen.
 
-Eine Liste der aktuellen Migrationsdateien und Wartungshinweise steht in [admin.md](admin.md).
+Eine Liste der aktuellen Migrationsdateien und Wartungshinweise steht in [Abschnitt „Administrationshandbuch“](#administrationshandbuch).
 
 ### 12. Grenzen und Sicherheitsstatus
 
