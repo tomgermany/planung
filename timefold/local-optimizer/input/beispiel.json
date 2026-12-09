@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "team_id": 2,
+  "plan_year": 2027,
+  "exported_by": 11,
+  "existing_shift_count": 0,
+  "night_shift_credit_percent": 12.5,
+  "rotation_slots": [101, 102, 103, 104, 105, 106],
+  "employees": [
+    {"id": 101, "display_name": "Test A", "contract_weight": 48000, "contract_monthly_weekly_hundredths": [4000,4000,4000,4000,4000,4000,4000,4000,4000,4000,4000,4000]},
+    {"id": 102, "display_name": "Test B", "contract_weight": 48000, "contract_monthly_weekly_hundredths": [4000,4000,4000,4000,4000,4000,4000,4000,4000,4000,4000,4000]},
+    {"id": 103, "display_name": "Test C", "contract_weight": 38400, "contract_monthly_weekly_hundredths": [3200,3200,3200,3200,3200,3200,3200,3200,3200,3200,3200,3200]},
+    {"id": 104, "display_name": "Test D", "contract_weight": 38400, "contract_monthly_weekly_hundredths": [3200,3200,3200,3200,3200,3200,3200,3200,3200,3200,3200,3200]},
+    {"id": 105, "display_name": "Test E", "contract_weight": 24000, "contract_monthly_weekly_hundredths": [2000,2000,2000,2000,2000,2000,2000,2000,2000,2000,2000,2000]},
+    {"id": 106, "display_name": "Test F", "contract_weight": 24000, "contract_monthly_weekly_hundredths": [2000,2000,2000,2000,2000,2000,2000,2000,2000,2000,2000,2000]}
+  ],
+  "absences": [
+    {"employee_id": 101, "start_date": "2027-02-01", "end_date": "2027-02-14", "status": "fest"},
+    {"employee_id": 102, "start_date": "2027-03-01", "end_date": "2027-03-14", "status": "fest"},
+    {"employee_id": 103, "start_date": "2027-04-01", "end_date": "2027-04-14", "status": "fest"},
+    {"employee_id": 104, "start_date": "2027-05-01", "end_date": "2027-05-14", "status": "fest"},
+    {"employee_id": 105, "start_date": "2027-06-01", "end_date": "2027-06-14", "status": "fest"},
+    {"employee_id": 106, "start_date": "2027-07-01", "end_date": "2027-07-14", "status": "fest"}
+  ]
+}

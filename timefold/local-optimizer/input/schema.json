@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Planung Timefold Export",
+  "type": "object",
+  "required": ["schema_version", "team_id", "plan_year", "exported_by", "employees", "absences"],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "team_id": { "type": "integer", "minimum": 1 },
+    "plan_year": { "type": "integer", "minimum": 2027, "maximum": 2035 },
+    "exported_by": { "type": "integer", "minimum": 1 },
+    "existing_shift_count": { "type": "integer", "minimum": 0 },
+    "night_shift_credit_percent": { "type": "number", "minimum": 0, "maximum": 100 },
+    "rotation_slots": { "type": "array", "minItems": 6, "maxItems": 6, "items": { "type": "integer" } },
+    "employees": {
+      "type": "array", "minItems": 6, "maxItems": 6,
+      "items": {
+        "type": "object",
+        "required": ["id", "display_name", "contract_weight"],
+        "properties": {
+          "id": { "type": "integer", "minimum": 1 },
+          "display_name": { "type": "string", "minLength": 1 },
+          "contract_weight": { "type": "integer", "minimum": 1 },
+          "contract_monthly_weekly_hundredths": { "type": "array", "minItems": 12, "maxItems": 12, "items": { "type": "integer", "minimum": 1 } }
+        }
+      }
+    },
+    "absences": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["employee_id", "start_date", "end_date", "status"],
+        "properties": {
+          "employee_id": { "type": "integer", "minimum": 1 },
+          "start_date": { "type": "string", "format": "date" },
+          "end_date": { "type": "string", "format": "date" },
+          "status": { "enum": ["fest", "vorlaeufig"] }
+        }
+      }
+    }
+  }
+}

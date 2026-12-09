@@ -1,53 +1,36 @@
-# Lokaler Timefold-Dienstplanoptimierer
+# Lokaler Timefold-Optimierer
 
-Dieses eigenständige Maven-Projekt wird lokal unter Windows ausgeführt. Es verändert keine Dateien der bestehenden PHP-Anwendung und greift nicht direkt auf die Manitu-Datenbank zu.
-
-## Zielablauf
-
-1. Die PHP-Anwendung stellt einen JSON-Export der für die Jahresplanung benötigten Daten bereit.
-2. Der Export wird unter `input/planung.json` abgelegt.
-3. Timefold berechnet lokal einen Jahresplan.
-4. Das Programm schreibt einen Ergebnisbericht und eine SQL-Datei nach `output/`.
-5. Die SQL-Datei wird geprüft und anschließend über phpMyAdmin importiert.
+Der Solver läuft vollständig lokal auf Windows. Er greift weder auf Manitu noch auf die Datenbank zu. Die PHP-Anwendung liefert eine reduzierte JSON-Datei; das Ergebnis sind ein Prüfbericht, eine CSV-Datei und ein SQL-Skript für den manuellen Import.
 
 ## Voraussetzungen
-
-- Windows 10 oder 11
+- Windows 10/11, 64 Bit
 - JDK 21 (JAVA_HOME muss gesetzt sein)
-- Apache Maven 3.9 oder neuer
+- Maven 3.9 oder neuer (mvn muss im PATH liegen)
+- Internetverbindung beim ersten Maven-Build zum Laden der Open-Source-Abhängigkeiten
 
-## Start
+## Ablauf
+1. Als Teamleitung in der Webanwendung anmelden.
+2. Export aufrufen: https://DEINE-PLANUNGSDOMAIN/timefold-export.php?team_id=TEAM_ID&year=2027
+3. JSON-Datei als input/planung.json in diesem Ordner speichern.
+4. run.bat starten. Optional: run.bat 180 für eine längere Berechnung.
+5. Unter output prüfen: report.md, plan.csv, result.json und import.sql.
 
-Im Verzeichnis `timefold/local-optimizer`:
+## Import-Sicherheit
+- Der Solver liest nur die lokale JSON-Datei und hat keine Datenbankverbindung.
+- Exportiert werden keine E-Mail-Adressen, Passwörter, Abwesenheitsgründe oder internen Notizen.
+- SQL enthält nur INSERTs. Es werden keine vorhandenen Dienste gelöscht oder aktualisiert.
+- Bereits vorhandene Team/Datum/Beginn/Dienstcode-Kombinationen werden übersprungen. Für einen sauberen Test das Zieljahr nach einem Backup vorher leeren.
+- SQL wird niemals automatisch ausgeführt. Vor dem Import alle Ausgaben prüfen und ein Backup erstellen.
 
-```bat
-run.bat
-```
+## Regeln im ersten Ausbau
+- Sechs Rotationsplätze; Teamleitungen und Poolteams sind ausgeschlossen.
+- Sechs Dienstarten aus YearPlanningRules.php: FD, SD, ND sowie FD-WE, SD-WE, ND-WE.
+- FD/SD/ND laufen Montag bis Donnerstag; Wochenendblöcke Freitag bis Sonntag.
+- Früh 06–14 Uhr, Spät 14–22 Uhr, Nacht 22–06 Uhr.
+- Feste Abwesenheiten sind harte Einschränkungen. Vorläufige Abwesenheiten sind standardmäßig weiche Warnungen; mit --include-provisional werden sie ebenfalls hart gesperrt.
+- Ruhezeit/Überschneidungen sind harte Einschränkungen (24 Stunden nach Früh/Spät, 48 Stunden nach Nacht).
+- Optimierungsreihenfolge: Belastung proportional zum Vertragsumfang, Wochenendbelastung, Verteilung Früh/Spät/Nacht, angerechnete Stunden.
+- Nachtarbeit zählt bei der Belastung voll. Die eingestellte Nachtgutschrift wirkt nur auf das nachrangige Stundenkonto.
 
-Alternativ:
-
-```bash
-mvn clean package
-java -jar target/local-optimizer.jar input/planung.json output
-```
-
-## Datenaustausch
-
-Der JSON-Export enthält ausschließlich die für die Optimierung notwendigen Daten. Keine Passwörter, E-Mail-Adressen, internen Abwesenheitsnotizen oder sonstige nicht benötigte personenbezogene Angaben exportieren.
-
-Das konkrete JSON-Schema und der SQL-Export werden in den nächsten Entwicklungsschritten an die vorhandenen Tabellen und fachlichen Regeln angepasst.
-
-## Sicherheit beim Import
-
-Die erzeugte SQL-Datei ist zunächst ein Vorschlag. Sie wird nicht automatisch ausgeführt. Vor dem Import:
-
-- Datenbank sichern.
-- Team und Planungsjahr kontrollieren.
-- Ergebnisbericht auf harte Regelverletzungen prüfen.
-- SQL-Datei auf Plausibilität prüfen.
-
-Der Import darf nur die neu erzeugten Dienste des ausgewählten Teams und Jahres betreffen. Bestehende Abwesenheiten, Benutzer, Vertragsstunden und andere Teams bleiben unangetastet.
-
-## Projektstatus
-
-Derzeit wird die lokale Projektstruktur vorbereitet. Die vollständige Abbildung der Planungsregeln und der Import wird schrittweise ergänzt und getestet, bevor die SQL-Datei für einen echten Datenbankimport freigegeben wird.
+## Einschränkung
+Der Solver erstellt einen bestmöglichen Vorschlag. Bei unlösbaren Abdeckungs- oder Abwesenheitslagen können harte Konflikte verbleiben; diese werden im Bericht ausgewiesen. Das Ergebnis ist keine automatische Freigabe und muss von der Teamleitung geprüft werden.
