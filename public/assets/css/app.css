@@ -132,8 +132,26 @@ body.admin-page #employee-hours-panel {
     text-decoration: none;
 }
 
-.free-request-button{display:inline-block;margin-top:5px;border:1px solid #c73535;border-radius:4px;padding:3px 6px;background:#fff;color:#a32222;font-size:.66rem;font-weight:700;cursor:pointer}
-.free-request-button:hover{background:#ffe5e5}
+/* Beide Aktionen am eigenen Dienst erhalten dieselbe kompakte, rote Schaltflächenoptik. */
+.free-request-button,
+.shift-swap-button {
+    display: inline-block;
+    margin: 5px 4px 2px 0;
+    padding: 3px 6px;
+    border: 1px solid #c73535;
+    border-radius: 4px;
+    background: #fff;
+    color: #a32222;
+    font: inherit;
+    font-size: .66rem;
+    font-weight: 700;
+    line-height: 1.35;
+    cursor: pointer;
+}
+.free-request-button:hover,
+.shift-swap-button:hover {
+    background: #ffe5e5;
+}
 .free-request-submitted{display:inline-block;margin-top:5px;color:#8a3b3b;font-size:.65rem;font-weight:700}
 .free-request-dialog{width:min(440px,calc(100vw - 32px));border:1px solid #dfe5ed;border-radius:10px;padding:22px;box-shadow:0 18px 60px rgba(20,35,55,.25)}
 .free-request-dialog::backdrop{background:rgba(20,30,45,.48)}
@@ -224,22 +242,7 @@ body.admin-page #employee-hours-panel {
 }
 
 
-/* Mitarbeiter-Diensttausch */
-.shift-swap-button {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    margin: 4px 4px 2px 0;
-    padding: 4px 8px;
-    border: 1px solid #8a9db2;
-    border-radius: 6px;
-    background: #f3f6f9;
-    color: #26394d;
-    font: inherit;
-    font-size: 0.78rem;
-    cursor: pointer;
-}
-.shift-swap-button:hover { background: #e6edf4; }
+/* Mitarbeiter-Diensttausch: die Button-Grundgestaltung steht oben gemeinsam mit Antrag Frei. */
 .shift-swap-panel { margin-top: 16px; }
 .shift-swap-panel .table-wrap { overflow-x: auto; }
 .shift-swap-panel td, .shift-swap-panel th { vertical-align: middle; }
@@ -761,3 +764,13 @@ body.dashboard-page .calendar-panel > .calendar-panel-heading {
         flex: 1;
     }
 }
+
+
+/* Vergleich der zwei Jahresplanungs-Ruhezeitvarianten. */
+.year-planning-page .year-plan-comparison { margin:18px 0; overflow-x:auto; }
+.year-planning-page .year-plan-comparison table { width:100%; border-collapse:collapse; }
+.year-planning-page .year-plan-comparison th,
+.year-planning-page .year-plan-comparison td { padding:10px 12px; border-bottom:1px solid #e1e6ed; text-align:left; font-variant-numeric:tabular-nums; }
+.year-planning-page .year-plan-comparison th { background:#f8fafc; }
+.year-planning-page .year-plan-variant-choice { display:grid; gap:7px; max-width:620px; margin:14px 0 20px; }
+.year-planning-page .year-plan-variant-choice label { margin:0; }

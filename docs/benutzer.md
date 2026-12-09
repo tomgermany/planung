@@ -1,6 +1,6 @@
 # Benutzerhandbuch – Mitarbeiter
 
-**Geltungsbereich:** Webanwendung im Entwicklungsstand auf dem Branch `sicherheit`  
+**Geltungsbereich:** Webanwendung im Entwicklungsstand auf dem Branch `feintuning`  
 **Zielgruppe:** Mitarbeiterinnen und Mitarbeiter mit einem persönlichen Benutzerkonto
 
 Dieses Handbuch beschreibt die Funktionen, die einem normalen Teammitglied zur Verfügung stehen. Die Darstellung kann sich mit weiteren Ausbaustufen ändern.

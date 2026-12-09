@@ -2,7 +2,7 @@
 
 **Geltungsbereich:** Browseranwendung mit PHP-Backend und MySQL bei Manitu; spätere native Android- und iOS-Clients  
 **Stand:** 08.12.2026  
-**Status:** Sicherheitsarbeiten auf Branch `sicherheit`; noch keine Produktivfreigabe
+**Status:** Sicherheitsstand im Branch `feintuning`; noch keine Produktivfreigabe
 
 ## 1. Verbindliches Vertrauens- und Betriebsmodell
 
@@ -55,7 +55,7 @@ Für alle Clients gelten eindeutige persönliche Konten, generische Anmeldefehle
 
 Für native Apps ist vor Implementierung ein geeignetes API-Authentifizierungsverfahren festzulegen. Langzeitgeheimnisse dürfen nicht ungeschützt in der App oder im Klartextspeicher liegen.
 
-## 6. Login-Rate-Limiting (Branch `sicherheit`)
+## 6. Login-Rate-Limiting
 
 Die Login-Route verwendet datenbankgestütztes Rate-Limiting, das ohne Redis auf PHP-/MySQL-Shared-Hosting funktioniert:
 
@@ -69,7 +69,7 @@ Die Login-Route verwendet datenbankgestütztes Rate-Limiting, das ohne Redis auf
 
 Für bestehende Datenbanken muss einmalig `database/add-login-rate-limits.sql` ausgeführt werden. Neue Datenbanken erhalten die Tabelle über `database/schema.sql`.
 
-Die Implementierung ist durch Syntax-/CI-Prüfungen und separate Tests der zentralen Rollenentscheidung geprüft. SQL-Verhalten, Parallelzugriffe und Grenzfälle benötigen weiterhin MySQL-Datenbank-Integrationstests. Rate-Limiting ist implementiert, aber noch nicht abschließend sicherheitsabgenommen.
+Die Implementierung wird in der CI mit einer MySQL-8-Datenbank getestet. Ergänzend bestehen HTTP-Integrationstests für die API-Berechtigungen und Parallelzugriffstests für kritische Teamleitungsänderungen. Die Tests decken gezielte Szenarien ab, ersetzen aber keine vollständige Prüfung aller API-Routen oder eine unabhängige Sicherheitsabnahme.
 
 ## 7. Rollen-, Team- und Objektberechtigungen
 
@@ -92,7 +92,7 @@ IDs, ausgeblendete Schaltflächen oder clientseitige Prüfungen sind kein Berech
 
 ### Bereits behobener Fehler
 
-Im Branch `sicherheit` wurde ein Fehler korrigiert, bei dem die Deaktivierung eines Teammitglieds das globale Benutzerkonto deaktivierte. Die Funktion arbeitet nun auf `team_memberships.is_active`, prüft die letzte aktive Teamleitung innerhalb des ausgewählten Teams und lässt deaktivierte Mitgliedschaften zur Reaktivierung sichtbar.
+Im aktuellen Entwicklungsstand wurde ein Fehler korrigiert, bei dem die Deaktivierung eines Teammitglieds das globale Benutzerkonto deaktivierte. Die Funktion arbeitet nun auf `team_memberships.is_active`, prüft die letzte aktive Teamleitung innerhalb des ausgewählten Teams und lässt deaktivierte Mitgliedschaften zur Reaktivierung sichtbar.
 
 Die erste vollständige Routeninventur umfasst sämtliche fachlichen Endpunkte unter `/api/v1/team/*`. Die Rollenprüfung erfolgt über `TeamService::hasRole()`; diese prüft nun zusätzlich das globale Benutzerkonto und den Aktivstatus des Teams. Die Objektzugriffe in den Services wurden anhand ihrer SQL-Abfragen geprüft und teambezogene Bedingungen bei Änderungen ergänzt.
 
@@ -122,7 +122,7 @@ Es wird keine Windows-EXE und keine installierbare Desktop-Anwendung geben.
 
 Vor produktiver Nutzung echter Beschäftigtendaten sind mindestens erforderlich:
 1. vollständige Rollen- und Objektberechtigungsprüfung mit Negativtests;
-2. Datenbank-Integrationstests für Login-Rate-Limiting;
+2. Erweiterung der Rate-Limit-Tests um weitere Grenz- und Lastfälle sowie Prüfung auf der konkreten Manitu-/MariaDB-Version;
 3. Prüfung des sicheren Passwort-Reset- und Sitzungswiderrufs;
 4. unabhängige Audit-Sicherung und vorgesehene Benachrichtigungen;
 5. nachgewiesene Backup- und Wiederherstellungsfähigkeit;

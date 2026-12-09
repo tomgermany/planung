@@ -1,33 +1,33 @@
 # Dokumentationsübersicht
 
-Diese Dokumente beschreiben den Entwicklungsstand des Branches `sicherheit`. Änderungen auf diesem Branch werden nicht automatisch nach `main` übernommen.
+Die Dokumentation beschreibt den aktuellen Entwicklungsstand des Branches `feintuning`. Änderungen auf diesem Branch werden nicht automatisch nach `main` übernommen.
 
-## Verbindliche Plattform- und Hostingentscheidung
-
-- Die Browseranwendung bleibt vollständig und installationsfrei nutzbar.
-- Native Apps für Android und iOS sind als spätere Clients vorgesehen.
-- Für Windows wird keine EXE und keine installierbare Desktop-Anwendung entwickelt; dort wird der Browser verwendet.
-- Alle Clients greifen auf dieselbe PHP-API und dieselbe MySQL-Datenbank zu.
-- Manitu wird als vertrauenswürdiger, vertraglich gebundener Hosting-Anbieter betrachtet. Vor Produktivbetrieb sind AVV nach Art. 28 DSGVO und TOM zu prüfen.
-- Ende-zu-Ende-Verschlüsselung gegen den Hosting-Anbieter ist kein Projektziel. Sicherheitsmaßnahmen konzentrieren sich auf Transport- und Speicherschutz, serverseitige Berechtigungen, Protokollierung und Angriffsschutz.
-
-## Handbücher
+## Bedienung
 
 | Dokument | Zielgruppe | Inhalt |
 |---|---|---|
-| [benutzer.md](benutzer.md) | Mitarbeiter | Anmeldung, eigener Dienstplan, offene Pooldienste, Frei-Antrag, Diensttausch, Drucken und iCal |
+| [benutzer.md](benutzer.md) | Mitarbeiter | Anmeldung, eigener Dienstplan, Pooldienste, Frei-Antrag, Diensttausch, Drucken und iCal |
 | [teamleitung.md](teamleitung.md) | Teamleitungen | Jahresplanung, Vertragssollstunden, Abwesenheiten, Dienstplanpflege, Frei-Anträge, Tausche, Monitoring und Teamverwaltung |
-| [admin.md](admin.md) | Technische Administration | Installation, Updates, Datenbankschema, Konfiguration, Wartung, Backups und Sicherheitsstatus |
 
-## Technische Dokumentation
+## Fachlichkeit und Technik
 
-- [manitu-installation.md](manitu-installation.md) – Installation und Update auf Manitu Shared Hosting
-- [backend-einstieg.md](backend-einstieg.md) – PHP-Backend, Datenmodell, API und Berechtigungsprinzipien
-- [technische-architektur.md](technische-architektur.md) – gemeinsame Browser-/Smartphone-Architektur
-- [sicherheitsarchitektur.md](sicherheitsarchitektur.md) – Bedrohungsmodell, vorhandene Schutzmaßnahmen und offene Sicherheitsarbeiten
-- [anforderungskonzept.md](anforderungskonzept.md) – fachliche Anforderungen und Umsetzungsstatus
-- [ROTATIONSPLAN-2027.md](ROTATIONSPLAN-2027.md) – Sechs-Wochen-Matrix und Kontenzuordnung
+| Dokument | Inhalt |
+|---|---|
+| [fachkonzept.md](fachkonzept.md) | Anforderungen, 4-/3-Tage-Schichtblöcke, Belastungs- und Optimierungslogik, Ruhezeiten, Wochenenden und Rotationsmatrix 2027 |
+| [technik.md](technik.md) | Gesamtarchitektur, Projektstruktur, PHP-Backend, API, Services und Tests |
+| [sicherheitsarchitektur.md](sicherheitsarchitektur.md) | Vertrauensmodell, Schutzmaßnahmen, Berechtigungstests und offene Freigabepunkte |
 
-## Versions- und Freigabehinweis
+## Betrieb
 
-Vor jeder Installation oder Aktualisierung Branch und Commit kontrollieren und die Hinweise in `admin.md` sowie `manitu-installation.md` beachten. Die Anwendung ist noch nicht produktiv freigegeben. Bis zum Abschluss der Sicherheits-, Datenschutz- und Wiederherstellungsprüfungen ausschließlich synthetische Testdaten verwenden.
+| Dokument | Inhalt |
+|---|---|
+| [betrieb.md](betrieb.md) | Administration, Installation und Updates auf Manitu, Datenbankschema, Wartung, Backups und Reset-Skripte |
+
+## Pflege- und Freigabehinweise
+
+- Fachliche Planungsregeln werden zentral in `fachkonzept.md` gepflegt. Das Teamleitungshandbuch erklärt die Bedienung und verweist bei Bedarf auf das Fachkonzept.
+- Technische Architektur und Backendbeschreibung stehen gemeinsam in `technik.md`.
+- Installation, Datenbank und Wartung stehen gemeinsam in `betrieb.md`.
+- Sicherheitsanforderungen und Freigabekriterien stehen ausschließlich in `sicherheitsarchitektur.md`; andere Dokumente verweisen darauf.
+- Vor jeder Installation oder Aktualisierung Branch und Commit kontrollieren und die Hinweise in `betrieb.md` beachten.
+- Die Anwendung ist noch nicht produktiv freigegeben. Bis zum Abschluss der Sicherheits-, Datenschutz- und Wiederherstellungsprüfungen ausschließlich synthetische Testdaten verwenden.

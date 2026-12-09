@@ -949,12 +949,13 @@ function handleApiRequest(): never
         $teamId = (int)($input['team_id'] ?? 0);
         $year = (int)($input['year'] ?? 0);
         $includeProvisional = ($input['include_provisional'] ?? false) === true;
+        $restVariant = is_string($input['rest_variant'] ?? null) ? $input['rest_variant'] : 'current';
         if ($teamId < 1) JsonResponse::error('INVALID_TEAM', 'Die Team-ID ist ungültig.', 400);
         $database = Database::connect();
         if (!(new TeamService($database))->hasRole((int)$user['id'], $teamId, 'team_lead')) {
             JsonResponse::error('FORBIDDEN', 'Nur die Teamleitung darf die Jahresplanung berechnen.', 403);
         }
-        try { $result = (new YearPlanningService($database))->preview($teamId, $year, $includeProvisional); }
+        try { $result = (new YearPlanningService($database))->preview($teamId, $year, $includeProvisional, $restVariant); }
         catch (RuntimeException $exception) { JsonResponse::error('YEAR_PLAN_PREVIEW_FAILED', $exception->getMessage(), 422); }
         JsonResponse::send(['success'=>true,'preview'=>$result]);
     }
@@ -963,6 +964,7 @@ function handleApiRequest(): never
         $user = requireAuthenticatedUser();
         $teamId = filter_input(INPUT_GET, 'team_id', FILTER_VALIDATE_INT);
         $year = filter_input(INPUT_GET, 'year', FILTER_VALIDATE_INT);
+        $restVariant = is_string($_GET['rest_variant'] ?? null) ? $_GET['rest_variant'] : 'current';
         if (!is_int($teamId) || $teamId < 1 || !is_int($year) || $year < 2027) {
             JsonResponse::error('INVALID_YEAR_PLAN_QUERY', 'Team oder Planungsjahr ist ungültig.', 400);
         }
@@ -971,7 +973,7 @@ function handleApiRequest(): never
             JsonResponse::error('FORBIDDEN', 'Nur die Teamleitung darf Dienstplankonflikte prüfen.', 403);
         }
         try {
-            $result = (new YearPlanningService($database))->operationalConflicts($teamId, $year);
+            $result = (new YearPlanningService($database))->operationalConflicts($teamId, $year, $restVariant);
         } catch (RuntimeException $exception) {
             JsonResponse::error('OPERATIONAL_CONFLICT_CHECK_FAILED', $exception->getMessage(), 422);
         }
@@ -985,12 +987,13 @@ function handleApiRequest(): never
         $year = (int)($input['year'] ?? 0);
         $includeProvisional = ($input['include_provisional'] ?? false) === true;
         $previewHash = is_string($input['preview_hash'] ?? null) ? $input['preview_hash'] : '';
+        $restVariant = is_string($input['rest_variant'] ?? null) ? $input['rest_variant'] : 'current';
         if ($teamId < 1) JsonResponse::error('INVALID_TEAM', 'Die Team-ID ist ungültig.', 400);
         $database = Database::connect();
         if (!(new TeamService($database))->hasRole((int)$user['id'], $teamId, 'team_lead')) {
             JsonResponse::error('FORBIDDEN', 'Nur die Teamleitung darf einen Jahresplan übernehmen.', 403);
         }
-        try { $result = (new YearPlanningService($database))->commit($teamId, (int)$user['id'], $year, $includeProvisional, $previewHash); }
+        try { $result = (new YearPlanningService($database))->commit($teamId, (int)$user['id'], $year, $includeProvisional, $previewHash, $restVariant); }
         catch (RuntimeException $exception) { JsonResponse::error('YEAR_PLAN_COMMIT_FAILED', $exception->getMessage(), 422); }
         JsonResponse::send(['success'=>true] + $result, 201);
     }

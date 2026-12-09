@@ -156,9 +156,12 @@ final class YearPlanningService
      * Prüft sechs mögliche Startphasen der Sechs-Wochen-Matrix und liefert die beste.
      * Die Vorschau ist vollständig schreibfrei.
      */
-    public function preview(int $teamId, int $year, bool $includeProvisional = false): array
+    public function preview(int $teamId, int $year, bool $includeProvisional = false, string $restVariant = 'current'): array
     {
         $this->assertRotationTeam($teamId);
+        if (!in_array($restVariant, ['current', 'hours_24_48'], true)) {
+            throw new RuntimeException('Die ausgewählte Ruhezeitvariante ist ungültig.');
+        }
         if ($year < 2027 || $year > 2035) {
             throw new RuntimeException('Bitte ein Kalenderjahr zwischen 2027 und 2035 auswählen.');
         }
@@ -181,7 +184,7 @@ final class YearPlanningService
         // Zuerst werden nur die sechs unveränderten Matrixstarts verglichen.
         // Die teure Blocktausch-Suche läuft anschließend genau einmal für den besten Start.
         for ($offset = 0; $offset < 6; $offset++) {
-            $candidate = $this->buildPreview($teamId, $year, $includeProvisional, $slots, $offset, false);
+            $candidate = $this->buildPreview($teamId, $year, $includeProvisional, $slots, $offset, false, $restVariant);
             $alternatives[] = [
                 'start_week' => $offset + 1,
                 'score' => round($candidate['optimization_score'], 2),
@@ -203,7 +206,7 @@ final class YearPlanningService
         }
 
         // Nur den aussichtsreichsten Matrixstart lokal verbessern.
-        $best = $this->buildPreview($teamId, $year, $includeProvisional, $slots, $bestOffset, true);
+        $best = $this->buildPreview($teamId, $year, $includeProvisional, $slots, $bestOffset, true, $restVariant);
         $alternatives[$bestOffset] = [
             'start_week' => $bestOffset + 1,
             'score' => round($best['optimization_score'], 2),
@@ -227,11 +230,13 @@ final class YearPlanningService
             'employee_report' => $best['employee_report'],
             'capacity_summary' => $best['capacity_summary'],
             'multiple_absences' => $best['multiple_absences'],
+            'multiple_vacations' => $best['multiple_vacations'],
             'provisional_absence_dates' => $best['provisional_absence_dates'],
             'provisional_warnings' => $best['provisional_warnings'],
             'replacement_count' => $best['replacement_count'],
             'existing_shift_count' => $best['existing_shift_count'],
             'include_provisional' => $includeProvisional,
+            'rest_variant' => $restVariant,
         ], JSON_THROW_ON_ERROR));
 
         return $best;
@@ -241,10 +246,10 @@ final class YearPlanningService
     /**
      * Erstellt den Jahresplan aus vollständigen Wochenblöcken.
      *
-     * Ausgangspunkt ist die Sechs-Wochen-Matrix. Optimiert wird ausschließlich
-     * durch den Tausch kompletter Blockzuordnungen zwischen zwei Mitarbeitern
-     * innerhalb derselben Matrixwoche. Nach jedem Tausch wird der gesamte
-     * Jahresplan erneut gegen Abwesenheiten, Ruhezeiten und Wochenenden geprüft.
+     * Ausgangspunkt ist die Sechs-Wochen-Matrix. Abwesenheitskonflikte werden
+     * zuerst durch die Umverteilung vollständiger Wochenblöcke reduziert; danach
+     * verbessert eine lokale Blocktausch-Suche die übrige Verteilung. Nach jeder
+     * Änderung wird der gesamte Jahresplan erneut geprüft.
      */
     private function buildPreview(
         int $teamId,
@@ -252,7 +257,8 @@ final class YearPlanningService
         bool $includeProvisional,
         array $slots,
         int $weekOffset,
-        bool $runOptimization = true
+        bool $runOptimization = true,
+        string $restVariant = 'current'
     ): array {
         $start = new DateTimeImmutable(sprintf('%04d-01-01', $year));
         $end = new DateTimeImmutable(sprintf('%04d-12-31', $year));
@@ -304,13 +310,32 @@ final class YearPlanningService
         }
         ksort($weekAssignments);
 
-        // Lokale Suche: nur ganze Blöcke tauschen. Die Kriterien werden lexikografisch
-        // verglichen, damit ein Vorteil bei der Gleichverteilung niemals eine
-        // Verletzung der höher priorisierten Ruhe- oder Wochenendregeln kompensiert.
+        // Lokale Suche: nur ganze Blöcke tauschen. Feste Abwesenheiten (und bei
+        // aktivierter Auswahl auch vorläufige Abwesenheiten) haben Vorrang vor allen
+        // Verteilungszielen. Erst wenn die Abwesenheitskonflikte minimiert sind,
+        // folgen Belastung, Ruhezeiten und freie Wochenenden.
         $current = $this->evaluateBlockPlan(
             $weekAssignments, $start, $end, $anchor, $weekOffset, $people,
-            $absences, $includeProvisional, $nightCreditMinutes, $contracts, $year
+            $absences, $includeProvisional, $nightCreditMinutes, $contracts, $year, $restVariant
         );
+
+        // Feste Abwesenheiten werden zuerst durch die Umverteilung ganzer Blöcke
+        // auf andere Rotationsmitglieder beseitigt. Anders als ein reiner Tausch
+        // erlaubt dieser Schritt ausdrücklich auch zwei Blöcke für eine Person
+        // und keinen Block für eine andere Person in derselben Matrixwoche.
+        $absenceReassignments = 0;
+        if ($runOptimization) {
+            // Die sechs Startphasen werden zunächst kostengünstig unverändert verglichen.
+            // Die aufwendige Abwesenheits-Umverteilung läuft nur für den ausgewählten Start.
+            $absenceOptimization = $this->optimizeAbsenceAssignments(
+                $weekAssignments, $current, $start, $end, $anchor, $weekOffset, $people,
+                $absences, $includeProvisional, $nightCreditMinutes, $contracts, $year, $restVariant
+            );
+            $weekAssignments = $absenceOptimization['assignments'];
+            $current = $absenceOptimization['evaluation'];
+            $absenceReassignments = $absenceOptimization['moves'];
+        }
+
         $passes = 0;
         // Die Suche läuft nur für den zuvor ausgewählten Start und nur einen Durchlauf.
         // So bleibt die Jahresvorschau auch auf einfachem PHP-Webhosting ausführbar.
@@ -331,13 +356,11 @@ final class YearPlanningService
                         $candidateAssignments[$weekKey][$codeB] = $employeeA;
                         $candidate = $this->evaluateBlockPlan(
                             $candidateAssignments, $start, $end, $anchor, $weekOffset, $people,
-                            $absences, $includeProvisional, $nightCreditMinutes, $contracts, $year
+                            $absences, $includeProvisional, $nightCreditMinutes, $contracts, $year, $restVariant
                         );
-                        // Zwei vollständig freie Wochenenden je Sechs-Wochen-Zyklus
-                        // sind eine Mindestgrenze. Die Lastoptimierung darf sie nicht aufzehren.
-                        if ($candidate['weekend_floor_violations'] > 0) {
-                            continue;
-                        }
+                        // Die Wochenend-Mindestgrenze bleibt ein Optimierungsziel,
+                        // darf aber eine Verringerung von Abwesenheitskonflikten nicht blockieren.
+                        // Die lexikografische Bewertung priorisiert Abwesenheiten ausdrücklich.
                         if ($this->compareBlockObjectives($candidate['objective'], $current['objective']) < 0) {
                             $weekAssignments = $candidateAssignments;
                             $current = $candidate;
@@ -345,6 +368,120 @@ final class YearPlanningService
                         }
                     }
                 }
+            }
+        }
+
+        // Wochenendblöcke werden über das ganze Jahr hinweg verteilt.
+        // Maßstab ist dabei der Vertragsumfang: Beschäftigte mit mehr Wochenstunden
+        // übernehmen anteilig mehr Wochenendblöcke als Beschäftigte mit Teilzeit.
+        // Jede Änderung wird weiterhin gegen den vollständigen Jahresplan geprüft.
+        $weekendBalanceMoves = 0;
+        if ($runOptimization) {
+            for ($balancePass = 0; $balancePass < 6; $balancePass++) {
+                $weekendLoads = [];
+                $contractTargets = [];
+                $totalContractTarget = 0.0;
+                foreach ($current['people'] as $employeeId => $person) {
+                    $weekendLoads[(int) $employeeId] = count($person['weekends']);
+                    $target = (float) $this->targetMinutesForYear($contracts[$employeeId] ?? [], $year);
+                    $contractTargets[(int) $employeeId] = $target;
+                    $totalContractTarget += $target;
+                }
+                if (count($weekendLoads) < 2) {
+                    break;
+                }
+
+                // Alle sinnvollen Paarungen berücksichtigen, nicht nur den
+                // Mitarbeiter mit dem absoluten Maximum und Minimum.
+                $employeeIds = array_keys($weekendLoads);
+                $bestAssignments = null;
+                $bestEvaluation = null;
+                foreach ($employeeIds as $fromEmployee) {
+                    foreach ($employeeIds as $toEmployee) {
+                        if ($fromEmployee === $toEmployee) {
+                            continue;
+                        }
+                        $fromShare = $totalContractTarget > 0
+                            ? $contractTargets[$fromEmployee] / $totalContractTarget
+                            : 1 / count($employeeIds);
+                        $toShare = $totalContractTarget > 0
+                            ? $contractTargets[$toEmployee] / $totalContractTarget
+                            : 1 / count($employeeIds);
+                        $fromLoad = $weekendLoads[$fromEmployee] / max(0.0001, $fromShare);
+                        $toLoad = $weekendLoads[$toEmployee] / max(0.0001, $toShare);
+
+                        // Nur von relativ stärker zu relativ schwächer belasteten
+                        // Mitarbeitern übertragen.
+                        if ($fromLoad <= $toLoad) {
+                            continue;
+                        }
+
+                        $candidateWeeks = [];
+                        foreach ($weekAssignments as $weekKey => $assignment) {
+                            $fromCode = null;
+                            $recipientAlreadyWorks = false;
+                            foreach (['FD-WE', 'SD-WE', 'ND-WE'] as $weekendCode) {
+                                $assignedEmployee = $assignment[$weekendCode] ?? null;
+                                if (!is_array($assignedEmployee) && (int) $assignedEmployee === (int) $fromEmployee) {
+                                    $fromCode = $weekendCode;
+                                }
+                                if (!is_array($assignedEmployee) && (int) $assignedEmployee === (int) $toEmployee) {
+                                    $recipientAlreadyWorks = true;
+                                }
+                            }
+                            if ($fromCode !== null && !$recipientAlreadyWorks) {
+                                $candidateWeeks[] = [$weekKey, $fromCode];
+                            }
+                        }
+
+                        // Über das Jahr verteilte Stichprobe statt einer Beschränkung
+                        // auf die ersten Wochen; so werden Urlaube und Ruhezeiten
+                        // in unterschiedlichen Jahresabschnitten mitgeprüft.
+                        $candidateCount = count($candidateWeeks);
+                        if ($candidateCount > 8) {
+                            $sampled = [];
+                            for ($sample = 0; $sample < 8; $sample++) {
+                                $sampleIndex = (int) round($sample * ($candidateCount - 1) / 7);
+                                $sampled[$sampleIndex] = $candidateWeeks[$sampleIndex];
+                            }
+                            $candidateWeeks = array_values($sampled);
+                        }
+
+                        foreach ($candidateWeeks as [$weekKey, $weekendCode]) {
+                            $candidateAssignments = $weekAssignments;
+                            $candidateAssignments[$weekKey][$weekendCode] = (int) $toEmployee;
+                            $candidateEvaluation = $this->evaluateBlockPlan(
+                                $candidateAssignments, $start, $end, $anchor, $weekOffset, $people,
+                                $absences, $includeProvisional, $nightCreditMinutes, $contracts, $year, $restVariant
+                            );
+
+                            // Harte Abwesenheits- und Ruhezeitziele sowie die
+                            // proportionale Gesamtbelastung bleiben vorrangig.
+                            if ($candidateEvaluation['objective'][6] >= $current['objective'][6]
+                                || $this->compareBlockObjectives(
+                                    $candidateEvaluation['objective'],
+                                    $current['objective']
+                                ) >= 0) {
+                                continue;
+                            }
+                            if ($bestEvaluation === null
+                                || $this->compareBlockObjectives(
+                                    $candidateEvaluation['objective'],
+                                    $bestEvaluation['objective']
+                                ) < 0) {
+                                $bestAssignments = $candidateAssignments;
+                                $bestEvaluation = $candidateEvaluation;
+                            }
+                        }
+                    }
+                }
+
+                if ($bestAssignments === null || $bestEvaluation === null) {
+                    break;
+                }
+                $weekAssignments = $bestAssignments;
+                $current = $bestEvaluation;
+                $weekendBalanceMoves++;
             }
         }
 
@@ -438,6 +575,7 @@ final class YearPlanningService
         ];
 
         $multipleAbsences = $this->buildAbsenceOverview($absences, $start, $end, $includeProvisional);
+        $multipleVacations = $this->buildVacationOverlapOverview($absences, $start, $end, $includeProvisional);
         $provisionalAbsenceDates = $this->buildProvisionalAbsenceOverview($absences, $start, $end);
         return [
             'year' => $year,
@@ -448,6 +586,7 @@ final class YearPlanningService
             'employee_report' => $report,
             'capacity_summary' => $capacitySummary,
             'multiple_absences' => $multipleAbsences,
+            'multiple_vacations' => $multipleVacations,
             'provisional_absence_dates' => $provisionalAbsenceDates,
             'provisional_absences' => $includeProvisional,
             'shift_count' => count($shifts),
@@ -456,12 +595,206 @@ final class YearPlanningService
             'optimization_score' => $optimizationScore,
             'total_days' => (int) $start->diff($end)->format('%a') + 1,
             'min_rest_hours' => self::MIN_REST_HOURS,
+            'rest_variant' => $restVariant,
+            'rest_rule_description' => $restVariant === 'hours_24_48'
+                ? 'Mindestens 24 Stunden nach Früh-/Spätdienst und 48 Stunden nach Nachtdienst.'
+                : 'Bisherige Regel: ein vollständiger freier Kalendertag nach Früh-/Spätdienst und zwei nach Nachtdienst.',
             'optimization' => [
-                'method' => 'whole_block_exchange',
+                'method' => 'whole_block_reassignment_exchange_and_weekend_balance',
                 'passes' => $passes,
+                'absence_reassignments' => $absenceReassignments,
+                'weekend_balance_moves' => $weekendBalanceMoves,
                 'objective' => $current['objective'],
                 'block_exchanges' => $current['exchange_count'],
             ],
+        ];
+    }
+
+    /**
+     * Verteilt abwesenheitsbedingt betroffene vollständige Dienstblöcke neu.
+     *
+     * Die normale Rotationsmatrix weist jedem Mitarbeiter genau einen Block pro
+     * Woche zu. Bei Abwesenheiten können ganze Blöcke umverteilt oder Werktags-
+     * blöcke (Montag bis Donnerstag) in zwei zusammenhängende Zweiergruppen
+     * geteilt werden. Wochenendblöcke bleiben ungeteilt. Es werden nur Änderungen
+     * akzeptiert, die die Zahl der festen (und optional aktivierten vorläufigen)
+     * Abwesenheitskonflikte tatsächlich verringern. Die übrigen Optimierungsziele
+     * bewertet evaluateBlockPlan() in der festgelegten Reihenfolge.
+     */
+    private function optimizeAbsenceAssignments(
+        array $weekAssignments,
+        array $current,
+        DateTimeImmutable $start,
+        DateTimeImmutable $end,
+        DateTimeImmutable $anchor,
+        int $weekOffset,
+        array $peopleTemplate,
+        array $absences,
+        bool $includeProvisional,
+        int $nightCreditMinutes,
+        array $contracts,
+        int $year,
+        string $restVariant
+    ): array {
+        // Betroffene Blöcke einmalig aus der aktuellen Bewertung sammeln.
+        // Ein Block kann mehrere tägliche Konflikte erzeugen und wird deshalb dedupliziert.
+        $affectedBlocks = [];
+        foreach ($current['conflicts'] as $conflict) {
+            if (!str_contains((string) ($conflict['message'] ?? ''), 'Abwesenheit')) {
+                continue;
+            }
+            $conflictDate = new DateTimeImmutable((string) $conflict['date']);
+            $monday = $conflictDate
+                ->modify('-' . ((int) $conflictDate->format('N') - 1) . ' days')
+                ->format('Y-m-d');
+            $code = (string) $conflict['code'];
+            if (isset($weekAssignments[$monday][$code])) {
+                $affectedBlocks[$monday . '|' . $code] = [$monday, $code];
+            }
+        }
+
+        $moves = 0;
+        // Jeder betroffene Block wird höchstens einmal neu zugeordnet. Das hält
+        // die Zahl der vollständigen Jahresbewertungen auf maximal 30 pro Blockwoche
+        // (sechs Blöcke, fünf Alternativen) und ist damit hostingfreundlicher als
+        // eine wiederholte globale Suche über alle bereits geprüften Blöcke.
+        foreach ($affectedBlocks as [$weekKey, $code]) {
+            // Ein Block kann wegen einer beliebigen Teilüberschneidung noch Konflikte
+            // enthalten, obwohl die erste Umverteilung bereits einige Tage entlastet hat.
+            // Deshalb wird derselbe Block bei Bedarf mehrfach weitergegeben, bis keine
+            // Verbesserung mehr möglich ist. Jede akzeptierte Änderung senkt strikt die
+            // Gesamtzahl der Abwesenheitskonflikte; dadurch entstehen keine Tauschschleifen.
+            $attempts = 0;
+            $maxAttempts = count($peopleTemplate) - 1;
+
+            while ($attempts < $maxAttempts) {
+                // Bereits geteilte 2+2-Zuordnungen werden nicht erneut als Ganzes umverteilt.
+                $currentAssignment = $weekAssignments[$weekKey][$code];
+                if (is_array($currentAssignment)) {
+                    break;
+                }
+                $currentEmployee = (int) $currentAssignment;
+
+                // Frühere Umverteilungen können den Konflikt bereits vollständig beseitigt haben.
+                $stillConflicted = false;
+                foreach ($current['conflicts'] as $conflict) {
+                    if (!str_contains((string) ($conflict['message'] ?? ''), 'Abwesenheit')
+                        || (string) $conflict['code'] !== $code) {
+                        continue;
+                    }
+                    $conflictDate = new DateTimeImmutable((string) $conflict['date']);
+                    $conflictMonday = $conflictDate
+                        ->modify('-' . ((int) $conflictDate->format('N') - 1) . ' days')
+                        ->format('Y-m-d');
+                    if ($conflictMonday === $weekKey) {
+                        $stillConflicted = true;
+                        break;
+                    }
+                }
+                if (!$stillConflicted) {
+                    break;
+                }
+
+                $bestAssignments = null;
+                $bestEvaluation = null;
+                foreach (array_keys($peopleTemplate) as $candidateEmployee) {
+                    $candidateEmployee = (int) $candidateEmployee;
+                    if ($candidateEmployee === $currentEmployee) {
+                        continue;
+                    }
+
+                    // Einzelne vollständige Blöcke dürfen auf bereits belastete
+                    // Mitarbeiter wechseln; die Rotationsplätze bleiben unverändert.
+                    // Die Abwesenheitsprüfung erfolgt anhand der tatsächlichen Tages-
+                    // und Schichtintervalle, nicht anhand eines pauschalen Monatswertes.
+                    $candidateAssignments = $weekAssignments;
+                    $candidateAssignments[$weekKey][$code] = $candidateEmployee;
+                    $candidateEvaluation = $this->evaluateBlockPlan(
+                        $candidateAssignments, $start, $end, $anchor, $weekOffset, $peopleTemplate,
+                        $absences, $includeProvisional, $nightCreditMinutes, $contracts, $year, $restVariant
+                    );
+
+                    // Nur eine echte Verringerung der Abwesenheitskonflikte zählt.
+                    if ($candidateEvaluation['objective'][0] >= $current['objective'][0]) {
+                        continue;
+                    }
+                    if ($bestEvaluation === null
+                        || $this->compareBlockObjectives(
+                            $candidateEvaluation['objective'],
+                            $bestEvaluation['objective']
+                        ) < 0) {
+                        $bestAssignments = $candidateAssignments;
+                        $bestEvaluation = $candidateEvaluation;
+                    }
+                }
+
+                // Werktagsblöcke (Montag bis Donnerstag) können bei längeren
+                // Abwesenheiten in zwei zusammenhängende Zweiergruppen geteilt
+                // werden. Wochenendblöcke bleiben ausdrücklich ungeteilt.
+                if (!str_ends_with($code, '-WE')) {
+                    $blockDates = [];
+                    for ($day = 0; $day < 4; $day++) {
+                        $date = (new DateTimeImmutable($weekKey))->modify('+' . $day . ' days');
+                        if ($date >= $start && $date <= $end) {
+                            $blockDates[] = $date->format('Y-m-d');
+                        }
+                    }
+
+                    if (count($blockDates) === 4) {
+                        foreach (array_keys($peopleTemplate) as $candidateEmployee) {
+                            $candidateEmployee = (int) $candidateEmployee;
+                            if ($candidateEmployee === $currentEmployee) {
+                                continue;
+                            }
+
+                            // Beide Aufteilungen prüfen: Rückkehr nach zwei Tagen
+                            // oder Abwesenheit in den ersten beiden Tagen.
+                            foreach ([true, false] as $currentTakesFirstHalf) {
+                                $splitAssignment = $weekAssignments;
+                                $splitAssignment[$weekKey][$code] = [];
+                                foreach ($blockDates as $index => $dateKey) {
+                                    $keepCurrent = ($index < 2) === $currentTakesFirstHalf;
+                                    $splitAssignment[$weekKey][$code][$dateKey] = $keepCurrent
+                                        ? $currentEmployee
+                                        : $candidateEmployee;
+                                }
+
+                                $splitEvaluation = $this->evaluateBlockPlan(
+                                    $splitAssignment, $start, $end, $anchor, $weekOffset, $peopleTemplate,
+                                    $absences, $includeProvisional, $nightCreditMinutes, $contracts, $year, $restVariant
+                                );
+                                if ($splitEvaluation['objective'][0] >= $current['objective'][0]) {
+                                    continue;
+                                }
+                                if ($bestEvaluation === null
+                                    || $this->compareBlockObjectives(
+                                        $splitEvaluation['objective'],
+                                        $bestEvaluation['objective']
+                                    ) < 0) {
+                                    $bestAssignments = $splitAssignment;
+                                    $bestEvaluation = $splitEvaluation;
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if ($bestEvaluation === null || $bestAssignments === null) {
+                    // Kein anderer Mitarbeiter kann diesen Block weiter konfliktärmer übernehmen.
+                    break;
+                }
+
+                $weekAssignments = $bestAssignments;
+                $current = $bestEvaluation;
+                $moves++;
+                $attempts++;
+            }
+        }
+
+        return [
+            'assignments' => $weekAssignments,
+            'evaluation' => $current,
+            'moves' => $moves,
         ];
     }
 
@@ -480,7 +813,8 @@ final class YearPlanningService
         bool $includeProvisional,
         int $nightCreditMinutes,
         array $contracts,
-        int $year
+        int $year,
+        string $restVariant = 'current'
     ): array {
         $people = $peopleTemplate;
         $intervalsByEmployee = [];
@@ -509,7 +843,12 @@ final class YearPlanningService
             $matrixWeek = (int) floor($daysFromAnchor / 7);
             $row = YearPlanningRules::matrixRow($matrixWeek, $weekOffset);
             foreach (YearPlanningRules::dailyShifts($date, $row) as $task) {
-                $employeeId = (int) ($weekAssignments[$monday][$task['code']] ?? 0);
+                // Reguläre Blöcke speichern eine Mitarbeiter-ID; geteilte
+                // Werktagsblöcke enthalten eine tagesgenaue 2+2-Zuordnung.
+                $blockAssignment = $weekAssignments[$monday][$task['code']] ?? 0;
+                $employeeId = is_array($blockAssignment)
+                    ? (int) ($blockAssignment[$dateKey] ?? 0)
+                    : (int) $blockAssignment;
                 if (!isset($people[$employeeId])) {
                     continue;
                 }
@@ -613,24 +952,31 @@ final class YearPlanningService
                     && (new DateTimeImmutable($last['date']))->modify('+1 day')->format('Y-m-d') === $interval['date'];
                 if ($last !== null && !$sameBlockContinuation) {
                     $freeDays = YearPlanningRules::fullFreeDaysBetween($last['end_at'], $interval['start_at']);
-                    $required = YearPlanningRules::minimumFreeDaysAfter((string) $last['code']);
-                    if (!in_array($last['code'], ['ND', 'ND-WE'], true) && $freeDays === 1) {
+                    $isNightBlock = in_array($last['code'], ['ND', 'ND-WE'], true);
+                    $restHours = ($interval['start_at']->getTimestamp() - $last['end_at']->getTimestamp()) / 3600;
+                    $requiredHours = YearPlanningRules::minimumRestHoursAfter((string) $last['code']);
+                    $requiredDays = YearPlanningRules::minimumFreeDaysAfter((string) $last['code']);
+                    if (!$isNightBlock && $freeDays === 1) {
+                        // Die bisherige weiche Präferenz für zwei freie Tage bleibt in beiden Varianten erhalten.
                         $preferredRecoveryShortfall++;
                     }
-                    if (in_array($last['code'], ['ND', 'ND-WE'], true)) {
-                        $restHours = ($interval['start_at']->getTimestamp() - $last['end_at']->getTimestamp()) / 3600;
+                    if ($isNightBlock) {
                         $currentMinimum = $people[$employeeId]['min_rest_after_night'];
                         $people[$employeeId]['min_rest_after_night'] = $currentMinimum === null
                             ? $restHours : min($currentMinimum, $restHours);
                     }
-                    if ($freeDays < $required) {
+                    $restViolation = $restVariant === 'hours_24_48'
+                        ? $restHours < $requiredHours
+                        : $freeDays < $requiredDays;
+                    if ($restViolation) {
                         if (in_array($last['code'], ['ND', 'ND-WE'], true)) {
                             $nightRestViolations++;
                             $conflicts[] = [
                                 'date' => $interval['date'],
                                 'code' => $interval['code'],
-                                'message' => 'Nach ' . $last['code'] . ' liegen nur ' . $freeDays
-                                    . ' vollständig dienstfreie Tage; erforderlich sind ' . $required . '.',
+                                'message' => $restVariant === 'hours_24_48'
+                                    ? 'Nach ' . $last['code'] . ' liegen nur ' . round($restHours, 1) . ' Stunden Ruhezeit; erforderlich sind mindestens ' . $requiredHours . ' Stunden.'
+                                    : 'Nach ' . $last['code'] . ' liegen nur ' . $freeDays . ' vollständig dienstfreie Tage; erforderlich sind ' . $requiredDays . '.',
                                 'base_employee' => $people[$employeeId]['name'],
                                 'suggested_substitute' => null,
                             ];
@@ -639,8 +985,9 @@ final class YearPlanningService
                             $conflicts[] = [
                                 'date' => $interval['date'],
                                 'code' => $interval['code'],
-                                'message' => 'Nach ' . $last['code'] . ' liegen nur ' . $freeDays
-                                    . ' vollständig dienstfreie Tage; erforderlich ist mindestens ' . $required . '.',
+                                'message' => $restVariant === 'hours_24_48'
+                                    ? 'Nach ' . $last['code'] . ' liegen nur ' . round($restHours, 1) . ' Stunden Ruhezeit; erforderlich sind mindestens ' . $requiredHours . ' Stunden.'
+                                    : 'Nach ' . $last['code'] . ' liegen nur ' . $freeDays . ' vollständig dienstfreie Tage; erforderlich ist mindestens ' . $requiredDays . '.',
                                 'base_employee' => $people[$employeeId]['name'],
                                 'suggested_substitute' => null,
                             ];
@@ -668,9 +1015,19 @@ final class YearPlanningService
         $nightCounts = [];
         $weekendCounts = [];
         foreach ($weekAssignments as $assignment) {
-            foreach ($assignment as $code => $employeeId) {
-                $blockCounts[$employeeId][$code] = ($blockCounts[$employeeId][$code] ?? 0) + 1;
-                $people[$employeeId]['blocks']++;
+            foreach ($assignment as $code => $employeeAssignment) {
+                // Ein geteilter Block zählt bei beiden beteiligten Mitarbeitern
+                // als übernommener Block; die Tagesbelastung wird separat gezählt.
+                $blockEmployees = is_array($employeeAssignment)
+                    ? array_values(array_unique(array_map('intval', $employeeAssignment)))
+                    : [(int) $employeeAssignment];
+                foreach ($blockEmployees as $employeeId) {
+                    if (!isset($people[$employeeId])) {
+                        continue;
+                    }
+                    $blockCounts[$employeeId][$code] = ($blockCounts[$employeeId][$code] ?? 0) + 1;
+                    $people[$employeeId]['blocks']++;
+                }
             }
         }
         foreach ($people as $id => $person) {
@@ -719,9 +1076,19 @@ final class YearPlanningService
             static fn(array $conflict): bool => str_contains($conflict['message'], 'Abwesenheit')
         ));
 
-        // 3. Wochenenden: möglichst gleichmäßig verteilen; ein Wochenende zählt
-        //    als gearbeitet, sobald ein Dienstblock Freitag bis Sonntag zugeordnet ist.
-        $weekendFairness = $this->rangeOfValues(array_values($weekendCounts));
+        // 3. Wochenenden proportional zum Vertragsumfang verteilen.
+        //    Die Kennzahl misst die Abweichung vom erwarteten Anteil an allen
+        //    gearbeiteten Wochenenden; Teilzeitkräfte werden dadurch nicht wie
+        //    Vollzeitkräfte auf dieselbe absolute Wochenendzahl verpflichtet.
+        $weekendFairness = 0.0;
+        $totalWeekendAssignments = array_sum($weekendCounts);
+        foreach ($people as $id => $_person) {
+            $share = $totalContractTarget > 0
+                ? $contractTargets[$id] / $totalContractTarget
+                : 1 / max(1, count($people));
+            $expectedWeekends = $totalWeekendAssignments * $share;
+            $weekendFairness += abs(($weekendCounts[$id] ?? 0) - $expectedWeekends);
+        }
 
         // 4. Früh-, Spät- und Nachtdienst möglichst gleichmäßig verteilen.
         //    Die Nachtanrechnung fließt ausdrücklich NICHT in diese Belastungswerte ein.
@@ -754,11 +1121,13 @@ final class YearPlanningService
             'replacement_count' => $replacementCount,
             'exchange_count' => (int) floor($changedBlockAssignments / 2),
             'weekend_floor_violations' => $weekendShortfall,
-            // Lexikografische Bewertung: ein nachrangiges Ziel darf niemals
-            // eine Verschlechterung eines vorrangigen Ziels ausgleichen.
+            // Feste Abwesenheiten sind eine vorrangige Ausschlussbedingung.
+            // Bei vorläufigen Abwesenheiten gilt dies nur, wenn die Teamleitung
+            // deren Berücksichtigung in der Vorschau aktiviert hat.
+            // Danach bleibt die vereinbarte Reihenfolge der Optimierungsziele bestehen.
             'objective' => [
-                $workloadDeviation,
                 $absenceViolations,
+                $workloadDeviation,
                 $nightRestViolations,
                 $otherRecoveryViolations,
                 $preferredRecoveryShortfall,
@@ -1025,6 +1394,41 @@ final class YearPlanningService
         ));
     }
 
+    /**
+     * Markiert Tage, an denen mehr als eine Person gleichzeitig Urlaub hat.
+     * Andere Abwesenheitsarten werden bewusst nicht als Urlaub gezählt.
+     */
+    private function buildVacationOverlapOverview(
+        array $absences,
+        DateTimeImmutable $start,
+        DateTimeImmutable $end,
+        bool $includeProvisional
+    ): array {
+        $result = [];
+        for ($date = $start; $date <= $end; $date = $date->modify('+1 day')) {
+            $key = $date->format('Y-m-d');
+            $vacationers = [];
+            foreach ($absences as $absence) {
+                if (($absence['absence_category'] ?? '') !== 'urlaub'
+                    || $key < $absence['start_date'] || $key > $absence['end_date']) {
+                    continue;
+                }
+                if ($absence['absence_status'] === 'fest'
+                    || ($includeProvisional && $absence['absence_status'] === 'vorlaeufig')) {
+                    $vacationers[(int) $absence['employee_user_id']] = (string) $absence['employee_name'];
+                }
+            }
+            if (count($vacationers) > 1) {
+                $result[] = [
+                    'date' => $key,
+                    'vacationer_count' => count($vacationers),
+                    'employee_names' => array_values($vacationers),
+                ];
+            }
+        }
+        return $result;
+    }
+
     /** Listet alle Samstage, deren Wochenende im gewählten Jahr beginnt. */
     private function listWeekendSaturdays(DateTimeImmutable $start, DateTimeImmutable $end): array
     {
@@ -1152,9 +1556,12 @@ final class YearPlanningService
      * Prüft einen bereits bestehenden Jahresdienstplan auf Abwesenheits- und Ruhezeitkonflikte.
      * Für jeden Konflikt wird eine aktuell konfliktfreie Ersatzperson vorgeschlagen, sofern vorhanden.
      */
-    public function operationalConflicts(int $teamId, int $year): array
+    public function operationalConflicts(int $teamId, int $year, string $restVariant = 'current'): array
     {
         $this->assertRotationTeam($teamId);
+        if (!in_array($restVariant, ['current', 'hours_24_48'], true)) {
+            throw new RuntimeException('Die ausgewählte Ruhezeitvariante ist ungültig.');
+        }
         if ($year < 2027 || $year > 2035) {
             throw new RuntimeException('Bitte ein Kalenderjahr zwischen 2027 und 2035 auswählen.');
         }
@@ -1174,7 +1581,7 @@ final class YearPlanningService
         );
         $query->execute([
             'team_id' => $teamId,
-            'from_date' => $yearStart->modify('-2 days')->format('Y-m-d'),
+            'from_date' => $yearStart->modify('-3 days')->format('Y-m-d'),
             'until_date' => $yearEnd->modify('+1 day')->format('Y-m-d'),
         ]);
 
@@ -1227,13 +1634,22 @@ final class YearPlanningService
                     }
                 } else {
                     $minimumFreeDays = YearPlanningRules::minimumFreeDaysAfter((string) $previous['code']);
-                    $earliestNextDate = $previous['end_at']->setTime(0, 0)
-                        ->modify('+' . ($minimumFreeDays + 1) . ' days');
-                    if ($startAt->setTime(0, 0) < $earliestNextDate) {
-                        $actualFreeDays = YearPlanningRules::fullFreeDaysBetween($previous['end_at'], $startAt);
-                        $reasons[] = 'Nach dem vorherigen Shift liegen nur ' . $actualFreeDays
-                            . ' vollständig dienstfreie Tage; erforderlich sind mindestens '
-                            . $minimumFreeDays . '.';
+                    $restHours = ($startAt->getTimestamp() - $previous['end_at']->getTimestamp()) / 3600;
+                    if ($restVariant === 'hours_24_48') {
+                        $requiredHours = YearPlanningRules::minimumRestHoursAfter((string) $previous['code']);
+                        if ($restHours < $requiredHours) {
+                            $reasons[] = 'Nach dem vorherigen Shift liegen nur ' . round($restHours, 1)
+                                . ' Stunden Ruhezeit; erforderlich sind mindestens ' . $requiredHours . ' Stunden.';
+                        }
+                    } else {
+                        $earliestNextDate = $previous['end_at']->setTime(0, 0)
+                            ->modify('+' . ($minimumFreeDays + 1) . ' days');
+                        if ($startAt->setTime(0, 0) < $earliestNextDate) {
+                            $actualFreeDays = YearPlanningRules::fullFreeDaysBetween($previous['end_at'], $startAt);
+                            $reasons[] = 'Nach dem vorherigen Shift liegen nur ' . $actualFreeDays
+                                . ' vollständig dienstfreie Tage; erforderlich sind mindestens '
+                                . $minimumFreeDays . '.';
+                        }
                     }
                 }
             }
@@ -1261,7 +1677,9 @@ final class YearPlanningService
                     $absences,
                     (int) $shift['id'],
                     $startAt,
-                    $endAt
+                    $endAt,
+                    (string) ($shift['type_code'] ?? ''),
+                    $restVariant
                 );
                 $conflicts[] = [
                     'shift_id' => (int) $shift['id'],
@@ -1302,7 +1720,9 @@ final class YearPlanningService
         array $absences,
         int $currentShiftId,
         DateTimeImmutable $targetStart,
-        DateTimeImmutable $targetEnd
+        DateTimeImmutable $targetEnd,
+        string $targetCode,
+        string $restVariant = 'current'
     ): ?array {
         $candidates = [];
         foreach ($members as $member) {
@@ -1321,9 +1741,46 @@ final class YearPlanningService
                 $workload++;
                 $otherStart = $otherShift['start_at'];
                 $otherEnd = $otherShift['end_at'];
-                if ($targetStart < $otherEnd->modify('+' . self::MIN_REST_HOURS . ' hours')
-                    && $targetEnd->modify('+' . self::MIN_REST_HOURS . ' hours') > $otherStart) {
+                if ($otherEnd <= $targetStart) {
+                    $sameContinuation = YearPlanningRules::isSameShiftContinuation(
+                        ['date' => $otherShift['date_value'], 'code' => $otherShift['type_code']],
+                        $targetCode,
+                        $targetStart->format('Y-m-d')
+                    );
+                    if ($sameContinuation) {
+                        $readyAt = $otherEnd->modify('+' . self::MIN_REST_HOURS . ' hours');
+                        $available = $available && $readyAt <= $targetStart;
+                    } elseif ($restVariant === 'hours_24_48') {
+                        $requiredHours = YearPlanningRules::minimumRestHoursAfter((string) $otherShift['type_code']);
+                        $available = $available
+                            && ($targetStart->getTimestamp() - $otherEnd->getTimestamp()) >= $requiredHours * 3600;
+                    } else {
+                        $requiredDays = YearPlanningRules::minimumFreeDaysAfter((string) $otherShift['type_code']);
+                        $earliest = $otherEnd->setTime(0, 0)->modify('+' . ($requiredDays + 1) . ' days');
+                        $available = $available && $targetStart->setTime(0, 0) >= $earliest;
+                    }
+                } elseif ($otherStart >= $targetEnd) {
+                    $sameContinuation = YearPlanningRules::isSameShiftContinuation(
+                        ['date' => $targetStart->format('Y-m-d'), 'code' => $targetCode],
+                        (string) $otherShift['type_code'],
+                        (string) $otherShift['date_value']
+                    );
+                    if ($sameContinuation) {
+                        $readyAt = $targetEnd->modify('+' . self::MIN_REST_HOURS . ' hours');
+                        $available = $available && $readyAt <= $otherStart;
+                    } elseif ($restVariant === 'hours_24_48') {
+                        $requiredHours = YearPlanningRules::minimumRestHoursAfter($targetCode);
+                        $available = $available
+                            && ($otherStart->getTimestamp() - $targetEnd->getTimestamp()) >= $requiredHours * 3600;
+                    } else {
+                        $requiredDays = YearPlanningRules::minimumFreeDaysAfter($targetCode);
+                        $earliest = $targetEnd->setTime(0, 0)->modify('+' . ($requiredDays + 1) . ' days');
+                        $available = $available && $otherStart->setTime(0, 0) >= $earliest;
+                    }
+                } else {
                     $available = false;
+                }
+                if (!$available) {
                     break;
                 }
             }
@@ -1353,7 +1810,8 @@ final class YearPlanningService
         int $actorId,
         int $year,
         bool $includeProvisional,
-        string $expectedHash
+        string $expectedHash,
+        string $restVariant = 'current'
     ): array {
         if (!preg_match('/^[a-f0-9]{64}$/', $expectedHash)) {
             throw new RuntimeException('Die Vorschaukennung ist ungültig. Bitte neu berechnen.');
@@ -1380,7 +1838,7 @@ final class YearPlanningService
                 throw new RuntimeException('Im Zieljahr sind bereits Dienste vorhanden. Es wurde nichts überschrieben.');
             }
 
-            $preview = $this->preview($teamId, $year, $includeProvisional);
+            $preview = $this->preview($teamId, $year, $includeProvisional, $restVariant);
             if (!hash_equals($expectedHash, $preview['preview_hash'])) {
                 throw new RuntimeException('Die Planungsgrundlagen haben sich seit der Vorschau geändert. Bitte neu berechnen und erneut prüfen.');
             }
@@ -1429,6 +1887,7 @@ final class YearPlanningService
                 'created_by' => $actorId,
                 'options_json' => json_encode([
                     'include_provisional' => $includeProvisional,
+                    'rest_variant' => $restVariant,
                     'selected_start_week' => $preview['selected_start_week'],
                     'preview_hash' => $preview['preview_hash'],
                 ], JSON_THROW_ON_ERROR),
@@ -1441,6 +1900,7 @@ final class YearPlanningService
                     'provisional_absence_dates' => $preview['provisional_absence_dates'],
                     'employee_report' => $preview['employee_report'],
                     'multiple_absences' => $preview['multiple_absences'],
+                    'multiple_vacations' => $preview['multiple_vacations'],
                 ], JSON_THROW_ON_ERROR),
             ]);
 

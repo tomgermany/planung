@@ -1,6 +1,6 @@
 # Handbuch für Teamleitungen
 
-**Geltungsbereich:** Entwicklungsstand des Branches `sicherheit`  
+**Geltungsbereich:** Entwicklungsstand des Branches `feintuning`  
 **Zielgruppe:** Benutzerkonten mit der Teamrolle `team_lead`
 
 Dieses Handbuch beschreibt die fachliche Arbeit der Teamleitung. Es unterscheidet zwei klar getrennte Arbeitsphasen:
@@ -317,76 +317,50 @@ Der Status **Fertig** ist eine organisatorische Kennzeichnung und keine elektron
 
 ## 10. Monitoring: Dienstbelastung getrennt vom Planungs-Stundenkonto
 
-Das Monitoring ist eine Jahresauswertung für das ausgewählte Team und Kalenderjahr. Es lädt die zwölf Monatspläne und zeigt drei grafische Jahresübersichten mit senkrechten Balken sowie drei darunterliegende Detailtabellen. Die Balken dienen dem schnellen Vergleich der Mitarbeiter; die Tabellen zeigen die genauen Werte für jedes Quartal und das Gesamtjahr.
+Das Monitoring wertet das ausgewählte Team und Kalenderjahr aus. Es zeigt vier grafische Jahresübersichten und drei Detailtabellen. Die Diagramme ermöglichen den schnellen Vergleich; die Tabellen enthalten die genauen Quartals- und Jahreswerte.
 
 ### 10.1 Grafische Jahresübersicht
 
-Die drei Balkentabellen zeigen:
+Die vier Balkenübersichten zeigen:
 
-1. **Dienste gesamt:** alle gespeicherten Dienste des Jahres je Mitarbeiter.
-2. **Nachtdienste:** alle als Nacht klassifizierten Dienste, einschließlich Wochenendnächten.
-3. **Vollständig freie Wochenenden:** Anzahl der Wochenenden ohne Wochenendbelastung. Die Zahl der teilweise freien Wochenenden wird zusätzlich unter dem jeweiligen Balken angegeben.
+1. **Dienste gesamt:** alle gespeicherten Dienste je Mitarbeiter.
+2. **Nachtdienste:** alle als Nacht klassifizierten Dienste einschließlich Wochenendnächten.
+3. **Vollständig freie Wochenenden:** Wochenenden ohne zugeordneten Wochenenddienstblock.
+4. **Dienststunden pro Woche:** proportionale Verteilung der 168 wöchentlichen Abdeckungsstunden anhand der vertraglichen Wochenstunden des Rotationsteams. Die Teamleitung gehört nicht zur Rotation und wird in dieser Verteilung nicht berücksichtigt.
 
-Die Balkenhöhe wird jeweils relativ zum höchsten Wert in derselben Übersicht skaliert. Die Zahl oberhalb des Balkens ist der tatsächliche Zählwert. Es handelt sich um Jahreswerte; die Quartalsdetails stehen in den Tabellen darunter.
+Die Balkenhöhe wird innerhalb jeder Übersicht relativ zum höchsten Wert skaliert. Die angezeigten Zahlen sind die tatsächlichen Werte bzw. Zielwerte.
 
 ### 10.2 Dienstbelastung
 
-**Ein Dienst ist ein Dienst. Ein Nachtdienst ist ein Nachtdienst.** Jeder Dienst zählt für die Belastung genau einmal. Die Nachtdienst-Anrechnung in Prozent verändert diese Zählung nicht.
+**Ein Diensttag ist eine Belastungseinheit.** Früh-, Spät- und Nachtdiensttage zählen für die Belastungsverteilung gleich. Die prozentuale Nachtanrechnung verändert weder Dienstanzahl noch Belastungswert.
 
-Die erste Detailtabelle **Dienstbelastung** enthält je Mitarbeiter und Zeitraum:
-
-- Frühdienste,
-- Spätdienste,
-- Nachtdienste,
-- sonstige bzw. nicht eindeutig zugeordnete Dienstarten,
-- Dienste gesamt.
-
-Ein Dienst wird für diese Zählung nach seinem Startdatum eingeordnet: Montag bis Freitag sind Werktage, Samstag und Sonntag sind Wochenendtage. Für die Gesamtzahl werden beide Gruppen addiert. Ein Freitag-Nachtdienst zählt deshalb bei den Dienstanzahlen als Werktags-Nachtdienst, auch wenn er am Samstagmorgen endet.
+Die erste Detailtabelle **Dienstbelastung** enthält je Mitarbeiter und Zeitraum Früh-, Spät- und Nachtdienste, gegebenenfalls sonstige Dienstarten sowie die Gesamtzahl. Im aktuellen Rotationsmodell laufen FD, SD und ND Montag bis Donnerstag; FD-WE, SD-WE und ND-WE laufen Freitag bis Sonntag. Die Dienste eines Blocks werden an den jeweiligen Kalendertagen ausgewiesen.
 
 ### 10.3 Wochenendbelastung und freie Wochenenden
 
-Die zweite Detailtabelle **Wochenendbelastung** zeigt:
+Die zweite Detailtabelle **Wochenendbelastung** zeigt Wochenend-Früh-, Wochenend-Spät- und Wochenend-Nachtdienste, sonstige Wochenenddienste sowie vollständig und teilweise freie Wochenenden.
 
-- Wochenend-Frühdienste,
-- Wochenend-Spätdienste,
-- Wochenend-Nachtdienste,
-- sonstige Wochenenddienste,
-- Wochenenddienste gesamt,
-- vollständig freie Wochenenden,
-- teilweise freie Wochenenden.
-
-Samstag- und Sonntagsdienste werden dem jeweiligen Wochenende zugeordnet. Ein Wochenende gilt als **vollständig frei**, wenn weder am Samstag noch am Sonntag eine Wochenendbelastung vorliegt. Es gilt als **teilweise frei**, wenn nur einer der beiden Tage als Arbeitstag mit Dienstbeginn zählt.
-
-Eine wichtige Sonderregel betrifft den Freitag-Nachtdienst: Er bleibt bei der Dienstanzahl ein Werktagsdienst, wird für die Wochenendbilanz aber dem Samstag zugerechnet, weil er am Samstagmorgen endet. Ein Freitag-Nachtdienst kann daher ein vollständig freies Wochenende verhindern bzw. zu einem teilweise freien Wochenende führen.
-
-Die Wochenendbilanz zählt Wochenenden, nicht einzelne Dienste. Mehrere Dienste am selben Samstag oder Sonntag erhöhen die Zahl der belasteten Wochenendtage nicht mehrfach.
+Im aktuellen Modell umfasst ein Wochenendblock Freitag, Samstag und Sonntag. Ein Wochenende ist **vollständig frei**, wenn an keinem dieser drei Tage ein Dienst zugeordnet ist. Ein Wochenende ist **teilweise frei**, wenn nur ein Teil der drei Tage belastet ist, etwa durch manuelle Einträge oder historische Dienste. Die automatische Rotation teilt Wochenendblöcke nicht.
 
 ### 10.4 Planungs-Stundenkonto
 
-Die dritte Detailtabelle **Planungs-Stundenkonto** stellt je Mitarbeiter und Zeitraum gegenüber:
+Die dritte Detailtabelle **Planungs-Stundenkonto** stellt je Mitarbeiter und Zeitraum Sollstunden, angerechnete Iststunden und die Differenz (Ist minus Soll) gegenüber.
 
-- **Sollstunden:** aus der zentralen Vertragshistorie des Teams;
-- **angerechnete Iststunden:** aus den im Zeitraum liegenden Dienstminuten nach der Planungs-Anrechnungsregel;
-- **Differenz:** angerechnete Iststunden minus Sollstunden.
-
-Vertragliche Wochenstunden werden in Monatswerte nach der Formel Wochenstunden × 52 ÷ 12 umgerechnet. Ein hinterlegtes festes Monatssoll wird entsprechend seiner Gültigkeit berücksichtigt. Änderungen der Vertragshistorie gelten ab dem eingetragenen Monat bis zu einer späteren Änderung.
-
-Normale Früh- und Spätdienste werden mit ihrer tatsächlichen Dauer berücksichtigt. Nachtdienste werden ausschließlich in diesem Stundenkonto mit dem teamweit eingestellten Anrechnungsanteil berücksichtigt (standardmäßig 12,5 %). Dienste über Mitternacht und Quartalsgrenzen werden zeitanteilig dem jeweiligen Zeitraum zugeordnet.
+Vertragliche Wochenstunden werden in Monatswerte nach der Formel Wochenstunden × 52 ÷ 12 umgerechnet. Ein hinterlegtes festes Monatssoll wird entsprechend seiner Gültigkeit berücksichtigt. Normale Früh- und Spätdienste werden mit ihrer tatsächlichen Dauer berücksichtigt. Nachtdienste werden ausschließlich in diesem Stundenkonto mit dem teamweit eingestellten Anrechnungsanteil berücksichtigt (standardmäßig 12,5 %). Dienste über Mitternacht und Quartalsgrenzen werden zeitanteilig dem jeweiligen Zeitraum zugeordnet.
 
 **Das Planungs-Stundenkonto ist ein Orientierungswert für die Teamleitung.** Es ist keine minutengenaue Lohnabrechnung, kein vollständiger arbeitsrechtlicher Arbeitszeitnachweis und keine eigenständige Bewertung der Dienstbelastung.
 
 ### 10.5 Auswertung richtig lesen
 
-Dienstbelastung und Planungs-Stundenkonto beantworten unterschiedliche Fragen und dürfen nicht miteinander verwechselt werden:
+Dienstbelastung und Planungs-Stundenkonto beantworten unterschiedliche Fragen:
 
-- Die Dienstanzahl zeigt, wie viele Dienste jemand übernimmt.
+- Die Dienstanzahl zeigt, wie viele Diensttage jemand übernimmt.
 - Die Nachtdienstzahl zeigt die Häufigkeit der Nachtbelastung.
 - Die Wochenendübersicht zeigt, wie oft Wochenenden ganz oder teilweise betroffen sind.
+- Das Diagramm Dienststunden pro Woche zeigt die proportionale Verteilung der wöchentlichen Abdeckung nach Vertragsanteil.
 - Das Stundenkonto zeigt, wie sich die angerechneten Planungsstunden zum Vertragssoll verhalten.
 
-Ein ausgeglichenes Stundenkonto bedeutet deshalb nicht automatisch eine ausgewogene Verteilung von Nacht- und Wochenenddiensten. Für die Beurteilung der Belastung sind die drei Dienstübersichten maßgeblich; das Stundenkonto ist eine zusätzliche Orientierung.
-
----
+Ein ausgeglichenes Stundenkonto bedeutet deshalb nicht automatisch eine ausgewogene Verteilung von Nacht- und Wochenenddiensten.
 
 # Teil C – Allgemeine Teamleitungsfunktionen
 

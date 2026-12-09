@@ -97,7 +97,7 @@ function renderPrototypePage(): void
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="Interaktiver Prototyp einer teamweiten Dienstplanung">
 <title><?= ($_GET['monitoring'] ?? '') === '1' ? 'Monitoring – Dienstplanung' : 'Verwaltung – Dienstplanung' ?></title>
-<link rel="stylesheet" href="/assets/css/app.css?v=20261209-02">
+<link rel="stylesheet" href="/assets/css/app.css?v=20261209-03">
 <script type="module" src="/assets/js/app.js?v=20261208-07"></script>
 </head>
 <body class="<?= ($_GET['monitoring'] ?? '') === '1' ? 'monitoring-page' : 'admin-page' ?>">
@@ -128,15 +128,6 @@ function renderPrototypePage(): void
 <button id="password-submit" class="button primary full" type="submit">Kontodaten speichern</button>
 <p id="password-message" class="form-message" role="status" aria-live="polite"></p>
 </form>
-</section>
-<section id="team-create-panel" class="panel team-admin-panel" hidden>
- <div class="panel-heading"><div><h2>Weiteres Team einrichten</h2><p class="muted">Ein Benutzerkonto kann mehrere Teams verwalten. Jedes Team besitzt eine getrennte Mitgliedsliste und entscheidet selbst über sein Dienstplanmodell.</p></div></div>
- <form id="team-create-form" class="member-form">
-  <label for="team-create-name">Teamname</label><input id="team-create-name" name="name" maxlength="120" required>
-  <p class="muted">Das neue Team wird zunächst ohne Dienstplanmodell angelegt. Die Teamleitung des neuen Teams entscheidet später selbst über Rotation oder Pool.</p>
-  <button class="button primary" type="submit">Team anlegen</button>
-  <p id="team-create-message" class="form-message" role="status" aria-live="polite"></p>
- </form>
 </section>
 <section id="monitoring-panel" class="panel monitoring-panel" hidden>
  <div class="panel-heading"><div><h2>Dienstbelastung und Planungs-Stundenkonto</h2><p class="muted">Jeder Dienst zählt als eine Belastungseinheit – ein Nachtdienst also genauso als ein Dienst wie ein Früh- oder Spätdienst. Für Dienstanzahlen zählt das Startdatum: Freitag-Nachtdienste zählen zu den Werktagen, Samstag- und Sonntagsdienste zum Wochenende. Bei der Frage, ob ein Wochenende vollständig frei ist, zählt ein Freitag-Nachtdienst wegen seines Endes am Samstagmorgen bereits als Wochenendbelastung.</p></div><div class="monitoring-year-control"><label for="monitoring-year">Kalenderjahr</label><select id="monitoring-year"></select></div></div>
@@ -221,6 +212,48 @@ function renderPrototypePage(): void
 <div class="table-wrap"><table><thead><tr><th>Mitarbeiter</th><th>Vertragliches Soll</th><th>Monatliches Soll</th><th>Geplant</th><th>Frühdienste</th><th>Spätdienste</th><th>Nachtdienste</th><th>Differenz</th><th>Höchste Wochenzeit / Prüfung</th></tr></thead><tbody id="employee-hours-body"></tbody></table></div>
 </section>
 
+<section id="absence-admin-panel" class="panel team-admin-panel" hidden>
+<div class="panel-heading"><div><h2>Mehr­tägige Abwesenheiten</h2><p class="muted">Urlaub, Krankheit, Fortbildung, Kur/Reha, unbezahlter Urlaub und weitere Gründe. Der Grund und die interne Notiz sind nur in dieser Verwaltung sichtbar; im Dienstplan erscheint ausschließlich „Abwesend: Name“.</p></div></div>
+<form id="team-absence-form" class="member-form">
+<input id="absence-id" type="hidden" value="">
+<label for="absence-employee">Mitarbeiter</label>
+<select id="absence-employee" name="employee_id" required><option value="">Mitarbeiter auswählen</option></select>
+<div class="shift-type-time-fields">
+<div><label for="absence-start">Erster Abwesenheitstag</label><input id="absence-start" name="start_date" type="date" required></div>
+<div><label for="absence-end">Letzter Abwesenheitstag (einschließlich)</label><input id="absence-end" name="end_date" type="date" required></div>
+</div>
+<div class="shift-type-time-fields">
+<div><label for="absence-category">Abwesenheitsart</label><select id="absence-category" name="absence_category" required><option value="urlaub">Urlaub</option><option value="fortbildung">Fortbildung</option><option value="elternzeit">Elternzeit</option><option value="sonstiges">Sonstiges</option></select></div>
+<div><label for="absence-status">Planungsstatus</label><select id="absence-status" name="absence_status" required><option value="fest">Fest</option><option value="vorlaeufig">Vorläufig</option></select></div>
+</div>
+<label for="absence-type">Bezeichnung / ergänzender Grund</label>
+<input id="absence-type" name="absence_type" maxlength="120" required placeholder="z. B. Sommerurlaub, Fortbildung Pflege">
+<label for="absence-note">Interne Notiz (optional)</label>
+<textarea id="absence-note" name="internal_note" maxlength="500" rows="2" placeholder="Nur für die Teamleitung sichtbar"></textarea>
+<div class="dialog-actions">
+<button id="absence-submit" class="button primary" type="submit">Abwesenheit speichern</button>
+<button id="absence-cancel-edit" class="button secondary" type="button" hidden>Bearbeitung abbrechen</button>
+</div>
+<p id="absence-message" class="form-message" role="status" aria-live="polite"></p>
+</form>
+<h3>Hinterlegte Abwesenheiten</h3>
+<div class="table-wrap"><table><thead><tr><th>Mitarbeiter</th><th>Zeitraum</th><th>Art</th><th>Status</th><th>Bezeichnung</th><th>Interne Notiz</th><th>Aktionen</th></tr></thead><tbody id="team-absences-body"><tr><td colspan="7">Abwesenheiten werden geladen …</td></tr></tbody></table></div>
+<p class="muted">Abwesenheiten werden über mehrere Tage automatisch auf jedem betroffenen Kalendertag angezeigt. Eine Abwesenheit löscht keine bereits eingetragenen Dienste. Solche Dienste werden in der Besetzungsprüfung als Konflikt ausgewiesen und zählen dort nicht als verfügbare Besetzung.</p>
+</section>
+
+<section id="team-admin-panel" class="panel team-admin-panel" hidden>
+<div class="panel-heading"><div><h2>Teammitglieder verwalten</h2><p class="muted">Konten können aktiviert, deaktiviert, zurückgesetzt oder endgültig gelöscht werden. Kalenderfarben gelten teamweit.</p></div></div>
+<div class="table-wrap"><table><thead><tr><th>Name</th><th>E-Mail</th><th>Rollen</th><th>Status</th><th>Kalenderfarbe / Aktionen</th></tr></thead><tbody id="team-members-body"></tbody></table></div>
+<h3>Neues Konto anlegen</h3>
+<form id="team-member-form" class="member-form">
+<label for="member-name">Name</label><input id="member-name" name="display_name" maxlength="120" required>
+<label for="member-email">E-Mail-Adresse</label><input id="member-email" name="email" type="email" maxlength="254" required>
+<label for="member-password">Initialpasswort (mindestens 14 Zeichen)</label><input id="member-password" name="initial_password" type="password" minlength="14" maxlength="1024" required>
+<label class="checkbox-label"><input id="member-team-lead" name="also_team_lead" type="checkbox"> Zusätzlich Teamleiterrechte vergeben</label>
+<button class="button primary" type="submit">Mitarbeiterkonto anlegen</button>
+<p id="team-member-message" class="form-message" role="status" aria-live="polite"></p>
+</form>
+</section>
 <section id="employee-hours-admin-panel" class="panel team-admin-panel" hidden>
 <div class="panel-heading"><div><h2>Monatliche Sollstunden festlegen</h2><p class="muted">Eine Änderung gilt ab dem ausgewählten Monat dauerhaft, bis eine weitere Änderung eingetragen wird. Frühere Monate bleiben unverändert.</p></div></div>
 <form id="monthly-hours-form" class="member-form">
@@ -241,8 +274,6 @@ function renderPrototypePage(): void
 <h3>Bisher hinterlegte Änderungen</h3>
 <div class="table-wrap"><table><thead><tr><th>Mitarbeiter</th><th>Gültig ab</th><th>Vertragsgrundlage / Monatssoll</th></tr></thead><tbody id="monthly-hours-history-body"></tbody></table></div>
 <p class="muted">Wochenstunden werden exakt gespeichert. Das Monatssoll wird mit Wochenstunden × 52 ÷ 12 berechnet; erst die Anzeige rundet auf zwei Nachkommastellen. Bei abweichenden Monatsverträgen kann stattdessen ein festes Monatssoll eingetragen werden. Die Daten gelten teamweit auf allen Geräten.</p>
-<h3>Bisher hinterlegte Änderungen</h3>
-<div class="table-wrap"><table><thead><tr><th>Mitarbeiter</th><th>Gültig ab</th><th>Monatliches Soll</th></tr></thead><tbody id="monthly-hours-history-body"></tbody></table></div>
 <p class="muted">Die Wochenprüfung verwendet aus dem Monatssoll abgeleitete durchschnittliche Wochenstunden.</p>
 </section>
 
@@ -289,11 +320,6 @@ function renderPrototypePage(): void
 <p id="schedule-model-locked-note" class="muted" hidden></p>
 </section>
 
-<section id="rotation-admin-panel" class="panel team-admin-panel" hidden>
-<div class="panel-heading"><div><h2>Jahresplanung Rotation</h2><p class="muted">Die sechs Rotationsplätze, Abwesenheiten, Berechnungsvarianten und die ausdrückliche Übernahme werden auf einer eigenen Seite verwaltet.</p></div></div>
-<a class="button primary" href="/jahresplanung.php?team_id=<?= (int) ($_GET['team_id'] ?? 0) ?>">Jahresplanung öffnen</a>
-</section>
-
 <section id="pool-plan-admin-panel" class="panel team-admin-panel" hidden>
 <div class="panel-heading"><div><h2>Dienstplan – Vorlagen</h2><p class="muted">Jahresvorlage für das Poolmodell. Für jeden Kalendertag werden Früh-, Spät- und Nachtdienst als offene Dienste angelegt. Mitarbeiter können diese anschließend selbst übernehmen.</p></div></div>
 <label for="pool-plan-year">Kalenderjahr</label>
@@ -313,47 +339,14 @@ function renderPrototypePage(): void
 <p id="pool-plan-message" class="form-message" role="status" aria-live="polite"></p>
 </section>
 
-<section id="absence-admin-panel" class="panel team-admin-panel" hidden>
-<div class="panel-heading"><div><h2>Mehr­tägige Abwesenheiten</h2><p class="muted">Urlaub, Krankheit, Fortbildung, Kur/Reha, unbezahlter Urlaub und weitere Gründe. Der Grund und die interne Notiz sind nur in dieser Verwaltung sichtbar; im Dienstplan erscheint ausschließlich „Abwesend: Name“.</p></div></div>
-<form id="team-absence-form" class="member-form">
-<input id="absence-id" type="hidden" value="">
-<label for="absence-employee">Mitarbeiter</label>
-<select id="absence-employee" name="employee_id" required><option value="">Mitarbeiter auswählen</option></select>
-<div class="shift-type-time-fields">
-<div><label for="absence-start">Erster Abwesenheitstag</label><input id="absence-start" name="start_date" type="date" required></div>
-<div><label for="absence-end">Letzter Abwesenheitstag (einschließlich)</label><input id="absence-end" name="end_date" type="date" required></div>
-</div>
-<div class="shift-type-time-fields">
-<div><label for="absence-category">Abwesenheitsart</label><select id="absence-category" name="absence_category" required><option value="urlaub">Urlaub</option><option value="fortbildung">Fortbildung</option><option value="elternzeit">Elternzeit</option><option value="sonstiges">Sonstiges</option></select></div>
-<div><label for="absence-status">Planungsstatus</label><select id="absence-status" name="absence_status" required><option value="fest">Fest</option><option value="vorlaeufig">Vorläufig</option></select></div>
-</div>
-<label for="absence-type">Bezeichnung / ergänzender Grund</label>
-<input id="absence-type" name="absence_type" maxlength="120" required placeholder="z. B. Sommerurlaub, Fortbildung Pflege">
-<label for="absence-note">Interne Notiz (optional)</label>
-<textarea id="absence-note" name="internal_note" maxlength="500" rows="2" placeholder="Nur für die Teamleitung sichtbar"></textarea>
-<div class="dialog-actions">
-<button id="absence-submit" class="button primary" type="submit">Abwesenheit speichern</button>
-<button id="absence-cancel-edit" class="button secondary" type="button" hidden>Bearbeitung abbrechen</button>
-</div>
-<p id="absence-message" class="form-message" role="status" aria-live="polite"></p>
-</form>
-<h3>Hinterlegte Abwesenheiten</h3>
-<div class="table-wrap"><table><thead><tr><th>Mitarbeiter</th><th>Zeitraum</th><th>Art</th><th>Status</th><th>Bezeichnung</th><th>Interne Notiz</th><th>Aktionen</th></tr></thead><tbody id="team-absences-body"><tr><td colspan="7">Abwesenheiten werden geladen …</td></tr></tbody></table></div>
-<p class="muted">Abwesenheiten werden über mehrere Tage automatisch auf jedem betroffenen Kalendertag angezeigt. Eine Abwesenheit löscht keine bereits eingetragenen Dienste. Solche Dienste werden in der Besetzungsprüfung als Konflikt ausgewiesen und zählen dort nicht als verfügbare Besetzung.</p>
-</section>
-
-<section id="team-admin-panel" class="panel team-admin-panel" hidden>
-<div class="panel-heading"><div><h2>Teammitglieder verwalten</h2><p class="muted">Konten können aktiviert, deaktiviert, zurückgesetzt oder endgültig gelöscht werden. Kalenderfarben gelten teamweit.</p></div></div>
-<div class="table-wrap"><table><thead><tr><th>Name</th><th>E-Mail</th><th>Rollen</th><th>Status</th><th>Kalenderfarbe / Aktionen</th></tr></thead><tbody id="team-members-body"></tbody></table></div>
-<h3>Neues Konto anlegen</h3>
-<form id="team-member-form" class="member-form">
-<label for="member-name">Name</label><input id="member-name" name="display_name" maxlength="120" required>
-<label for="member-email">E-Mail-Adresse</label><input id="member-email" name="email" type="email" maxlength="254" required>
-<label for="member-password">Initialpasswort (mindestens 14 Zeichen)</label><input id="member-password" name="initial_password" type="password" minlength="14" maxlength="1024" required>
-<label class="checkbox-label"><input id="member-team-lead" name="also_team_lead" type="checkbox"> Zusätzlich Teamleiterrechte vergeben</label>
-<button class="button primary" type="submit">Mitarbeiterkonto anlegen</button>
-<p id="team-member-message" class="form-message" role="status" aria-live="polite"></p>
-</form>
+<section id="team-create-panel" class="panel team-admin-panel" hidden>
+ <div class="panel-heading"><div><h2>Weiteres Team einrichten</h2><p class="muted">Ein Benutzerkonto kann mehrere Teams verwalten. Jedes Team besitzt eine getrennte Mitgliedsliste und entscheidet selbst über sein Dienstplanmodell.</p></div></div>
+ <form id="team-create-form" class="member-form">
+  <label for="team-create-name">Teamname</label><input id="team-create-name" name="name" maxlength="120" required>
+  <p class="muted">Das neue Team wird zunächst ohne Dienstplanmodell angelegt. Die Teamleitung des neuen Teams entscheidet später selbst über Rotation oder Pool.</p>
+  <button class="button primary" type="submit">Team anlegen</button>
+  <p id="team-create-message" class="form-message" role="status" aria-live="polite"></p>
+ </form>
 </section>
 <dialog id="free-request-dialog" class="free-request-dialog" aria-labelledby="free-request-title">
 <form id="free-request-form">
