@@ -64,7 +64,7 @@ Eine Ruhezeit- oder Abwesenheitsverletzung wird als Konflikt in der Vorschau dok
 
 Ein Wochenendblock umfasst Freitag, Samstag und Sonntag. Ein Wochenende gilt vollständig frei, wenn keinem dieser drei Tage ein Dienst zugeordnet ist.
 
-Angestrebt werden mindestens zwei vollständig freie Wochenenden je Mitarbeiter und Monat. Zusätzlich soll die Zahl der gearbeiteten Wochenenden zwischen den Mitarbeitern möglichst ausgewogen sein. Die Wochenendbewertung darf die höher priorisierte Belastungsverteilung und die Ruhezeitprüfung nicht überstimmen.
+Angestrebt werden mindestens zwei vollständig freie Wochenenden je Mitarbeiter und Sechs-Wochen-Zyklus. Zusätzlich soll die Zahl der gearbeiteten Wochenenden zwischen den Mitarbeitern möglichst ausgewogen sein. Die Wochenendbewertung darf die höher priorisierte Belastungsverteilung und die Ruhezeitprüfung nicht überstimmen.
 
 Da ein vollständiger Wochenendblock nicht geteilt wird, gibt es in diesem Modell keine automatische Teilfreistellung einzelner Tage innerhalb eines zugeordneten Wochenendblocks.
 
@@ -91,7 +91,7 @@ Die Vergleichsfunktion verwendet eine lexikografische Reihenfolge. Das bedeutet:
 3. Verletzungen der zwei vollständigen freien Tage nach Nachtdienst minimieren.
 4. Verletzungen der Mindestfreizeit nach Früh- und Spätdienst minimieren.
 5. Fälle reduzieren, in denen nach Früh- oder Spätdienst nur ein statt bevorzugt zwei freie Tage liegen.
-6. Fehlende monatliche Mindestzahl vollständig freier Wochenenden reduzieren.
+6. Fehlende Mindestzahl vollständig freier Wochenenden im Sechs-Wochen-Zyklus reduzieren.
 7. Zahl der gearbeiteten Wochenenden zwischen den Mitarbeitern ausgleichen.
 8. Früh-, Spät- und Nachtdiensttage möglichst gleichmäßig verteilen.
 9. Abweichung des angerechneten Stundenkontos von den Sollstunden minimieren.
