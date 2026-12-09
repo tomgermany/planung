@@ -764,3 +764,13 @@ body.dashboard-page .calendar-panel > .calendar-panel-heading {
         flex: 1;
     }
 }
+
+
+/* Vergleich der zwei Jahresplanungs-Ruhezeitvarianten. */
+.year-planning-page .year-plan-comparison { margin:18px 0; overflow-x:auto; }
+.year-planning-page .year-plan-comparison table { width:100%; border-collapse:collapse; }
+.year-planning-page .year-plan-comparison th,
+.year-planning-page .year-plan-comparison td { padding:10px 12px; border-bottom:1px solid #e1e6ed; text-align:left; font-variant-numeric:tabular-nums; }
+.year-planning-page .year-plan-comparison th { background:#f8fafc; }
+.year-planning-page .year-plan-variant-choice { display:grid; gap:7px; max-width:620px; margin:14px 0 20px; }
+.year-planning-page .year-plan-variant-choice label { margin:0; }
