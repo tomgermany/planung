@@ -318,6 +318,18 @@ final class YearPlanningService
             $weekAssignments, $start, $end, $anchor, $weekOffset, $people,
             $absences, $includeProvisional, $nightCreditMinutes, $contracts, $year, $restVariant
         );
+
+        // Feste Abwesenheiten werden zuerst durch die Umverteilung ganzer Blöcke
+        // auf andere Rotationsmitglieder beseitigt. Anders als ein reiner Tausch
+        // erlaubt dieser Schritt ausdrücklich auch zwei Blöcke für eine Person
+        // und keinen Block für eine andere Person in derselben Matrixwoche.
+        $absenceOptimization = $this->optimizeAbsenceAssignments(
+            $weekAssignments, $current, $start, $end, $anchor, $weekOffset, $people,
+            $absences, $includeProvisional, $nightCreditMinutes, $contracts, $year, $restVariant
+        );
+        $weekAssignments = $absenceOptimization['assignments'];
+        $current = $absenceOptimization['evaluation'];
+
         $passes = 0;
         // Die Suche läuft nur für den zuvor ausgewählten Start und nur einen Durchlauf.
         // So bleibt die Jahresvorschau auch auf einfachem PHP-Webhosting ausführbar.
@@ -473,6 +485,108 @@ final class YearPlanningService
                 'objective' => $current['objective'],
                 'block_exchanges' => $current['exchange_count'],
             ],
+        ];
+    }
+
+    /**
+     * Verteilt abwesenheitsbedingt betroffene vollständige Dienstblöcke neu.
+     *
+     * Die normale Rotationsmatrix weist jedem Mitarbeiter genau einen Block pro
+     * Woche zu. Bei Abwesenheiten reicht ein bloßer Blocktausch deshalb nicht:
+     * Ein anderer Mitarbeiter muss vorübergehend einen zusätzlichen Block
+     * übernehmen können. Es werden nur Umverteilungen akzeptiert, die die Zahl
+     * der festen (und optional aktivierten vorläufigen) Abwesenheitskonflikte
+     * tatsächlich verringern. Die übrigen Optimierungsziele bewertet weiterhin
+     * evaluateBlockPlan() in der festgelegten Reihenfolge.
+     */
+    private function optimizeAbsenceAssignments(
+        array $weekAssignments,
+        array $current,
+        DateTimeImmutable $start,
+        DateTimeImmutable $end,
+        DateTimeImmutable $anchor,
+        int $weekOffset,
+        array $peopleTemplate,
+        array $absences,
+        bool $includeProvisional,
+        int $nightCreditMinutes,
+        array $contracts,
+        int $year,
+        string $restVariant
+    ): array {
+        $moves = 0;
+        // Jede erfolgreiche Umverteilung reduziert mindestens einen Konflikt.
+        // Die Obergrenze schützt zusätzlich vor unerwartet großen Suchräumen.
+        $maximumMoves = count($weekAssignments) * 6;
+
+        while ($moves < $maximumMoves && $current['objective'][0] > 0) {
+            $bestAssignments = null;
+            $bestEvaluation = null;
+
+            // Nur Blöcke prüfen, die aktuell tatsächlich eine Abwesenheit verletzen.
+            $affectedBlocks = [];
+            foreach ($current['conflicts'] as $conflict) {
+                if (!str_contains((string) ($conflict['message'] ?? ''), 'Abwesenheit')) {
+                    continue;
+                }
+                $conflictDate = new DateTimeImmutable((string) $conflict['date']);
+                $monday = $conflictDate
+                    ->modify('-' . ((int) $conflictDate->format('N') - 1) . ' days')
+                    ->format('Y-m-d');
+                $code = (string) $conflict['code'];
+                if (isset($weekAssignments[$monday][$code])) {
+                    $affectedBlocks[$monday . '|' . $code] = [$monday, $code];
+                }
+            }
+
+            // Für jeden betroffenen Block alle anderen Rotationsmitglieder testen.
+            foreach ($affectedBlocks as [$weekKey, $code]) {
+                $currentEmployee = (int) $weekAssignments[$weekKey][$code];
+                foreach (array_keys($peopleTemplate) as $candidateEmployee) {
+                    $candidateEmployee = (int) $candidateEmployee;
+                    if ($candidateEmployee === $currentEmployee) {
+                        continue;
+                    }
+
+                    $candidateAssignments = $weekAssignments;
+                    $candidateAssignments[$weekKey][$code] = $candidateEmployee;
+                    $candidateEvaluation = $this->evaluateBlockPlan(
+                        $candidateAssignments, $start, $end, $anchor, $weekOffset, $peopleTemplate,
+                        $absences, $includeProvisional, $nightCreditMinutes, $contracts, $year, $restVariant
+                    );
+
+                    // Ein Tausch auf eine ebenfalls abwesende Person ist keine Lösung.
+                    // Nur eine echte Verringerung der Konfliktzahl wird übernommen.
+                    if ($candidateEvaluation['objective'][0] >= $current['objective'][0]) {
+                        continue;
+                    }
+
+                    if ($bestEvaluation === null
+                        || $this->compareBlockObjectives(
+                            $candidateEvaluation['objective'],
+                            $bestEvaluation['objective']
+                        ) < 0) {
+                        $bestAssignments = $candidateAssignments;
+                        $bestEvaluation = $candidateEvaluation;
+                    }
+                }
+            }
+
+            // Kein weiterer konfliktmindernder Schritt möglich: verbleibende Fälle
+            // sind mit der aktuellen Besetzung nicht automatisch lösbar.
+            if ($bestEvaluation === null || $bestAssignments === null) {
+                break;
+            }
+
+            $weekAssignments = $bestAssignments;
+            $current = $bestEvaluation;
+            $moves++;
+        }
+
+        return [
+            'assignments' => $weekAssignments,
+            'evaluation' => $current,
+            'moves' => $moves,
         ];
     }
 
