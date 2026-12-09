@@ -499,12 +499,12 @@ final class YearPlanningService
      * Verteilt abwesenheitsbedingt betroffene vollständige Dienstblöcke neu.
      *
      * Die normale Rotationsmatrix weist jedem Mitarbeiter genau einen Block pro
-     * Woche zu. Bei Abwesenheiten reicht ein bloßer Blocktausch deshalb nicht:
-     * Ein anderer Mitarbeiter muss vorübergehend einen zusätzlichen Block
-     * übernehmen können. Es werden nur Umverteilungen akzeptiert, die die Zahl
-     * der festen (und optional aktivierten vorläufigen) Abwesenheitskonflikte
-     * tatsächlich verringern. Die übrigen Optimierungsziele bewertet weiterhin
-     * evaluateBlockPlan() in der festgelegten Reihenfolge.
+     * Woche zu. Bei Abwesenheiten können ganze Blöcke umverteilt oder Werktags-
+     * blöcke (Montag bis Donnerstag) in zwei zusammenhängende Zweiergruppen
+     * geteilt werden. Wochenendblöcke bleiben ungeteilt. Es werden nur Änderungen
+     * akzeptiert, die die Zahl der festen (und optional aktivierten vorläufigen)
+     * Abwesenheitskonflikte tatsächlich verringern. Die übrigen Optimierungsziele
+     * bewertet evaluateBlockPlan() in der festgelegten Reihenfolge.
      */
     private function optimizeAbsenceAssignments(
         array $weekAssignments,
@@ -553,7 +553,12 @@ final class YearPlanningService
             $maxAttempts = count($peopleTemplate) - 1;
 
             while ($attempts < $maxAttempts) {
-                $currentEmployee = (int) $weekAssignments[$weekKey][$code];
+                // Bereits geteilte 2+2-Zuordnungen werden nicht erneut als Ganzes umverteilt.
+                $currentAssignment = $weekAssignments[$weekKey][$code];
+                if (is_array($currentAssignment)) {
+                    break;
+                }
+                $currentEmployee = (int) $currentAssignment;
 
                 // Frühere Umverteilungen können den Konflikt bereits vollständig beseitigt haben.
                 $stillConflicted = false;
@@ -605,6 +610,57 @@ final class YearPlanningService
                         ) < 0) {
                         $bestAssignments = $candidateAssignments;
                         $bestEvaluation = $candidateEvaluation;
+                    }
+                }
+
+                // Werktagsblöcke (Montag bis Donnerstag) können bei längeren
+                // Abwesenheiten in zwei zusammenhängende Zweiergruppen geteilt
+                // werden. Wochenendblöcke bleiben ausdrücklich ungeteilt.
+                if (!str_ends_with($code, '-WE')) {
+                    $blockDates = [];
+                    for ($day = 0; $day < 4; $day++) {
+                        $date = (new DateTimeImmutable($weekKey))->modify('+' . $day . ' days');
+                        if ($date >= $start && $date <= $end) {
+                            $blockDates[] = $date->format('Y-m-d');
+                        }
+                    }
+
+                    if (count($blockDates) === 4) {
+                        foreach (array_keys($peopleTemplate) as $candidateEmployee) {
+                            $candidateEmployee = (int) $candidateEmployee;
+                            if ($candidateEmployee === $currentEmployee) {
+                                continue;
+                            }
+
+                            // Beide Aufteilungen prüfen: Rückkehr nach zwei Tagen
+                            // oder Abwesenheit in den ersten beiden Tagen.
+                            foreach ([true, false] as $currentTakesFirstHalf) {
+                                $splitAssignment = $weekAssignments;
+                                $splitAssignment[$weekKey][$code] = [];
+                                foreach ($blockDates as $index => $dateKey) {
+                                    $keepCurrent = ($index < 2) === $currentTakesFirstHalf;
+                                    $splitAssignment[$weekKey][$code][$dateKey] = $keepCurrent
+                                        ? $currentEmployee
+                                        : $candidateEmployee;
+                                }
+
+                                $splitEvaluation = $this->evaluateBlockPlan(
+                                    $splitAssignment, $start, $end, $anchor, $weekOffset, $peopleTemplate,
+                                    $absences, $includeProvisional, $nightCreditMinutes, $contracts, $year, $restVariant
+                                );
+                                if ($splitEvaluation['objective'][0] >= $current['objective'][0]) {
+                                    continue;
+                                }
+                                if ($bestEvaluation === null
+                                    || $this->compareBlockObjectives(
+                                        $splitEvaluation['objective'],
+                                        $bestEvaluation['objective']
+                                    ) < 0) {
+                                    $bestAssignments = $splitAssignment;
+                                    $bestEvaluation = $splitEvaluation;
+                                }
+                            }
+                        }
                     }
                 }
 
@@ -672,7 +728,12 @@ final class YearPlanningService
             $matrixWeek = (int) floor($daysFromAnchor / 7);
             $row = YearPlanningRules::matrixRow($matrixWeek, $weekOffset);
             foreach (YearPlanningRules::dailyShifts($date, $row) as $task) {
-                $employeeId = (int) ($weekAssignments[$monday][$task['code']] ?? 0);
+                // Reguläre Blöcke speichern eine Mitarbeiter-ID; geteilte
+                // Werktagsblöcke enthalten eine tagesgenaue 2+2-Zuordnung.
+                $blockAssignment = $weekAssignments[$monday][$task['code']] ?? 0;
+                $employeeId = is_array($blockAssignment)
+                    ? (int) ($blockAssignment[$dateKey] ?? 0)
+                    : (int) $blockAssignment;
                 if (!isset($people[$employeeId])) {
                     continue;
                 }
@@ -839,9 +900,19 @@ final class YearPlanningService
         $nightCounts = [];
         $weekendCounts = [];
         foreach ($weekAssignments as $assignment) {
-            foreach ($assignment as $code => $employeeId) {
-                $blockCounts[$employeeId][$code] = ($blockCounts[$employeeId][$code] ?? 0) + 1;
-                $people[$employeeId]['blocks']++;
+            foreach ($assignment as $code => $employeeAssignment) {
+                // Ein geteilter Block zählt bei beiden beteiligten Mitarbeitern
+                // als übernommener Block; die Tagesbelastung wird separat gezählt.
+                $blockEmployees = is_array($employeeAssignment)
+                    ? array_values(array_unique(array_map('intval', $employeeAssignment)))
+                    : [(int) $employeeAssignment];
+                foreach ($blockEmployees as $employeeId) {
+                    if (!isset($people[$employeeId])) {
+                        continue;
+                    }
+                    $blockCounts[$employeeId][$code] = ($blockCounts[$employeeId][$code] ?? 0) + 1;
+                    $people[$employeeId]['blocks']++;
+                }
             }
         }
         foreach ($people as $id => $person) {
