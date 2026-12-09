@@ -27,7 +27,9 @@ Der Solver läuft vollständig lokal auf Windows. Er greift weder auf Manitu noc
 - Sechs Dienstarten aus YearPlanningRules.php: FD, SD, ND sowie FD-WE, SD-WE, ND-WE.
 - FD/SD/ND laufen Montag bis Donnerstag; Wochenendblöcke Freitag bis Sonntag.
 - Früh 06–14 Uhr, Spät 14–22 Uhr, Nacht 22–06 Uhr.
-- Feste Abwesenheiten sind harte Einschränkungen. Vorläufige Abwesenheiten sind standardmäßig weiche Warnungen; mit --include-provisional werden sie ebenfalls hart gesperrt.
+- Feste Abwesenheiten sind harte Einschränkungen. Vorläufige Abwesenheiten sind standardmäßig weiche Warnungen; mit run.bat 180 --include-provisional werden sie ebenfalls hart gesperrt.
+- Werktagsblöcke dürfen nur in zwei Hälften geteilt werden (Montag/Dienstag und Mittwoch/Donnerstag); Wochenendblöcke bleiben unteilbar. Unnötige Teilungen werden vermieden.
+- Mindestens zwei vollständig freie Wochenenden je vollständigem Sechs-Wochen-Zyklus sind eine harte Vorgabe.
 - Ruhezeit/Überschneidungen sind harte Einschränkungen (24 Stunden nach Früh/Spät, 48 Stunden nach Nacht).
 - Optimierungsreihenfolge: Belastung proportional zum Vertragsumfang, Wochenendbelastung, Verteilung Früh/Spät/Nacht, angerechnete Stunden.
 - Nachtarbeit zählt bei der Belastung voll. Die eingestellte Nachtgutschrift wirkt nur auf das nachrangige Stundenkonto.

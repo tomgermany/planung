@@ -143,6 +143,7 @@ public final class LocalOptimizerApplication {
         LocalDate lastMonday = last.minusDays(last.getDayOfWeek().getValue() - 1L);
         long totalContract = data.employees.stream().mapToLong(Employee::getContractWeight).sum();
         long workload = 0, weekend = 0, credits = 0;
+        long totalWeekendWeeks = ChronoUnit.WEEKS.between(monday, lastMonday) + 1;
         Map<String, Long> families = new HashMap<>();
 
         for (LocalDate week = monday; !week.isAfter(lastMonday); week = week.plusWeeks(1)) {
@@ -152,13 +153,13 @@ public final class LocalOptimizerApplication {
                 String code = row[slot];
                 boolean isWeekend = code.endsWith("-WE");
                 int firstDay = isWeekend ? 5 : 1, finalDay = isWeekend ? 7 : 4;
-                List<ShiftDay> days = new ArrayList<>();
+                List<ShiftDay> allDays = new ArrayList<>();
                 for (int dow = firstDay; dow <= finalDay; dow++) {
                     LocalDate date = week.plusDays(dow - 1L);
                     String start = code.startsWith("FD") ? "06:00" : code.startsWith("SD") ? "14:00" : "22:00";
                     String end = code.startsWith("FD") ? "14:00" : code.startsWith("SD") ? "22:00" : "06:00";
                     boolean inYear = date.getYear() == data.year;
-                    days.add(new ShiftDay(date, LocalTime.parse(start), LocalTime.parse(end), code, name(code), inYear));
+                    allDays.add(new ShiftDay(date, LocalTime.parse(start), LocalTime.parse(end), code, name(code), inYear));
                     if (inYear) {
                         workload++;
                         if (isWeekend) weekend++;
@@ -166,14 +167,28 @@ public final class LocalOptimizerApplication {
                         families.merge(family(code), 1L, Long::sum);
                     }
                 }
-                ShiftBlock block = new ShiftBlock(week + "|" + code, week, code, days,
-                        data.employees.get(slot), data.absences, data.nightCreditPercent, includeProvisional);
-                roster.blocks.add(block);
+                int cycleId = Math.floorDiv(weekIndex, 6);
+                LocalDate cycleEnd = ANCHOR.plusWeeks((long) (cycleId + 1) * 6).minusDays(1);
+                boolean completeCycle = !cycleEnd.isAfter(last);
+                String parentId = week + "|" + code;
+                if (isWeekend) {
+                    roster.blocks.add(new ShiftBlock(parentId, parentId, week, code, allDays,
+                            data.employees.get(slot), data.absences, data.nightCreditPercent,
+                            includeProvisional, cycleId, completeCycle));
+                } else {
+                    // Werktagsblöcke sind ausschließlich in zwei Hälften teilbar (Mo/Di und Mi/Do).
+                    roster.blocks.add(new ShiftBlock(parentId + "|A", parentId, week, code,
+                            new ArrayList<>(allDays.subList(0, 2)), data.employees.get(slot), data.absences,
+                            data.nightCreditPercent, includeProvisional, cycleId, completeCycle));
+                    roster.blocks.add(new ShiftBlock(parentId + "|B", parentId, week, code,
+                            new ArrayList<>(allDays.subList(2, 4)), data.employees.get(slot), data.absences,
+                            data.nightCreditPercent, includeProvisional, cycleId, completeCycle));
+                }
             }
         }
         for (Employee e : roster.employees) {
             e.targetWorkloadMilli = target(workload, e.contractWeight, totalContract);
-            e.targetWeekendMilli = target(weekend, e.contractWeight, totalContract);
+            e.targetWeekendMilli = target(totalWeekendWeeks, e.contractWeight, totalContract);
             e.targetCreditMilli = target(credits, e.contractWeight, totalContract);
             e.targetFdMilli = target(families.getOrDefault("FD", 0L), e.contractWeight, totalContract);
             e.targetSdMilli = target(families.getOrDefault("SD", 0L), e.contractWeight, totalContract);
@@ -194,6 +209,8 @@ public final class LocalOptimizerApplication {
     }
 
     private static void writeOutputs(Roster roster, InputData data, int offset, boolean includeProvisional, Path out) throws IOException {
+        long totalWeekendWeeks = roster.blocks.stream().filter(b -> b.getWeekendUnits() > 0)
+                .map(b -> b.weekMonday).distinct().count();
         List<AssignedShift> shifts = new ArrayList<>();
         for (ShiftBlock block : roster.blocks) {
             if (block.getAssignedEmployee() == null) continue;
@@ -230,20 +247,22 @@ public final class LocalOptimizerApplication {
                 .append("- Dienste im Zieljahr: ").append(shifts.size()).append("\n")
                 .append("- Bereits vorhandene Dienste beim Export: ").append(data.existingShiftCount).append("\n")
                 .append("- Vorläufige Abwesenheiten als harte Sperre: ").append(includeProvisional ? "ja" : "nein").append("\n\n")
-                .append("| Mitarbeiter | Vertragsgewicht | Dienste | FD | SD | ND | Wochenenddienste | Ziel Dienste |\n")
-                .append("|---|---:|---:|---:|---:|---:|---:|---:|\n");
+                .append("| Mitarbeiter | Vertrag | Dienste | FD | SD | ND | gearbeitete Wochenenden | freie Wochenenden | Ziel Dienste |\n")
+                .append("|---|---:|---:|---:|---:|---:|---:|---:|---:|\n");
         for (Employee e : roster.employees) {
             long all = 0, fd = 0, sd = 0, nd = 0, we = 0;
+            java.util.Set<LocalDate> workedWeekendWeeks = new java.util.HashSet<>();
             for (ShiftBlock b : roster.blocks) if (b.getAssignedEmployee() == e) {
                 all += b.getWorkloadUnits();
                 if (b.code.startsWith("FD")) fd += b.getWorkloadUnits();
                 if (b.code.startsWith("SD")) sd += b.getWorkloadUnits();
                 if (b.code.startsWith("ND")) nd += b.getWorkloadUnits();
-                if (b.code.endsWith("-WE")) we += b.getWorkloadUnits();
+                if (b.code.endsWith("-WE")) { we += b.getWorkloadUnits(); if (b.getWeekendUnits() > 0) workedWeekendWeeks.add(b.weekMonday); }
             }
-            report.append("| ").append(e.name).append(" | ").append(e.contractWeight).append(" | ").append(all)
+            report.append("| ").append(e.name).append(" | ").append(String.format("%.2f", e.contractWeight / 1200.0)).append(" h/Woche | ").append(all)
                     .append(" | ").append(fd).append(" | ").append(sd).append(" | ").append(nd)
-                    .append(" | ").append(we).append(" | ").append(String.format("%.1f", e.targetWorkloadMilli / 1000.0)).append(" |\n");
+                    .append(" | ").append(workedWeekendWeeks.size()).append(" | ").append(Math.max(0, totalWeekendWeeks - workedWeekendWeeks.size()))
+                    .append(" | ").append(String.format("%.1f", e.targetWorkloadMilli / 1000.0)).append(" |\n");
         }
         long fixed = roster.blocks.stream().filter(ShiftBlock::hasFixedAbsenceConflict).count();
         long provisional = roster.blocks.stream().filter(ShiftBlock::hasProvisionalAbsenceConflict).count();
@@ -320,13 +339,15 @@ public final class LocalOptimizerApplication {
 
     @PlanningEntity
     public static class ShiftBlock {
-        final String id; final LocalDate weekMonday; final String code; final List<ShiftDay> days;
-        final List<Absence> absences; final double nightPercent; final boolean includeProvisional; Employee assignedEmployee;
-        ShiftBlock(String id, LocalDate weekMonday, String code, List<ShiftDay> days,
-                   Employee employee, List<Absence> absences, double nightPercent, boolean includeProvisional) {
-            this.id=id; this.weekMonday=weekMonday; this.code=code; this.days=days;
+        final String id; final String parentBlockId; final LocalDate weekMonday; final String code; final List<ShiftDay> days;
+        final List<Absence> absences; final double nightPercent; final boolean includeProvisional;
+        final int cycleId; final boolean completeCycle; Employee assignedEmployee;
+        ShiftBlock(String id, String parentBlockId, LocalDate weekMonday, String code, List<ShiftDay> days,
+                   Employee employee, List<Absence> absences, double nightPercent, boolean includeProvisional,
+                   int cycleId, boolean completeCycle) {
+            this.id=id; this.parentBlockId=parentBlockId; this.weekMonday=weekMonday; this.code=code; this.days=days;
             this.assignedEmployee=employee; this.absences=absences; this.nightPercent=nightPercent;
-            this.includeProvisional=includeProvisional;
+            this.includeProvisional=includeProvisional; this.cycleId=cycleId; this.completeCycle=completeCycle;
         }
         @PlanningId public String getId() { return id; }
         @PlanningVariable(valueRangeProviderRefs = "employeeRange")
@@ -334,6 +355,8 @@ public final class LocalOptimizerApplication {
         public void setAssignedEmployee(Employee value) { assignedEmployee=value; }
         public long getWorkloadUnits() { return days.stream().filter(ShiftDay::inYear).count(); }
         public long getWeekendUnits() { return code.endsWith("-WE") ? getWorkloadUnits() : 0; }
+        public int getCycleId() { return cycleId; }
+        public String getParentBlockId() { return parentBlockId; }
         public long getCreditUnits() {
             return code.startsWith("ND") ? Math.round(getWorkloadUnits() * 1000 * nightPercent / 100.0) : getWorkloadUnits() * 1000;
         }
@@ -352,6 +375,7 @@ public final class LocalOptimizerApplication {
             return false;
         }
         boolean hasRestConflict(ShiftBlock other) {
+            if (parentBlockId.equals(other.parentBlockId)) return false;
             if (assignedEmployee == null || assignedEmployee != other.assignedEmployee) return false;
             List<DayWithBlock> all = new ArrayList<>();
             for (ShiftDay day : days) all.add(new DayWithBlock(day, this));
@@ -372,7 +396,7 @@ public final class LocalOptimizerApplication {
     public static class RosterConstraintProvider implements ConstraintProvider {
         @Override public Constraint[] defineConstraints(ConstraintFactory f) {
             return new Constraint[] { fixedAbsence(f), provisionalAbsenceHard(f), provisionalAbsenceSoft(f), rest(f),
-                    workload(f), weekend(f), family(f,"FD",Employee::getTargetFdMilli),
+                    minimumFreeWeekends(f), splitWeekdayBlock(f), workload(f), weekend(f), family(f,"FD",Employee::getTargetFdMilli),
                     family(f,"SD",Employee::getTargetSdMilli), family(f,"ND",Employee::getTargetNdMilli),
                     creditedHours(f) };
         }
@@ -393,6 +417,22 @@ public final class LocalOptimizerApplication {
                             Joiners.filtering((a,b) -> a.getAssignedEmployee()!=null && a.hasRestConflict(b)))
                     .penalize(HardSoftLongScore.ONE_HARD).asConstraint("Ruhezeit/Überschneidung");
         }
+        private Constraint minimumFreeWeekends(ConstraintFactory f) {
+            return f.forEach(ShiftBlock.class)
+                    .filter(b -> b.completeCycle && b.getWeekendUnits() > 0 && b.getAssignedEmployee() != null)
+                    .groupBy(ShiftBlock::getAssignedEmployee, ShiftBlock::getCycleId,
+                            ConstraintCollectors.countDistinct(ShiftBlock::getWeekMonday))
+                    .filter((employee, cycle, workedWeekends) -> workedWeekends > 4)
+                    .penalizeLong(HardSoftLongScore.ONE_HARD, (employee, cycle, workedWeekends) -> workedWeekends - 4)
+                    .asConstraint("Mindestens zwei freie Wochenenden je Sechs-Wochen-Zyklus");
+        }
+        private Constraint splitWeekdayBlock(ConstraintFactory f) {
+            return f.forEachUniquePair(ShiftBlock.class, Joiners.equal(ShiftBlock::getParentBlockId))
+                    .filter((a, b) -> a.getAssignedEmployee() != null && b.getAssignedEmployee() != null
+                            && a.getAssignedEmployee() != b.getAssignedEmployee())
+                    .penalize(HardSoftLongScore.ofSoft(500L))
+                    .asConstraint("Werktagsblock möglichst zusammenhalten");
+        }
         private Constraint workload(ConstraintFactory f) {
             return f.forEach(ShiftBlock.class).filter(b -> b.getAssignedEmployee()!=null && b.getWorkloadUnits()>0)
                     .groupBy(ShiftBlock::getAssignedEmployee, ConstraintCollectors.sumLong(ShiftBlock::getWorkloadUnits))
@@ -402,10 +442,10 @@ public final class LocalOptimizerApplication {
         }
         private Constraint weekend(ConstraintFactory f) {
             return f.forEach(ShiftBlock.class).filter(b -> b.getAssignedEmployee()!=null && b.getWeekendUnits()>0)
-                    .groupBy(ShiftBlock::getAssignedEmployee, ConstraintCollectors.sumLong(ShiftBlock::getWeekendUnits))
+                    .groupBy(ShiftBlock::getAssignedEmployee, ConstraintCollectors.countDistinct(ShiftBlock::getWeekMonday))
                     .penalizeLong(HardSoftLongScore.ofSoft(10_000L),
                             (e,actual) -> Math.abs(actual*1000L-e.targetWeekendMilli))
-                    .asConstraint("Wochenendbelastung");
+                    .asConstraint("Verteilung vollständig freier Wochenenden");
         }
         private Constraint family(ConstraintFactory f, String family, java.util.function.ToLongFunction<Employee> target) {
             return f.forEach(ShiftBlock.class).filter(b -> b.getAssignedEmployee()!=null && b.family().equals(family) && b.getWorkloadUnits()>0)

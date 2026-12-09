@@ -23,6 +23,8 @@ jobs:
           distribution: temurin
           java-version: "21"
           cache: maven
+      - name: Check PHP export syntax
+        run: php -l public/timefold-export.php
       - name: Build shaded application
         working-directory: timefold/local-optimizer
         run: mvn --batch-mode --no-transfer-progress clean package
