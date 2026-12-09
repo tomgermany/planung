@@ -31,8 +31,8 @@ Der Solver läuft vollständig lokal auf Windows. Er greift weder auf Manitu noc
 - Früh 06–14 Uhr, Spät 14–22 Uhr, Nacht 22–06 Uhr.
 - Feste Abwesenheiten sind harte Einschränkungen. Vorläufige Abwesenheiten sind standardmäßig weiche Warnungen; mit run.bat 180 --include-provisional werden sie ebenfalls hart gesperrt.
 - Werktagsblöcke dürfen nur in zwei Hälften geteilt werden (Montag/Dienstag und Mittwoch/Donnerstag); Wochenendblöcke bleiben unteilbar. Unnötige Teilungen werden vermieden.
-- Mindestens zwei vollständig freie Wochenenden je vollständigem Sechs-Wochen-Zyklus sind eine harte Vorgabe.
-- Ruhezeit/Überschneidungen sind harte Einschränkungen. Standardmäßig gilt die bisherige PHP-Regel mit einem vollständigen freien Kalendertag nach FD/SD und zwei nach ND. Die alternative Variante hours_24_48 prüft stattdessen mindestens 24 bzw. 48 Stunden.
+- Mindestens zwei vollständig freie Wochenenden je vollständigem Sechs-Wochen-Zyklus sind ein stark gewichtetes Optimierungsziel.
+- Feste Abwesenheiten sind harte Einschränkungen. Die Ruhezeitregeln folgen als zweites Optimierungsziel nach der vertraglich gewichteten Gesamtbelastung. Standardmäßig gilt die bisherige PHP-Regel mit einem vollständigen freien Kalendertag nach FD/SD und zwei nach ND. Die alternative Variante hours_24_48 prüft stattdessen mindestens 24 bzw. 48 Stunden.
 - Optimierungsreihenfolge: Belastung proportional zum Vertragsumfang, Wochenendbelastung, Verteilung Früh/Spät/Nacht, angerechnete Stunden.
 - Nachtarbeit zählt bei der Belastung voll. Die eingestellte Nachtgutschrift wirkt nur auf das nachrangige Stundenkonto.
 

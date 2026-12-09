@@ -282,8 +282,9 @@ public final class LocalOptimizerApplication {
                 .append("- Konfliktpaare mit zu kurzer Ruhezeit und Überschneidung: **").append(rest).append("**\n\n")
                 .append("## Hinweise\n\n")
                 .append("- Dienstbelastung zählt tatsächliche Diensttage; Nachtdienste zählen voll.\n")
+                .append("- Mindestens zwei freie Wochenenden je vollständigem Sechs-Wochen-Zyklus werden als starkes Optimierungsziel berücksichtigt.\n")
                 .append("- Nachtgutschrift wirkt nur auf die nachrangige Stundenkonto-Bewertung.\n")
-                .append("- Feste Abwesenheiten und Ruhezeitverletzungen sind harte Einschränkungen.\n")
+                .append("- Feste Abwesenheiten sind harte Einschränkungen. Ruhezeitverletzungen folgen als zweites Optimierungsziel nach der Vertragsbelastung und werden ausgewiesen.\n")
                 .append("- SQL fügt nur fehlende Kombinationen ein; es löscht oder aktualisiert keine Zeile.\n")
                 .append("- Der Export enthält keine E-Mail-Adressen, Passwörter, Abwesenheitsgründe oder internen Notizen.\n");
         Files.writeString(out.resolve("report.md"), report, StandardCharsets.UTF_8);
@@ -461,7 +462,7 @@ public final class LocalOptimizerApplication {
                             Joiners.filtering((a, b) -> a.getAssignedEmployee() != null
                                     && a.hasPreferredRecoveryShortfall(b)))
                     .penalize(HardSoftLongScore.ofSoft(10_000_000L))
-                    .asConstraint("Zwei freie Tage nach Früh/Spät bevorzugen");
+                    .asConstraint("Zwei freie Tage nach Früh oder Spät bevorzugen");
         }
         private Constraint splitWeekdayBlock(ConstraintFactory f) {
             return f.forEachUniquePair(ShiftBlock.class, Joiners.equal(ShiftBlock::getParentBlockId))
