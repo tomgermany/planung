@@ -5,7 +5,8 @@
 let csrfToken = '';
 let currentUser = null;
 let activeTeamId = null;
-let previewResult = null;
+let previewResults = {};
+let selectedRestVariant = 'current';
 let teamMembers = [];
 let savedSlots = [];
 
@@ -139,6 +140,7 @@ function renderPreview(result) {
     summary.hidden = false;
     summary.replaceChildren();
     const items = [
+        ['Ruhezeitvariante', result.rest_rule_description],
         ['Kalenderjahr', String(result.year)],
         ['Geplante Schichten', String(result.shift_count)],
         ['Planungskonflikte', String(result.conflicts.length)],
@@ -198,6 +200,19 @@ function renderPreview(result) {
             list.append(item);
         });
         absenceHost.append(list);
+    }
+    if (result.multiple_vacations?.length) {
+        const heading = document.createElement('h3');
+        heading.textContent = 'Urlaubsüberschneidungen – maximal eine Person gleichzeitig';
+        const list = document.createElement('ul');
+        list.className = 'year-plan-warning-list';
+        result.multiple_vacations.forEach((entry) => {
+            const item = document.createElement('li');
+            item.textContent = new Date(entry.date + 'T12:00:00').toLocaleDateString('de-DE')
+                + ': ' + entry.vacationer_count + ' Personen gleichzeitig im Urlaub (' + entry.employee_names.join(', ') + ')';
+            list.append(item);
+        });
+        absenceHost.append(heading, list);
     }
     if (result.provisional_absence_dates.length) {
         const heading = document.createElement('h3');
@@ -290,7 +305,7 @@ function renderPreview(result) {
         || result.employee_report.some((entry) => entry.contract_missing);
 }
 
-/** Berechnet eine neue Vorschau; diese Aktion schreibt keine Dienste in die Datenbank. */
+/** Berechnet beide Ruhezeitvarianten nacheinander; beide Vorschauen bleiben schreibfrei. */
 async function calculate() {
     const selectedIds = Array.from({ length: 6 }, (_, index) => Number(byId('rotation-slot-' + (index + 1)).value));
     const savedIds = savedSlots.slice().sort((a, b) => Number(a.slot_no) - Number(b.slot_no))
@@ -301,27 +316,77 @@ async function calculate() {
         return;
     }
     try {
-        message('year-plan-message', 'Berechnung läuft …');
-        previewResult = null;
+        previewResults = {};
         byId('commit-year-plan').disabled = true;
-        const data = await api('team/year-planning/preview', {
-            method: 'POST',
-            body: {
-                team_id: activeTeamId,
-                year: Number(byId('year-value').value),
-                include_provisional: byId('include-provisional').checked
-            }
-        });
-        previewResult = data.preview;
-        renderPreview(previewResult);
-        message('year-plan-message', 'Vorschau berechnet. Es wurden noch keine Dienste gespeichert.');
+        byId('year-plan-comparison').replaceChildren();
+        const common = {
+            team_id: activeTeamId,
+            year: Number(byId('year-value').value),
+            include_provisional: byId('include-provisional').checked
+        };
+        // Die PHP-Berechnungen laufen nacheinander, um das einfache Hosting nicht mit zwei Optimierern parallel zu belasten.
+        for (const variant of ['current', 'hours_24_48']) {
+            message('year-plan-message', variant === 'current'
+                ? 'Berechne Variante 1 von 2 – bisherige Vorgaben …'
+                : 'Berechne Variante 2 von 2 – 24/48 Stunden …');
+            const data = await api('team/year-planning/preview', {
+                method: 'POST',
+                body: { ...common, rest_variant: variant }
+            });
+            previewResults[variant] = data.preview;
+        }
+        selectedRestVariant = 'current';
+        byId('year-plan-variant').value = selectedRestVariant;
+        renderComparison();
+        renderPreview(previewResults[selectedRestVariant]);
+        message('year-plan-message', 'Beide Varianten wurden berechnet. Es wurden noch keine Dienste gespeichert.');
     } catch (error) {
+        previewResults = {};
+        byId('commit-year-plan').disabled = true;
         message('year-plan-message', error.message, true);
     }
 }
 
+/** Stellt die Kennzahlen beider Varianten gegenüber. */
+function renderComparison() {
+    const host = byId('year-plan-comparison');
+    host.replaceChildren();
+    const results = [
+        ['Bisherige Vorgaben', previewResults.current],
+        ['24/48-Stunden-Regel', previewResults.hours_24_48]
+    ];
+    const table = document.createElement('table');
+    const head = document.createElement('thead');
+    const header = document.createElement('tr');
+    ['Kennzahl', 'Bisherige Vorgaben', '24/48-Stunden-Regel'].forEach((value) => {
+        const th = document.createElement('th'); th.textContent = value; header.append(th);
+    });
+    head.append(header);
+    const body = document.createElement('tbody');
+    const sum = (result, key) => result.employee_report.reduce((total, entry) => total + Number(entry[key] ?? 0), 0);
+    const max = (result, key) => Math.max(...result.employee_report.map((entry) => Number(entry[key] ?? 0)));
+    const rows = [
+        ['Geplante Dienste', (r) => r.shift_count],
+        ['Planungskonflikte', (r) => r.conflicts.length],
+        ['Nachtdienste', (r) => sum(r, 'night_assignments')],
+        ['Vollständig freie Wochenenden (Summe)', (r) => sum(r, 'free_weekends')],
+        ['Maximale Folgetage', (r) => max(r, 'max_consecutive_days')],
+        ['Urlaubsüberschneidungen', (r) => r.multiple_vacations.length]
+    ];
+    rows.forEach(([label, getter]) => {
+        const row = document.createElement('tr');
+        [label, String(getter(results[0][1])), String(getter(results[1][1]))].forEach((value) => {
+            const td = document.createElement('td'); td.textContent = value; row.append(td);
+        });
+        body.append(row);
+    });
+    table.append(head, body);
+    host.append(table);
+}
+
 /** Übernimmt die zuletzt berechnete Vorschau nach ausdrücklicher Entscheidung der Teamleitung. */
 async function commitPlan() {
+    const previewResult = previewResults[selectedRestVariant];
     if (!previewResult) return;
     const conflictCount = previewResult.conflicts.length;
     const warning = conflictCount > 0
@@ -338,7 +403,8 @@ async function commitPlan() {
                 team_id: activeTeamId,
                 year: previewResult.year,
                 preview_hash: previewResult.preview_hash,
-                include_provisional: byId('include-provisional').checked
+                include_provisional: byId('include-provisional').checked,
+                rest_variant: selectedRestVariant
             }
         });
         message('commit-result', data.created + ' Dienste für ' + data.year + ' wurden übernommen (Matrix-Startwoche ' + data.selected_start_week + ').');
@@ -406,9 +472,11 @@ async function checkOperationalConflicts() {
 
 /** Verwirft die bisherige Vorschau, sobald sich eine ihrer Eingaben ändert. */
 function invalidatePreview() {
-    previewResult = null;
+    previewResults = {};
+    selectedRestVariant = 'current';
     byId('commit-year-plan').disabled = true;
     byId('year-plan-summary').hidden = true;
+    byId('year-plan-comparison').replaceChildren();
     byId('year-plan-alternatives').replaceChildren();
     byId('year-plan-conflicts').replaceChildren();
     byId('year-plan-report').replaceChildren();
@@ -423,4 +491,9 @@ byId('commit-year-plan').addEventListener('click', commitPlan);
 byId('check-operational-conflicts').addEventListener('click', checkOperationalConflicts);
 byId('year-value').addEventListener('change', invalidatePreview);
 byId('include-provisional').addEventListener('change', invalidatePreview);
+byId('year-plan-variant').addEventListener('change', () => {
+    selectedRestVariant = byId('year-plan-variant').value;
+    const selected = previewResults[selectedRestVariant];
+    if (selected) renderPreview(selected);
+});
 initialize();
