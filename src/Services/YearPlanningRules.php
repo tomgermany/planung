@@ -41,8 +41,10 @@ final class YearPlanningRules
     public static function isScheduled(string $code, int $weekday): bool
     {
         return match ($code) {
-            'FD', 'SD', 'ND' => $weekday >= 1 && $weekday <= 5,
-            'FD-WE', 'SD-WE', 'ND-WE' => $weekday === 6 || $weekday === 7,
+            // Werktagsblöcke laufen künftig Montag bis Donnerstag.
+            'FD', 'SD', 'ND' => $weekday >= 1 && $weekday <= 4,
+            // Wochenendblöcke umfassen Freitag bis Sonntag und bleiben ungeteilt.
+            'FD-WE', 'SD-WE', 'ND-WE' => $weekday >= 5 && $weekday <= 7,
             default => false,
         };
     }
@@ -54,7 +56,7 @@ final class YearPlanningRules
     public static function weekendStart(DateTimeImmutable $date, string $code): ?string
     {
         $weekday = (int) $date->format('N');
-        if ($weekday === 5 && str_starts_with($code, 'N')) {
+        if ($weekday === 5) {
             return $date->modify('+1 day')->format('Y-m-d');
         }
         if ($weekday === 6) {
