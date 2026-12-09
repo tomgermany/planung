@@ -109,6 +109,9 @@ public final class LocalOptimizerApplication {
         data.exportedBy = requiredInt(root, "exported_by");
         data.existingShiftCount = root.path("existing_shift_count").asInt(0);
         data.nightCreditPercent = root.path("night_shift_credit_percent").asDouble(12.5);
+        data.restVariant = root.path("rest_variant").asText("current");
+        if (!data.restVariant.equals("current") && !data.restVariant.equals("hours_24_48"))
+            throw new IllegalArgumentException("Unbekannte Ruhezeitvariante: " + data.restVariant);
         for (JsonNode n : root.path("employees")) {
             Employee e = new Employee(requiredInt(n, "id"), requiredText(n, "display_name"), n.path("contract_weight").asLong(0));
             if (e.contractWeight <= 0) throw new IllegalArgumentException("Vertragsumfang fehlt: " + e.name);
@@ -137,6 +140,7 @@ public final class LocalOptimizerApplication {
         Roster roster = new Roster();
         roster.teamId = data.teamId; roster.year = data.year; roster.exportedBy = data.exportedBy;
         roster.nightCreditPercent = data.nightCreditPercent; roster.includeProvisional = includeProvisional;
+        roster.restVariant = data.restVariant;
         roster.employees = data.employees; roster.absences = data.absences;
         LocalDate first = LocalDate.of(data.year, 1, 1), last = LocalDate.of(data.year, 12, 31);
         LocalDate monday = first.minusDays(first.getDayOfWeek().getValue() - 1L);
@@ -174,15 +178,15 @@ public final class LocalOptimizerApplication {
                 if (isWeekend) {
                     roster.blocks.add(new ShiftBlock(parentId, parentId, week, code, allDays,
                             data.employees.get(slot), data.absences, data.nightCreditPercent,
-                            includeProvisional, cycleId, completeCycle));
+                            includeProvisional, cycleId, completeCycle, data.restVariant));
                 } else {
                     // Werktagsblöcke sind ausschließlich in zwei Hälften teilbar (Mo/Di und Mi/Do).
                     roster.blocks.add(new ShiftBlock(parentId + "|A", parentId, week, code,
                             new ArrayList<>(allDays.subList(0, 2)), data.employees.get(slot), data.absences,
-                            data.nightCreditPercent, includeProvisional, cycleId, completeCycle));
+                            data.nightCreditPercent, includeProvisional, cycleId, completeCycle, data.restVariant));
                     roster.blocks.add(new ShiftBlock(parentId + "|B", parentId, week, code,
                             new ArrayList<>(allDays.subList(2, 4)), data.employees.get(slot), data.absences,
-                            data.nightCreditPercent, includeProvisional, cycleId, completeCycle));
+                            data.nightCreditPercent, includeProvisional, cycleId, completeCycle, data.restVariant));
                 }
             }
         }
@@ -243,6 +247,7 @@ public final class LocalOptimizerApplication {
         StringBuilder report = new StringBuilder("# Timefold-Jahresplanung ").append(roster.year).append("\n\n")
                 .append("- Team-ID: ").append(roster.teamId).append("\n")
                 .append("- Startphase: ").append(offset + 1).append(" von 6\n")
+                .append("- Ruhezeitvariante: ").append(roster.restVariant).append("\n")
                 .append("- Score: ").append(roster.getScore()).append("\n")
                 .append("- Dienste im Zieljahr: ").append(shifts.size()).append("\n")
                 .append("- Bereits vorhandene Dienste beim Export: ").append(data.existingShiftCount).append("\n")
@@ -284,7 +289,7 @@ public final class LocalOptimizerApplication {
         Files.writeString(out.resolve("report.md"), report, StandardCharsets.UTF_8);
         JSON.writerWithDefaultPrettyPrinter().writeValue(out.resolve("result.json").toFile(),
                 Map.of("team_id", roster.teamId, "plan_year", roster.year, "start_phase", offset + 1,
-                        "score", roster.getScore().toString(), "assigned_shifts", shifts.size(),
+                        "score", roster.getScore().toString(), "rest_variant", roster.restVariant, "assigned_shifts", shifts.size(),
                         "fixed_absence_conflicts", fixed, "rest_conflict_pairs", rest));
     }
     private static String csv(String value) { return "\"" + value.replace("\"", "\"\"") + "\""; }
@@ -295,6 +300,7 @@ public final class LocalOptimizerApplication {
         final int teamId, year;
         int exportedBy, existingShiftCount;
         double nightCreditPercent;
+        String restVariant = "current";
         final List<Employee> employees = new ArrayList<>();
         final List<Absence> absences = new ArrayList<>();
         InputData(int teamId, int year) { this.teamId = teamId; this.year = year; }
@@ -323,7 +329,7 @@ public final class LocalOptimizerApplication {
 
     @PlanningSolution
     public static class Roster {
-        int teamId, year, exportedBy; double nightCreditPercent; boolean includeProvisional;
+        int teamId, year, exportedBy; double nightCreditPercent; boolean includeProvisional; String restVariant = "current";
         List<Employee> employees = new ArrayList<>(); List<Absence> absences = new ArrayList<>();
         List<ShiftBlock> blocks = new ArrayList<>(); HardSoftLongScore score;
         @ProblemFactCollectionProperty @ValueRangeProvider(id = "employeeRange")
@@ -341,13 +347,14 @@ public final class LocalOptimizerApplication {
     public static class ShiftBlock {
         final String id; final String parentBlockId; final LocalDate weekMonday; final String code; final List<ShiftDay> days;
         final List<Absence> absences; final double nightPercent; final boolean includeProvisional;
-        final int cycleId; final boolean completeCycle; Employee assignedEmployee;
+        final int cycleId; final boolean completeCycle; final String restVariant; Employee assignedEmployee;
         ShiftBlock(String id, String parentBlockId, LocalDate weekMonday, String code, List<ShiftDay> days,
                    Employee employee, List<Absence> absences, double nightPercent, boolean includeProvisional,
-                   int cycleId, boolean completeCycle) {
+                   int cycleId, boolean completeCycle, String restVariant) {
             this.id=id; this.parentBlockId=parentBlockId; this.weekMonday=weekMonday; this.code=code; this.days=days;
             this.assignedEmployee=employee; this.absences=absences; this.nightPercent=nightPercent;
             this.includeProvisional=includeProvisional; this.cycleId=cycleId; this.completeCycle=completeCycle;
+            this.restVariant=restVariant;
         }
         @PlanningId public String getId() { return id; }
         @PlanningVariable(valueRangeProviderRefs = "employeeRange")
@@ -385,8 +392,14 @@ public final class LocalOptimizerApplication {
                 DayWithBlock prev=all.get(i-1), next=all.get(i);
                 if (prev.block == next.block) continue;
                 long gap=ChronoUnit.MINUTES.between(prev.day.endAt(), next.day.startAt());
-                long required=prev.day.code().startsWith("ND") ? 48*60L : 24*60L;
-                if (gap < required) return true;
+                if (restVariant.equals("hours_24_48")) {
+                    long required=prev.day.code().startsWith("ND") ? 48*60L : 24*60L;
+                    if (gap < required) return true;
+                } else {
+                    long fullFreeDays = ChronoUnit.DAYS.between(prev.day.endAt().toLocalDate(), next.day.startAt().toLocalDate()) - 1;
+                    long requiredFreeDays = prev.day.code().startsWith("ND") ? 2 : 1;
+                    if (fullFreeDays < requiredFreeDays) return true;
+                }
             }
             return false;
         }

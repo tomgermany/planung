@@ -10,6 +10,7 @@
     "exported_by": { "type": "integer", "minimum": 1 },
     "existing_shift_count": { "type": "integer", "minimum": 0 },
     "night_shift_credit_percent": { "type": "number", "minimum": 0, "maximum": 100 },
+    "rest_variant": { "enum": ["current", "hours_24_48"] },
     "rotation_slots": { "type": "array", "minItems": 6, "maxItems": 6, "items": { "type": "integer" } },
     "employees": {
       "type": "array", "minItems": 6, "maxItems": 6,

@@ -14,6 +14,10 @@ if (!is_array($user) || !isset($user['id'])) { http_response_code(401); exit('Bi
 
 $teamId = filter_input(INPUT_GET, 'team_id', FILTER_VALIDATE_INT);
 $year = filter_input(INPUT_GET, 'year', FILTER_VALIDATE_INT);
+$restVariant = is_string($_GET['rest_variant'] ?? null) ? $_GET['rest_variant'] : 'current';
+if (!in_array($restVariant, ['current', 'hours_24_48'], true)) {
+    http_response_code(400); exit('Die Ruhezeitvariante ist ungültig.');
+}
 if (!is_int($teamId) || $teamId < 1 || !is_int($year) || $year < 2027 || $year > 2035) {
     http_response_code(400); exit('Team-ID oder Planungsjahr ist ungültig.');
 }
@@ -71,10 +75,16 @@ try {
 
     $absenceQuery=$db->prepare(
         "SELECT employee_user_id,start_date,end_date,absence_status FROM team_absences
-         WHERE team_id=:team_id AND start_date<=:year_end AND end_date>=:year_start
+         WHERE team_id=:team_id
+           AND employee_user_id IN (SELECT employee_user_id FROM rotation_slots WHERE team_id=:slot_team_id)
+           AND start_date<=:year_end AND end_date>=:year_start
          ORDER BY employee_user_id,start_date"
     );
-    $absenceQuery->execute(['team_id'=>$teamId,'year_start'=>sprintf('%04d-01-01',$year),'year_end'=>sprintf('%04d-12-31',$year)]);
+    $absenceQuery->execute([
+        'team_id'=>$teamId, 'slot_team_id'=>$teamId,
+        'year_start'=>(new DateTimeImmutable(sprintf('%04d-01-01',$year)))->modify('-1 day')->format('Y-m-d'),
+        'year_end'=>(new DateTimeImmutable(sprintf('%04d-12-31',$year)))->modify('+1 day')->format('Y-m-d')
+    ]);
     $absences=array_map(static fn(array $r):array=>[
         'employee_id'=>(int)$r['employee_user_id'],'start_date'=>(string)$r['start_date'],
         'end_date'=>(string)$r['end_date'],'status'=>(string)$r['absence_status']
@@ -89,6 +99,7 @@ try {
         'schema_version'=>1,'team_id'=>$teamId,'plan_year'=>$year,'exported_by'=>(int)$user['id'],
         'existing_shift_count'=>(int)$existing->fetchColumn(),
         'night_shift_credit_percent'=>is_numeric($nightPercent)?(float)$nightPercent:12.5,
+        'rest_variant'=>$restVariant,
         'rotation_slots'=>array_map(static fn(array $r):int=>(int)$r['id'],$slots),
         'employees'=>$employees,'absences'=>$absences,'exported_at'=>gmdate('c')
     ];

@@ -11,6 +11,8 @@ Der Solver läuft vollständig lokal auf Windows. Er greift weder auf Manitu noc
 ## Ablauf
 1. Als Teamleitung in der Webanwendung anmelden.
 2. Export aufrufen: https://DEINE-PLANUNGSDOMAIN/timefold-export.php?team_id=TEAM_ID&year=2027
+   - Standard: bisherige Regel mit einem bzw. zwei vollständigen freien Kalendertagen.
+   - Alternative: zusätzlich rest_variant=hours_24_48 an die URL anhängen.
 3. JSON-Datei als input/planung.json in diesem Ordner speichern.
 4. run.bat starten. Optional: run.bat 180 für eine längere Berechnung.
 5. Unter output prüfen: report.md, plan.csv, result.json und import.sql.
@@ -30,7 +32,7 @@ Der Solver läuft vollständig lokal auf Windows. Er greift weder auf Manitu noc
 - Feste Abwesenheiten sind harte Einschränkungen. Vorläufige Abwesenheiten sind standardmäßig weiche Warnungen; mit run.bat 180 --include-provisional werden sie ebenfalls hart gesperrt.
 - Werktagsblöcke dürfen nur in zwei Hälften geteilt werden (Montag/Dienstag und Mittwoch/Donnerstag); Wochenendblöcke bleiben unteilbar. Unnötige Teilungen werden vermieden.
 - Mindestens zwei vollständig freie Wochenenden je vollständigem Sechs-Wochen-Zyklus sind eine harte Vorgabe.
-- Ruhezeit/Überschneidungen sind harte Einschränkungen (24 Stunden nach Früh/Spät, 48 Stunden nach Nacht).
+- Ruhezeit/Überschneidungen sind harte Einschränkungen. Standardmäßig gilt die bisherige PHP-Regel mit einem vollständigen freien Kalendertag nach FD/SD und zwei nach ND. Die alternative Variante hours_24_48 prüft stattdessen mindestens 24 bzw. 48 Stunden.
 - Optimierungsreihenfolge: Belastung proportional zum Vertragsumfang, Wochenendbelastung, Verteilung Früh/Spät/Nacht, angerechnete Stunden.
 - Nachtarbeit zählt bei der Belastung voll. Die eingestellte Nachtgutschrift wirkt nur auf das nachrangige Stundenkonto.
 
