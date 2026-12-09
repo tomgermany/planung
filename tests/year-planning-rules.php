@@ -114,4 +114,4 @@ for ($slot = 0; $slot < 6; $slot++) {
 
 assertSameValue(365 * 6, $checkedDays, 'Alle sechs Matrixstartphasen müssen vollständig geprüft werden');
 assertSameValue(365 * 6 * 3, $checkedShifts, 'Jede Tagesvariante muss drei Schichten enthalten');
-echo "Jahresplanungsregeln erfolgreich geprüft: {$checkedDays} Tagesvarianten, {$checkedShifts} Schichten, beide ND-WE-Nächte." . PHP_EOL;
+echo "Jahresplanungsregeln erfolgreich geprüft: {$checkedDays} Tagesvarianten, {$checkedShifts} Schichten, alle drei ND-WE-Nächte." . PHP_EOL;
