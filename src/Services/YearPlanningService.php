@@ -486,8 +486,9 @@ final class YearPlanningService
                 ? 'Mindestens 24 Stunden nach Früh-/Spätdienst und 48 Stunden nach Nachtdienst.'
                 : 'Bisherige Regel: ein vollständiger freier Kalendertag nach Früh-/Spätdienst und zwei nach Nachtdienst.',
             'optimization' => [
-                'method' => 'whole_block_exchange',
+                'method' => 'whole_block_reassignment_and_exchange',
                 'passes' => $passes,
+                'absence_reassignments' => $absenceReassignments,
                 'objective' => $current['objective'],
                 'block_exchanges' => $current['exchange_count'],
             ],
