@@ -365,13 +365,16 @@ function renderComparison() {
     const body = document.createElement('tbody');
     const sum = (result, key) => result.employee_report.reduce((total, entry) => total + Number(entry[key] ?? 0), 0);
     const max = (result, key) => Math.max(...result.employee_report.map((entry) => Number(entry[key] ?? 0)));
+    const min = (result, key) => Math.min(...result.employee_report.map((entry) => Number(entry[key] ?? 0)));
     const rows = [
         ['Geplante Dienste', (r) => r.shift_count],
         ['Planungskonflikte', (r) => r.conflicts.length],
-        ['Nachtdienste', (r) => sum(r, 'night_assignments')],
+        ['Nachtdienste gesamt', (r) => sum(r, 'night_assignments')],
+        ['Spanne Dienste je Person', (r) => max(r, 'assignments') - min(r, 'assignments')],
+        ['Spanne Nachtdienste je Person', (r) => max(r, 'night_assignments') - min(r, 'night_assignments')],
         ['Vollständig freie Wochenenden (Summe)', (r) => sum(r, 'free_weekends')],
         ['Maximale Folgetage', (r) => max(r, 'max_consecutive_days')],
-        ['Urlaubsüberschneidungen', (r) => r.multiple_vacations.length]
+        ['Urlaubsüberschneidungen (Tage)', (r) => r.multiple_vacations.length]
     ];
     rows.forEach(([label, getter]) => {
         const row = document.createElement('tr');
