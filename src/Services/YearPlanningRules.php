@@ -79,6 +79,15 @@ final class YearPlanningRules
     }
 
     /**
+     * Liefert die Mindest-Ruhezeit der alternativen Stundenvariante.
+     * Früh- und Spätdienste benötigen 24, Nachtdienste 48 Stunden Abstand.
+     */
+    public static function minimumRestHoursAfter(string $code): int
+    {
+        return in_array($code, ['ND', 'ND-WE'], true) ? 48 : 24;
+    }
+
+    /**
      * Prüft, ob zwei aufeinanderfolgende Kalendertage zum selben fest definierten Shift gehören.
      */
     public static function isSameShiftContinuation(?array $previous, string $code, string $date): bool
