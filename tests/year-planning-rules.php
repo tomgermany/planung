@@ -79,6 +79,10 @@ assertSameValue('2027-01-02', YearPlanningRules::weekendStart($saturday, 'ND-WE'
 assertSameValue('2027-01-02', YearPlanningRules::weekendStart($sunday, 'ND-WE'), 'Sonntagnacht gehört zum Samstag-Wochenende');
 
 // Nach FD/SD mindestens ein voller freier Tag; nach jeder ND-Runde mindestens zwei.
+assertSameValue(24, YearPlanningRules::minimumRestHoursAfter('FD'), 'Alternative Ruhezeit nach FD beträgt 24 Stunden');
+assertSameValue(24, YearPlanningRules::minimumRestHoursAfter('SD-WE'), 'Alternative Ruhezeit nach SD-WE beträgt 24 Stunden');
+assertSameValue(48, YearPlanningRules::minimumRestHoursAfter('ND'), 'Alternative Ruhezeit nach ND beträgt 48 Stunden');
+assertSameValue(48, YearPlanningRules::minimumRestHoursAfter('ND-WE'), 'Alternative Ruhezeit nach ND-WE beträgt 48 Stunden');
 assertSameValue(1, YearPlanningRules::minimumFreeDaysAfter('FD'), 'FD benötigt mindestens einen freien Tag');
 assertSameValue(1, YearPlanningRules::minimumFreeDaysAfter('SD-WE'), 'SD-WE benötigt mindestens einen freien Tag');
 assertSameValue(2, YearPlanningRules::minimumFreeDaysAfter('ND'), 'ND benötigt mindestens zwei freie Tage');
