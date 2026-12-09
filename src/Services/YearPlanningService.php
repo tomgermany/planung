@@ -1329,7 +1329,9 @@ final class YearPlanningService
                     $absences,
                     (int) $shift['id'],
                     $startAt,
-                    $endAt
+                    $endAt,
+                    (string) ($shift['type_code'] ?? ''),
+                    $restVariant
                 );
                 $conflicts[] = [
                     'shift_id' => (int) $shift['id'],
@@ -1370,7 +1372,9 @@ final class YearPlanningService
         array $absences,
         int $currentShiftId,
         DateTimeImmutable $targetStart,
-        DateTimeImmutable $targetEnd
+        DateTimeImmutable $targetEnd,
+        string $targetCode,
+        string $restVariant = 'current'
     ): ?array {
         $candidates = [];
         foreach ($members as $member) {
@@ -1389,9 +1393,46 @@ final class YearPlanningService
                 $workload++;
                 $otherStart = $otherShift['start_at'];
                 $otherEnd = $otherShift['end_at'];
-                if ($targetStart < $otherEnd->modify('+' . self::MIN_REST_HOURS . ' hours')
-                    && $targetEnd->modify('+' . self::MIN_REST_HOURS . ' hours') > $otherStart) {
+                if ($otherEnd <= $targetStart) {
+                    $sameContinuation = YearPlanningRules::isSameShiftContinuation(
+                        ['date' => $otherShift['date_value'], 'code' => $otherShift['type_code']],
+                        $targetCode,
+                        $targetStart->format('Y-m-d')
+                    );
+                    if ($sameContinuation) {
+                        $readyAt = $otherEnd->modify('+' . self::MIN_REST_HOURS . ' hours');
+                        $available = $available && $readyAt <= $targetStart;
+                    } elseif ($restVariant === 'hours_24_48') {
+                        $requiredHours = YearPlanningRules::minimumRestHoursAfter((string) $otherShift['type_code']);
+                        $available = $available
+                            && ($targetStart->getTimestamp() - $otherEnd->getTimestamp()) >= $requiredHours * 3600;
+                    } else {
+                        $requiredDays = YearPlanningRules::minimumFreeDaysAfter((string) $otherShift['type_code']);
+                        $earliest = $otherEnd->setTime(0, 0)->modify('+' . ($requiredDays + 1) . ' days');
+                        $available = $available && $targetStart->setTime(0, 0) >= $earliest;
+                    }
+                } elseif ($otherStart >= $targetEnd) {
+                    $sameContinuation = YearPlanningRules::isSameShiftContinuation(
+                        ['date' => $targetStart->format('Y-m-d'), 'code' => $targetCode],
+                        (string) $otherShift['type_code'],
+                        (string) $otherShift['date_value']
+                    );
+                    if ($sameContinuation) {
+                        $readyAt = $targetEnd->modify('+' . self::MIN_REST_HOURS . ' hours');
+                        $available = $available && $readyAt <= $otherStart;
+                    } elseif ($restVariant === 'hours_24_48') {
+                        $requiredHours = YearPlanningRules::minimumRestHoursAfter($targetCode);
+                        $available = $available
+                            && ($otherStart->getTimestamp() - $targetEnd->getTimestamp()) >= $requiredHours * 3600;
+                    } else {
+                        $requiredDays = YearPlanningRules::minimumFreeDaysAfter($targetCode);
+                        $earliest = $targetEnd->setTime(0, 0)->modify('+' . ($requiredDays + 1) . ' days');
+                        $available = $available && $otherStart->setTime(0, 0) >= $earliest;
+                    }
+                } else {
                     $available = false;
+                }
+                if (!$available) {
                     break;
                 }
             }
