@@ -66,7 +66,7 @@ header("Content-Security-Policy: default-src 'self'; script-src 'self'; style-sr
 <div id="absence-year-overview" class="absence-year-overview"><p class="muted">Die Übersicht wird mit der Berechnung erstellt.</p></div>
 </section>
 <section class="panel">
-<div class="panel-heading"><div><h2>3. Berechnungsversuche</h2><p class="muted">Die Berechnung verändert noch keine Dienste. Vorläufige Abwesenheiten können wahlweise als Planungshindernis berücksichtigt werden.</p></div></div>
+<div class="panel-heading"><div><h2>3. Variantenvergleich</h2><p class="muted">Beide Ruhezeitvarianten werden mit denselben Rotationsplätzen, Vertragsstunden und Abwesenheiten berechnet. Die Berechnung verändert noch keine Dienste. Vorläufige Abwesenheiten können wahlweise wie feste Abwesenheiten berücksichtigt werden.</p></div></div>
 <label class="checkbox-label"><input id="include-provisional" type="checkbox"> Vorläufige Abwesenheiten bei der Berechnung wie feste Abwesenheiten behandeln</label>
 <div class="year-plan-actions"><button id="calculate-year-plan" class="button primary" type="button">Beide Varianten berechnen</button><button id="commit-year-plan" class="button primary" type="button" disabled>Ausgewählte Variante übernehmen</button></div>
 <div id="year-plan-comparison" class="year-plan-comparison"></div>
@@ -82,7 +82,7 @@ header("Content-Security-Policy: default-src 'self'; script-src 'self'; style-sr
 <p>Der Generator erstellt einen möglichst ausgewogenen Vorschlag. Die Kriterien werden in dieser Reihenfolge bewertet: Ein nachrangiges Ziel darf eine Verschlechterung eines vorrangigen Ziels nicht ausgleichen.</p>
 <ol>
 <li><strong>Belastungsverteilung nach Vertragsumfang:</strong> Gezählt werden die tatsächlichen Diensttage. Früh-, Spät- und Nachtdienst zählen jeweils als eine gleichwertige Belastungseinheit. Die Zielverteilung wird proportional zu den hinterlegten Wochenstunden berechnet. Die reduzierte Nachtanrechnung spielt bei dieser Belastungsbewertung keine Rolle.</li>
-<li><strong>Abwesenheiten und Ruhezeiten:</strong> Feste Abwesenheiten und Ruhezeitverletzungen sollen möglichst vermieden werden. Nach einer Nachtdienstrunde sind zwei vollständige Kalendertage frei zu halten. Nach Früh- und Spätdiensten gilt mindestens ein vollständiger freier Tag; zwei Tage sind die bevorzugte Lösung.</li>
+<li><strong>Urlaub und Ruhezeiten:</strong> Es soll höchstens eine Person gleichzeitig im Urlaub sein. Überschneidungen werden in der Vorschau ausdrücklich angezeigt und müssen vor einer Übernahme geklärt werden. Variante 1 verwendet die bisherigen Regeln (ein vollständiger freier Kalendertag nach Früh-/Spätdienst, zwei nach Nachtdienst). Variante 2 prüft stattdessen mindestens 24 Stunden nach Früh-/Spätdienst und 48 Stunden nach Nachtdienst. Innerhalb eines fortlaufenden Schichtblocks bleibt die bisherige Ruhezeitprüfung bestehen.</li>
 <li><strong>Freie Wochenenden:</strong> Wochenendblöcke laufen Freitag bis Sonntag und werden nicht geteilt. Ein Wochenende gilt nur dann als vollständig frei, wenn Freitag, Samstag und Sonntag kein Dienst zugeordnet ist. Mindestgrenze: mindestens zwei vollständig freie Wochenenden je Mitarbeiter und vollständigem Sechs-Wochen-Zyklus. Die automatische Suche akzeptiert keinen Blocktausch, der diese Grenze unterschreitet. Innerhalb dieser Grenze soll die Zahl der gearbeiteten Wochenenden möglichst ausgewogen sein.</li>
 <li><strong>Verteilung der Dienstfamilien:</strong> Früh-, Spät- und Nachtdienste sollen über das Jahr möglichst gleichmäßig verteilt werden.</li>
 <li><strong>Stundenkonto:</strong> Erst zum Schluss wird die Abweichung zwischen Sollstunden und angerechneten Stunden berücksichtigt. Nachtdienste werden hierfür mit dem in der Verwaltung eingestellten Prozentsatz (Standard 12,5&nbsp;%) gutgeschrieben. Diese Gutschrift verändert niemals die Belastungszählung.</li>
@@ -94,7 +94,7 @@ header("Content-Security-Policy: default-src 'self'; script-src 'self'; style-sr
 <div id="year-plan-alternatives" class="year-plan-alternatives"></div>
 <div id="year-plan-conflicts"></div>
 <div id="year-plan-report" class="table-wrap"></div>
-<p class="muted">Schichtzeiten: FD 06–14, SD 14–22 und ND 22–06 von Montag bis Donnerstag; FD-WE 06–14, SD-WE 14–22 und ND-WE 22–06 von Freitag bis Sonntag. Die letzte Wochenend-Nacht endet am Montag um 06:00 Uhr. Für Ruhezeit und Überschneidungen zählt die volle Schichtdauer. Die Nachtgutschrift wirkt sich ausschließlich auf das Stundenkonto aus. Die Sollstunden-Gutschrift bei Urlaub, Fortbildung und Elternzeit ist noch nicht abschließend rechtlich festgelegt und wird in dieser vorläufigen Verteilungsrechnung nicht zusätzlich abgezogen.</p>
+<p class="muted">Schichtzeiten: FD 06–14, SD 14–22 und ND 22–06 von Montag bis Donnerstag; FD-WE 06–14, SD-WE 14–22 und ND-WE 22–06 von Freitag bis Sonntag. Die letzte Wochenend-Nacht endet am Montag um 06:00 Uhr. Es wird keine Mittagspause abgezogen; jede Schicht deckt volle acht Stunden ab. Für Ruhezeit und Überschneidungen zählt die volle Schichtdauer. Die Nachtgutschrift wirkt sich ausschließlich auf das Stundenkonto aus. Die Sollstunden-Gutschrift bei Urlaub, Fortbildung und Elternzeit ist noch nicht abschließend rechtlich festgelegt und wird in dieser vorläufigen Verteilungsrechnung nicht zusätzlich abgezogen.</p>
 </section>
 <section class="panel">
 <h2>4. Übernahme</h2>
