@@ -169,7 +169,7 @@ Der aktuelle Stand ist ein Entwicklungsprototyp. Insbesondere gilt:
 
 - Dienstzeiten werden serverseitig in PHP verarbeitet und in MySQL gespeichert.
 - Ende-zu-Ende-Verschlüsselung gegen den Hosting-Anbieter ist kein Projektziel. Manitu wird als vertraglich gebundener, vertrauenswürdiger Hosting-Anbieter betrachtet; AVV und TOM sind vor Produktivbetrieb zu prüfen.
-- Die systematische Prüfung und Negativtests sämtlicher Rollen- und Objektberechtigungen aller API-Aktionen sind noch offen.
+- Gezielte Negativtests für zentrale Services und ausgewählte HTTP-API-Routen sind vorhanden. Eine systematische Prüfung sämtlicher Rollen- und Objektberechtigungen aller API-Aktionen bleibt offen.
 - Login-Rate-Limiting ist implementiert und in der CI durch MySQL-Integrationstests eingebunden. Die automatisierten Berechtigungs- und Parallelzugriffstests sind vorhanden; eine vollständige unabhängige Sicherheitsabnahme steht weiterhin aus.
 - Ein automatisierter sicherer Passwort-Reset-Versand fehlt.
 - Audit-Protokolle sind nicht manipulationsgeschützt und nicht unabhängig gesichert.
