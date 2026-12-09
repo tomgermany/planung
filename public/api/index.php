@@ -964,6 +964,7 @@ function handleApiRequest(): never
         $user = requireAuthenticatedUser();
         $teamId = filter_input(INPUT_GET, 'team_id', FILTER_VALIDATE_INT);
         $year = filter_input(INPUT_GET, 'year', FILTER_VALIDATE_INT);
+        $restVariant = is_string($_GET['rest_variant'] ?? null) ? $_GET['rest_variant'] : 'current';
         if (!is_int($teamId) || $teamId < 1 || !is_int($year) || $year < 2027) {
             JsonResponse::error('INVALID_YEAR_PLAN_QUERY', 'Team oder Planungsjahr ist ungültig.', 400);
         }
@@ -972,7 +973,7 @@ function handleApiRequest(): never
             JsonResponse::error('FORBIDDEN', 'Nur die Teamleitung darf Dienstplankonflikte prüfen.', 403);
         }
         try {
-            $result = (new YearPlanningService($database))->operationalConflicts($teamId, $year);
+            $result = (new YearPlanningService($database))->operationalConflicts($teamId, $year, $restVariant);
         } catch (RuntimeException $exception) {
             JsonResponse::error('OPERATIONAL_CONFLICT_CHECK_FAILED', $exception->getMessage(), 422);
         }
