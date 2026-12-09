@@ -181,6 +181,12 @@ try {
     $assertStatus($login, 200, 'Anmeldung Mitarbeiter');
     $csrfToken = (string) ($login['json']['csrf_token'] ?? '');
     $assertStatus($http('GET', '/api/v1/team/shifts?team_id=101&month=2027-01'), 200, 'Mitarbeiter darf eigenen Dienstplan lesen');
+    $assertStatus($http('GET', '/api/v1/team/plan-status?team_id=101&month=2027-01'), 200, 'Mitarbeiter darf Monatsstatus lesen');
+    $assertStatus($http('POST', '/api/v1/team/plan-status', [
+        'team_id' => 101,
+        'month' => '2027-01',
+        'status' => 'fertig',
+    ]), 403, 'Mitarbeiter darf Monatsstatus nicht ändern');
     $assertStatus($http('POST', '/api/v1/team/shifts', [
         'team_id' => 101,
         'employee_user_id' => 2,
