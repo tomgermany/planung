@@ -59,9 +59,9 @@ Die Mindestbesetzung beträgt mindestens eine Person. Die Anwendung zeigt fehlen
 
 **Aktuell umgesetzt:** Minutengenaue Lückenprüfung und Kalenderdarstellung der offenen Zeiträume. Die Prüfung ersetzt keine arbeitszeitrechtliche Bewertung und berücksichtigt nicht alle gesetzlichen, tariflichen, Pausen-, Ruhezeit- und Feiertagsregeln.
 
-**Aktuell umgesetzt:** Ein Jahresmonitoring lädt die zwölf Monatspläne und stellt drei grafische Balkentabellen (Dienste gesamt, Nachtdienste, vollständig freie Wochenenden mit zusätzlicher Anzeige teilweise freier Wochenenden) sowie drei Detailtabellen für jedes Quartal und die Jahressumme dar: Dienstbelastung nach Früh/Spät/Nacht/sonstige, Wochenendbelastung nach Dienstart einschließlich vollständig und teilweise freier Wochenenden sowie das Planungs-Stundenkonto (Soll, angerechnete Iststunden, Differenz).
+**Aktuell umgesetzt:** Ein Jahresmonitoring lädt die zwölf Monatspläne und stellt vier grafische Balkenübersichten (Dienste gesamt, Nachtdienste, vollständig freie Wochenenden und Verteilung der Dienststunden pro Woche) sowie drei Detailtabellen für jedes Quartal und die Jahressumme dar: Dienstbelastung nach Früh/Spät/Nacht/sonstige, Wochenendbelastung nach Dienstart einschließlich vollständig und teilweise freier Wochenenden sowie das Planungs-Stundenkonto (Soll, angerechnete Iststunden, Differenz).
 
-Die Dienstbelastung zählt jeden Dienst genau einmal. Die Einordnung als Werktags- oder Wochenenddienst erfolgt grundsätzlich nach dem Startdatum; Freitag-Nachtdienste zählen bei den Dienstanzahlen als Werktags-Nachtdienst. Für die Wochenendbilanz wird ein Freitag-Nachtdienst wegen seines Endes am Samstagmorgen dem Samstag zugerechnet. Ein Wochenende ist vollständig frei, wenn weder Samstag noch Sonntag als belasteter Wochenendtag erfasst ist; teilweise frei bedeutet, dass nur einer dieser beiden Tage belastet ist.
+Die Dienstbelastung zählt jeden Dienst genau einmal. Die Einordnung als Werktags- oder Wochenenddienst erfolgt grundsätzlich nach dem Startdatum; Freitag-Nachtdienste zählen bei den Dienstanzahlen als Werktags-Nachtdienst. Für die Wochenendbilanz wird ein Freitag-Nachtdienst wegen seines Endes am Samstagmorgen dem Samstag zugerechnet. Im aktuellen Rotationsmodell umfasst ein Wochenende Freitag bis Sonntag. Es ist vollständig frei, wenn an keinem dieser drei Tage ein Dienstblock zugeordnet ist.
 
 Vertragliche Sollstunden werden zentral in MySQL je Teammitglied mit Gültig-ab-Monat-Historie gespeichert. Wochenstunden werden als Hundertstelstunden gespeichert; die Monatsberechnung verwendet Wochenstunden × 52 ÷ 12 ohne vorzeitige Rundung. Alternativ kann ein festes Monatssoll hinterlegt werden. Nur das Planungs-Stundenkonto berücksichtigt die konfigurierte Nachtdienst-Anrechnung (standardmäßig 12,5 %); Dienstanzahl und Belastungsbewertung bleiben davon unberührt. Die Auswertung ist kein integriertes Arbeitszeitkonto und keine verbindliche Arbeitszeitabrechnung; tatsächliche Einsätze während Nachtbereitschaften werden nicht erfasst.
 
@@ -93,7 +93,7 @@ Der fachlich vereinbarte Ablauf lautet:
 
 ## 9. Abwesenheiten und Blocktage
 
-Urlaub, Fortbildung, sonstige Abwesenheiten und persönliche Blocktage sind fachliche Zielanforderungen, aber im aktuellen Funktionsstand noch nicht implementiert.
+Mehrtägige Abwesenheiten können durch die Teamleitung erfasst werden. Die Jahresplanung berücksichtigt feste und – je nach Vorschauoption – vorläufige Abwesenheiten. Mitarbeiterseitige Abwesenheitsanträge und persönliche Blocktage sind nicht umgesetzt.
 
 Blocktage sollen nicht mit genehmigtem Urlaub gleichgesetzt werden. Anzahl, Vorlaufzeit und Änderungsregeln müssen fachlich noch festgelegt werden.
 
