@@ -34,7 +34,7 @@ final class YearPlanningService
         }
     }
 
-    /** Liefert aktive Teammitglieder ohne Teamleitungsrolle für die Platzzuordnung. */
+    /** Liefert alle sechs aktiven Schichtkräfte – einschließlich einer Person mit Teamleitungsrolle. */
     public function members(int $teamId): array
     {
         $this->assertRotationTeam($teamId);
@@ -43,11 +43,6 @@ final class YearPlanningService
              FROM team_memberships tm
              INNER JOIN users u ON u.id = tm.user_id
              WHERE tm.team_id = :team_id AND tm.is_active = 1 AND u.is_active = 1
-               AND NOT EXISTS (
-                   SELECT 1 FROM user_roles ur
-                   WHERE ur.team_id = tm.team_id AND ur.user_id = tm.user_id
-                     AND ur.role_key = 'team_lead'
-               )
              ORDER BY u.display_name, u.id"
         );
         $statement->execute(['team_id' => $teamId]);
@@ -87,18 +82,13 @@ final class YearPlanningService
              FROM team_memberships tm
              INNER JOIN users u ON u.id = tm.user_id
              WHERE tm.team_id = :team_id AND tm.user_id = :user_id
-               AND tm.is_active = 1 AND u.is_active = 1
-               AND NOT EXISTS (
-                   SELECT 1 FROM user_roles ur
-                   WHERE ur.team_id = tm.team_id AND ur.user_id = tm.user_id
-                     AND ur.role_key = 'team_lead'
-               )"
+               AND tm.is_active = 1 AND u.is_active = 1"
         );
 
         foreach ($ids as $id) {
             $valid->execute(['team_id' => $teamId, 'user_id' => $id]);
             if ((int) $valid->fetchColumn() !== 1) {
-                throw new RuntimeException('Ein ausgewählter Mitarbeiter ist kein aktives Teammitglied ohne Teamleitungsrolle.');
+                throw new RuntimeException('Ein ausgewählter Mitarbeiter ist kein aktives Teammitglied.');
             }
         }
 
