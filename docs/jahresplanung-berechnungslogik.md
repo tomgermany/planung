@@ -64,7 +64,7 @@ Eine Ruhezeit- oder Abwesenheitsverletzung wird als Konflikt in der Vorschau dok
 
 Ein Wochenendblock umfasst Freitag, Samstag und Sonntag. Ein Wochenende gilt vollständig frei, wenn keinem dieser drei Tage ein Dienst zugeordnet ist.
 
-Angestrebt werden mindestens zwei vollständig freie Wochenenden je Mitarbeiter und Sechs-Wochen-Zyklus. Zusätzlich soll die Zahl der gearbeiteten Wochenenden zwischen den Mitarbeitern möglichst ausgewogen sein. Die Wochenendbewertung darf die höher priorisierte Belastungsverteilung und die Ruhezeitprüfung nicht überstimmen.
+Mindestgrenze sind zwei vollständig freie Wochenenden je Mitarbeiter und vollständigem Sechs-Wochen-Zyklus. Die automatische Suche akzeptiert keinen Blocktausch, der diese Grenze unterschreitet. Zusätzlich soll die Zahl der gearbeiteten Wochenenden zwischen den Mitarbeitern möglichst ausgewogen sein. Die Wochenendbewertung darf die höher priorisierte Belastungsverteilung und die Ruhezeitprüfung nicht überstimmen.
 
 Da ein vollständiger Wochenendblock nicht geteilt wird, gibt es in diesem Modell keine automatische Teilfreistellung einzelner Tage innerhalb eines zugeordneten Wochenendblocks.
 
@@ -96,7 +96,7 @@ Die Vergleichsfunktion verwendet eine lexikografische Reihenfolge. Das bedeutet:
 8. Früh-, Spät- und Nachtdiensttage möglichst gleichmäßig verteilen.
 9. Abweichung des angerechneten Stundenkontos von den Sollstunden minimieren.
 
-Die sechs möglichen Startphasen der Sechs-Wochen-Matrix werden verglichen. Anschließend versucht eine lokale Suche, durch Tausch vollständiger Blöcke innerhalb derselben Planwoche das Ergebnis zu verbessern. Die Suche ist bewusst begrenzt, damit sie auch auf einfachem PHP-Webhosting ausführbar bleibt. Sie garantiert kein mathematisches Optimum.
+Die Mindestgrenze von zwei freien Wochenenden wird als Zulässigkeitsprüfung vor jedem Blocktausch geschützt. Unter den zulässigen Varianten werden die sechs möglichen Startphasen der Sechs-Wochen-Matrix verglichen. Anschließend versucht eine lokale Suche, durch Tausch vollständiger Blöcke innerhalb derselben Planwoche das Ergebnis zu verbessern. Die Suche ist bewusst begrenzt, damit sie auch auf einfachem PHP-Webhosting ausführbar bleibt. Sie garantiert kein mathematisches Optimum.
 
 ## 8. Rolle der Teamleitung und Übernahme
 
