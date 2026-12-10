@@ -1659,7 +1659,7 @@ async function handleMonthPlanStatusSave() {
         renderMonthPlanStatus();
         await loadNtfyNotifications(activeTeamId);
         message.textContent = `Status für ${getCurrentMonthKey()} auf „${PLAN_STATUS_LABELS[monthPlanStatus]}“ gesetzt.`
-            + (ntfyNotifications.length ? ' ACHTUNG: ntfy-Versand nicht bestätigt; siehe Benachrichtigungsbereich.' : '');
+            + (ntfyNotifications.length ? ' ACHTUNG: Es gibt nicht bestätigte ntfy-Benachrichtigungen; bitte den Benachrichtigungsbereich prüfen.' : '');
     } catch (error) {
         message.textContent = error.message;
         message.classList.add('error');
@@ -1876,7 +1876,7 @@ async function loadFreeRequests(teamId) {
 
 /** Lädt fehlgeschlagene ntfy-Nachrichten ausschließlich für die Teamleitungsansicht. */
 async function loadNtfyNotifications(teamId) {
-    if (!canManageShifts || isOwnScheduleView) return;
+    if (!canManageShifts || isOwnScheduleView || !document.querySelector('#ntfy-notifications-panel')) return;
     ntfyNotifications = await fetchNtfyNotifications(teamId);
     renderNtfyNotifications();
 }
@@ -2101,7 +2101,7 @@ async function handleShiftSwapApply(event) {
             if (message) { message.textContent = error.message; message.classList.add('error'); }
         });
         if (ntfyNotifications.length) {
-            window.alert('Der Tausch wurde im Dienstplan umgesetzt, aber die ntfy-Benachrichtigung wurde nicht bestätigt. Bitte informiere die Mitarbeiter anderweitig.');
+            window.alert('Der Tausch wurde umgesetzt. Es gibt nicht bestätigte ntfy-Benachrichtigungen; bitte prüfe den Versandstatus und informiere die Mitarbeiter gegebenenfalls anderweitig.');
         }
         renderApp();
         const monitoringYear = document.querySelector('#monitoring-year');
