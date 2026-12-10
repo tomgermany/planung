@@ -1658,7 +1658,8 @@ async function handleMonthPlanStatusSave() {
         monthPlanStatus = result.status;
         renderMonthPlanStatus();
         await loadNtfyNotifications(activeTeamId);
-        message.textContent = `Status für ${getCurrentMonthKey()} auf „${PLAN_STATUS_LABELS[monthPlanStatus]}“ gesetzt.`;
+        message.textContent = `Status für ${getCurrentMonthKey()} auf „${PLAN_STATUS_LABELS[monthPlanStatus]}“ gesetzt.`
+            + (ntfyNotifications.length ? ' ACHTUNG: ntfy-Versand nicht bestätigt; siehe Benachrichtigungsbereich.' : '');
     } catch (error) {
         message.textContent = error.message;
         message.classList.add('error');
@@ -2099,6 +2100,9 @@ async function handleShiftSwapApply(event) {
             const message = document.querySelector('#ntfy-notifications-message');
             if (message) { message.textContent = error.message; message.classList.add('error'); }
         });
+        if (ntfyNotifications.length) {
+            window.alert('Der Tausch wurde im Dienstplan umgesetzt, aber die ntfy-Benachrichtigung wurde nicht bestätigt. Bitte informiere die Mitarbeiter anderweitig.');
+        }
         renderApp();
         const monitoringYear = document.querySelector('#monitoring-year');
         if (monitoringYear && document.body.classList.contains('monitoring-page')) {
@@ -2196,8 +2200,30 @@ async function handleFreeRequestDecision(event) {
         }
 
         await loadFreeRequests(activeTeamId);
+        await loadNtfyNotifications(activeTeamId);
         if (message) {
-            message.textContent = decision === 'genehmigt'
+            const deliveryWarning = ntfyNotifications.length
+                ? ' ACHTUNG: ntfy-Versand nicht bestätigt. Bitte den Mitarbeiter anderweitig informieren; Details stehen unter „ntfy-Benachrichtigungen“.'
+                : '';
+            message.textContent = (decision === 'genehmigt'
+                ? `Antrag genehmigt. Der Dienst wurde entfernt; ${result.month} steht jetzt auf „Bearbeitung“.`
+                : 'Antrag abgelehnt. Der Dienst bleibt unverändert im Dienstplan.') + deliveryWarning;
+        }
+    } catch (error) {
+        if (message) {
+            message.textContent = error.message;
+            message.classList.add('error');
+        }
+        button.disabled = false;
+    }
+}
+
+/**
+ * Weist einen offenen Pooldienst durch die Teamleitung einem Mitarbeiter zu.
+ * @param {MouseEvent} event Klickereignis im Monatskalender.
+ * @returns {Promise<boolean>} True, wenn ein Zuweisungsknopf verarbeitet wurde.
+ */
+async function handlePoolAssign(event) {
                 ? `Antrag genehmigt. Der Dienst wurde entfernt; ${result.month} steht jetzt auf „Bearbeitung“.`
                 : 'Antrag abgelehnt. Der Dienst bleibt unverändert im Dienstplan.';
         }
