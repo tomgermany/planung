@@ -83,6 +83,7 @@ final class BlockRosterGenerator
             'people' => $initialPeople,
             'assignments' => [],
             'weekend_workers' => [],
+            'forced_days' => [],
             'penalty' => 0.0,
         ]];
 
@@ -95,7 +96,15 @@ final class BlockRosterGenerator
             $nextBeam = [];
 
             foreach ($beam as $state) {
-                foreach ($this->dailyOptions($state['people'], $dateKey, $absenceMap) as $option) {
+                $options = $this->dailyOptions($state['people'], $dateKey, $absenceMap);
+                $forcedDay = $options === [];
+                if ($forcedDay) {
+                    // Bei einer Sackgasse wird eine bestmögliche Belegung erzeugt.
+                    // Abwesenheiten und Blockregeln werden dabei nicht verschwiegen,
+                    // sondern als Konflikte an die Vorschau weitergereicht.
+                    $options = $this->emergencyDailyOptions($state['people'], $dateKey, $absenceMap);
+                }
+                foreach ($options as $option) {
                     $people = $state['people'];
                     $dailyPenalty = 0.0;
                     $assignment = [];
@@ -110,8 +119,12 @@ final class BlockRosterGenerator
                         $family = $familyByEmployee[$id] ?? null;
                         if ($person['family'] !== null && $family === null) {
                             if (!in_array($person['block_days'], [2, 4], true)) {
-                                $validOption = false;
-                                break;
+                                if ($forcedDay) {
+                                    $dailyPenalty += 2500.0;
+                                } else {
+                                    $validOption = false;
+                                    break;
+                                }
                             }
                             $person['cooldown'] = $person['family'] === 'N' ? 4 : 1; // Nacht: Folgetag bis 06:00 plus drei volle freie Kalendertage.
                             $person['family'] = null;
@@ -124,8 +137,13 @@ final class BlockRosterGenerator
                         if ($family !== null) {
                             if ($person['family'] === null) {
                                 if ($person['cooldown'] > 0) {
-                                    $validOption = false;
-                                    break;
+                                    if ($forcedDay) {
+                                        $dailyPenalty += 2000.0 + (100.0 * $person['cooldown']);
+                                        $person['cooldown'] = 0;
+                                    } else {
+                                        $validOption = false;
+                                        break;
+                                    }
                                 }
                                 $person['family'] = $family;
                                 $person['block_days'] = 1;
@@ -186,11 +204,22 @@ final class BlockRosterGenerator
                         continue;
                     }
 
+                    if ($forcedDay) {
+                        foreach ($option as $employeeId) {
+                            if (isset($absenceMap[$dateKey][$employeeId])) {
+                                $dailyPenalty += 10000.0;
+                            }
+                        }
+                    }
+
                     // Kein laufender Block darf am Jahresende unvollständig sein.
                     $nextBeam[] = [
                         'people' => $people,
                         'assignments' => $state['assignments'] + [$dateKey => $assignment],
                         'weekend_workers' => $weekendWorkers,
+                        'forced_days' => $forcedDay
+                            ? array_values(array_unique(array_merge($state['forced_days'] ?? [], [$dateKey])))
+                            : ($state['forced_days'] ?? []),
                         'penalty' => $state['penalty'] + $dailyPenalty
                             + $this->loadImbalancePenalty($people, $targets, $contractTargetsMinutes),
                     ];
@@ -234,25 +263,11 @@ final class BlockRosterGenerator
                 }
             }
             usort($diverseBeam, static fn(array $a, array $b): int => $a['penalty'] <=> $b['penalty']);
-            $beam = [];
-            $tomorrowDate = $date->modify('+1 day');
-            foreach ($diverseBeam as $candidate) {
-                // Nur Zustände behalten, die am Folgetag noch mindestens eine
-                // vollständige Früh-/Spät-/Nachtbesetzung zulassen.
-                if ($tomorrowDate <= $end
-                    && $this->dailyOptions($candidate['people'], $tomorrowDate->format('Y-m-d'), $absenceMap) === []) {
-                    continue;
-                }
-                $beam[] = $candidate;
-                if (count($beam) >= self::BEAM_WIDTH) {
-                    break;
-                }
-            }
-            if ($beam === []) {
-                throw new RuntimeException(
-                    'Die Blocksuche hat am ' . $dateKey . ' keinen Zustand mit einer möglichen Folgetagsbesetzung gefunden. Bitte Abwesenheitslage und Blockverteilung prüfen.'
-                );
-            }
+            // Keine harte Folgetags-Vorauswahl: Ein heute guter Zustand darf
+            // nicht allein deshalb verschwinden, weil morgen nur eine
+            // konfliktbehaftete Notbesetzung möglich ist. Diese wird am
+            // betreffenden Tag erzeugt und anschließend ausdrücklich markiert.
+            $beam = array_slice($diverseBeam, 0, self::BEAM_WIDTH);
         }
 
         // Ein am 31.12. laufender Block darf im Folgejahr fortgesetzt werden.
@@ -301,6 +316,7 @@ final class BlockRosterGenerator
                     $best['people'],
                     static fn(array $person): bool => $person['family'] !== null
                 )),
+                'forced_days' => $best['forced_days'] ?? [],
             ],
         ];
     }
@@ -427,6 +443,41 @@ final class BlockRosterGenerator
                 }
             }
         }
+        return $options;
+    }
+
+    /**
+     * Liefert bei einer Sackgasse alle eindeutigen Tagesbesetzungen.
+     * Die Bewertung bevorzugt verfügbare Kräfte und vermeidet zusätzliche
+     * Block-/Ruhezeitverletzungen so weit wie möglich.
+     */
+    private function emergencyDailyOptions(array $people, string $date, array $absenceMap): array
+    {
+        $ids = array_keys($people);
+        $options = [];
+        foreach ($ids as $f) {
+            foreach ($ids as $s) {
+                if ($s === $f) continue;
+                foreach ($ids as $n) {
+                    if ($n === $f || $n === $s) continue;
+                    $options[] = ['F' => (int) $f, 'S' => (int) $s, 'N' => (int) $n];
+                }
+            }
+        }
+
+        // Zunächst nach Abwesenheit, laufendem Block und Ruhezeit sortieren.
+        usort($options, static function (array $a, array $b) use ($people, $date, $absenceMap): int {
+            $score = static function (array $option) use ($people, $date, $absenceMap): int {
+                $penalty = 0;
+                foreach ($option as $employeeId) {
+                    $person = $people[$employeeId];
+                    if (isset($absenceMap[$date][$employeeId])) $penalty += 10000;
+                    if ($person['cooldown'] > 0) $penalty += 2000 + (100 * $person['cooldown']);
+                }
+                return $penalty;
+            };
+            return $score($a) <=> $score($b);
+        });
         return $options;
     }
 
