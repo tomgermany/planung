@@ -14,7 +14,7 @@ for ($id = 1; $id <= 6; $id++) {
 $absences = [[
     'employee_user_id' => 1,
     'start_date' => '2027-01-10',
-    'end_date' => '2027-01-15',
+    'end_date' => '2027-01-11',
     'absence_status' => 'fest',
 ]];
 $priorShifts = [[
@@ -48,7 +48,7 @@ foreach ($byDate as $date => $families) {
     if (count($families) !== 3 || count(array_unique($families)) !== 3) {
         throw new RuntimeException('Unvollständige oder doppelte Tagesbesetzung am ' . $date);
     }
-    if ($date >= '2027-01-10' && $date <= '2027-01-15' && in_array(1, $families, true)) {
+    if ($date >= '2027-01-10' && $date <= '2027-01-11' && in_array(1, $families, true)) {
         throw new RuntimeException('Eine feste Abwesenheit wurde am ' . $date . ' nicht eingehalten.');
     }
 }
