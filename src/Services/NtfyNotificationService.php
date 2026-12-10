@@ -164,7 +164,7 @@ final class NtfyNotificationService
             curl_setopt_array($curl, [
                 CURLOPT_POST => true,
                 CURLOPT_POSTFIELDS => $message,
-                CURLOPT_HTTPHEADER => array_values(array_filter(array_map('trim', explode("\\r\\n", $headers)))),
+                CURLOPT_HTTPHEADER => array_values(array_filter(array_map('trim', explode("\r\n", $headers)))),
                 CURLOPT_RETURNTRANSFER => true,
                 CURLOPT_CONNECTTIMEOUT => 8,
                 CURLOPT_TIMEOUT => 15,
