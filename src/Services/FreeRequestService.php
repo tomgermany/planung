@@ -162,7 +162,7 @@ final class FreeRequestService
      * Monatsplan auf "bearbeitung" gesetzt. Bei Ablehnung bleibt der Dienst bestehen.
      * Entscheidung, Dienständerung und Statuswechsel werden gemeinsam protokolliert.
      *
-     * @return array{id:string,status:string,month:string,shift_deleted:bool}
+     * @return array{id:string,status:string,month:string,shift_deleted:bool,notification_queued:bool}
      */
     public function decide(int $teamId, int $actorUserId, int $requestId, string $decision): array
     {
