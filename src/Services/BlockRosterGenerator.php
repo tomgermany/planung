@@ -156,8 +156,14 @@ final class BlockRosterGenerator
             }
 
             if ($nextBeam === []) {
+                $diagnostic = [];
+                foreach ($beam[0]['people'] as $employeeId => $person) {
+                    $diagnostic[] = $employeeId . ':' . ($person['family'] ?? '-')
+                        . '/' . $person['block_days'] . '/R' . $person['cooldown'];
+                }
                 throw new RuntimeException(
-                    'Für ' . $dateKey . ' konnte unter den Block-, Ruhezeit- und Abwesenheitsregeln keine vollständige Tagesbesetzung gefunden werden.'
+                    'Für ' . $dateKey . ' konnte keine vollständige Tagesbesetzung gefunden werden. Startzustände: '
+                    . implode(', ', $diagnostic)
                 );
             }
 
