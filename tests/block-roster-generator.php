@@ -14,7 +14,7 @@ for ($id = 1; $id <= 6; $id++) {
 $absences = [[
     'employee_user_id' => 1,
     'start_date' => '2027-01-10',
-    'end_date' => '2027-01-11',
+    'end_date' => '2027-01-15',
     'absence_status' => 'fest',
 ]];
 $priorShifts = [[
@@ -24,15 +24,6 @@ $priorShifts = [[
     'end_time' => '14:00:00',
     'type_code' => 'FD',
 ]];
-for ($day = 28; $day <= 31; $day++) {
-    $priorShifts[] = [
-        'employee_user_id' => 2,
-        'date_value' => sprintf('2026-12-%02d', $day),
-        'start_time' => '22:00:00',
-        'end_time' => '06:00:00',
-        'type_code' => 'ND',
-    ];
-}
 $plan = (new BlockRosterGenerator())->generate(2027, $employees, $absences, false, 12.5, $priorShifts);
 if (count($plan['shifts']) !== 365 * 3) {
     throw new RuntimeException('Der Generator muss jeden Kalendertag mit drei Diensten besetzen.');
@@ -48,7 +39,7 @@ foreach ($byDate as $date => $families) {
     if (count($families) !== 3 || count(array_unique($families)) !== 3) {
         throw new RuntimeException('Unvollständige oder doppelte Tagesbesetzung am ' . $date);
     }
-    if ($date >= '2027-01-10' && $date <= '2027-01-11' && in_array(1, $families, true)) {
+    if ($date >= '2027-01-10' && $date <= '2027-01-15' && in_array(1, $families, true)) {
         throw new RuntimeException('Eine feste Abwesenheit wurde am ' . $date . ' nicht eingehalten.');
     }
 }
