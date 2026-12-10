@@ -12,7 +12,7 @@ namespace App\Services;
 final class NtfyNotificationService
 {
     /** Sendet eine Statusänderung eines Monatsplans. */
-    public function sendPlanStatus(string $month, string $status): void
+    public function sendPlanStatus(int $teamId, string $month, string $status): void
     {
         $months = [
             1 => 'Januar', 2 => 'Februar', 3 => 'März', 4 => 'April',
@@ -33,17 +33,17 @@ final class NtfyNotificationService
         ];
         $statusLabel = $statusLabels[$status] ?? 'Geändert';
 
-        $this->publish('Dienstplan ' . $monthLabel . ' Status ' . $statusLabel);
+        $this->publish($teamId, 'Dienstplan ' . $monthLabel . ' Status ' . $statusLabel);
     }
 
     /** Sendet die Entscheidung über einen Frei-Antrag ohne Dienst- oder Abwesenheitsdetails. */
-    public function sendFreeDecision(string $displayName, string $date, string $decision): void
+    public function sendFreeDecision(int $teamId, string $displayName, string $date, string $decision): void
     {
         if (!in_array($decision, ['genehmigt', 'abgelehnt'], true)) {
             return;
         }
 
-        $this->publish(sprintf(
+        $this->publish($teamId, sprintf(
             'Frei %s %s %s',
             self::firstName($displayName),
             self::formatDate($date),
@@ -53,6 +53,7 @@ final class NtfyNotificationService
 
     /** Sendet eine Nachricht erst nach administrativer Umsetzung eines angenommenen Tauschs. */
     public function sendSwapApplied(
+        int $teamId,
         string $firstDisplayName,
         string $secondDisplayName,
         string $firstDate,
@@ -62,7 +63,7 @@ final class NtfyNotificationService
             ? self::formatDate($firstDate)
             : self::formatDate($firstDate) . ' / ' . self::formatDate($secondDate);
 
-        $this->publish(sprintf(
+        $this->publish($teamId, sprintf(
             'Tausch %s %s %s übernommen',
             self::firstName($firstDisplayName),
             self::firstName($secondDisplayName),
@@ -95,7 +96,7 @@ final class NtfyNotificationService
      * Sendet über HTTPS mit Bearer-Token. Fehler werden protokolliert, aber nicht weitergeworfen,
      * damit eine externe Push-Störung keine erfolgreiche Datenbankaktion fehlschlagen lässt.
      */
-    private function publish(string $message): void
+    private function publish(int $teamId, string $message): void
     {
         $configFile = dirname(__DIR__, 2) . '/config.local.php';
         if (!is_file($configFile)) {
@@ -109,8 +110,15 @@ final class NtfyNotificationService
         }
 
         $baseUrl = rtrim((string) ($settings['base_url'] ?? ''), '/');
-        $topic = (string) ($settings['topic'] ?? '');
-        $token = (string) ($settings['token'] ?? '');
+        // Jede Team-ID erhält einen eigenen privaten Topic, damit Benachrichtigungen
+        // verschiedener Teams nicht versehentlich zusammenlaufen.
+        $teamSettings = $settings['teams'][(string) $teamId] ?? null;
+        if (!is_array($teamSettings)) {
+            error_log('ntfy ist aktiviert, aber für dieses Team ist kein eigener Topic konfiguriert.');
+            return;
+        }
+        $topic = (string) ($teamSettings['topic'] ?? '');
+        $token = (string) ($teamSettings['token'] ?? '');
 
         // Ein privater Topic und Token sind zwingend; öffentliche Topics sind nicht zulässig.
         if (!str_starts_with($baseUrl, 'https://')
