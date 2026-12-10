@@ -358,7 +358,16 @@ final class YearPlanningService
         $totalTargetMinutes = array_sum($targetMinutes);
         $provisionalWarnings = [];
         foreach ($generated['shifts'] as &$shift) {
+            if ($shift['employee_id'] === null) {
+                $shift['employee_name'] = 'Offen';
+                $shift['base_employee_id'] = null;
+                $shift['is_replacement'] = false;
+                $shift['is_open'] = true;
+                $shift['credited_minutes'] = 0;
+                continue;
+            }
             $id = (int) $shift['employee_id'];
+            $shift['is_open'] = false;
             $shiftDate = new DateTimeImmutable($shift['date']);
             $weekday = (int) $shiftDate->format('N');
             if ($weekday >= 6 || ($weekday === 5 && $shift['family'] === 'N')) {
@@ -427,22 +436,26 @@ final class YearPlanningService
         $capacityHours = $totalTargetMinutes / 60;
         $conflicts = [];
 
-        // Tage, an denen die reguläre Blocksuche keine regelkonforme
-        // Besetzung mehr fand, bleiben im Plan sichtbar und werden als
-        // Konflikt an die Jahresvorschau/Besetzungsprüfung übergeben.
-        foreach (($generated['diagnostics']['forced_days'] ?? []) as $forcedDate) {
-            $assignedNames = [];
-            foreach ($generated['shifts'] as $generatedShift) {
-                if ($generatedShift['date'] === $forcedDate) {
-                    $assignedNames[] = $generatedShift['employee_name'];
-                }
-            }
+        // Jede unbesetzte Dienstposition wird einzeln als Kollision ausgegeben.
+        // Der Dienst bleibt im Plan sichtbar, erhält aber bewusst keine Person.
+        foreach (($generated['diagnostics']['open_shifts'] ?? []) as $openShift) {
+            $familyNames = ['F' => 'Frühdienst', 'S' => 'Spätdienst', 'N' => 'Nachtdienst'];
+            $family = (string) ($openShift['family'] ?? '');
+            $conflicts[] = [
+                'date' => (string) $openShift['date'],
+                'code' => $familyNames[$family] ?? 'Offener Dienst',
+                'message' => (string) ($openShift['reason'] ?? 'Keine regelkonforme Besetzung möglich.')
+                    . ' Die Position bleibt offen und muss durch die Teamleitung geklärt werden.',
+                'suggested_substitute' => null,
+            ];
+        }
+        // Block-/Ruhezeitwechsel, die trotz Teilbelegung nicht vermieden werden
+        // konnten, werden zusätzlich transparent gemacht.
+        foreach (array_unique($generated['diagnostics']['forced_days'] ?? []) as $forcedDate) {
             $conflicts[] = [
                 'date' => $forcedDate,
-                'code' => 'Blockmodell',
-                'message' => 'Notbesetzung erforderlich: Die regulären Block-/Ruhezeitregeln ließen keine vollständige Folgebesetzung zu. Zugeordnet: '
-                    . implode(', ', array_unique($assignedNames))
-                    . '. Abwesenheiten und Regelverletzungen bitte in der Besetzungsprüfung kontrollieren.',
+                'code' => 'Block-/Ruhezeit',
+                'message' => 'Die Blockfolge konnte an diesem Tag nicht regulär fortgesetzt werden. Bitte durch die Teamleitung prüfen.',
                 'suggested_substitute' => null,
             ];
         }
@@ -2131,10 +2144,11 @@ final class YearPlanningService
                      :type_code, :type_name, NULL, :created_by)'
             );
             foreach ($preview['shifts'] as $shift) {
+                $employeeId = $shift['employee_id'] !== null ? (int) $shift['employee_id'] : null;
                 $insert->execute([
                     'team_id' => $teamId,
-                    'employee_key' => 'user-' . $shift['employee_id'],
-                    'employee_user_id' => $shift['employee_id'],
+                    'employee_key' => $employeeId === null ? 'open' : 'user-' . $employeeId,
+                    'employee_user_id' => $employeeId,
                     'date_value' => $shift['date'],
                     'start_time' => $shift['start_time'],
                     'end_time' => $shift['end_time'],
