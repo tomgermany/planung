@@ -16,6 +16,7 @@ use App\Services\PoolService;
 use App\Services\ContractHoursService;
 use App\Services\AbsenceService;
 use App\Services\YearPlanningService;
+use App\Services\NtfyNotificationService;
 
 require_once dirname(__DIR__, 2) . '/src/Http/JsonResponse.php';
 require_once dirname(__DIR__, 2) . '/src/Config/Database.php';
@@ -423,7 +424,7 @@ function handleApiRequest(): never
         }
         JsonResponse::send([
             'success' => true,
-            'notifications' => (new \\App\\Services\\NtfyNotificationService($database))->listPendingForTeam($teamId),
+            'notifications' => (new NtfyNotificationService($database))->listPendingForTeam($teamId),
         ]);
     }
 
@@ -441,7 +442,7 @@ function handleApiRequest(): never
             JsonResponse::error('FORBIDDEN', 'Nur die Teamleitung darf den Versand erneut anstoßen.', 403);
         }
         try {
-            $result = (new \\App\\Services\\NtfyNotificationService($database))->retry($teamId, $notificationId);
+            $result = (new NtfyNotificationService($database))->retry($teamId, $notificationId);
         } catch (RuntimeException $exception) {
             JsonResponse::error('NTFY_RETRY_FAILED', $exception->getMessage(), 422);
         }
