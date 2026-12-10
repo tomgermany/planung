@@ -391,7 +391,7 @@ final class YearPlanningService
                 $daysWorked = $workedWeekends[$saturday] ?? [];
                 if ($daysWorked === []) {
                     $fullyFree++;
-                } elseif (count($daysWorked) === 1 && !isset($daysWorked['friday_night'])) {
+                } elseif (count($daysWorked) === 1) {
                     $partlyFree++;
                 }
             }
