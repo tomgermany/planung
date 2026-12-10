@@ -168,18 +168,16 @@ function renderPreview(result) {
     const alternativesHost = byId('year-plan-alternatives');
     alternativesHost.replaceChildren();
     const alternativesHeading = document.createElement('h3');
-    alternativesHeading.textContent = 'Blockmodell';
+    alternativesHeading.textContent = 'Suchbewertung';
     const alternativesNote = document.createElement('p');
     alternativesNote.className = 'muted';
-    alternativesNote.textContent = 'Die Schichten werden tagesgenau in Zwei- und Viererblöcken verteilt. Ein niedrigerer Bewertungswert steht für eine ausgeglichenere Belastung.';
+    alternativesNote.textContent = 'Der Bewertungswert fasst Belastungsverteilung, Wochenenden und Schichtfamilien zusammen. Er dient nur zum Vergleich von Suchläufen; die harten Block-, Ruhezeit- und Abwesenheitsregeln werden unabhängig davon eingehalten.';
     const alternativesList = document.createElement('ul');
     result.alternatives.forEach((alternative) => {
         const item = document.createElement('li');
-        item.textContent = 'Blockmodell · Bewertungswert '
+        item.textContent = 'Bewertungswert '
             + Number(alternative.score).toLocaleString('de-DE', { maximumFractionDigits: 2 })
-            + ' · Konflikte: ' + alternative.conflicts
-            + (alternative.start_week === result.selected_start_week ? ' · berechnet' : '');
-        if (alternative.start_week === result.selected_start_week) item.className = 'selected-alternative';
+            + ' · Konflikte: ' + alternative.conflicts;
         alternativesList.append(item);
     });
     alternativesHost.append(alternativesHeading, alternativesNote, alternativesList);
