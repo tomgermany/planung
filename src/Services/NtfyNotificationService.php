@@ -199,7 +199,7 @@ final class NtfyNotificationService
             }
         }
 
-        if ($result !== false && preg_match('/\s2\d\d\s/', $statusLine)) {
+        if ($result !== false && $httpCode >= 200 && $httpCode < 300) {
             // Nach bestätigter Annahme wird der Nachrichtentext gelöscht; der Status bleibt als Nachweis.
             $this->database->prepare(
                 "UPDATE ntfy_notifications SET status='versendet', message=NULL, last_error=NULL,
@@ -208,8 +208,14 @@ final class NtfyNotificationService
             return;
         }
 
-        $error = preg_match('/\s(\d{3})\s/', $statusLine, $match)
-            ? 'HTTP '.$match[1] : 'Keine Antwort vom ntfy-Server';
+        if ($httpCode > 0) {
+            $error = 'HTTP '.$httpCode;
+        } elseif ($transportError !== '') {
+            // Technische Ursache für die Fehlersuche speichern; keine Zugangsdaten protokollieren.
+            $error = substr($transportError, 0, 240);
+        } else {
+            $error = 'Keine HTTP-Antwort; weder cURL- noch Stream-Fehler verfügbar';
+        }
         $this->markFailed($teamId, $notificationId, $error);
     }
 
