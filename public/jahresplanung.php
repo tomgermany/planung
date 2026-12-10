@@ -70,11 +70,11 @@ header("Content-Security-Policy: default-src 'self'; script-src 'self'; style-sr
 <label class="checkbox-label"><input id="include-provisional" type="checkbox"> Vorläufige Abwesenheiten bei der Berechnung wie feste Abwesenheiten behandeln</label>
 <div class="year-plan-actions"><button id="calculate-year-plan" class="button primary" type="button">Blockplan berechnen</button><button id="commit-year-plan" class="button primary" type="button" disabled>Ausgewählte Variante übernehmen</button></div>
 <div id="year-plan-comparison" class="year-plan-comparison"></div>
-<div class="year-plan-variant-choice">
+<div class="year-plan-variant-choice" hidden>
 <label for="year-plan-variant">Planungsmodell</label>
 <select id="year-plan-variant">
 <option value="current">Blockmodell – 2/4 Tage, mindestens 1 freier Tag</option>
-<option value="hours_24_48">Blockmodell – gleiche Blockregeln</option>
+
 </select>
 </div>
 <div class="planning-evaluation-rules">
