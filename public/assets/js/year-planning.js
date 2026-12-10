@@ -182,7 +182,8 @@ function renderPreview(result) {
     const items = [
         ['Ruhezeitregel', result.rest_rule_description],
         ['Kalenderjahr', String(result.year)],
-        ['Geplante Schichten', String(result.shift_count)],
+        ['Dienstpositionen gesamt', String(result.shift_count)],
+        ['Davon offen', String(result.open_shift_count ?? 0)],
         ['Planungskonflikte', String(result.conflicts.length)],
         ['ND-Anrechnung', Number(result.night_credit_percent).toLocaleString('de-DE') + ' %'],
         ['Planungsmodell', 'Tagesgenaue 2-/4-Tage-Blöcke'],
