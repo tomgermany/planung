@@ -97,13 +97,20 @@ final class NtfyNotificationService
                  VALUES (:team_id, :type, :message, 'ausstehend')"
             );
             $insert->execute(['team_id'=>$teamId,'type'=>$type,'message'=>$message]);
-            $this->attemptSend($teamId, (int)$this->database->lastInsertId());
-            return true;
         } catch (\Throwable $exception) {
-            // Der externe Push-Dienst darf den bereits gespeicherten Fachvorgang nicht rückgängig machen.
+            // Der Fachvorgang bleibt gespeichert; die Oberfläche erhält aber einen ausdrücklichen Hinweis.
             error_log('ntfy-Benachrichtigung konnte nicht in die Versandwarteschlange aufgenommen werden.');
             return false;
         }
+
+        $notificationId = (int)$this->database->lastInsertId();
+        try {
+            $this->attemptSend($teamId, $notificationId);
+        } catch (\Throwable $exception) {
+            // Der gespeicherte Datensatz bleibt ausstehend und kann manuell erneut versendet werden.
+            error_log('ntfy-Versuch ist unerwartet abgebrochen; die Benachrichtigung bleibt ausstehend.');
+        }
+        return true;
     }
 
     private function attemptSend(int $teamId, int $notificationId): void
