@@ -210,7 +210,7 @@ function renderPreview(result) {
     alternativesHeading.textContent = 'Suchbewertung';
     const alternativesNote = document.createElement('p');
     alternativesNote.className = 'muted';
-    alternativesNote.textContent = 'Der Bewertungswert fasst Belastungsverteilung, Wochenenden und Schichtfamilien zusammen. Er dient nur zum Vergleich von Suchläufen; die harten Block-, Ruhezeit- und Abwesenheitsregeln werden unabhängig davon eingehalten.';
+    alternativesNote.textContent = 'Der Bewertungswert fasst Belastungsverteilung, Wochenenden und Schichtfamilien zusammen. Wenn keine regelkonforme Fortsetzung möglich ist, erstellt die Suche eine bestmögliche Notbesetzung; die betroffenen Tage werden unten ausdrücklich als Konflikte markiert.';
     const alternativesList = document.createElement('ul');
     result.alternatives.forEach((alternative) => {
         const item = document.createElement('li');
