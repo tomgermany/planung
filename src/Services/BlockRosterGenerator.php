@@ -126,6 +126,18 @@ final class BlockRosterGenerator
                     // Erst alle nicht fortgesetzten Blöcke abschließen und Ruhezeiten zählen.
                     foreach ($people as $id => &$person) {
                         $family = $familyByEmployee[$id] ?? null;
+
+                        // Einen laufenden 2-/4-Tage-Block nicht freiwillig verkürzen.
+                        // Nur wenn die Person an diesem Tag tatsächlich abwesend ist,
+                        // darf die Suche den unvermeidbaren Bruch als Kollision markieren.
+                        if ($person['family'] !== null
+                            && $family === null
+                            && !in_array($person['block_days'], [2, 4], true)
+                            && !isset($absenceMap[$dateKey][$id])) {
+                            $validOption = false;
+                            break;
+                        }
+
                         if ($optionForcedDay && $person['family'] !== null
                             && $family !== null && $family !== $person['family']) {
                             // Eine Notbesetzung darf einen laufenden Block
