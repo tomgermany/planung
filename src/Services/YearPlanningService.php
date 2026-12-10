@@ -273,7 +273,7 @@ final class YearPlanningService
         $priorQuery = $this->db->prepare(
             'SELECT employee_user_id, date_value, start_time, end_time, type_code
              FROM shifts
-             WHERE team_id = :team_id AND employee_user_id IN (' . implode(',', array_fill(0, count($ids), '?')) . ')
+             WHERE team_id = ? AND employee_user_id IN (' . implode(',', array_fill(0, count($ids), '?')) . ')'
                AND date_value BETWEEN ? AND ?
              ORDER BY date_value, start_time'
         );
