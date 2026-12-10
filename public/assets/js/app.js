@@ -1659,7 +1659,7 @@ async function handleMonthPlanStatusSave() {
         renderMonthPlanStatus();
         const ntfyStatusAvailable = await refreshNtfyNotifications();
         message.textContent = `Status für ${getCurrentMonthKey()} auf „${PLAN_STATUS_LABELS[monthPlanStatus]}“ gesetzt.`
-            + (!ntfyStatusAvailable ? ' ACHTUNG: Der ntfy-Versandstatus konnte nicht geprüft werden.' : ntfyNotifications.length ? ' ACHTUNG: Es gibt nicht bestätigte ntfy-Benachrichtigungen; bitte den Benachrichtigungsbereich prüfen.' : '');
+            + (result.notification_queued === false ? ' ACHTUNG: Die Benachrichtigung konnte nicht einmal in der Versandliste gespeichert werden.' : !ntfyStatusAvailable ? ' ACHTUNG: Der ntfy-Versandstatus konnte nicht geprüft werden.' : ntfyNotifications.length ? ' ACHTUNG: Es gibt nicht bestätigte ntfy-Benachrichtigungen; bitte den Benachrichtigungsbereich prüfen.' : '');
     } catch (error) {
         message.textContent = error.message;
         message.classList.add('error');
@@ -2110,12 +2110,14 @@ async function handleShiftSwapApply(event) {
     if (!window.confirm(`Den angenommenen Tausch zwischen ${offer.senderName} und ${offer.recipientName} jetzt in den Dienstplan übernehmen?`)) return;
     button.disabled = true;
     try {
-        await applyShiftSwap(activeTeamId, offer.id);
+        const swapResult = await applyShiftSwap(activeTeamId, offer.id);
         state.shifts = await fetchTeamShifts(activeTeamId, getCurrentMonthKey());
         await loadMonthPlanStatus();
         await loadFreeRequests(activeTeamId);
         const ntfyStatusAvailable = await refreshNtfyNotifications();
-        if (!ntfyStatusAvailable) {
+        if (swapResult.notification_queued === false) {
+            window.alert('Der Tausch wurde umgesetzt, aber die ntfy-Benachrichtigung konnte nicht in der Versandliste gespeichert werden. Bitte informiere die Mitarbeiter anderweitig.');
+        } else if (!ntfyStatusAvailable) {
             window.alert('Der Tausch wurde im Dienstplan umgesetzt. Der ntfy-Versandstatus konnte nicht geprüft werden. Bitte informiere die Mitarbeiter vorsichtshalber anderweitig.');
         } else if (ntfyNotifications.length) {
             window.alert('Der Tausch wurde umgesetzt. Es gibt nicht bestätigte ntfy-Benachrichtigungen; bitte prüfe den Versandstatus und informiere die Mitarbeiter gegebenenfalls anderweitig.');
@@ -2219,8 +2221,10 @@ async function handleFreeRequestDecision(event) {
         await loadFreeRequests(activeTeamId);
         const ntfyStatusAvailable = await refreshNtfyNotifications();
         if (message) {
-            const deliveryWarning = !ntfyStatusAvailable
-                ? ' ACHTUNG: Der ntfy-Versandstatus konnte nicht geprüft werden. Bitte den Mitarbeiter vorsichtshalber anderweitig informieren.'
+            const deliveryWarning = result.notification_queued === false
+                ? ' ACHTUNG: Die Benachrichtigung konnte nicht in der Versandliste gespeichert werden. Bitte den Mitarbeiter anderweitig informieren.'
+                : !ntfyStatusAvailable
+                    ? ' ACHTUNG: Der ntfy-Versandstatus konnte nicht geprüft werden. Bitte den Mitarbeiter vorsichtshalber anderweitig informieren.'
                 : ntfyNotifications.length
                     ? ' ACHTUNG: Es gibt nicht bestätigte ntfy-Benachrichtigungen. Bitte den Versandstatus prüfen und Mitarbeiter gegebenenfalls anderweitig informieren.'
                     : '';
