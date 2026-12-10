@@ -2223,6 +2223,7 @@ final class YearPlanningService
             $this->db->commit();
             return [
                 'created' => $preview['shift_count'],
+                'open' => (int) ($preview['open_shift_count'] ?? 0),
                 'year' => $year,
                 'selected_start_week' => $preview['selected_start_week'],
             ];
