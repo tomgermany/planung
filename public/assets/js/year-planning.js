@@ -77,9 +77,10 @@ async function loadTeamConfiguration() {
     invalidatePreview();
     const data = await api('team/year-planning/members?team_id=' + activeTeamId);
     teamMembers = data.members;
-    savedSlots = data.slots;
-    renderRotationSlots();
-    message('year-plan-message', 'Teamdaten geladen.');
+    savedSlots = [];
+    const slotPanel = byId('rotation-slot-fields')?.closest('.panel');
+    if (slotPanel) slotPanel.hidden = true;
+    message('year-plan-message', 'Sechs aktive Mitarbeiter geladen. Die Teamleitung arbeitet regulär im Schichtmodell mit.');
 }
 
 /** Zeichnet die sechs Rotationsplatz-Auswahllisten. */
@@ -145,8 +146,8 @@ function renderPreview(result) {
         ['Geplante Schichten', String(result.shift_count)],
         ['Planungskonflikte', String(result.conflicts.length)],
         ['ND-Anrechnung', Number(result.night_credit_percent).toLocaleString('de-DE') + ' %'],
-        ['Optimierter Start', 'Matrixwoche ' + result.selected_start_week],
-        ['Schichten abweichend von der Rotationsmatrix', String(result.replacement_count)],
+        ['Planungsmodell', 'Tagesgenaue 2-/4-Tage-Blöcke'],
+        ['Optimierung', 'Vertragsanteilige Belastungsverteilung'],
         ['Gesamtkapazität Team', hours(result.capacity_summary.contract_capacity_hours)],
         ['Dienstbedarf (reale Stunden)', hours(result.capacity_summary.required_service_hours)],
         ['Stundenpuffer', hours(result.capacity_summary.reserve_hours)],
@@ -167,17 +168,17 @@ function renderPreview(result) {
     const alternativesHost = byId('year-plan-alternatives');
     alternativesHost.replaceChildren();
     const alternativesHeading = document.createElement('h3');
-    alternativesHeading.textContent = 'Vergleich der sechs Matrix-Startphasen';
+    alternativesHeading.textContent = 'Blockmodell';
     const alternativesNote = document.createElement('p');
     alternativesNote.className = 'muted';
-    alternativesNote.textContent = 'Ein niedrigerer Bewertungswert steht für die günstigere Gesamtverteilung. Die ausgewählte Variante ist hervorgehoben.';
+    alternativesNote.textContent = 'Die Schichten werden tagesgenau in Zwei- und Viererblöcken verteilt. Ein niedrigerer Bewertungswert steht für eine ausgeglichenere Belastung.';
     const alternativesList = document.createElement('ul');
     result.alternatives.forEach((alternative) => {
         const item = document.createElement('li');
-        item.textContent = 'Startwoche ' + alternative.start_week + ' · Bewertungswert '
+        item.textContent = 'Blockmodell · Bewertungswert '
             + Number(alternative.score).toLocaleString('de-DE', { maximumFractionDigits: 2 })
             + ' · Konflikte: ' + alternative.conflicts
-            + (alternative.start_week === result.selected_start_week ? ' · ausgewählt' : '');
+            + (alternative.start_week === result.selected_start_week ? ' · berechnet' : '');
         if (alternative.start_week === result.selected_start_week) item.className = 'selected-alternative';
         alternativesList.append(item);
     });
