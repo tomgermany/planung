@@ -26,6 +26,7 @@ require_once dirname(__DIR__, 2) . '/src/Services/AuthService.php';
 require_once dirname(__DIR__, 2) . '/src/Services/TeamService.php';
 require_once dirname(__DIR__, 2) . '/src/Services/ShiftService.php';
 require_once dirname(__DIR__, 2) . '/src/Services/MonthPlanService.php';
+require_once dirname(__DIR__, 2) . '/src/Services/NtfyNotificationService.php';
 require_once dirname(__DIR__, 2) . '/src/Services/FreeRequestService.php';
 require_once dirname(__DIR__, 2) . '/src/Services/ShiftSwapService.php';
 require_once dirname(__DIR__, 2) . '/src/Services/PoolService.php';
