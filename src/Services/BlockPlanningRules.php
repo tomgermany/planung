@@ -55,7 +55,7 @@ final class BlockPlanningRules
      * Zählt vollständig freie Kalendertage zwischen dem letzten Blockende
      * und dem nächsten Blockbeginn. Die Schicht am Blockendtag zählt als Arbeitstag.
      */
-    public static function fullFreeDaysBetween(string $previousEndDate, string $nextStartDate): int
+    public static function fullFreeDaysBetween(string $previousEndDate, string $nextStartDate, string $previousFamily = 'F'): int
     {
         $previous = new DateTimeImmutable($previousEndDate);
         $next = new DateTimeImmutable($nextStartDate);
