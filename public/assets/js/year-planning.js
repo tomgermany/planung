@@ -377,10 +377,16 @@ function renderComparison() {
 async function commitPlan() {
     const previewResult = previewResults[selectedRestVariant];
     if (!previewResult) return;
-    const conflictCount = previewResult.conflicts.length;
-    const warning = conflictCount > 0
-        ? '\n\nAchtung: Die Vorschau enthält ' + conflictCount
-            + ' Planungskonflikt(e). Diese werden nicht automatisch gelöst. Die Teamleitung übernimmt die Verantwortung für die anschließende Prüfung und Korrektur.'
+    const warningParts = [];
+    if (previewResult.conflicts.length > 0) {
+        warningParts.push(previewResult.conflicts.length + ' Planungskonflikt(e)');
+    }
+    if (previewResult.provisional_warnings.length > 0) {
+        warningParts.push(previewResult.provisional_warnings.length + ' Dienst(e) in vorläufigen Abwesenheiten');
+    }
+    const warning = warningParts.length > 0
+        ? '\n\nAchtung: ' + warningParts.join(' und ')
+            + '. Bitte vor der Übernahme prüfen.'
         : '';
     if (!window.confirm('Den berechneten Jahresplan jetzt verbindlich in den Dienstplan übernehmen?'
         + warning
