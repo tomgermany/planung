@@ -1405,9 +1405,20 @@ async function loadMonitoringData(teamId, year) {
 
         // Die drei bestehenden Belastungsgrafiken bleiben inhaltlich unverändert.
         // Die vierte Grafik ergänzt den proportionalen Wochenstundenvergleich.
+        // Der Vertragsanteil zeigt, welchen prozentualen Anteil jeder Mitarbeiter
+        // an der gesamten vertraglichen Jahresarbeitszeit des Teams hat.
+        const totalContractHours = rows.reduce((sum, employee) => sum + employee.totalTarget, 0);
         charts.innerHTML =
             renderMonitoringBarTable('Dienste gesamt', rows, (employee) =>
-                employee.total.weekday.total + employee.total.weekend.total) +
+                employee.total.weekday.total + employee.total.weekend.total, (employee) => {
+                    const share = totalContractHours > 0
+                        ? (employee.totalTarget / totalContractHours) * 100
+                        : 0;
+                    return share.toLocaleString('de-DE', {
+                        minimumFractionDigits: 1,
+                        maximumFractionDigits: 1
+                    }) + ' % Anteil am Gesamtvertrag';
+                }) +
             renderMonitoringBarTable('Nachtdienste', rows, (employee) =>
                 employee.total.weekday.night + employee.total.weekend.night) +
             renderMonitoringBarTable('Vollständig freie Wochenenden (Sa + So)', rows, (employee) =>
