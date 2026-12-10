@@ -209,6 +209,15 @@ final class ShiftSwapService
                 'offered_shift_id'=>$first,'recipient_shift_id'=>$second,'months'=>$months
             ]);
             $this->database->commit();
+
+            // Die Nachricht wird erst nach der tatsächlichen administrativen Umsetzung ausgelöst.
+            (new NtfyNotificationService())->sendSwapApplied(
+                (string) $r['offered_employee_name'],
+                (string) $r['recipient_employee_name'],
+                (string) $r['offered_date'],
+                (string) $r['recipient_date']
+            );
+
             return ['id'=>(string)$offerId,'status'=>'umgesetzt','months'=>$months];
         } catch(\Throwable $e) {
             if($this->database->inTransaction()) $this->database->rollBack();
