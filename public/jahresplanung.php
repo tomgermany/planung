@@ -85,7 +85,7 @@ header("Content-Security-Policy: default-src 'self'; script-src 'self'; style-sr
 <li>Nach Früh- und Spätblöcken folgt mindestens ein vollständig dienstfreier Kalendertag. Nach einem Nachtblock folgen drei vollständig freie Kalendertage; der Morgen nach der letzten Nachtschicht zählt dabei nicht als voller freier Tag.</li>
 <li>Die Reihenfolge Früh → Spät → Nacht → Früh wird bevorzugt. Rückwärtswechsel wie Spät → Früh oder Nacht → Spät werden stark vermieden.</li>
 <li>Die Zahl der Dienste wird proportional zu den vertraglichen Wochenstunden verteilt. Früh-, Spät- und Nachtdienst zählen dabei jeweils als eine volle Belastungseinheit; die reduzierte Nachtanrechnung wirkt sich nur auf die gutgeschriebenen Stunden aus.</li>
-<li>Wochenenddienste und Früh-/Spät-/Nachtanteile werden ebenfalls möglichst proportional und ausgewogen verteilt. Abwesenheiten werden als feste Sperren berücksichtigt; vorläufige Abwesenheiten können optional wie feste Sperren behandelt werden.</li>
+<li>Wochenenddienste werden möglichst auf ein kleines Team konzentriert, damit mehr Mitarbeiter ein vollständig freies Wochenende erhalten; über das Jahr wird die Wochenendbelastung vertragsanteilig ausgeglichen. Früh-, Spät- und Nachtanteile werden ebenfalls möglichst ausgewogen verteilt. Abwesenheiten werden als feste Sperren berücksichtigt; vorläufige Abwesenheiten können optional wie feste Sperren behandelt werden.</li>
 </ul>
 </div>
 <div id="year-plan-summary" class="year-plan-summary" hidden></div>
