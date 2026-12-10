@@ -47,7 +47,7 @@ header("Content-Security-Policy: default-src 'self'; script-src 'self'; style-sr
 <body class="admin-page year-planning-page">
 <header class="topbar"><strong>Dienstplanung</strong><div class="topbar-account"><span id="current-user"></span><a class="button secondary" href="/verwaltung.php">Zur Verwaltung</a><a class="button secondary" href="/">Zum Dienstplan</a></div></header>
 <main class="page-shell">
-<section class="page-heading"><div><p class="eyebrow">Teamleitung · eigenständiger Planungsbereich</p><h1>Jahresplanung</h1><p class="muted">Rotationsplätze konfigurieren, Abwesenheiten prüfen, Berechnungsvarianten vergleichen und erst nach ausdrücklicher Bestätigung übernehmen.</p></div></section>
+<section class="page-heading"><div><p class="eyebrow">Teamleitung · eigenständiger Planungsbereich</p><h1>Jahresplanung</h1><p class="muted">Das 2-/4-Tage-Blockmodell berücksichtigt sechs aktive Mitarbeiter, Vertragsstunden und Abwesenheiten. Die Vorschau wird erst nach ausdrücklicher Bestätigung übernommen.</p></div></section>
 <section class="panel">
 <div class="year-plan-controls">
 <div><label for="year-team">Team</label><select id="year-team"></select></div>
@@ -62,19 +62,19 @@ header("Content-Security-Policy: default-src 'self'; script-src 'self'; style-sr
 <p id="rotation-slot-message" class="form-message" role="status"></p>
 </section>
 <section class="panel">
-<div class="panel-heading"><div><h2>2. Abwesenheiten im Jahresverlauf</h2><p class="muted">Tage mit mindestens zwei gleichzeitig abwesenden Mitarbeitern werden in der Vorschau hervorgehoben.</p></div></div>
+<div class="panel-heading"><div><h2>1. Abwesenheiten im Jahresverlauf</h2><p class="muted">Tage mit mindestens zwei gleichzeitig abwesenden Mitarbeitern werden in der Vorschau hervorgehoben.</p></div></div>
 <div id="absence-year-overview" class="absence-year-overview"><p class="muted">Die Übersicht wird mit der Berechnung erstellt.</p></div>
 </section>
 <section class="panel">
-<div class="panel-heading"><div><h2>3. Variantenvergleich</h2><p class="muted">Beide Ruhezeitvarianten werden mit denselben Rotationsplätzen, Vertragsstunden und Abwesenheiten berechnet. Die Berechnung verändert noch keine Dienste. Vorläufige Abwesenheiten können wahlweise wie feste Abwesenheiten berücksichtigt werden.</p></div></div>
+<div class="panel-heading"><div><h2>2. Blockplanung berechnen</h2><p class="muted">Der Generator verteilt Früh-, Spät- und Nachtdienste in zusammenhängenden Zwei- oder Viererblöcken auf alle sechs Mitarbeiter. Vertragsstunden und feste Abwesenheiten werden berücksichtigt. Die Vorschau verändert noch keine Dienste.</p></div></div>
 <label class="checkbox-label"><input id="include-provisional" type="checkbox"> Vorläufige Abwesenheiten bei der Berechnung wie feste Abwesenheiten behandeln</label>
-<div class="year-plan-actions"><button id="calculate-year-plan" class="button primary" type="button">Beide Varianten berechnen</button><button id="commit-year-plan" class="button primary" type="button" disabled>Ausgewählte Variante übernehmen</button></div>
+<div class="year-plan-actions"><button id="calculate-year-plan" class="button primary" type="button">Blockplan berechnen</button><button id="commit-year-plan" class="button primary" type="button" disabled>Ausgewählte Variante übernehmen</button></div>
 <div id="year-plan-comparison" class="year-plan-comparison"></div>
 <div class="year-plan-variant-choice">
-<label for="year-plan-variant">Für die Detailansicht und spätere Übernahme auswählen</label>
+<label for="year-plan-variant">Planungsmodell</label>
 <select id="year-plan-variant">
-<option value="current">Variante 1 – bisherige Vorgaben</option>
-<option value="hours_24_48">Variante 2 – mindestens 24 Stunden nach Früh/Spät und 48 Stunden nach Nacht frei</option>
+<option value="current">Blockmodell – 2/4 Tage, mindestens 1 freier Tag</option>
+<option value="hours_24_48">Blockmodell – gleiche Blockregeln</option>
 </select>
 </div>
 <div class="planning-evaluation-rules">
