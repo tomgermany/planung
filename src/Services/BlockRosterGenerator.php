@@ -68,6 +68,8 @@ final class BlockRosterGenerator
                 'load' => 0,
                 'family_load' => ['F' => 0, 'S' => 0, 'N' => 0],
                 'blocks' => 0,
+                'weekend_count' => 0,
+                'last_weekend_key' => null,
             ];
         }
 
@@ -124,6 +126,11 @@ final class BlockRosterGenerator
                             $person['last_family'] = $family;
                             $person['load']++;
                             $person['family_load'][$family]++;
+                            $weekendKey = $this->weekendKeyForAssignment($dateKey, $family);
+                            if ($weekendKey !== null && $person['last_weekend_key'] !== $weekendKey) {
+                                $person['weekend_count']++;
+                                $person['last_weekend_key'] = $weekendKey;
+                            }
                             $assignment[$family] = $id;
                         }
                     }
@@ -245,6 +252,24 @@ final class BlockRosterGenerator
         return $options;
     }
 
+    /** Liefert das zugehörige Samstagdatum für Wochenenddienste. */
+    private function weekendKeyForAssignment(string $date, string $family): ?string
+    {
+        $day = new DateTimeImmutable($date);
+        $weekday = (int) $day->format('N');
+        if ($weekday === 7) {
+            return $day->modify('-1 day')->format('Y-m-d');
+        }
+        if ($weekday === 6) {
+            return $day->format('Y-m-d');
+        }
+        // Eine Freitagnacht beginnt am Freitag und läuft in den Samstag hinein.
+        if ($weekday === 5 && $family === 'N') {
+            return $day->modify('+1 day')->format('Y-m-d');
+        }
+        return null;
+    }
+
     /** Abwesenheiten werden tagesgenau in eine schnelle Lookup-Tabelle umgewandelt. */
     private function buildAbsenceMap(array $absences, bool $includeProvisional): array
     {
@@ -276,6 +301,32 @@ final class BlockRosterGenerator
         foreach ($ratios as $ratio) {
             $variance += ($ratio - $average) ** 2;
         }
-        return $variance / count($ratios);
+        $loadPenalty = $variance / count($ratios);
+
+        // Wochenendbelastung wird ebenfalls proportional zum Vertragsumfang verteilt.
+        $weekendRatios = [];
+        foreach ($people as $id => $person) {
+            $weekendRatios[] = $person['weekend_count'] / max(0.0001, $targets[$id]);
+        }
+        $weekendAverage = array_sum($weekendRatios) / count($weekendRatios);
+        $weekendVariance = 0.0;
+        foreach ($weekendRatios as $ratio) {
+            $weekendVariance += ($ratio - $weekendAverage) ** 2;
+        }
+        $weekendPenalty = $weekendVariance / count($weekendRatios);
+
+        // Früh-, Spät- und Nachtanteile sollen innerhalb der Vertragsanteile ausgewogen bleiben.
+        $familyPenalty = 0.0;
+        foreach (self::FAMILIES as $family) {
+            $familyRatios = [];
+            foreach ($people as $id => $person) {
+                $familyRatios[] = $person['family_load'][$family] / max(0.0001, $targets[$id]);
+            }
+            $familyAverage = array_sum($familyRatios) / count($familyRatios);
+            foreach ($familyRatios as $ratio) {
+                $familyPenalty += (($ratio - $familyAverage) ** 2) / count($familyRatios);
+            }
+        }
+        return $loadPenalty + (0.35 * $weekendPenalty) + (0.10 * $familyPenalty);
     }
 }
