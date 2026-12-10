@@ -42,7 +42,7 @@ final class MonthPlanService
     /**
      * Setzt den Monatsstatus und protokolliert tatsächliche Statuswechsel.
      *
-     * @return array{month:string,status:string,updated_at:?string}
+     * @return array{month:string,status:string,updated_at:?string,notification_queued:bool}
      */
     public function setStatus(int $teamId, int $actorUserId, string $month, string $status): array
     {
