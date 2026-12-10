@@ -196,13 +196,11 @@ final class ShiftSwapService
             $a->execute(['new_user'=>(int)$r['recipient_user_id'],'new_employee'=>'user-'.(int)$r['recipient_user_id'],'id'=>$first,'team_id'=>$teamId]);
             $a->execute(['new_user'=>(int)$r['offered_by_user_id'],'new_employee'=>'user-'.(int)$r['offered_by_user_id'],'id'=>$second,'team_id'=>$teamId]);
             $months=array_unique([substr((string)$r['offered_date'],0,7),substr((string)$r['recipient_date'],0,7)]);
-            $changedMonths=[];
             foreach($months as $month){
                 $statusQuery=$this->database->prepare('SELECT status FROM monthly_plan_statuses WHERE team_id=:team_id AND month_key=:month_key LIMIT 1 FOR UPDATE');
                 $statusQuery->execute(['team_id'=>$teamId,'month_key'=>$month]);
                 $previousStatus=$statusQuery->fetchColumn();
                 $previousStatus=$previousStatus===false?'entwurf':(string)$previousStatus;
-                if($previousStatus!=='bearbeitung') $changedMonths[]=$month;
                 $m=$this->database->prepare("INSERT INTO monthly_plan_statuses(team_id,month_key,status,updated_by)
                     VALUES(:team_id,:month_key,'bearbeitung',:actor_id)
                     ON DUPLICATE KEY UPDATE status='bearbeitung',updated_by=VALUES(updated_by)");
@@ -216,13 +214,8 @@ final class ShiftSwapService
             ]);
             $this->database->commit();
 
-            // Automatische Monatsstatuswechsel werden wie manuelle Neueinstufungen gemeldet.
-            foreach($changedMonths as $changedMonth){
-                (new NtfyNotificationService())->sendPlanStatus($teamId,$changedMonth,'bearbeitung');
-            }
-
-            // Die Nachricht wird erst nach der tatsächlichen administrativen Umsetzung ausgelöst.
-            (new NtfyNotificationService())->sendSwapApplied(
+            // Pro administrativer Umsetzung wird genau eine Benachrichtigung erzeugt.
+            (new NtfyNotificationService($this->database))->sendSwapApplied(
                 $teamId,
                 (string) $r['offered_employee_name'],
                 (string) $r['recipient_employee_name'],
