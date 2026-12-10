@@ -31,9 +31,11 @@ Die Suche bewertet die folgenden Ziele:
 
 ## Suchverfahren
 
-BlockRosterGenerator verwendet eine deterministische Beam Search über Tagesbelegungen. Pro Tag werden nur Besetzungen mit je einer unterschiedlichen Person für Früh, Spät und Nacht erzeugt. Die Suche bewahrt unterschiedliche zukünftige Verfügbarkeitszustände und prüft, ob am Folgetag noch mindestens eine vollständige Besetzung möglich ist.
+BlockRosterGenerator verwendet eine deterministische Beam Search über Tagesbelegungen. Pro Tag wird zunächst eine regelkonforme Besetzung mit je einer unterschiedlichen Person für Früh, Spät und Nacht gesucht. Laufende 2-/4-Tage-Blöcke werden nicht freiwillig verkürzt.
 
-Die Vorschau bleibt schreibfrei. Erst commit() übernimmt die bestätigte Vorschau nach erneuter Berechnung und Prüfung des Vorschau-Hashes. Es sind keine zusätzlichen Datenbanktabellen oder Migrationen erforderlich.
+Wenn keine vollständige regelkonforme Tagesbesetzung möglich ist, erzeugt die Suche eine bestmögliche Teilbelegung. Nicht besetzbare Dienstpositionen bleiben ohne Mitarbeiter offen; sie werden in der Vorschau einzeln als Kollisionen mit Datum, Dienstfamilie und Konflikthinweis ausgegeben. Es werden keine Mitarbeiter entgegen ihrer Abwesenheit oder Ruhezeit zugewiesen, nur um eine scheinbar vollständige Besetzung zu erzeugen. Die Teamleitung kann den Entwurf trotzdem übernehmen und die offenen Dienste anschließend manuell klären. Im Kalender erscheinen sie als „Offen“.
+
+Die Vorschau bleibt schreibfrei. Erst commit() übernimmt die bestätigte Vorschau nach erneuter Berechnung und Prüfung des Vorschau-Hashes. Offene Positionen werden mit employee_user_id = NULL und dem Legacy-Schlüssel „open“ gespeichert. Es sind keine zusätzlichen Datenbanktabellen oder Migrationen erforderlich.
 
 ## Tests
 
