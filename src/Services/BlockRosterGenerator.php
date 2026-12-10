@@ -93,7 +93,10 @@ final class BlockRosterGenerator
             foreach (self::FAMILIES as $family) {
                 $weekendKeys[$family] = $this->weekendKeyForAssignment($dateKey, $family);
             }
-            $nextBeam = [];
+            // Kandidaten werden direkt nach ihrem Folgezustand gruppiert. So wächst
+            // kein vollständiger Tages-Kandidatenstapel (bis zu 150 x 120 Zustände)
+            // mit jeweils kopierter Jahreshistorie im Arbeitsspeicher.
+            $nextBeamGroups = [];
 
             foreach ($beam as $state) {
                 $options = $this->dailyOptions($state['people'], $dateKey, $absenceMap);
@@ -222,7 +225,7 @@ final class BlockRosterGenerator
                     }
 
                     // Kein laufender Block darf am Jahresende unvollständig sein.
-                    $nextBeam[] = [
+                    $candidate = [
                         'people' => $people,
                         'assignments' => $state['assignments'] + [$dateKey => $assignment],
                         'weekend_workers' => $weekendWorkers,
@@ -232,10 +235,35 @@ final class BlockRosterGenerator
                         'penalty' => $state['penalty'] + $dailyPenalty
                             + $this->loadImbalancePenalty($people, $targets, $contractTargetsMinutes),
                     ];
+
+                    // Nur die drei besten Kandidaten je identischem Verfügbarkeitszustand
+                    // behalten. Die Gruppierung erfolgt sofort statt erst nach Erzeugung
+                    // sämtlicher Kombinationen des Tages.
+                    $signature = $this->availabilitySignature($candidate['people']);
+                    if (!isset($nextBeamGroups[$signature])) {
+                        $nextBeamGroups[$signature] = [$candidate];
+                    } else {
+                        $nextBeamGroups[$signature][] = $candidate;
+                        usort(
+                            $nextBeamGroups[$signature],
+                            static fn(array $a, array $b): int => $a['penalty'] <=> $b['penalty']
+                        );
+                        $nextBeamGroups[$signature] = array_slice($nextBeamGroups[$signature], 0, 3);
+                    }
+
+                    // Begrenzung auch der Zahl unterschiedlicher Zustände. Damit bleibt
+                    // der Speicherverbrauch unabhängig von der Zahl der Tageskombinationen.
+                    if (count($nextBeamGroups) > self::BEAM_WIDTH * 2) {
+                        uasort(
+                            $nextBeamGroups,
+                            static fn(array $a, array $b): int => $a[0]['penalty'] <=> $b[0]['penalty']
+                        );
+                        $nextBeamGroups = array_slice($nextBeamGroups, 0, self::BEAM_WIDTH, true);
+                    }
                 }
             }
 
-            if ($nextBeam === []) {
+            if ($nextBeamGroups === []) {
                 $diagnostic = [];
                 foreach ($beam[0]['people'] as $employeeId => $person) {
                     $diagnostic[] = $employeeId . ':' . ($person['family'] ?? '-')
@@ -256,18 +284,9 @@ final class BlockRosterGenerator
                 );
             }
 
-            // Gleiche Verfügbarkeitszustände werden gebündelt. So verdrängen
-            // nicht hunderte fast identische Verteilungen die Alternativen, die
-            // einige Tage später für eine Abwesenheit benötigt werden.
-            $groups = [];
-            foreach ($nextBeam as $candidate) {
-                $signature = $this->availabilitySignature($candidate['people']);
-                $groups[$signature][] = $candidate;
-            }
             $diverseBeam = [];
-            foreach ($groups as $candidates) {
-                usort($candidates, static fn(array $a, array $b): int => $a['penalty'] <=> $b['penalty']);
-                foreach (array_slice($candidates, 0, 3) as $candidate) {
+            foreach ($nextBeamGroups as $candidates) {
+                foreach ($candidates as $candidate) {
                     $diverseBeam[] = $candidate;
                 }
             }
