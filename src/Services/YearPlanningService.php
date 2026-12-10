@@ -11,9 +11,9 @@ use Throwable;
 /**
  * Berechnet einen vollständigen Jahresdienstplan als unverbindliche Vorschau.
  *
- * Die sechs Schichtarten und ihre Uhrzeiten sind fest. Die Vorschau verändert
- * keine Dienstplantabellen; erst commit() übernimmt genau die bestätigte
- * Vorschau, nachdem deren Hash und die aktuelle Datenlage erneut geprüft wurden.
+ * Das neue Modell besetzt Früh-, Spät- und Nachtdienst in zusammenhängenden
+ * Zwei- oder Viererblöcken. Die Vorschau verändert keine Dienstplantabellen;
+ * erst commit() übernimmt den bestätigten Vorschlag nach erneuter Hash-Prüfung.
  */
 final class YearPlanningService
 {
@@ -143,8 +143,7 @@ final class YearPlanningService
     }
 
     /**
-     * Prüft sechs mögliche Startphasen der Sechs-Wochen-Matrix und liefert die beste.
-     * Die Vorschau ist vollständig schreibfrei.
+     * Berechnet eine schreibfreie Vorschau des tagesgenauen 2-/4-Tage-Blockmodells.
      */
     public function preview(int $teamId, int $year, bool $includeProvisional = false, string $restVariant = 'current'): array
     {
