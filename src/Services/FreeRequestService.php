@@ -162,7 +162,7 @@ final class FreeRequestService
      * Monatsplan auf "bearbeitung" gesetzt. Bei Ablehnung bleibt der Dienst bestehen.
      * Entscheidung, Dienständerung und Statuswechsel werden gemeinsam protokolliert.
      *
-     * @return array{id:string,status:string,month:string,shift_deleted:bool}
+     * @return array{id:string,status:string,month:string,shift_deleted:bool,notification_queued:bool}
      */
     public function decide(int $teamId, int $actorUserId, int $requestId, string $decision): array
     {
@@ -317,11 +317,21 @@ final class FreeRequestService
             }
 
             $this->database->commit();
+
+            // Pro Frei-Entscheidung wird genau eine Benachrichtigung erzeugt.
+            $notificationQueued = (new NtfyNotificationService($this->database))->sendFreeDecision(
+                $teamId,
+                (string) $request['employee_display_name'],
+                (string) $request['shift_date'],
+                $decision
+            );
+
             return [
                 'id' => (string) $requestId,
                 'status' => $decision,
                 'month' => $month,
                 'shift_deleted' => $shiftDeleted,
+                'notification_queued' => $notificationQueued,
             ];
         } catch (\Throwable $exception) {
             if ($this->database->inTransaction()) {

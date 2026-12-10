@@ -42,7 +42,7 @@ final class MonthPlanService
     /**
      * Setzt den Monatsstatus und protokolliert tatsächliche Statuswechsel.
      *
-     * @return array{month:string,status:string,updated_at:?string}
+     * @return array{month:string,status:string,updated_at:?string,notification_queued:bool}
      */
     public function setStatus(int $teamId, int $actorUserId, string $month, string $status): array
     {
@@ -51,10 +51,12 @@ final class MonthPlanService
             throw new RuntimeException('Der gewählte Planstatus ist ungültig.');
         }
 
+        $changed = false;
         $this->database->beginTransaction();
         try {
             $current = $this->getStatus($teamId, $month);
             if ($current['status'] !== $status) {
+                $changed = true;
                 $actorQuery = $this->database->prepare(
                     'SELECT display_name, email FROM users WHERE id = :id LIMIT 1'
                 );
@@ -104,7 +106,15 @@ final class MonthPlanService
             throw $exception;
         }
 
-        return $this->getStatus($teamId, $month);
+        $result = $this->getStatus($teamId, $month);
+        $notificationQueued = true;
+        if ($changed) {
+            // Benachrichtigung erst nach erfolgreichem Commit versenden.
+            $notificationQueued = (new NtfyNotificationService($this->database))
+                ->sendPlanStatus($teamId, $month, $status);
+        }
+        $result['notification_queued'] = $notificationQueued;
+        return $result;
     }
 
     /**

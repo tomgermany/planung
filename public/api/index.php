@@ -16,6 +16,7 @@ use App\Services\PoolService;
 use App\Services\ContractHoursService;
 use App\Services\AbsenceService;
 use App\Services\YearPlanningService;
+use App\Services\NtfyNotificationService;
 
 require_once dirname(__DIR__, 2) . '/src/Http/JsonResponse.php';
 require_once dirname(__DIR__, 2) . '/src/Config/Database.php';
@@ -26,6 +27,7 @@ require_once dirname(__DIR__, 2) . '/src/Services/AuthService.php';
 require_once dirname(__DIR__, 2) . '/src/Services/TeamService.php';
 require_once dirname(__DIR__, 2) . '/src/Services/ShiftService.php';
 require_once dirname(__DIR__, 2) . '/src/Services/MonthPlanService.php';
+require_once dirname(__DIR__, 2) . '/src/Services/NtfyNotificationService.php';
 require_once dirname(__DIR__, 2) . '/src/Services/FreeRequestService.php';
 require_once dirname(__DIR__, 2) . '/src/Services/ShiftSwapService.php';
 require_once dirname(__DIR__, 2) . '/src/Services/PoolService.php';
@@ -409,6 +411,42 @@ function handleApiRequest(): never
         }
 
         JsonResponse::send(['success' => true]);
+    }
+
+    // Versandstatus und manueller Wiederholungsversand sind ausschließlich für Teamleitungen verfügbar.
+    if ($method === 'GET' && $path === '/api/v1/team/ntfy-notifications') {
+        $user = requireAuthenticatedUser();
+        $teamId = filter_input(INPUT_GET, 'team_id', FILTER_VALIDATE_INT);
+        if (!is_int($teamId) || $teamId < 1) JsonResponse::error('INVALID_TEAM', 'Die Team-ID ist ungültig.', 400);
+        $database = Database::connect();
+        if (!(new TeamService($database))->hasRole((int)$user['id'], $teamId, 'team_lead')) {
+            JsonResponse::error('FORBIDDEN', 'Nur die Teamleitung darf den Versandstatus einsehen.', 403);
+        }
+        JsonResponse::send([
+            'success' => true,
+            'notifications' => (new NtfyNotificationService($database))->listPendingForTeam($teamId),
+        ]);
+    }
+
+    if ($method === 'POST' && $path === '/api/v1/team/ntfy-notifications/retry') {
+        $user = requireAuthenticatedUser();
+        $input = readJsonBody();
+        $teamId = isset($input['team_id']) && is_numeric($input['team_id']) ? (int)$input['team_id'] : 0;
+        $notificationId = isset($input['notification_id']) && is_numeric($input['notification_id'])
+            ? (int)$input['notification_id'] : 0;
+        if ($teamId < 1 || $notificationId < 1) {
+            JsonResponse::error('INVALID_NOTIFICATION', 'Team- oder Benachrichtigungs-ID ist ungültig.', 400);
+        }
+        $database = Database::connect();
+        if (!(new TeamService($database))->hasRole((int)$user['id'], $teamId, 'team_lead')) {
+            JsonResponse::error('FORBIDDEN', 'Nur die Teamleitung darf den Versand erneut anstoßen.', 403);
+        }
+        try {
+            $result = (new NtfyNotificationService($database))->retry($teamId, $notificationId);
+        } catch (RuntimeException $exception) {
+            JsonResponse::error('NTFY_RETRY_FAILED', $exception->getMessage(), 422);
+        }
+        JsonResponse::send(['success' => true, 'result' => $result]);
     }
 
     // Mitarbeiter stellen Frei-Anträge zu eigenen Diensten; Teamleitungen lesen die offene Liste.

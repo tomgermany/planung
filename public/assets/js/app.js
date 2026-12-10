@@ -1,4 +1,4 @@
-import { createTeamMember, fetchTeamMembers, fetchTeamShifts, createTeamShift, deleteTeamShift, manageTeamMember, generateTeamPoolYear, fetchMonthPlanStatus, updateMonthPlanStatus, fetchFreeRequests, createFreeRequest, decideFreeRequest, fetchShiftSwaps, createShiftSwap, respondShiftSwap, applyShiftSwap, initializeAuth, fetchTeamSettings, saveTeamSettings, createTeam, fetchTeamScheduleModelStatus, saveTeamScheduleModel, createPoolShift, claimPoolShift, assignPoolShift, releasePoolShift, fetchTeamContractHours, saveTeamContractHours, fetchTeamAbsences, fetchManagedTeamAbsences, createTeamAbsence, updateTeamAbsence, deleteTeamAbsence } from './auth.js?v=20261208-02';
+import { createTeamMember, fetchTeamMembers, fetchTeamShifts, createTeamShift, deleteTeamShift, manageTeamMember, generateTeamPoolYear, fetchMonthPlanStatus, updateMonthPlanStatus, fetchFreeRequests, createFreeRequest, decideFreeRequest, fetchShiftSwaps, createShiftSwap, respondShiftSwap, applyShiftSwap, initializeAuth, fetchTeamSettings, saveTeamSettings, createTeam, fetchTeamScheduleModelStatus, saveTeamScheduleModel, createPoolShift, claimPoolShift, assignPoolShift, releasePoolShift, fetchTeamContractHours, saveTeamContractHours, fetchTeamAbsences, fetchManagedTeamAbsences, createTeamAbsence, updateTeamAbsence, deleteTeamAbsence, fetchNtfyNotifications, retryNtfyNotification } from './auth.js?v=20261210-01';
 import { calculateDayCoverage, calculateShiftDuration, compareShifts, isValidDateKey, shiftsOverlap, toDateKey, createShiftInterval } from './domain.js?v=20261205-8';
 
 const STORAGE_KEY = 'dienstplanung-prototyp-v1';
@@ -71,6 +71,7 @@ let requestedFreeShiftIds = new Set();
 let rejectedFreeRequests = [];
 let employeeSwapOffers = [];
 let teamSwapOffers = [];
+let ntfyNotifications = [];
 
 /**
  * Erstellt erfundene Beispieldienste für den ersten Aufruf.
@@ -1656,7 +1657,9 @@ async function handleMonthPlanStatusSave() {
         const result = await updateMonthPlanStatus(activeTeamId, getCurrentMonthKey(), select.value);
         monthPlanStatus = result.status;
         renderMonthPlanStatus();
-        message.textContent = `Status für ${getCurrentMonthKey()} auf „${PLAN_STATUS_LABELS[monthPlanStatus]}“ gesetzt.`;
+        const ntfyStatusAvailable = await refreshNtfyNotifications();
+        message.textContent = `Status für ${getCurrentMonthKey()} auf „${PLAN_STATUS_LABELS[monthPlanStatus]}“ gesetzt.`
+            + (result.notification_queued === false ? ' ACHTUNG: Die Benachrichtigung konnte nicht einmal in der Versandliste gespeichert werden.' : !ntfyStatusAvailable ? ' ACHTUNG: Der ntfy-Versandstatus konnte nicht geprüft werden.' : ntfyNotifications.length ? ' ACHTUNG: Es gibt nicht bestätigte ntfy-Benachrichtigungen; bitte den Benachrichtigungsbereich prüfen.' : '');
     } catch (error) {
         message.textContent = error.message;
         message.classList.add('error');
@@ -1871,6 +1874,85 @@ async function loadFreeRequests(teamId) {
     await loadShiftSwaps(teamId);
 }
 
+/** Lädt fehlgeschlagene ntfy-Nachrichten ausschließlich für die Teamleitungsansicht. */
+async function loadNtfyNotifications(teamId) {
+    if (!canManageShifts || isOwnScheduleView || !document.querySelector('#ntfy-notifications-panel')) return;
+    ntfyNotifications = await fetchNtfyNotifications(teamId);
+    renderNtfyNotifications();
+}
+
+/** Aktualisiert den Versandstatus, ohne einen bereits gespeicherten Fachvorgang als fehlgeschlagen darzustellen. */
+async function refreshNtfyNotifications() {
+    try {
+        await loadNtfyNotifications(activeTeamId);
+        return true;
+    } catch (error) {
+        ntfyNotifications = [];
+        const message = document.querySelector('#ntfy-notifications-message');
+        if (message) {
+            message.textContent = `Der Versandstatus konnte nicht geladen werden: ${error.message}`;
+            message.classList.add('error');
+        }
+        return false;
+    }
+}
+
+/** Zeigt Versandfehler mit einer gezielten manuellen Wiederholungsaktion an. */
+function renderNtfyNotifications() {
+    const section = document.querySelector('#ntfy-notifications-panel');
+    const body = document.querySelector('#ntfy-notifications-body');
+    if (!section || !body) return;
+    section.hidden = !canManageShifts || isOwnScheduleView;
+    if (!canManageShifts || isOwnScheduleView) return;
+    const labels = {
+        plan_status: 'Monatsstatus geändert',
+        free_decision: 'Frei-Antrag entschieden',
+        swap_applied: 'Diensttausch umgesetzt'
+    };
+    body.innerHTML = ntfyNotifications.length ? ntfyNotifications.map((item) => {
+        const created = new Date(String(item.createdAt).replace(' ', 'T'));
+        const createdLabel = Number.isNaN(created.getTime())
+            ? escapeHtml(item.createdAt)
+            : new Intl.DateTimeFormat('de-DE', { dateStyle: 'short', timeStyle: 'short' }).format(created);
+        const status = item.status === 'fehlgeschlagen' ? 'Versand fehlgeschlagen' : 'Noch nicht bestätigt';
+        const detail = item.error ? `<span class="muted">${escapeHtml(item.error)}</span>` : '';
+        return `<tr><td>${escapeHtml(labels[item.type] || 'Benachrichtigung')}</td>
+            <td>${createdLabel}</td><td>${item.attempts}</td>
+            <td><strong class="free-request-rejected">${status}</strong><br>${detail}</td>
+            <td><button class="button primary small" type="button" data-ntfy-retry-id="${escapeHtml(item.id)}">Erneut senden</button></td></tr>`;
+    }).join('') : '<tr><td colspan="5">Keine offenen oder fehlgeschlagenen ntfy-Benachrichtigungen.</td></tr>';
+}
+
+/** Wiederholt den Versand genau einer ausgewählten Benachrichtigung. */
+async function handleNtfyRetry(event) {
+    const button = event.target.closest('[data-ntfy-retry-id]');
+    if (!button || !activeTeamId || !canManageShifts) return;
+    button.disabled = true;
+    const message = document.querySelector('#ntfy-notifications-message');
+    if (message) {
+        message.textContent = 'Benachrichtigung wird erneut versendet …';
+        message.classList.remove('error');
+    }
+    try {
+        const result = await retryNtfyNotification(activeTeamId, button.dataset.ntfyRetryId);
+        const statusAvailable = await refreshNtfyNotifications();
+        if (message) {
+            message.textContent = result.status === 'versendet'
+                ? (statusAvailable
+                    ? 'Der ntfy-Server hat die Benachrichtigung angenommen.'
+                    : 'Der Versand wurde angestoßen; der aktuelle Status konnte jedoch nicht neu geladen werden.')
+                : `Der Versand ist weiterhin fehlgeschlagen. ${result.error || 'Bitte später erneut versuchen.'}`;
+            if (result.status !== 'versendet' || !statusAvailable) message.classList.add('error');
+        }
+    } catch (error) {
+        if (message) {
+            message.textContent = error.message;
+            message.classList.add('error');
+        }
+        button.disabled = false;
+    }
+}
+
 /** Lädt Tauschangebote des angemeldeten Mitarbeiters oder angenommene Tausche für die Teamleitung. */
 async function loadShiftSwaps(teamId) {
     const result = await fetchShiftSwaps(teamId);
@@ -2028,10 +2110,18 @@ async function handleShiftSwapApply(event) {
     if (!window.confirm(`Den angenommenen Tausch zwischen ${offer.senderName} und ${offer.recipientName} jetzt in den Dienstplan übernehmen?`)) return;
     button.disabled = true;
     try {
-        await applyShiftSwap(activeTeamId, offer.id);
+        const swapResult = await applyShiftSwap(activeTeamId, offer.id);
         state.shifts = await fetchTeamShifts(activeTeamId, getCurrentMonthKey());
         await loadMonthPlanStatus();
         await loadFreeRequests(activeTeamId);
+        const ntfyStatusAvailable = await refreshNtfyNotifications();
+        if (swapResult.notification_queued === false) {
+            window.alert('Der Tausch wurde umgesetzt, aber die ntfy-Benachrichtigung konnte nicht in der Versandliste gespeichert werden. Bitte informiere die Mitarbeiter anderweitig.');
+        } else if (!ntfyStatusAvailable) {
+            window.alert('Der Tausch wurde im Dienstplan umgesetzt. Der ntfy-Versandstatus konnte nicht geprüft werden. Bitte informiere die Mitarbeiter vorsichtshalber anderweitig.');
+        } else if (ntfyNotifications.length) {
+            window.alert('Der Tausch wurde umgesetzt. Es gibt nicht bestätigte ntfy-Benachrichtigungen; bitte prüfe den Versandstatus und informiere die Mitarbeiter gegebenenfalls anderweitig.');
+        }
         renderApp();
         const monitoringYear = document.querySelector('#monitoring-year');
         if (monitoringYear && document.body.classList.contains('monitoring-page')) {
@@ -2129,10 +2219,18 @@ async function handleFreeRequestDecision(event) {
         }
 
         await loadFreeRequests(activeTeamId);
+        const ntfyStatusAvailable = await refreshNtfyNotifications();
         if (message) {
-            message.textContent = decision === 'genehmigt'
+            const deliveryWarning = result.notification_queued === false
+                ? ' ACHTUNG: Die Benachrichtigung konnte nicht in der Versandliste gespeichert werden. Bitte den Mitarbeiter anderweitig informieren.'
+                : !ntfyStatusAvailable
+                    ? ' ACHTUNG: Der ntfy-Versandstatus konnte nicht geprüft werden. Bitte den Mitarbeiter vorsichtshalber anderweitig informieren.'
+                : ntfyNotifications.length
+                    ? ' ACHTUNG: Es gibt nicht bestätigte ntfy-Benachrichtigungen. Bitte den Versandstatus prüfen und Mitarbeiter gegebenenfalls anderweitig informieren.'
+                    : '';
+            message.textContent = (decision === 'genehmigt'
                 ? `Antrag genehmigt. Der Dienst wurde entfernt; ${result.month} steht jetzt auf „Bearbeitung“.`
-                : 'Antrag abgelehnt. Der Dienst bleibt unverändert im Dienstplan.';
+                : 'Antrag abgelehnt. Der Dienst bleibt unverändert im Dienstplan.') + deliveryWarning;
         }
     } catch (error) {
         if (message) {
@@ -2822,6 +2920,8 @@ async function initializeApplication(user) {
     if (employeeSwapsBody) employeeSwapsBody.addEventListener('click', handleShiftSwapResponse);
     const teamSwapsBody = document.querySelector('#team-shift-swaps-body');
     if (teamSwapsBody) teamSwapsBody.addEventListener('click', handleShiftSwapApply);
+    const ntfyBody = document.querySelector('#ntfy-notifications-body');
+    if (ntfyBody) ntfyBody.addEventListener('click', handleNtfyRetry);
     // Entscheidungsaktionen der Teamleitung werden delegiert, damit Tabellenzeilen neu gerendert werden können.
     const freeRequestsBody = document.querySelector('#free-requests-body');
     if (freeRequestsBody) {
@@ -3006,6 +3106,7 @@ async function initializeApplication(user) {
         if (canManageShifts && !isOwnScheduleView) managedTeamAbsences = await fetchManagedTeamAbsences(activeTeamId);
         await loadMonthPlanStatus();
         await loadFreeRequests(activeTeamId);
+        await refreshNtfyNotifications();
         renderApp();
 
         // Die Monitoringseite lädt unabhängig vom aktuell angezeigten Monat alle
