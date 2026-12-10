@@ -440,7 +440,9 @@ async function commitPlan() {
                 rest_variant: selectedRestVariant
             }
         });
-        message('commit-result', data.created + ' Dienste für ' + data.year + ' wurden übernommen (2-/4-Tage-Blockmodell).');
+        message('commit-result', data.created + ' Dienstpositionen für ' + data.year
+            + ' wurden übernommen (2-/4-Tage-Blockmodell).'
+            + (Number(data.open || 0) > 0 ? ' Davon bleiben ' + data.open + ' zunächst offen und müssen durch die Teamleitung besetzt werden.' : ' Alle Dienste sind besetzt.'));
         byId('commit-year-plan').disabled = true;
     } catch (error) {
         message('commit-result', error.message, true);
