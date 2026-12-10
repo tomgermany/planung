@@ -70,7 +70,7 @@ final class NtfyNotificationService
         ], $query->fetchAll(PDO::FETCH_ASSOC));
     }
 
-    /** Erneuter Versand ist ausschließlich für fehlgeschlagene Nachrichten möglich. */
+    /** Erneuter Versand ist für fehlgeschlagene oder noch ausstehende Nachrichten möglich. */
     public function retry(int $teamId, int $notificationId): array
     {
         $query = $this->database->prepare(
