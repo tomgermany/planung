@@ -197,10 +197,6 @@ final class ShiftSwapService
             $a->execute(['new_user'=>(int)$r['offered_by_user_id'],'new_employee'=>'user-'.(int)$r['offered_by_user_id'],'id'=>$second,'team_id'=>$teamId]);
             $months=array_unique([substr((string)$r['offered_date'],0,7),substr((string)$r['recipient_date'],0,7)]);
             foreach($months as $month){
-                $statusQuery=$this->database->prepare('SELECT status FROM monthly_plan_statuses WHERE team_id=:team_id AND month_key=:month_key LIMIT 1 FOR UPDATE');
-                $statusQuery->execute(['team_id'=>$teamId,'month_key'=>$month]);
-                $previousStatus=$statusQuery->fetchColumn();
-                $previousStatus=$previousStatus===false?'entwurf':(string)$previousStatus;
                 $m=$this->database->prepare("INSERT INTO monthly_plan_statuses(team_id,month_key,status,updated_by)
                     VALUES(:team_id,:month_key,'bearbeitung',:actor_id)
                     ON DUPLICATE KEY UPDATE status='bearbeitung',updated_by=VALUES(updated_by)");
