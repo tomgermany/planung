@@ -28,7 +28,8 @@ final class BlockRosterGenerator
         array $employees,
         array $absences = [],
         bool $includeProvisional = false,
-        float $nightCreditPercent = 12.5
+        float $nightCreditPercent = 12.5,
+        array $priorShifts = []
     ): array {
         if (count($employees) !== 6) {
             throw new RuntimeException('Das Blockmodell benötigt genau sechs aktive Mitarbeiter einschließlich der Teamleitung.');
@@ -72,6 +73,8 @@ final class BlockRosterGenerator
                 'last_weekend_key' => null,
             ];
         }
+
+        $this->seedPriorAssignments($initialPeople, $priorShifts, $start);
 
         $beam = [[
             'people' => $initialPeople,
@@ -210,6 +213,67 @@ final class BlockRosterGenerator
                 )),
             ],
         ];
+    }
+
+    /**
+     * Übernimmt die letzten Dienste vor dem Planungsjahr in den Startzustand.
+     * Dadurch werden laufende Blöcke und Ruhezeiten über den Jahreswechsel hinweg
+     * nicht abgeschnitten.
+     */
+    private function seedPriorAssignments(array &$people, array $priorShifts, DateTimeImmutable $yearStart): void
+    {
+        $byEmployee = [];
+        foreach ($priorShifts as $shift) {
+            $id = (int) ($shift['employee_user_id'] ?? 0);
+            if (!isset($people[$id])) continue;
+            $code = strtoupper((string) ($shift['type_code'] ?? ''));
+            $family = str_starts_with($code, 'N') ? 'N'
+                : (str_starts_with($code, 'S') ? 'S'
+                    : (str_starts_with($code, 'F') ? 'F' : null));
+            if ($family === null) continue;
+            $byEmployee[$id][] = [
+                'date' => (string) $shift['date_value'],
+                'family' => $family,
+                'start_time' => (string) ($shift['start_time'] ?? '00:00:00'),
+                'end_time' => (string) ($shift['end_time'] ?? '00:00:00'),
+            ];
+        }
+
+        $previousDate = $yearStart->modify('-1 day')->format('Y-m-d');
+        foreach ($byEmployee as $id => $items) {
+            usort($items, static fn(array $a, array $b): int => strcmp($a['date'] . $a['start_time'], $b['date'] . $b['start_time']));
+            $last = $items[count($items) - 1];
+            $family = $last['family'];
+            $people[$id]['last_family'] = $family;
+
+            if ($last['date'] === $previousDate) {
+                // Ein am 31.12. laufender Block muss am Jahresanfang fortgesetzt
+                // oder nach seiner regulären Länge beendet werden.
+                $length = 1;
+                $expectedDate = (new DateTimeImmutable($last['date']))->modify('-1 day')->format('Y-m-d');
+                for ($index = count($items) - 2; $index >= 0; $index--) {
+                    if ($items[$index]['date'] !== $expectedDate || $items[$index]['family'] !== $family) {
+                        break;
+                    }
+                    $length++;
+                    $expectedDate = (new DateTimeImmutable($expectedDate))->modify('-1 day')->format('Y-m-d');
+                }
+                $people[$id]['family'] = $family;
+                $people[$id]['block_days'] = min(4, $length);
+                continue;
+            }
+
+            $endAt = new DateTimeImmutable($last['date'] . ' ' . $last['end_time']);
+            $startAt = new DateTimeImmutable($last['date'] . ' ' . $last['start_time']);
+            if ($endAt <= $startAt) {
+                $endAt = $endAt->modify('+1 day');
+            }
+            $requiredDays = $family === 'N' ? 3 : 1;
+            $earliestNext = $endAt->setTime(0, 0)->modify('+' . ($requiredDays + 1) . ' days');
+            if ($earliestNext > $yearStart) {
+                $people[$id]['cooldown'] = (int) $yearStart->diff($earliestNext)->format('%a');
+            }
+        }
     }
 
     /** Erstellt alle Tagesbelegungen mit je einer Person pro Schichtfamilie. */
