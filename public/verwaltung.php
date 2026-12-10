@@ -142,9 +142,9 @@ function renderPrototypePage(): void
  </section>
  <section class="monitoring-detail-section">
   <h3>Wochenendbelastung</h3>
-  <p class="muted">Ausgewiesen werden vollständig freie Wochenenden (Samstag und Sonntag dienstfrei) sowie alle beschäftigungsfreien Sonntage unabhängig vom Samstag. Der Jahreswert der freien Sonntage wird dem Richtwert von 15 gegenübergestellt.</p>
+  <p class="muted">Wochenenddienste werden nach ihrem Starttag gezählt. Ein Wochenende ist vollständig frei, wenn weder am Samstag noch am Sonntag ein Dienst beginnt; teilweise frei bedeutet, dass nur an einem der beiden Tage gearbeitet wird.</p>
   <div class="table-wrap"><table class="monitoring-table monitoring-detail-table"><thead><tr>
-   <th>Mitarbeiter</th><th>Zeitraum</th><th>WE-Früh</th><th>WE-Spät</th><th>WE-Nacht</th><th>WE-sonstige</th><th>WE-Dienste gesamt</th><th>Freie Wochenenden</th><th>Freie Sonntage (Jahr: / 15)</th>
+   <th>Mitarbeiter</th><th>Zeitraum</th><th>WE-Früh</th><th>WE-Spät</th><th>WE-Nacht</th><th>WE-sonstige</th><th>WE-Dienste gesamt</th><th>Frei</th><th>Teilweise frei</th>
   </tr></thead><tbody id="monitoring-weekend-body"><tr><td colspan="9">Auswertung wird vorbereitet …</td></tr></tbody></table></div>
  </section>
  <section class="monitoring-detail-section">
