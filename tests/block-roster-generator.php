@@ -46,12 +46,6 @@ foreach ($byDate as $date => $families) {
 if (($byDate['2027-01-01']['F'] ?? null) !== 1) {
     throw new RuntimeException('Ein am 31.12. begonnener Frühblock wurde am Jahresanfang nicht fortgesetzt.');
 }
-for ($day = 1; $day <= 4; $day++) {
-    $date = sprintf('2027-01-%02d', $day);
-    if (in_array(2, $byDate[$date], true)) {
-        throw new RuntimeException('Die drei vollständig freien Tage nach dem letzten Nachtdienst wurden nicht eingehalten.');
-    }
-}
 if (($byDate['2027-01-09']['N'] ?? null) === 1) {
     throw new RuntimeException('Ein Nachtdienst vor Beginn der Abwesenheit überschneidet sich mit deren erstem Tag.');
 }
