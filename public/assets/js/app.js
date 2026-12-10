@@ -1154,7 +1154,20 @@ function getMonitoringWeekendSummary(weekendDays, year, quarterIndex = null) {
             worked += 1;
         }
     }
-    return { free, partlyFree, worked, total };
+
+    // Die gesetzliche Sonntagsruhe wird unabhängig davon gezählt, ob der Samstag frei war.
+    // Für jeden Sonntag wird geprüft, ob an diesem Sonntag ein Dienst beginnt.
+    let freeSundays = 0;
+    const sunday = new Date(periodStart);
+    while (sunday.getDay() !== 0) sunday.setDate(sunday.getDate() + 1);
+    for (let date = sunday; date <= periodEnd; date.setDate(date.getDate() + 7)) {
+        const saturdayDate = new Date(date);
+        saturdayDate.setDate(saturdayDate.getDate() - 1);
+        const days = weekendDays.get(toDateKey(saturdayDate));
+        if (!days || !days.sunday) freeSundays += 1;
+    }
+
+    return { free, partlyFree, worked, total, freeSundays };
 }
 
 /**
@@ -1396,7 +1409,7 @@ async function loadMonitoringData(teamId, year) {
                 employee.total.weekday.night + employee.total.weekend.night) +
             renderMonitoringBarTable('Vollständig freie Wochenenden (Sa + So)', rows, (employee) =>
                 getMonitoringWeekendSummary(employee.weekendDays, year).free, (employee) =>
-                getMonitoringWeekendSummary(employee.weekendDays, year).partlyFree + ' teilweise frei · Zielwert: 15') +
+                getMonitoringWeekendSummary(employee.weekendDays, year).freeSundays + ' freie Sonntage / 15') +
             renderMonitoringWeeklyHoursChart(rows);
 
         const dutyRows = [];
@@ -1437,7 +1450,8 @@ async function loadMonitoringData(teamId, year) {
                     '<td>' + escapeHtml(employee.name) + '</td><td>' + period.label + '</td>' +
                     '<td>' + counter.weekend.early + '</td><td>' + counter.weekend.late + '</td>' +
                     '<td>' + counter.weekend.night + '</td><td>' + weekendOther + '</td><td><strong>' + weekendTotal + '</strong></td>' +
-                    '<td>' + period.weekendSummary.free + '</td><td>' + period.weekendSummary.partlyFree + '</td></tr>');
+                    '<td>' + period.weekendSummary.free + '</td><td>' + period.weekendSummary.freeSundays +
+                    (period.label === 'Jahressumme' ? ' / 15' : '') + '</td></tr>');
 
                 const differenceMinutes = period.actualMinutes - period.targetMinutes;
                 const differenceClass = period.targetMinutes > 0
