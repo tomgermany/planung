@@ -107,10 +107,13 @@ final class MonthPlanService
         }
 
         $result = $this->getStatus($teamId, $month);
+        $notificationQueued = true;
         if ($changed) {
             // Benachrichtigung erst nach erfolgreichem Commit versenden.
-            (new NtfyNotificationService($this->database))->sendPlanStatus($teamId, $month, $status);
+            $notificationQueued = (new NtfyNotificationService($this->database))
+                ->sendPlanStatus($teamId, $month, $status);
         }
+        $result['notification_queued'] = $notificationQueued;
         return $result;
     }
 
