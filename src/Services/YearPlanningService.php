@@ -39,11 +39,17 @@ final class YearPlanningService
     {
         $this->assertRotationTeam($teamId);
         $statement = $this->db->prepare(
-            "SELECT u.id, u.display_name
-             FROM team_memberships tm
-             INNER JOIN users u ON u.id = tm.user_id
-             WHERE tm.team_id = :team_id AND tm.is_active = 1 AND u.is_active = 1
-             ORDER BY u.display_name, u.id"
+            "SELECT u.id, u.display_name,
+                     MAX(CASE WHEN lead_role.user_id IS NOT NULL THEN 1 ELSE 0 END) AS is_team_lead
+              FROM team_memberships tm
+              INNER JOIN users u ON u.id = tm.user_id
+              LEFT JOIN user_roles lead_role
+                ON lead_role.team_id = tm.team_id
+               AND lead_role.user_id = tm.user_id
+               AND lead_role.role_key = 'team_lead'
+              WHERE tm.team_id = :team_id AND tm.is_active = 1 AND u.is_active = 1
+              GROUP BY u.id, u.display_name
+              ORDER BY u.display_name, u.id"
         );
         $statement->execute(['team_id' => $teamId]);
         return $statement->fetchAll(PDO::FETCH_ASSOC);
