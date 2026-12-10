@@ -127,6 +127,12 @@ final class BlockRosterGenerator
                                     );
                                 }
                             } else {
+                                // Nach zwei Tagen ist das Beenden eines Blocks ausdrücklich
+                                // eine attraktive Option. Viererblöcke bleiben möglich,
+                                // werden aber nur gewählt, wenn sie die Gesamtplanung verbessern.
+                                if ($person['block_days'] >= 2) {
+                                    $dailyPenalty += 0.75;
+                                }
                                 $person['block_days']++;
                             }
                             $person['last_family'] = $family;
