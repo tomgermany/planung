@@ -1,4 +1,4 @@
-import { createTeamMember, fetchTeamMembers, fetchTeamShifts, createTeamShift, deleteTeamShift, manageTeamMember, generateTeamPoolYear, fetchMonthPlanStatus, updateMonthPlanStatus, fetchFreeRequests, createFreeRequest, decideFreeRequest, fetchShiftSwaps, createShiftSwap, respondShiftSwap, applyShiftSwap, initializeAuth, fetchTeamSettings, saveTeamSettings, createTeam, fetchTeamScheduleModelStatus, saveTeamScheduleModel, createPoolShift, claimPoolShift, assignPoolShift, releasePoolShift, fetchTeamContractHours, saveTeamContractHours, fetchTeamAbsences, fetchManagedTeamAbsences, createTeamAbsence, updateTeamAbsence, deleteTeamAbsence } from './auth.js?v=20261208-02';
+import { createTeamMember, fetchTeamMembers, fetchTeamShifts, createTeamShift, deleteTeamShift, manageTeamMember, generateTeamPoolYear, fetchMonthPlanStatus, updateMonthPlanStatus, fetchFreeRequests, createFreeRequest, decideFreeRequest, fetchShiftSwaps, createShiftSwap, respondShiftSwap, applyShiftSwap, initializeAuth, fetchTeamSettings, saveTeamSettings, createTeam, fetchTeamScheduleModelStatus, saveTeamScheduleModel, createPoolShift, claimPoolShift, assignPoolShift, releasePoolShift, fetchTeamContractHours, saveTeamContractHours, fetchTeamAbsences, fetchManagedTeamAbsences, createTeamAbsence, updateTeamAbsence, deleteTeamAbsence, fetchNtfyNotifications, retryNtfyNotification } from './auth.js?v=20261210-01';
 import { calculateDayCoverage, calculateShiftDuration, compareShifts, isValidDateKey, shiftsOverlap, toDateKey, createShiftInterval } from './domain.js?v=20261205-8';
 
 const STORAGE_KEY = 'dienstplanung-prototyp-v1';
@@ -71,6 +71,7 @@ let requestedFreeShiftIds = new Set();
 let rejectedFreeRequests = [];
 let employeeSwapOffers = [];
 let teamSwapOffers = [];
+let ntfyNotifications = [];
 
 /**
  * Erstellt erfundene Beispieldienste für den ersten Aufruf.
@@ -1848,6 +1849,10 @@ async function handleFreeRequestSubmit(event) {
     try {
         await createFreeRequest(activeTeamId, shiftId);
         await loadFreeRequests(activeTeamId);
+        await loadNtfyNotifications(activeTeamId).catch((error) => {
+            const message = document.querySelector('#ntfy-notifications-message');
+            if (message) { message.textContent = error.message; message.classList.add('error'); }
+        });
         message.textContent = 'Dein erneuter Frei-Antrag wurde an die Teamleitung übermittelt. Frühere Ablehnungen bleiben in deiner Antragsübersicht sichtbar.';
         submit.hidden = true;
         document.querySelector('#free-request-close').textContent = 'Schließen';
@@ -1869,6 +1874,67 @@ async function loadFreeRequests(teamId) {
     renderRejectedFreeRequestHistory();
     renderShiftCalendar();
     await loadShiftSwaps(teamId);
+}
+
+/** Lädt fehlgeschlagene ntfy-Nachrichten ausschließlich für die Teamleitungsansicht. */
+async function loadNtfyNotifications(teamId) {
+    if (!canManageShifts) return;
+    ntfyNotifications = await fetchNtfyNotifications(teamId);
+    renderNtfyNotifications();
+}
+
+/** Zeigt Versandfehler mit einer gezielten manuellen Wiederholungsaktion an. */
+function renderNtfyNotifications() {
+    const section = document.querySelector('#ntfy-notifications-panel');
+    const body = document.querySelector('#ntfy-notifications-body');
+    if (!section || !body) return;
+    section.hidden = !canManageShifts;
+    if (!canManageShifts) return;
+    const labels = {
+        plan_status: 'Monatsstatus geändert',
+        free_decision: 'Frei-Antrag entschieden',
+        swap_applied: 'Diensttausch umgesetzt'
+    };
+    body.innerHTML = ntfyNotifications.length ? ntfyNotifications.map((item) => {
+        const created = new Date(String(item.createdAt).replace(' ', 'T'));
+        const createdLabel = Number.isNaN(created.getTime())
+            ? escapeHtml(item.createdAt)
+            : new Intl.DateTimeFormat('de-DE', { dateStyle: 'short', timeStyle: 'short' }).format(created);
+        const status = item.status === 'fehlgeschlagen' ? 'Versand fehlgeschlagen' : 'Noch nicht bestätigt';
+        const detail = item.error ? `<span class="muted">${escapeHtml(item.error)}</span>` : '';
+        return `<tr><td>${escapeHtml(labels[item.type] || 'Benachrichtigung')}</td>
+            <td>${createdLabel}</td><td>${item.attempts}</td>
+            <td><strong class="free-request-rejected">${status}</strong><br>${detail}</td>
+            <td><button class="button primary small" type="button" data-ntfy-retry-id="${escapeHtml(item.id)}">Erneut senden</button></td></tr>`;
+    }).join('') : '<tr><td colspan="5">Keine offenen oder fehlgeschlagenen ntfy-Benachrichtigungen.</td></tr>';
+}
+
+/** Wiederholt den Versand genau einer ausgewählten Benachrichtigung. */
+async function handleNtfyRetry(event) {
+    const button = event.target.closest('[data-ntfy-retry-id]');
+    if (!button || !activeTeamId || !canManageShifts) return;
+    button.disabled = true;
+    const message = document.querySelector('#ntfy-notifications-message');
+    if (message) {
+        message.textContent = 'Benachrichtigung wird erneut versendet …';
+        message.classList.remove('error');
+    }
+    try {
+        const result = await retryNtfyNotification(activeTeamId, button.dataset.ntfyRetryId);
+        await loadNtfyNotifications(activeTeamId);
+        if (message) {
+            message.textContent = result.status === 'versendet'
+                ? 'Der ntfy-Server hat die Benachrichtigung angenommen.'
+                : `Der Versand ist weiterhin fehlgeschlagen. ${result.error || 'Bitte später erneut versuchen.'}`;
+            if (result.status !== 'versendet') message.classList.add('error');
+        }
+    } catch (error) {
+        if (message) {
+            message.textContent = error.message;
+            message.classList.add('error');
+        }
+        button.disabled = false;
+    }
 }
 
 /** Lädt Tauschangebote des angemeldeten Mitarbeiters oder angenommene Tausche für die Teamleitung. */
@@ -2822,6 +2888,8 @@ async function initializeApplication(user) {
     if (employeeSwapsBody) employeeSwapsBody.addEventListener('click', handleShiftSwapResponse);
     const teamSwapsBody = document.querySelector('#team-shift-swaps-body');
     if (teamSwapsBody) teamSwapsBody.addEventListener('click', handleShiftSwapApply);
+    const ntfyBody = document.querySelector('#ntfy-notifications-body');
+    if (ntfyBody) ntfyBody.addEventListener('click', handleNtfyRetry);
     // Entscheidungsaktionen der Teamleitung werden delegiert, damit Tabellenzeilen neu gerendert werden können.
     const freeRequestsBody = document.querySelector('#free-requests-body');
     if (freeRequestsBody) {
