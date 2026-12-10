@@ -51,10 +51,12 @@ final class MonthPlanService
             throw new RuntimeException('Der gewählte Planstatus ist ungültig.');
         }
 
+        $changed = false;
         $this->database->beginTransaction();
         try {
             $current = $this->getStatus($teamId, $month);
             if ($current['status'] !== $status) {
+                $changed = true;
                 $actorQuery = $this->database->prepare(
                     'SELECT display_name, email FROM users WHERE id = :id LIMIT 1'
                 );
@@ -104,7 +106,12 @@ final class MonthPlanService
             throw $exception;
         }
 
-        return $this->getStatus($teamId, $month);
+        $result = $this->getStatus($teamId, $month);
+        if ($changed) {
+            // Benachrichtigung erst nach erfolgreichem Commit versenden.
+            (new NtfyNotificationService())->sendPlanStatus($month, $status);
+        }
+        return $result;
     }
 
     /**
