@@ -119,7 +119,7 @@ final class ShiftService
             'isPoolOpen' => (bool) $row['is_pool_open'],
             'employeeName' => $row['employee_name'] !== null
                 ? (string) $row['employee_name']
-                : '',
+                : ((string) $row['employee_id'] === 'open' ? 'Offen' : ''),
             'employeeColor' => $row['employee_color'] !== null ? (string) $row['employee_color'] : '#3971B9',
             'start' => substr((string) $row['start_time'], 0, 5),
             'end' => substr((string) $row['end_time'], 0, 5),
