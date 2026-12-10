@@ -177,6 +177,14 @@ function renderPrototypePage(): void
 <p id="free-requests-message" class="form-message" role="status" aria-live="polite"></p>
 </section>
 
+<section id="ntfy-notifications-panel" class="panel" hidden>
+<div class="panel-heading"><div><h2>ntfy-Benachrichtigungen</h2>
+<p class="muted">Hier erscheinen Nachrichten, die noch nicht vom ntfy-Server bestätigt wurden. Bei einem Fehler bitte anderweitig informieren und den Versand manuell erneut anstoßen. Eine Lesebestätigung auf dem Handy ist nicht möglich.</p></div></div>
+<div class="table-wrap"><table><thead><tr><th>Ereignis</th><th>Erstellt</th><th>Versuche</th><th>Versandstatus</th><th>Aktion</th></tr></thead>
+<tbody id="ntfy-notifications-body"><tr><td colspan="5">Versandstatus wird geladen …</td></tr></tbody></table></div>
+<p id="ntfy-notifications-message" class="form-message" role="status" aria-live="polite"></p>
+</section>
+
 <section id="employee-shift-swaps-panel" class="panel shift-swap-panel" hidden>
 <div class="panel-heading"><div><h2>Deine Tauschangebote</h2><p class="muted">Eingehende Angebote kannst du annehmen oder ablehnen. Neue Hinweise werden während der Anmeldung automatisch etwa alle 30 Sekunden geladen; frühere Entscheidungen bleiben sichtbar.</p></div></div>
 <div class="table-wrap"><table><thead><tr><th>Angeboten von</th><th>Angebotener Dienst</th><th>Tauschpartner</th><th>Gegendienst</th><th>Status</th><th>Aktionen</th></tr></thead><tbody id="employee-shift-swaps-body"></tbody></table></div>
