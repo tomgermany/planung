@@ -57,6 +57,9 @@ let canRequestShiftSwap = false;
 let isOwnScheduleView = false;
 let currentUserId = null;
 let teamMembers = [];
+// In der Teamleitungsansicht werden nur ausdrücklich ausgewählte Mitarbeiter farbig dargestellt.
+// Die Auswahl bleibt beim Monatswechsel und beim erneuten Rendern der Seite erhalten.
+let highlightedEmployeeIds = new Set();
 let teamAbsences = [];
 let managedTeamAbsences = [];
 let monthlyHoursHistory = [];
@@ -658,10 +661,14 @@ function renderCalendarShift(shift, date) {
     const rawEmployeeColor = assignedMember?.calendar_color || shift.employeeColor || '#3971B9';
     const colorIndex = CALENDAR_COLORS.findIndex((color) => color.value === rawEmployeeColor.toUpperCase());
     const colorClass = ` calendar-shift-color-${colorIndex >= 0 ? colorIndex + 1 : 1}`;
+    // In der gemeinsamen Teamleitungsansicht steuert die Filterauswahl die Hervorhebung.
+    // Nicht ausgewählte Mitarbeiter und auch die eigenen Dienste bleiben dort neutral grau.
+    const isHighlighted = highlightedEmployeeIds.has(String(shift.employeeId));
     const shiftClass = shift.isPoolOpen
         ? ' calendar-shift-pool-open'
-        : (isOwnShift ? ' calendar-shift-own'
-            : (canManageShifts && !isOwnScheduleView ? ` calendar-shift-colored${colorClass}` : ' calendar-shift-neutral'));
+        : (canManageShifts && !isOwnScheduleView
+            ? (isHighlighted ? ` calendar-shift-colored${colorClass}` : ' calendar-shift-neutral')
+            : (isOwnShift ? ' calendar-shift-own' : ' calendar-shift-neutral'));
     const poolAssignAction = shift.isPoolOpen && canManageShifts && !isOwnScheduleView
         ? '<div class="pool-assign-controls"><select data-pool-assign-member="' + escapeHtml(shift.id) + '" aria-label="Mitarbeiter für offenen Dienst auswählen">'
             + '<option value="">Mitarbeiter auswählen</option>'
@@ -789,6 +796,42 @@ function renderCalendarAbsence(absence) {
  * Nachtdienste erscheinen ab Mitternacht zusätzlich am Folgetag.
  * @returns {void}
  */
+/** Rendert die Mitarbeiter-Auswahl für die farbliche Hervorhebung im Teamleitungskalender. */
+function renderEmployeeColorFilter() {
+    const container = document.querySelector('#employee-color-filter');
+    if (!container) return;
+    const employees = teamMembers.filter((member) => member.roles.includes('employee'));
+    const allSelected = employees.length > 0 && employees.every((member) => highlightedEmployeeIds.has(String(member.id)));
+    container.innerHTML = `<label class="employee-color-filter-item employee-color-filter-all">
+        <input type="checkbox" data-highlight-all ${allSelected ? 'checked' : ''}>
+        <strong>Zeige Alle</strong>
+    </label>` + employees.map((member) => `
+        <label class="employee-color-filter-item">
+            <input type="checkbox" data-highlight-employee="${escapeHtml(member.id)}" ${highlightedEmployeeIds.has(String(member.id)) ? 'checked' : ''}>
+            <span>${escapeHtml(member.display_name)}</span>
+        </label>`).join('');
+}
+
+/** Übernimmt die Filterauswahl und aktualisiert ausschließlich die Kalenderdarstellung. */
+function handleEmployeeColorFilterChange(event) {
+    const target = event.target;
+    if (!(target instanceof HTMLInputElement)) return;
+    const employees = teamMembers.filter((member) => member.roles.includes('employee'));
+    if (target.matches('[data-highlight-all]')) {
+        highlightedEmployeeIds = target.checked
+            ? new Set(employees.map((member) => String(member.id)))
+            : new Set();
+    } else if (target.matches('[data-highlight-employee]')) {
+        const employeeId = String(target.dataset.highlightEmployee);
+        if (target.checked) highlightedEmployeeIds.add(employeeId);
+        else highlightedEmployeeIds.delete(employeeId);
+    } else {
+        return;
+    }
+    renderEmployeeColorFilter();
+    renderShiftCalendar();
+}
+
 function renderShiftCalendar() {
     document.querySelector('#shift-calendar').innerHTML = renderCalendar((cell) => {
         const shifts = getShiftsForDate(cell.date);
@@ -2486,6 +2529,7 @@ async function loadTeamMembers(teamId) {
         const members = await fetchTeamMembers(teamId);
         teamMembers = members.filter((member) => member.is_active);
         renderShiftEmployeeOptions();
+        renderEmployeeColorFilter();
         const absenceEmployee = document.querySelector('#absence-employee');
         if (absenceEmployee) {
             absenceEmployee.innerHTML = '<option value="">Mitarbeiter auswählen</option>' + teamMembers
@@ -2764,6 +2808,8 @@ async function initializeApplication(user) {
             freeRequestClose.textContent = 'Abbrechen';
         });
     }
+    const employeeColorFilter = document.querySelector('#employee-color-filter');
+    if (employeeColorFilter) employeeColorFilter.addEventListener('change', handleEmployeeColorFilterChange);
     document.querySelector('#previous-month').addEventListener('click', showPreviousMonth);
     document.querySelector('#next-month').addEventListener('click', showNextMonth);
     // Der Rotationsjahresplan wird ausschließlich über die eigenständige Jahresplanungsseite erzeugt.
@@ -2856,6 +2902,8 @@ async function initializeApplication(user) {
     }
 
     if (leadTeam) {
+        const colorFilterPanel = document.querySelector('#employee-color-filter-panel');
+        if (colorFilterPanel) colorFilterPanel.hidden = isOwnScheduleView;
         const scheduleModelPanel = document.querySelector('#schedule-model-panel');
         if (scheduleModelPanel && scheduleModelStatus) {
             scheduleModelPanel.hidden = isOwnScheduleView || document.body.classList.contains('monitoring-page');
