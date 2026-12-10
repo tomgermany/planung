@@ -1394,9 +1394,9 @@ async function loadMonitoringData(teamId, year) {
                 employee.total.weekday.total + employee.total.weekend.total) +
             renderMonitoringBarTable('Nachtdienste', rows, (employee) =>
                 employee.total.weekday.night + employee.total.weekend.night) +
-            renderMonitoringBarTable('Gesetzlich freie Wochenenden (Sa + So)', rows, (employee) =>
+            renderMonitoringBarTable('Vollständig freie Wochenenden (Sa + So)', rows, (employee) =>
                 getMonitoringWeekendSummary(employee.weekendDays, year).free, (employee) =>
-                getMonitoringWeekendSummary(employee.weekendDays, year).partlyFree + ' teilweise frei · Soll: 15') +
+                getMonitoringWeekendSummary(employee.weekendDays, year).partlyFree + ' teilweise frei · Zielwert: 15') +
             renderMonitoringWeeklyHoursChart(rows);
 
         const dutyRows = [];
