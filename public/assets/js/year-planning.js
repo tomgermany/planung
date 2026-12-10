@@ -210,7 +210,7 @@ function renderPreview(result) {
     alternativesHeading.textContent = 'Suchbewertung';
     const alternativesNote = document.createElement('p');
     alternativesNote.className = 'muted';
-    alternativesNote.textContent = 'Der Bewertungswert fasst Belastungsverteilung, Wochenenden und Schichtfamilien zusammen. Wenn keine regelkonforme Fortsetzung möglich ist, erstellt die Suche eine bestmögliche Notbesetzung; die betroffenen Tage werden unten ausdrücklich als Konflikte markiert.';
+    alternativesNote.textContent = 'Der Bewertungswert fasst Belastungsverteilung, Wochenenden und Schichtfamilien zusammen. Wenn keine regelkonforme Besetzung möglich ist, bleiben einzelne Dienste offen und werden unten als Kollisionen angezeigt. Die Teamleitung klärt diese anschließend.';
     const alternativesList = document.createElement('ul');
     result.alternatives.forEach((alternative) => {
         const item = document.createElement('li');
