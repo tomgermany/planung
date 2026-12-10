@@ -31,8 +31,10 @@ require_once dirname(__DIR__, 2) . '/src/Services/ShiftSwapService.php';
 require_once dirname(__DIR__, 2) . '/src/Services/PoolService.php';
 require_once dirname(__DIR__, 2) . '/src/Services/ContractHoursService.php';
 require_once dirname(__DIR__, 2) . '/src/Services/AbsenceService.php';
-require_once dirname(__DIR__, 2) . '/src/Services/YearPlanningService.php';
 require_once dirname(__DIR__, 2) . '/src/Services/YearPlanningRules.php';
+require_once dirname(__DIR__, 2) . '/src/Services/BlockPlanningRules.php';
+require_once dirname(__DIR__, 2) . '/src/Services/BlockRosterGenerator.php';
+require_once dirname(__DIR__, 2) . '/src/Services/YearPlanningService.php';
 
 SessionManager::start();
 
