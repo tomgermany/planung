@@ -44,10 +44,12 @@ final class BlockRosterGenerator
         }
 
         $targets = [];
+        $contractTargetsMinutes = [];
         $totalHours = 0.0;
         foreach ($employees as $employee) {
             $hours = max(0.01, (float) ($employee['weekly_hours'] ?? 0));
             $targets[(int) $employee['id']] = $hours;
+            $contractTargetsMinutes[(int) $employee['id']] = $hours * 52.142857 * 60;
             $totalHours += $hours;
         }
         foreach ($targets as $id => $hours) {
@@ -67,6 +69,7 @@ final class BlockRosterGenerator
                 'cooldown' => 0,
                 'last_family' => null,
                 'load' => 0,
+                'credited_minutes' => 0,
                 'family_load' => ['F' => 0, 'S' => 0, 'N' => 0],
                 'blocks' => 0,
                 'weekend_count' => 0,
@@ -139,6 +142,9 @@ final class BlockRosterGenerator
                             }
                             $person['last_family'] = $family;
                             $person['load']++;
+                            $person['credited_minutes'] += $family === 'N'
+                                ? (int) round(480 * $nightCreditPercent / 100)
+                                : 480;
                             $person['family_load'][$family]++;
                             $weekendKey = $this->weekendKeyForAssignment($dateKey, $family);
                             if ($weekendKey !== null && $person['last_weekend_key'] !== $weekendKey) {
@@ -167,7 +173,7 @@ final class BlockRosterGenerator
                         'assignments' => $state['assignments'] + [$dateKey => $assignment],
                         'weekend_workers' => $weekendWorkers,
                         'penalty' => $state['penalty'] + $dailyPenalty
-                            + $this->loadImbalancePenalty($people, $targets),
+                            + $this->loadImbalancePenalty($people, $targets, $contractTargetsMinutes),
                     ];
                 }
             }
@@ -442,7 +448,7 @@ final class BlockRosterGenerator
     }
 
     /** Bewertet die kumulierte Arbeitslast relativ zum individuellen Vertragsanteil. */
-    private function loadImbalancePenalty(array $people, array $targets): float
+    private function loadImbalancePenalty(array $people, array $targets, array $contractTargetsMinutes): float
     {
         $ratios = [];
         foreach ($people as $id => $person) {
@@ -479,6 +485,19 @@ final class BlockRosterGenerator
                 $familyPenalty += (($ratio - $familyAverage) ** 2) / count($familyRatios);
             }
         }
-        return $loadPenalty + (0.35 * $weekendPenalty) + (0.10 * $familyPenalty);
+        // Erst nach Belastung, Ruhezeiten, Wochenenden und Schichtfamilien wird
+        // die Abweichung der gutgeschriebenen Vertragsstunden leicht mitbewertet.
+        $creditRatios = [];
+        foreach ($people as $id => $person) {
+            $creditRatios[] = $person['credited_minutes'] / max(1.0, $contractTargetsMinutes[$id]);
+        }
+        $creditAverage = array_sum($creditRatios) / count($creditRatios);
+        $creditVariance = 0.0;
+        foreach ($creditRatios as $ratio) {
+            $creditVariance += (($ratio - $creditAverage) ** 2) / count($creditRatios);
+        }
+
+        return $loadPenalty + (0.35 * $weekendPenalty) + (0.10 * $familyPenalty)
+            + (0.01 * $creditVariance);
     }
 }
