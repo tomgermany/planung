@@ -1062,8 +1062,8 @@ function renderEmployeeHours() {
 /**
  * Erstellt einen leeren Zähler für eine Quartals- oder Jahressumme.
  * Jeder Dienst zählt als eine Belastungseinheit – unabhängig von seiner
- * arbeitszeitlichen Anrechnung. Tagdienste beginnen Montag bis Freitag,
- * Wochenenddienste am Samstag oder Sonntag.
+ * arbeitszeitlichen Anrechnung. Für die Dienststatistik zählt der Starttag:
+ * Samstag und Sonntag gelten als Wochenendtage.
  * @returns {object} Zähler für Tag- und Wochenenddienste.
  */
 function createMonitoringCounter() {
@@ -1090,18 +1090,20 @@ function getMonitoringShiftKind(shift) {
 }
 
 /**
- * Ordnet ein Wochenende seinem Samstag zu. So werden Samstag- und Sonntagsdienste
- * demselben Wochenende zugeordnet, auch wenn sie in verschiedenen Quartalen liegen.
- * @param {string} dateKey Startdatum des Dienstes.
- * @returns {string|null} Samstag des Wochenendes oder null bei Werktagen.
+ * Ordnet einen Dienst dem gesetzlichen Wochenend-Prüffenster zu.
+ * Für ein freies Wochenende zählen ausschließlich Samstag und Sonntag:
+ * Dienste am Samstag bzw. Sonntag belegen den jeweiligen Tag; ein
+ * Freitags-Nachtdienst zählt zusätzlich als Samstagsbelegung, weil er
+ * in den Samstag hineinreicht. Freitags-Früh-/Spätdienste bleiben unberücksichtigt.
+ * @param {object} shift Gespeicherter Dienst.
+ * @returns {{saturdayKey:string,weekendDay:number}|null} Wochenendtag oder null.
  */
 function getMonitoringWeekendAssignment(shift) {
     const date = new Date(shift.date + 'T12:00:00');
     const day = date.getDay();
     const isNight = getMonitoringShiftKind(shift) === 'night';
 
-    // Ein Freitag-Nachtdienst endet am Samstagmorgen und belegt daher das Wochenende.
-    // In der Dienstanzahl bleibt er wegen seines Startdatums trotzdem ein Werktagsdienst.
+    // Freitag-Nacht reicht bis Samstagmorgen und verhindert damit ein freies Wochenende.
     if (day === 5 && isNight) {
         date.setDate(date.getDate() + 1);
         return { saturdayKey: toDateKey(date), weekendDay: 6 };
@@ -1115,9 +1117,11 @@ function getMonitoringWeekendAssignment(shift) {
 }
 
 /**
- * Zählt vollständige und teilweise freie Wochenenden in einem Kalenderzeitraum.
- * Ein Wochenende ist vollständig frei, wenn weder Samstag noch Sonntag ein Dienst
- * beginnt. Es ist teilweise frei, wenn nur an einem der beiden Tage Dienste beginnen.
+ * Zählt gesetzlich freie Wochenenden in einem Kalenderzeitraum.
+ * Gezählt werden ausschließlich Samstag und Sonntag. Ein Wochenende ist vollständig
+ * frei, wenn an keinem der beiden Tage ein Dienst beginnt bzw. ein Freitags-ND
+ * in den Samstag hineinreicht. Teilweise frei bedeutet: genau einer der beiden Tage
+ * ist dienstfrei.
  * @param {Map} weekendDays Gemerkte Einsatztage je Samstag.
  * @param {number} year Kalenderjahr.
  * @param {number|null} quarterIndex Quartal 0–3 oder null für das Gesamtjahr.
@@ -1202,8 +1206,9 @@ function renderMonitoringBarTable(title, employees, valueForEmployee, noteForEmp
  * @returns {string} HTML der Vergleichsgrafik.
  */
 function renderMonitoringWeeklyHoursChart(employees) {
-    // Die Teamleitung wird nicht in die 168 Stunden der regulären Teambesetzung eingerechnet.
-    const rosterEmployees = employees.filter((employee) => !employee.isTeamLead);
+    // Alle aktiven Schichtkräfte werden berücksichtigt – ausdrücklich auch die Teamleitung.
+    // Die 168 Stunden entsprechen der gesamten 24/7-Besetzung (3 Dienste à 8 Stunden täglich).
+    const rosterEmployees = employees;
     const totalContractHours = rosterEmployees.reduce((sum, employee) =>
         sum + Math.max(0, Number(employee.totalTarget || 0) / 52), 0);
     const rows = rosterEmployees.map((employee) => {
@@ -1334,8 +1339,9 @@ async function loadMonitoringData(teamId, year) {
                 if (kind) counter[group][kind] += 1;
             });
 
-            // Für die Wochenendbilanz wird nur vermerkt, an welchen Kalendertagen
-            // mindestens ein Dienst beginnt. Ein Freitag-Nachtdienst bleibt Werktag.
+            // Für die gesetzliche Wochenendbilanz zählen nur Samstag und Sonntag.
+            // Ein Freitags-ND wird dem Samstag zugerechnet, weil er in diesen hineinreicht;
+            // Freitags-Früh- und Spätdienste verändern die Zahl freier Wochenenden nicht.
             const weekendAssignment = getMonitoringWeekendAssignment(shift);
             if (weekendAssignment) {
                 const { saturdayKey, weekendDay } = weekendAssignment;
@@ -1388,9 +1394,9 @@ async function loadMonitoringData(teamId, year) {
                 employee.total.weekday.total + employee.total.weekend.total) +
             renderMonitoringBarTable('Nachtdienste', rows, (employee) =>
                 employee.total.weekday.night + employee.total.weekend.night) +
-            renderMonitoringBarTable('Vollständig freie Wochenenden', rows, (employee) =>
+            renderMonitoringBarTable('Gesetzlich freie Wochenenden (Sa + So)', rows, (employee) =>
                 getMonitoringWeekendSummary(employee.weekendDays, year).free, (employee) =>
-                getMonitoringWeekendSummary(employee.weekendDays, year).partlyFree + ' teilweise frei') +
+                getMonitoringWeekendSummary(employee.weekendDays, year).partlyFree + ' teilweise frei · Soll: 15') +
             renderMonitoringWeeklyHoursChart(rows);
 
         const dutyRows = [];
