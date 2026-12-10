@@ -212,7 +212,9 @@ final class BlockRosterGenerator
         $eligible = ['F' => [], 'S' => [], 'N' => []];
         foreach ($people as $id => $person) {
             foreach (self::FAMILIES as $family) {
-                if (isset($absenceMap[$date][$id])) {
+                $tomorrow = (new DateTimeImmutable($date))->modify('+1 day')->format('Y-m-d');
+                if (isset($absenceMap[$date][$id])
+                    || ($family === 'N' && isset($absenceMap[$tomorrow][$id]))) {
                     continue;
                 }
                 if ($person['family'] !== null) {
