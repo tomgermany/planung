@@ -331,6 +331,7 @@ final class YearPlanningService
         }
 
         $totalTargetMinutes = array_sum($targetMinutes);
+        $provisionalWarnings = [];
         foreach ($generated['shifts'] as &$shift) {
             $id = (int) $shift['employee_id'];
             $shiftDate = new DateTimeImmutable($shift['date']);
@@ -345,6 +346,17 @@ final class YearPlanningService
             $shift['base_employee_id'] = $id;
             $shift['is_replacement'] = false;
             $shift['credited_minutes'] = (int) $shift['credited_minutes'];
+            $shiftStart = new DateTimeImmutable($shift['date'] . ' ' . $shift['start_time']);
+            $shiftEnd = new DateTimeImmutable($shift['date'] . ' ' . $shift['end_time']);
+            if ($shiftEnd <= $shiftStart) $shiftEnd = $shiftEnd->modify('+1 day');
+            if (!$includeProvisional && $this->isProvisionallyAbsentForShift($absences, $id, $shiftStart, $shiftEnd)) {
+                $provisionalWarnings[] = [
+                    'date' => $shift['date'],
+                    'code' => $shift['code'],
+                    'employee_name' => $names[$id],
+                    'message' => 'Der zugewiesene Dienst überschneidet sich mit einer vorläufigen Abwesenheit.',
+                ];
+            }
             $reportById[$id]['assignments']++;
             $reportById[$id]['credited_hours'] += $shift['credited_minutes'] / 60;
             $familyKey = ['F' => 'FD', 'S' => 'SD', 'N' => 'ND'][$shift['family']];
@@ -389,17 +401,6 @@ final class YearPlanningService
         $requiredHours = count($generated['shifts']) * 8;
         $capacityHours = $totalTargetMinutes / 60;
         $conflicts = [];
-        $provisionalWarnings = [];
-        if (!$includeProvisional) {
-            foreach ($absences as $absence) {
-                if ($absence['absence_status'] !== 'vorlaeufig') continue;
-                $provisionalWarnings[] = [
-                    'date' => $absence['start_date'],
-                    'employee_name' => $absence['employee_name'],
-                    'message' => 'Vorläufige Abwesenheit wurde bei der Berechnung nicht als feste Sperre behandelt.',
-                ];
-            }
-        }
 
         return [
             'year' => $year,
