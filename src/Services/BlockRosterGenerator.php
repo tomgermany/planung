@@ -139,8 +139,12 @@ final class BlockRosterGenerator
                                 // Nach zwei Tagen ist das Beenden eines Blocks ausdrücklich
                                 // eine attraktive Option. Viererblöcke bleiben möglich,
                                 // werden aber nur gewählt, wenn sie die Gesamtplanung verbessern.
-                                if ($person['block_days'] >= 2) {
+                                if ($person['block_days'] === 2) {
                                     $dailyPenalty += 0.75;
+                                } elseif ($person['block_days'] === 3) {
+                                    // Viererblöcke sind erlaubt, sollen aber nicht zu
+                                    // gleichzeitigen Ruhephasen mehrerer Kräfte führen.
+                                    $dailyPenalty += 3.0;
                                 }
                                 $person['block_days']++;
                             }
@@ -167,6 +171,17 @@ final class BlockRosterGenerator
                         }
                     }
                     unset($person);
+                    if ($validOption) {
+                        $fourthDayWorkers = 0;
+                        foreach ($people as $personState) {
+                            if ($personState['family'] !== null && $personState['block_days'] === 4) {
+                                $fourthDayWorkers++;
+                            }
+                        }
+                        // Blockenden staffeln, damit nicht mehrere Mitarbeiter am Folgetag
+                        // gleichzeitig in ihre Ruhephase wechseln müssen.
+                        $dailyPenalty += max(0, $fourthDayWorkers - 1) * 6.0;
+                    }
                     if (!$validOption) {
                         continue;
                     }
