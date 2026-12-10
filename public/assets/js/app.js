@@ -1108,7 +1108,10 @@ function getMonitoringWeekendAssignment(shift) {
         date.setDate(date.getDate() + 1);
         return { saturdayKey: toDateKey(date), weekendDay: 6 };
     }
-    if (day === 6) return { saturdayKey: toDateKey(date), weekendDay: 6 };
+    if (day === 6) {
+        // Ein Samstags-ND reicht bis Sonntagmorgen und belegt damit auch den Sonntag.
+        return { saturdayKey: toDateKey(date), weekendDay: 6, alsoSunday: isNight };
+    }
     if (day === 0) {
         date.setDate(date.getDate() - 1);
         return { saturdayKey: toDateKey(date), weekendDay: 0 };
@@ -1363,7 +1366,7 @@ async function loadMonitoringData(teamId, year) {
                 }
                 const weekend = employee.weekendDays.get(saturdayKey);
                 if (weekendDay === 6) weekend.saturday = true;
-                if (weekendDay === 0) weekend.sunday = true;
+                if (weekendDay === 0 || weekendAssignment.alsoSunday) weekend.sunday = true;
             }
 
             // Nur das Planungs-Stundenkonto nutzt die konfigurierte Nachtdienst-Anrechnung.
