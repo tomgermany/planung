@@ -52,6 +52,7 @@ jobs:
           php -l config.local.example.php
           php tests/year-planning-rules.php
           php tests/block-planning-rules.php
+          php tests/block-roster-generator.php
           php tests/authorization.php
       - name: MySQL-Schema für Integrationstests bereitstellen
         run: mysql --host=127.0.0.1 --port=3306 --user=root --password=root planung_test < database/schema.sql
