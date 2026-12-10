@@ -354,7 +354,7 @@ final class BlockRosterGenerator
         foreach ($people as $id => $person) {
             $absentToday = isset($absenceMap[$date][$id]);
             $absentTomorrow = isset($absenceMap[$tomorrow][$id]);
-            $absentDayAfterTomorrow = $absentDayAfterTomorrow;
+            $absentDayAfterTomorrow = isset($absenceMap[$dayAfterTomorrow][$id]);
             if ($absentToday) {
                 continue;
             }
