@@ -103,8 +103,7 @@ final class BlockRosterGenerator
                 // Gibt es keine, erzeugt die Suche Teilbelegungen. Nicht besetzbare
                 // Dienste bleiben ausdrücklich offen und werden als Kollision gemeldet.
                 $options = $this->dailyOptions($state['people'], $dateKey, $absenceMap);
-                $partialDay = $options === [];
-                if ($partialDay) {
+                if ($options === []) {
                     $options = $this->partialDailyOptions($state['people'], $dateKey, $absenceMap);
                 }
                 foreach ($options as $option) {
@@ -517,41 +516,6 @@ final class BlockRosterGenerator
             return $countB <=> $countA;
         });
         return $partial;
-    }
-
-    /**
-     * Liefert bei einer Sackgasse alle eindeutigen Tagesbesetzungen.
-     * Die Bewertung bevorzugt verfügbare Kräfte und vermeidet zusätzliche
-     * Block-/Ruhezeitverletzungen so weit wie möglich.
-     */
-    private function emergencyDailyOptions(array $people, string $date, array $absenceMap): array
-    {
-        $ids = array_keys($people);
-        $options = [];
-        foreach ($ids as $f) {
-            foreach ($ids as $s) {
-                if ($s === $f) continue;
-                foreach ($ids as $n) {
-                    if ($n === $f || $n === $s) continue;
-                    $options[] = ['F' => (int) $f, 'S' => (int) $s, 'N' => (int) $n];
-                }
-            }
-        }
-
-        // Zunächst nach Abwesenheit, laufendem Block und Ruhezeit sortieren.
-        usort($options, static function (array $a, array $b) use ($people, $date, $absenceMap): int {
-            $score = static function (array $option) use ($people, $date, $absenceMap): int {
-                $penalty = 0;
-                foreach ($option as $employeeId) {
-                    $person = $people[$employeeId];
-                    if (isset($absenceMap[$date][$employeeId])) $penalty += 10000;
-                    if ($person['cooldown'] > 0) $penalty += 2000 + (100 * $person['cooldown']);
-                }
-                return $penalty;
-            };
-            return $score($a) <=> $score($b);
-        });
-        return $options;
     }
 
     /** Kompakter Schlüssel für künftige Verfügbarkeit, ohne die bisherige Historie. */
