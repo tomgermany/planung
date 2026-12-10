@@ -64,7 +64,12 @@ final class BlockPlanningRules
             return -1;
         }
 
-        return max(0, (int) $previous->diff($next)->format('%a') - 1);
+        $calendarGap = (int) $previous->diff($next)->format('%a') - 1;
+        // Ein Nachtdienst endet am Folgetag um 06:00 Uhr; dieser Tag ist nicht vollständig frei.
+        if ($previousFamily === 'N') {
+            $calendarGap--;
+        }
+        return max(0, $calendarGap);
     }
 
     /**
@@ -95,7 +100,8 @@ final class BlockPlanningRules
         try {
             $freeDays = self::fullFreeDaysBetween(
                 (string) ($previous['end_date'] ?? ''),
-                (string) ($next['start_date'] ?? '')
+                (string) ($next['start_date'] ?? ''),
+                $previousFamily
             );
         } catch (\Throwable) {
             $errors[] = 'Ungültiges Blockdatum.';
