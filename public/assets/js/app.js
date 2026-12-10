@@ -1935,12 +1935,14 @@ async function handleNtfyRetry(event) {
     }
     try {
         const result = await retryNtfyNotification(activeTeamId, button.dataset.ntfyRetryId);
-        await loadNtfyNotifications(activeTeamId);
+        const statusAvailable = await refreshNtfyNotifications();
         if (message) {
             message.textContent = result.status === 'versendet'
-                ? 'Der ntfy-Server hat die Benachrichtigung angenommen.'
+                ? (statusAvailable
+                    ? 'Der ntfy-Server hat die Benachrichtigung angenommen.'
+                    : 'Der Versand wurde angestoßen; der aktuelle Status konnte jedoch nicht neu geladen werden.')
                 : `Der Versand ist weiterhin fehlgeschlagen. ${result.error || 'Bitte später erneut versuchen.'}`;
-            if (result.status !== 'versendet') message.classList.add('error');
+            if (result.status !== 'versendet' || !statusAvailable) message.classList.add('error');
         }
     } catch (error) {
         if (message) {
