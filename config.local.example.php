@@ -23,7 +23,12 @@ return [
     'ntfy' => [
         'enabled' => false,
         'base_url' => 'https://ntfy.sh',
-        'topic' => '',
-        'token' => '',
+        // Team-ID als Schlüssel verwenden; pro Team einen eigenen privaten ntfy-Topic anlegen.
+        'teams' => [
+            '1' => [
+                'topic' => 'EIGENER_PRIVATER_TOPIC_FUER_TEAM_1',
+                'token' => 'NTFY_ACCESS_TOKEN_FUER_TEAM_1',
+            ],
+        ],
     ],
 ];
