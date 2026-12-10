@@ -305,6 +305,7 @@ final class YearPlanningService
         }
 
         $reportById = [];
+        $weekendWork = [];
         foreach ($members as $member) {
             $id = (int) $member['id'];
             $reportById[$id] = [
@@ -332,6 +333,14 @@ final class YearPlanningService
         $totalTargetMinutes = array_sum($targetMinutes);
         foreach ($generated['shifts'] as &$shift) {
             $id = (int) $shift['employee_id'];
+            $shiftDate = new DateTimeImmutable($shift['date']);
+            $weekday = (int) $shiftDate->format('N');
+            if ($weekday >= 6 || ($weekday === 5 && $shift['family'] === 'N')) {
+                $saturday = $weekday === 7
+                    ? $shiftDate->modify('-1 day')->format('Y-m-d')
+                    : ($weekday === 5 ? $shiftDate->modify('+1 day')->format('Y-m-d') : $shiftDate->format('Y-m-d'));
+                $weekendWork[$id][$saturday][$weekday === 7 ? 'sunday' : ($weekday === 6 ? 'saturday' : 'friday_night')] = true;
+            }
             $shift['employee_name'] = $names[$id];
             $shift['base_employee_id'] = $id;
             $shift['is_replacement'] = false;
@@ -346,7 +355,21 @@ final class YearPlanningService
         }
         unset($shift);
 
+        $weekendSaturdays = $this->listWeekendSaturdays($start = new DateTimeImmutable(sprintf('%04d-01-01', $year)), $end = new DateTimeImmutable(sprintf('%04d-12-31', $year)));
         foreach ($reportById as $id => &$report) {
+            $workedWeekends = $weekendWork[$id] ?? [];
+            $fullyFree = 0;
+            $partlyFree = 0;
+            foreach ($weekendSaturdays as $saturday) {
+                $daysWorked = $workedWeekends[$saturday] ?? [];
+                if ($daysWorked === []) {
+                    $fullyFree++;
+                } elseif (count($daysWorked) === 1 && !isset($daysWorked['friday_night'])) {
+                    $partlyFree++;
+                }
+            }
+            $report['free_weekends'] = $fullyFree;
+            $report['partly_free_weekends'] = $partlyFree;
             $report['credited_hours'] = round($report['credited_hours'], 1);
             $report['difference_hours'] = round($report['credited_hours'] - $report['target_hours'], 1);
             $report['target_workload_units'] = $totalTargetMinutes > 0
