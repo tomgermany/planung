@@ -215,10 +215,19 @@ final class BlockRosterGenerator
                 }
                 if ($person['family'] !== null) {
                     if ($person['family'] === $family && $person['block_days'] < 4) {
+                        // Ein neuer Block oder die Verlängerung eines Zweierblocks
+                        // braucht den Folgetag, sonst könnte ein Einzel-/Dreierblock entstehen.
+                        if (in_array($person['block_days'], [0, 2], true)
+                            && isset($absenceMap[(new DateTimeImmutable($date))->modify('+1 day')->format('Y-m-d')][$id])) {
+                            continue;
+                        }
                         $eligible[$family][] = (int) $id;
                     }
                 } elseif ($person['cooldown'] === 0) {
-                    $eligible[$family][] = (int) $id;
+                    $tomorrow = (new DateTimeImmutable($date))->modify('+1 day')->format('Y-m-d');
+                    if (!isset($absenceMap[$tomorrow][$id])) {
+                        $eligible[$family][] = (int) $id;
+                    }
                 }
             }
         }
