@@ -181,8 +181,23 @@ final class BlockRosterGenerator
                 );
             }
 
-            usort($nextBeam, static fn(array $a, array $b): int => $a['penalty'] <=> $b['penalty']);
-            $beam = array_slice($nextBeam, 0, self::BEAM_WIDTH);
+            // Gleiche Verfügbarkeitszustände werden gebündelt. So verdrängen
+            // nicht hunderte fast identische Verteilungen die Alternativen, die
+            // einige Tage später für eine Abwesenheit benötigt werden.
+            $groups = [];
+            foreach ($nextBeam as $candidate) {
+                $signature = $this->availabilitySignature($candidate['people']);
+                $groups[$signature][] = $candidate;
+            }
+            $diverseBeam = [];
+            foreach ($groups as $candidates) {
+                usort($candidates, static fn(array $a, array $b): int => $a['penalty'] <=> $b['penalty']);
+                foreach (array_slice($candidates, 0, 3) as $candidate) {
+                    $diverseBeam[] = $candidate;
+                }
+            }
+            usort($diverseBeam, static fn(array $a, array $b): int => $a['penalty'] <=> $b['penalty']);
+            $beam = array_slice($diverseBeam, 0, self::BEAM_WIDTH);
         }
 
         // Ein am 31.12. laufender Block darf im Folgejahr fortgesetzt werden.
@@ -350,6 +365,22 @@ final class BlockRosterGenerator
             }
         }
         return $options;
+    }
+
+    /** Kompakter Schlüssel für künftige Verfügbarkeit, ohne die bisherige Historie. */
+    private function availabilitySignature(array $people): string
+    {
+        $parts = [];
+        foreach ($people as $id => $person) {
+            $parts[] = implode(':', [
+                $id,
+                $person['family'] ?? '-',
+                $person['block_days'],
+                $person['cooldown'],
+                $person['last_family'] ?? '-',
+            ]);
+        }
+        return implode('|', $parts);
     }
 
     /** Liefert das zugehörige Samstagdatum für Wochenenddienste. */
