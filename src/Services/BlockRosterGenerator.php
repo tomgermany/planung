@@ -122,6 +122,7 @@ final class BlockRosterGenerator
                             $dailyPenalty += 100000.0;
                         }
                     }
+                    $hasAnyAssignment = $familyByEmployee !== [];
 
                     // Erst alle nicht fortgesetzten Blöcke abschließen und Ruhezeiten zählen.
                     foreach ($people as $id => &$person) {
@@ -133,6 +134,7 @@ final class BlockRosterGenerator
                         if ($person['family'] !== null
                             && $family === null
                             && !in_array($person['block_days'], [2, 4], true)
+                            && $hasAnyAssignment
                             && !isset($absenceMap[$dateKey][$id])) {
                             $validOption = false;
                             break;
