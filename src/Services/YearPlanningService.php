@@ -2092,7 +2092,7 @@ final class YearPlanningService
             }
             foreach ($preview['employee_report'] as $employeeReport) {
                 if ($employeeReport['contract_missing']) {
-                    throw new RuntimeException('Für alle sechs Rotationsmitglieder müssen Wochenstunden ab Januar des Planungsjahres hinterlegt sein.');
+                    throw new RuntimeException('Für alle sechs Schichtkräfte müssen Wochenstunden ab Januar des Planungsjahres hinterlegt sein.');
                 }
             }
 
