@@ -1849,10 +1849,6 @@ async function handleFreeRequestSubmit(event) {
     try {
         await createFreeRequest(activeTeamId, shiftId);
         await loadFreeRequests(activeTeamId);
-        await loadNtfyNotifications(activeTeamId).catch((error) => {
-            const message = document.querySelector('#ntfy-notifications-message');
-            if (message) { message.textContent = error.message; message.classList.add('error'); }
-        });
         message.textContent = 'Dein erneuter Frei-Antrag wurde an die Teamleitung übermittelt. Frühere Ablehnungen bleiben in deiner Antragsübersicht sichtbar.';
         submit.hidden = true;
         document.querySelector('#free-request-close').textContent = 'Schließen';
@@ -2098,6 +2094,10 @@ async function handleShiftSwapApply(event) {
         state.shifts = await fetchTeamShifts(activeTeamId, getCurrentMonthKey());
         await loadMonthPlanStatus();
         await loadFreeRequests(activeTeamId);
+        await loadNtfyNotifications(activeTeamId).catch((error) => {
+            const message = document.querySelector('#ntfy-notifications-message');
+            if (message) { message.textContent = error.message; message.classList.add('error'); }
+        });
         renderApp();
         const monitoringYear = document.querySelector('#monitoring-year');
         if (monitoringYear && document.body.classList.contains('monitoring-page')) {
