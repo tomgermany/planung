@@ -73,23 +73,27 @@ foreach ($byEmployee as $employeeId => $items) {
     }
 }
 
-// Eine zweiwöchige Abwesenheit lässt nur fünf Kräfte übrig. Unter den
-// verbindlichen 2-/4-Tage-Blöcken und den Ruhezeiten ist die Folge ab
-// 17.01. nicht mehr vollständig besetzbar; der Generator muss das melden.
+// Auch bei einer längeren Abwesenheit muss der Generator einen vollständigen
+// Jahresentwurf liefern. Dienste, die nicht regelkonform vergeben werden können,
+// bleiben ohne Mitarbeiter offen und werden als Kollisionen diagnostiziert.
 $longAbsence = [[
     'employee_user_id' => 1,
     'start_date' => '2027-01-10',
     'end_date' => '2027-01-23',
     'absence_status' => 'fest',
 ]];
-try {
-    (new BlockRosterGenerator())->generate(2027, $employees, $longAbsence);
-    throw new RuntimeException('Eine nicht lösbare zweiwöchige Abwesenheit wurde fälschlich als vollständiger Plan akzeptiert.');
-} catch (RuntimeException $exception) {
-    if (!str_contains($exception->getMessage(), '2027-01-17')
-        || !str_contains($exception->getMessage(), 'Ersatzkraft')) {
-        throw $exception;
+$partialPlan = (new BlockRosterGenerator())->generate(2027, $employees, $longAbsence);
+if (count($partialPlan['shifts']) !== 365 * 3) {
+    throw new RuntimeException('Auch bei nicht vollständig lösbarer Besetzung müssen alle 1.095 Dienstpositionen erhalten bleiben.');
+}
+$openShifts = array_values(array_filter($partialPlan['shifts'], static fn(array $shift): bool => $shift['employee_id'] === null));
+if ($openShifts === [] || count($partialPlan['diagnostics']['open_shifts'] ?? []) !== count($openShifts)) {
+    throw new RuntimeException('Nicht regelkonform besetzbare Dienste müssen offen bleiben und als Kollision diagnostiziert werden.');
+}
+foreach ($partialPlan['shifts'] as $shift) {
+    if ($shift['employee_id'] === 1 && $shift['date'] >= '2027-01-10' && $shift['date'] <= '2027-01-23') {
+        throw new RuntimeException('Eine feste Abwesenheit wurde trotz Sperre eingeteilt.');
     }
 }
 
-echo "BlockRosterGenerator: 1.095 Schichten, 7-tägige Abwesenheit, Vollbesetzung, Blocklängen und Ruhezeiten geprüft; 14-tägige Abwesenheit korrekt als nicht lösbar erkannt." . PHP_EOL;
+echo "BlockRosterGenerator: 1.095 Dienstpositionen, 7-tägige Abwesenheit, Vollbesetzung soweit regelkonform und offene Kollisionen bei 14-tägiger Abwesenheit geprüft." . PHP_EOL;
