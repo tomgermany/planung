@@ -105,6 +105,7 @@ final class BlockRosterGenerator
                     $options = $this->emergencyDailyOptions($state['people'], $dateKey, $absenceMap);
                 }
                 foreach ($options as $option) {
+                    $optionForcedDay = $forcedDay;
                     $people = $state['people'];
                     $dailyPenalty = 0.0;
                     $assignment = [];
@@ -117,7 +118,7 @@ final class BlockRosterGenerator
                     // Erst alle nicht fortgesetzten Blöcke abschließen und Ruhezeiten zählen.
                     foreach ($people as $id => &$person) {
                         $family = $familyByEmployee[$id] ?? null;
-                        if ($forcedDay && $person['family'] !== null
+                        if ($optionForcedDay && $person['family'] !== null
                             && $family !== null && $family !== $person['family']) {
                             // Eine Notbesetzung darf einen laufenden Block
                             // notfalls unterbrechen; die Verletzung wird bewertet
@@ -132,12 +133,8 @@ final class BlockRosterGenerator
                         }
                         if ($person['family'] !== null && $family === null) {
                             if (!in_array($person['block_days'], [2, 4], true)) {
-                                if ($forcedDay) {
-                                    $dailyPenalty += 2500.0;
-                                } else {
-                                    $validOption = false;
-                                    break;
-                                }
+                                $dailyPenalty += 2500.0;
+                                $optionForcedDay = true;
                             }
                             $person['cooldown'] = $person['family'] === 'N' ? 4 : 1; // Nacht: Folgetag bis 06:00 plus drei volle freie Kalendertage.
                             $person['family'] = null;
@@ -150,13 +147,9 @@ final class BlockRosterGenerator
                         if ($family !== null) {
                             if ($person['family'] === null) {
                                 if ($person['cooldown'] > 0) {
-                                    if ($forcedDay) {
-                                        $dailyPenalty += 2000.0 + (100.0 * $person['cooldown']);
-                                        $person['cooldown'] = 0;
-                                    } else {
-                                        $validOption = false;
-                                        break;
-                                    }
+                                    $dailyPenalty += 2000.0 + (100.0 * $person['cooldown']);
+                                    $person['cooldown'] = 0;
+                                    $optionForcedDay = true;
                                 }
                                 $person['family'] = $family;
                                 $person['block_days'] = 1;
@@ -170,7 +163,10 @@ final class BlockRosterGenerator
                                 // Nach zwei Tagen ist das Beenden eines Blocks ausdrücklich
                                 // eine attraktive Option. Viererblöcke bleiben möglich,
                                 // werden aber nur gewählt, wenn sie die Gesamtplanung verbessern.
-                                if ($person['block_days'] === 2) {
+                                if ($person['block_days'] >= 4) {
+                                    $dailyPenalty += 2500.0;
+                                    $optionForcedDay = true;
+                                } elseif ($person['block_days'] === 2) {
                                     $dailyPenalty += 0.75;
                                 } elseif ($person['block_days'] === 3) {
                                     // Viererblöcke sind erlaubt, sollen aber nicht zu
@@ -217,7 +213,7 @@ final class BlockRosterGenerator
                         continue;
                     }
 
-                    if ($forcedDay) {
+                    if ($optionForcedDay) {
                         foreach ($option as $employeeId) {
                             if (isset($absenceMap[$dateKey][$employeeId])) {
                                 $dailyPenalty += 10000.0;
@@ -230,7 +226,7 @@ final class BlockRosterGenerator
                         'people' => $people,
                         'assignments' => $state['assignments'] + [$dateKey => $assignment],
                         'weekend_workers' => $weekendWorkers,
-                        'forced_days' => $forcedDay
+                        'forced_days' => $optionForcedDay
                             ? array_values(array_unique(array_merge($state['forced_days'] ?? [], [$dateKey])))
                             : ($state['forced_days'] ?? []),
                         'penalty' => $state['penalty'] + $dailyPenalty
