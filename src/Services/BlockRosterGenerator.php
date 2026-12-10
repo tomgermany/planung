@@ -218,7 +218,9 @@ final class BlockRosterGenerator
         $eligible = ['F' => [], 'S' => [], 'N' => []];
         foreach ($people as $id => $person) {
             foreach (self::FAMILIES as $family) {
-                $tomorrow = (new DateTimeImmutable($date))->modify('+1 day')->format('Y-m-d');
+                $day = new DateTimeImmutable($date);
+                $tomorrow = $day->modify('+1 day')->format('Y-m-d');
+                $dayAfterTomorrow = $day->modify('+2 days')->format('Y-m-d');
                 if (isset($absenceMap[$date][$id])
                     || ($family === 'N' && isset($absenceMap[$tomorrow][$id]))) {
                     continue;
@@ -228,14 +230,25 @@ final class BlockRosterGenerator
                         // Ein neuer Block oder die Verlängerung eines Zweierblocks
                         // braucht den Folgetag, sonst könnte ein Einzel-/Dreierblock entstehen.
                         if (in_array($person['block_days'], [0, 2], true)
-                            && isset($absenceMap[(new DateTimeImmutable($date))->modify('+1 day')->format('Y-m-d')][$id])) {
+                            && isset($absenceMap[$tomorrow][$id])) {
+                            continue;
+                        }
+                        // Wird ein Nachtblock nach zwei Tagen auf vier verlängert,
+                        // muss auch der vierte Nachtdienst noch abwesenheitsfrei sein.
+                        if ($family === 'N' && $person['block_days'] === 2
+                            && isset($absenceMap[$dayAfterTomorrow][$id])) {
                             continue;
                         }
                         $eligible[$family][] = (int) $id;
                     }
                 } elseif ($person['cooldown'] === 0) {
-                    $tomorrow = (new DateTimeImmutable($date))->modify('+1 day')->format('Y-m-d');
-                    if (!isset($absenceMap[$tomorrow][$id])) {
+                    $canStart = !isset($absenceMap[$tomorrow][$id]);
+                    // Ein Nachtblock muss mindestens zwei Nachtdienste umfassen;
+                    // der zweite endet erst am Morgen des übernächsten Tages.
+                    if ($family === 'N' && isset($absenceMap[$dayAfterTomorrow][$id])) {
+                        $canStart = false;
+                    }
+                    if ($canStart) {
                         $eligible[$family][] = (int) $id;
                     }
                 }
