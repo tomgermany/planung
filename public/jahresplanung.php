@@ -54,6 +54,11 @@ header("Content-Security-Policy: default-src 'self'; script-src 'self'; style-sr
 <div><label for="year-value">Planungsjahr</label><select id="year-value"><option>2027</option><option>2028</option><option>2029</option><option>2030</option><option>2031</option><option>2032</option><option>2033</option><option>2034</option><option>2035</option></select></div>
 </div>
 <p id="year-plan-message" class="form-message" role="status" aria-live="polite"></p>
+<div class="year-plan-team-roster">
+    <h2>Aktive Schichtkräfte</h2>
+    <p class="muted">Das Blockmodell verwendet automatisch alle sechs aktiven Teammitglieder. Die Teamleitung zählt als reguläre sechste Schichtkraft; eine manuelle Zuordnung zu alten Rotationsplätzen gibt es hier nicht mehr.</p>
+    <ul id="year-plan-team-members" class="year-plan-team-members"><li class="muted">Mitarbeiterliste wird geladen …</li></ul>
+</div>
 </section>
 <section class="panel" hidden>
 <div class="panel-heading"><div><h2>Alte Rotationsplätze</h2><p class="muted">Die feste Matrixzuordnung wird vom neuen Blockmodell nicht mehr verwendet. Alle sechs aktiven Teammitglieder einschließlich Teamleitung werden automatisch berücksichtigt.</p></div></div>
