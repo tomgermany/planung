@@ -1657,6 +1657,7 @@ async function handleMonthPlanStatusSave() {
         const result = await updateMonthPlanStatus(activeTeamId, getCurrentMonthKey(), select.value);
         monthPlanStatus = result.status;
         renderMonthPlanStatus();
+        await loadNtfyNotifications(activeTeamId);
         message.textContent = `Status für ${getCurrentMonthKey()} auf „${PLAN_STATUS_LABELS[monthPlanStatus]}“ gesetzt.`;
     } catch (error) {
         message.textContent = error.message;
@@ -1874,7 +1875,7 @@ async function loadFreeRequests(teamId) {
 
 /** Lädt fehlgeschlagene ntfy-Nachrichten ausschließlich für die Teamleitungsansicht. */
 async function loadNtfyNotifications(teamId) {
-    if (!canManageShifts) return;
+    if (!canManageShifts || isOwnScheduleView) return;
     ntfyNotifications = await fetchNtfyNotifications(teamId);
     renderNtfyNotifications();
 }
@@ -1884,8 +1885,8 @@ function renderNtfyNotifications() {
     const section = document.querySelector('#ntfy-notifications-panel');
     const body = document.querySelector('#ntfy-notifications-body');
     if (!section || !body) return;
-    section.hidden = !canManageShifts;
-    if (!canManageShifts) return;
+    section.hidden = !canManageShifts || isOwnScheduleView;
+    if (!canManageShifts || isOwnScheduleView) return;
     const labels = {
         plan_status: 'Monatsstatus geändert',
         free_decision: 'Frei-Antrag entschieden',
@@ -2091,7 +2092,6 @@ async function handleShiftSwapApply(event) {
     button.disabled = true;
     try {
         await applyShiftSwap(activeTeamId, offer.id);
-        await loadNtfyNotifications(activeTeamId);
         state.shifts = await fetchTeamShifts(activeTeamId, getCurrentMonthKey());
         await loadMonthPlanStatus();
         await loadFreeRequests(activeTeamId);
