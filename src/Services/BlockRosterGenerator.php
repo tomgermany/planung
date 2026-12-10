@@ -88,6 +88,10 @@ final class BlockRosterGenerator
 
         for ($date = $start; $date <= $end; $date = $date->modify('+1 day')) {
             $dateKey = $date->format('Y-m-d');
+            $weekendKeys = [];
+            foreach (self::FAMILIES as $family) {
+                $weekendKeys[$family] = $this->weekendKeyForAssignment($dateKey, $family);
+            }
             $nextBeam = [];
 
             foreach ($beam as $state) {
@@ -146,7 +150,7 @@ final class BlockRosterGenerator
                                 ? (int) round(480 * $nightCreditPercent / 100)
                                 : 480;
                             $person['family_load'][$family]++;
-                            $weekendKey = $this->weekendKeyForAssignment($dateKey, $family);
+                            $weekendKey = $weekendKeys[$family];
                             if ($weekendKey !== null && $person['last_weekend_key'] !== $weekendKey) {
                                 $person['weekend_count']++;
                                 $person['last_weekend_key'] = $weekendKey;
@@ -350,7 +354,7 @@ final class BlockRosterGenerator
         foreach ($people as $id => $person) {
             $absentToday = isset($absenceMap[$date][$id]);
             $absentTomorrow = isset($absenceMap[$tomorrow][$id]);
-            $absentDayAfterTomorrow = isset($absenceMap[$dayAfterTomorrow][$id]);
+            $absentDayAfterTomorrow = $absentDayAfterTomorrow;
             if ($absentToday) {
                 continue;
             }
