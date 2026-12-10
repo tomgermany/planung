@@ -79,6 +79,7 @@ final class BlockRosterGenerator
         $beam = [[
             'people' => $initialPeople,
             'assignments' => [],
+            'weekend_workers' => [],
             'penalty' => 0.0,
         ]];
 
@@ -91,6 +92,7 @@ final class BlockRosterGenerator
                     $people = $state['people'];
                     $dailyPenalty = 0.0;
                     $assignment = [];
+                    $weekendWorkers = $state['weekend_workers'];
                     $validOption = true;
                     // Tagesoptionen sind nach Schichtfamilie indiziert; für die
                     // Zustandsfortschreibung benötigen wir die umgekehrte Zuordnung.
@@ -143,6 +145,14 @@ final class BlockRosterGenerator
                                 $person['weekend_count']++;
                                 $person['last_weekend_key'] = $weekendKey;
                             }
+                            if ($weekendKey !== null && !isset($weekendWorkers[$weekendKey][$id])) {
+                                $workersAlreadyAssigned = count($weekendWorkers[$weekendKey] ?? []);
+                                // Ein möglichst kleines Wochenendteam schafft mehr vollständig freie Wochenenden.
+                                if ($workersAlreadyAssigned >= 3) {
+                                    $dailyPenalty += 8.0 * ($workersAlreadyAssigned - 2);
+                                }
+                                $weekendWorkers[$weekendKey][$id] = true;
+                            }
                             $assignment[$family] = $id;
                         }
                     }
@@ -163,6 +173,7 @@ final class BlockRosterGenerator
                     $nextBeam[] = [
                         'people' => $people,
                         'assignments' => $state['assignments'] + [$dateKey => $assignment],
+                        'weekend_workers' => $weekendWorkers,
                         'penalty' => $state['penalty'] + $dailyPenalty
                             + $this->loadImbalancePenalty($people, $targets),
                     ];
