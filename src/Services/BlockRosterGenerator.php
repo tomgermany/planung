@@ -99,11 +99,14 @@ final class BlockRosterGenerator
             $nextBeamGroups = [];
 
             foreach ($beam as $state) {
-                // Nur regelkonforme Tagesbelegungen sind zulässig. Eine Notbesetzung
-                // würde unzulässige Block-/Ruhezeitverletzungen als scheinbar vollständigen
-                // Plan ausgeben. Wenn kein Zustand mehr eine legale Folge ermöglicht,
-                // wird weiter unten mit Datum und Hinweis auf eine Ersatzkraft abgebrochen.
+                // Zuerst werden vollständige, regelkonforme Tagesbelegungen gesucht.
+                // Gibt es keine, erzeugt die Suche Teilbelegungen. Nicht besetzbare
+                // Dienste bleiben ausdrücklich offen und werden als Kollision gemeldet.
                 $options = $this->dailyOptions($state['people'], $dateKey, $absenceMap);
+                $partialDay = $options === [];
+                if ($partialDay) {
+                    $options = $this->partialDailyOptions($state['people'], $dateKey, $absenceMap);
+                }
                 foreach ($options as $option) {
                     $optionForcedDay = false;
                     $people = $state['people'];
@@ -111,9 +114,15 @@ final class BlockRosterGenerator
                     $assignment = [];
                     $weekendWorkers = $state['weekend_workers'];
                     $validOption = true;
-                    // Tagesoptionen sind nach Schichtfamilie indiziert; für die
-                    // Zustandsfortschreibung benötigen wir die umgekehrte Zuordnung.
-                    $familyByEmployee = array_flip($option);
+                    // Null steht für eine bewusst offen gelassene Schicht.
+                    $familyByEmployee = [];
+                    foreach ($option as $family => $employeeId) {
+                        if ($employeeId !== null) {
+                            $familyByEmployee[$employeeId] = $family;
+                        } else {
+                            $dailyPenalty += 100000.0;
+                        }
+                    }
 
                     // Erst alle nicht fortgesetzten Blöcke abschließen und Ruhezeiten zählen.
                     foreach ($people as $id => &$person) {
@@ -215,17 +224,30 @@ final class BlockRosterGenerator
 
                     if ($optionForcedDay) {
                         foreach ($option as $employeeId) {
-                            if (isset($absenceMap[$dateKey][$employeeId])) {
+                            if ($employeeId !== null && isset($absenceMap[$dateKey][$employeeId])) {
                                 $dailyPenalty += 10000.0;
                             }
                         }
                     }
 
-                    // Kein laufender Block darf am Jahresende unvollständig sein.
+                    // Jede Tagesposition wird gespeichert, auch wenn sie offen bleibt.
+                    $openShifts = $state['open_shifts'] ?? [];
+                    foreach ($option as $family => $employeeId) {
+                        $assignment[$family] = $employeeId;
+                        if ($employeeId === null) {
+                            $openShifts[] = [
+                                'date' => $dateKey,
+                                'family' => $family,
+                                'reason' => 'Keine regelkonforme Besetzung aus dem vorhandenen Team möglich (Abwesenheit, Blockbindung oder Ruhezeit).',
+                            ];
+                        }
+                    }
+
                     $candidate = [
                         'people' => $people,
                         'assignments' => $state['assignments'] + [$dateKey => $assignment],
                         'weekend_workers' => $weekendWorkers,
+                        'open_shifts' => $openShifts,
                         'forced_days' => $optionForcedDay
                             ? array_values(array_unique(array_merge($state['forced_days'] ?? [], [$dateKey])))
                             : ($state['forced_days'] ?? []),
@@ -261,24 +283,23 @@ final class BlockRosterGenerator
             }
 
             if ($nextBeamGroups === []) {
-                $diagnostic = [];
-                foreach ($beam[0]['people'] as $employeeId => $person) {
-                    $diagnostic[] = $employeeId . ':' . ($person['family'] ?? '-')
-                        . '/' . $person['block_days'] . '/R' . $person['cooldown'];
+                // Sicherheitsnetz: Auch bei einem vollständig festgefahrenen Zustand
+                // muss der Generator weiterlaufen. Drei offene Positionen sind besser
+                // als ein Abbruch oder eine unzulässige Zuweisung.
+                $fallback = $beam[0];
+                $fallback['assignments'][$dateKey] = ['F' => null, 'S' => null, 'N' => null];
+                $fallback['open_shifts'] = $fallback['open_shifts'] ?? [];
+                foreach (self::FAMILIES as $family) {
+                    $fallback['open_shifts'][] = [
+                        'date' => $dateKey,
+                        'family' => $family,
+                        'reason' => 'Keine regelkonforme Besetzung aus dem vorhandenen Team möglich.',
+                    ];
                 }
-                error_log('Blockplanung ohne Tagesbesetzung am ' . $dateKey . ': ' . implode(', ', $diagnostic));
-                $availableCount = 0;
-                foreach (array_keys($beam[0]['people']) as $employeeId) {
-                    if (!isset($absenceMap[$dateKey][$employeeId])) {
-                        $availableCount++;
-                    }
-                }
-                throw new RuntimeException(
-                    'Für ' . $dateKey . ' ist keine vollständige Tagesbesetzung möglich. An diesem Tag sind '
-                    . $availableCount . ' von sechs Mitarbeitern nicht durch Abwesenheit gesperrt; '
-                    . 'die Block- und Ruhezeitregeln lassen mit der aktuellen Besetzung keine weitere vollständige Früh-/Spät-/Nachtfolge zu. '
-                    . 'Bitte eine Ersatzkraft einplanen oder die Rahmenbedingungen prüfen.'
-                );
+                $fallback['forced_days'][] = $dateKey;
+                $fallback['penalty'] += 300000.0;
+                $beam = [$fallback];
+                continue;
             }
 
             $diverseBeam = [];
@@ -306,9 +327,6 @@ final class BlockRosterGenerator
         foreach ($best['assignments'] as $date => $assignment) {
             foreach (self::FAMILIES as $family) {
                 $employeeId = $assignment[$family] ?? null;
-                if ($employeeId === null) {
-                    throw new RuntimeException('Interner Fehler: Eine Schicht ist nicht besetzt.');
-                }
                 $times = match ($family) {
                     'F' => ['06:00:00', '14:00:00', 'Frühdienst', 'FD'],
                     'S' => ['14:00:00', '22:00:00', 'Spätdienst', 'SD'],
@@ -317,14 +335,15 @@ final class BlockRosterGenerator
                 $shifts[] = [
                     'date' => $date,
                     'employee_id' => $employeeId,
+                    'is_open' => $employeeId === null,
                     'family' => $family,
                     'code' => $times[3],
                     'type_name' => $times[2],
                     'start_time' => $times[0],
                     'end_time' => $times[1],
-                    'credited_minutes' => $family === 'N'
+                    'credited_minutes' => $employeeId === null ? 0 : ($family === 'N'
                         ? (int) round(480 * $nightCreditPercent / 100)
-                        : 480,
+                        : 480),
                 ];
             }
         }
@@ -342,6 +361,7 @@ final class BlockRosterGenerator
                     static fn(array $person): bool => $person['family'] !== null
                 )),
                 'forced_days' => $best['forced_days'] ?? [],
+                'open_shifts' => $best['open_shifts'] ?? [],
             ],
         ];
     }
@@ -468,7 +488,35 @@ final class BlockRosterGenerator
                 }
             }
         }
-        return $options;
+        if ($options !== []) {
+            return $options;
+        }
+
+        // Es gibt keine vollständige Tagesbesetzung. Erzeuge Kombinationen mit
+        // mindestens einer offenen Position; vorhandene Kräfte werden weiterhin
+        // nur dann zugeordnet, wenn sie für die jeweilige Schicht verfügbar sind.
+        $choices = [];
+        foreach (self::FAMILIES as $family) {
+            $choices[$family] = $eligible[$family];
+            $choices[$family][] = null;
+        }
+        $partial = [];
+        foreach ($choices['F'] as $f) {
+            foreach ($choices['S'] as $s) {
+                if ($f !== null && $s !== null && $s === $f) continue;
+                foreach ($choices['N'] as $n) {
+                    $assigned = array_values(array_filter([$f, $s, $n], static fn($id): bool => $id !== null));
+                    if (count($assigned) !== count(array_unique($assigned))) continue;
+                    $partial[] = ['F' => $f, 'S' => $s, 'N' => $n];
+                }
+            }
+        }
+        usort($partial, static function (array $a, array $b): int {
+            $countA = count(array_filter($a, static fn($id): bool => $id !== null));
+            $countB = count(array_filter($b, static fn($id): bool => $id !== null));
+            return $countB <=> $countA;
+        });
+        return $partial;
     }
 
     /**
