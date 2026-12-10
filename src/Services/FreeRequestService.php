@@ -319,7 +319,7 @@ final class FreeRequestService
             $this->database->commit();
 
             // Pro Frei-Entscheidung wird genau eine Benachrichtigung erzeugt.
-            (new NtfyNotificationService($this->database))->sendFreeDecision(
+            $notificationQueued = (new NtfyNotificationService($this->database))->sendFreeDecision(
                 $teamId,
                 (string) $request['employee_display_name'],
                 (string) $request['shift_date'],
@@ -331,6 +331,7 @@ final class FreeRequestService
                 'status' => $decision,
                 'month' => $month,
                 'shift_deleted' => $shiftDeleted,
+                'notification_queued' => $notificationQueued,
             ];
         } catch (\Throwable $exception) {
             if ($this->database->inTransaction()) {
