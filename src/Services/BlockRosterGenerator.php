@@ -371,10 +371,10 @@ final class BlockRosterGenerator
                             &&  $absentTomorrow) {
                             continue;
                         }
-                        // Wird ein Nachtblock nach zwei Tagen auf vier verlängert,
-                        // muss auch der vierte Nachtdienst noch abwesenheitsfrei sein.
-                        if ($family === 'N' && $person['block_days'] === 2
-                            && isset($absenceMap[$dayAfterTomorrow][$id])) {
+                        // Wird ein Zweierblock auf vier Tage verlängert, müssen
+                        // sowohl der dritte als auch der vierte Einsatztag verfügbar sein.
+                        // Nach dem dritten Tag darf ein Block nicht vorzeitig enden.
+                        if ($person['block_days'] === 2 && $absentDayAfterTomorrow) {
                             continue;
                         }
                         $eligible[$family][] = (int) $id;
