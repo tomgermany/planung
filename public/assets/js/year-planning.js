@@ -141,7 +141,7 @@ function renderPreview(result) {
     summary.hidden = false;
     summary.replaceChildren();
     const items = [
-        ['Ruhezeitvariante', result.rest_rule_description],
+        ['Ruhezeitregel', result.rest_rule_description],
         ['Kalenderjahr', String(result.year)],
         ['Geplante Schichten', String(result.shift_count)],
         ['Planungskonflikte', String(result.conflicts.length)],
