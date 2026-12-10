@@ -86,6 +86,18 @@ $partialPlan = (new BlockRosterGenerator())->generate(2027, $employees, $longAbs
 if (count($partialPlan['shifts']) !== 365 * 3) {
     throw new RuntimeException('Auch bei nicht vollständig lösbarer Besetzung müssen alle 1.095 Dienstpositionen erhalten bleiben.');
 }
+$positionsByDate = [];
+foreach ($partialPlan['shifts'] as $shift) {
+    $positionsByDate[$shift['date']][$shift['family']] = true;
+    if (($shift['employee_id'] === null) !== ($shift['is_open'] === true)) {
+        throw new RuntimeException('Der Offen-Status einer Dienstposition ist inkonsistent.');
+    }
+}
+foreach ($positionsByDate as $date => $families) {
+    if (count($families) !== 3) {
+        throw new RuntimeException('Am ' . $date . ' fehlt eine Dienstposition im Entwurf.');
+    }
+}
 $openShifts = array_values(array_filter($partialPlan['shifts'], static fn(array $shift): bool => $shift['employee_id'] === null));
 if ($openShifts === [] || count($partialPlan['diagnostics']['open_shifts'] ?? []) !== count($openShifts)) {
     throw new RuntimeException('Nicht regelkonform besetzbare Dienste müssen offen bleiben und als Kollision diagnostiziert werden.');
