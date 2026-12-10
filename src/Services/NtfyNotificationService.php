@@ -149,9 +149,9 @@ final class NtfyNotificationService
 
         // Öffentliche Topics benötigen keinen Token. Bei geschützten Topics
         // wird der Authorization-Header nur dann ergänzt, wenn ein Token vorliegt.
-        $headers = "Content-Type: text/plain; charset=utf-8\\r\\n";
+        $headers = "Content-Type: text/plain; charset=utf-8\r\n";
         if ($token !== '') {
-            $headers = "Authorization: Bearer ".$token."\\r\\n".$headers;
+            $headers = "Authorization: Bearer ".$token."\r\n".$headers;
         }
 
         $context = stream_context_create(['http'=>[
