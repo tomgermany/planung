@@ -113,7 +113,7 @@ final class BlockRosterGenerator
                                 $validOption = false;
                                 break;
                             }
-                            $person['cooldown'] = $person['family'] === 'N' ? 3 : 1; // Der erste Ruhetag ist der Folgetag mit Arbeitsende 06:00.
+                            $person['cooldown'] = $person['family'] === 'N' ? 4 : 1; // Nacht: Folgetag bis 06:00 plus drei volle freie Kalendertage.
                             $person['family'] = null;
                             $person['block_days'] = 0;
                             $person['blocks']++;
