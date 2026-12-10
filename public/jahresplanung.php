@@ -92,11 +92,11 @@ header("Content-Security-Policy: default-src 'self'; script-src 'self'; style-sr
 <div id="year-plan-alternatives" class="year-plan-alternatives"></div>
 <div id="year-plan-conflicts"></div>
 <div id="year-plan-report" class="table-wrap"></div>
-<p class="muted">Schichtzeiten: FD 06–14, SD 14–22 und ND 22–06 von Montag bis Donnerstag; FD-WE 06–14, SD-WE 14–22 und ND-WE 22–06 von Freitag bis Sonntag. Die letzte Wochenend-Nacht endet am Montag um 06:00 Uhr. Es wird keine Mittagspause abgezogen; jede Schicht deckt volle acht Stunden ab. Für Ruhezeit und Überschneidungen zählt die volle Schichtdauer. Die Nachtgutschrift wirkt sich ausschließlich auf das Stundenkonto aus. Die Sollstunden-Gutschrift bei Urlaub, Fortbildung und Elternzeit ist noch nicht abschließend rechtlich festgelegt und wird in dieser vorläufigen Verteilungsrechnung nicht zusätzlich abgezogen.</p>
+<p class="muted">Schichtzeiten: Frühdienst 06–14 Uhr, Spätdienst 14–22 Uhr und Nachtdienst 22–06 Uhr. Es gibt keine getrennten Werktags- und Wochenenddienste. Jede Schicht deckt volle acht Stunden ab; die Nachtdienstgutschrift wirkt sich ausschließlich auf das Stundenkonto aus. Die Sollstunden-Gutschrift bei Urlaub, Fortbildung und Elternzeit ist noch nicht abschließend rechtlich festgelegt und wird in dieser vorläufigen Verteilungsrechnung nicht zusätzlich abgezogen.</p>
 </section>
 <section class="panel">
 <h2>4. Übernahme</h2>
-<p class="muted">Planungskonflikte und vorläufige Abwesenheiten werden vollständig angezeigt, verhindern die Übernahme aber nicht. Die Teamleitung entscheidet nach Prüfung und ausdrücklicher Bestätigung, ob sie den Vorschlag trotzdem übernimmt und die offenen Punkte anschließend manuell bearbeitet. Technische Voraussetzungen bleiben: ausreichende vertragliche Gesamtstundenkapazität, hinterlegte Vertragsstunden für alle sechs Rotationsmitglieder und noch keine gespeicherten Dienste im Zieljahr. Bestehende Dienste werden niemals überschrieben.</p>
+<p class="muted">Feste Abwesenheiten und die vorgeschriebenen Ruhezeiten sind harte Bedingungen des Generators. Vorläufige Abwesenheiten werden nur dann als Sperre behandelt, wenn die entsprechende Option aktiviert wurde; andernfalls werden Überschneidungen als Warnung angezeigt. Vor der Übernahme sind diese Warnungen zu prüfen. Die Übernahme ist nur bei ausreichender vertraglicher Gesamtkapazität, hinterlegten Vertragsstunden für alle sechs Schichtkräfte und ohne bereits gespeicherte Dienste im Zieljahr möglich. Bestehende Dienste werden niemals überschrieben.</p>
 <p id="commit-result" class="form-message" role="status"></p>
 </section>
 <section class="panel">
