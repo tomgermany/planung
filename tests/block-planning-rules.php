@@ -30,7 +30,8 @@ assertBlockRule(25, BlockPlanningRules::transitionPenalty('N', 'S'), 'Nacht zu S
 assertBlockRule(25, BlockPlanningRules::transitionPenalty('S', 'F'), 'Spät zu Früh wird stark vermieden, bleibt aber als Ausweichfolge möglich');
 
 assertBlockRule(1, BlockPlanningRules::fullFreeDaysBetween('2027-01-04', '2027-01-06'), 'Ein voller freier Tag');
-assertBlockRule(3, BlockPlanningRules::fullFreeDaysBetween('2027-01-04', '2027-01-08'), 'Drei volle freie Tage');
+assertBlockRule(3, BlockPlanningRules::fullFreeDaysBetween('2027-01-04', '2027-01-08'), 'Drei volle freie Tage nach einem Tagesblock');
+assertBlockRule(2, BlockPlanningRules::fullFreeDaysBetween('2027-01-04', '2027-01-08', 'N'), 'Der Folgetag nach dem Nachtdienst zählt nicht als voller freier Tag');
 assertBlockRule(-1, BlockPlanningRules::fullFreeDaysBetween('2027-01-04', '2027-01-04'), 'Überlappende Blöcke sind ungültig');
 
 $dayBlock = [
@@ -52,13 +53,13 @@ $nightBlock = [
 assertBlockRule([], BlockPlanningRules::validateBlockPair($nightBlock, [
     'family' => 'F',
     'length' => 4,
-    'start_date' => '2027-01-08',
+    'start_date' => '2027-01-09',
 ]), 'Ein Nachtblock mit drei freien Tagen ist gültig');
 
 $nightViolation = BlockPlanningRules::validateBlockPair($nightBlock, [
     'family' => 'F',
     'length' => 2,
-    'start_date' => '2027-01-07',
+    'start_date' => '2027-01-08',
 ]);
 assertBlockRule(1, count($nightViolation), 'Zwei freie Tage nach Nacht reichen nicht');
 
