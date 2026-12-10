@@ -210,25 +210,7 @@ final class BlockRosterGenerator
                 }
             }
             usort($diverseBeam, static fn(array $a, array $b): int => $a['penalty'] <=> $b['penalty']);
-            $beam = [];
-            $tomorrowDate = $date->modify('+1 day');
-            foreach ($diverseBeam as $candidate) {
-                // Die Vorwärtsprüfung nur für die besten unterschiedlichen Zustände
-                // ausführen; so bleibt der Jahresplan auch auf PHP-Webhosting schnell.
-                if ($tomorrowDate <= $end
-                    && $this->dailyOptions($candidate['people'], $tomorrowDate->format('Y-m-d'), $absenceMap) === []) {
-                    continue;
-                }
-                $beam[] = $candidate;
-                if (count($beam) >= self::BEAM_WIDTH) {
-                    break;
-                }
-            }
-            if ($beam === []) {
-                throw new RuntimeException(
-                    'Für ' . $dateKey . ' konnte kein Zustand mit einer möglichen Folgetagsbesetzung gefunden werden.'
-                );
-            }
+            $beam = array_slice($diverseBeam, 0, self::BEAM_WIDTH);
         }
 
         // Ein am 31.12. laufender Block darf im Folgejahr fortgesetzt werden.
