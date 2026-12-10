@@ -16,7 +16,7 @@ use RuntimeException;
 final class BlockRosterGenerator
 {
     private const FAMILIES = ['F', 'S', 'N'];
-    private const BEAM_WIDTH = 500;
+    private const BEAM_WIDTH = 2000;
 
     /**
      * @param array<int,array{id:int,name:string,weekly_hours:float}> $employees
@@ -205,12 +205,30 @@ final class BlockRosterGenerator
             $diverseBeam = [];
             foreach ($groups as $candidates) {
                 usort($candidates, static fn(array $a, array $b): int => $a['penalty'] <=> $b['penalty']);
-                foreach (array_slice($candidates, 0, 3) as $candidate) {
+                foreach (array_slice($candidates, 0, 8) as $candidate) {
                     $diverseBeam[] = $candidate;
                 }
             }
             usort($diverseBeam, static fn(array $a, array $b): int => $a['penalty'] <=> $b['penalty']);
-            $beam = array_slice($diverseBeam, 0, self::BEAM_WIDTH);
+            $beam = [];
+            $tomorrowDate = $date->modify('+1 day');
+            foreach ($diverseBeam as $candidate) {
+                // Nur Zustände behalten, die am Folgetag noch mindestens eine
+                // vollständige Früh-/Spät-/Nachtbesetzung zulassen.
+                if ($tomorrowDate <= $end
+                    && $this->dailyOptions($candidate['people'], $tomorrowDate->format('Y-m-d'), $absenceMap) === []) {
+                    continue;
+                }
+                $beam[] = $candidate;
+                if (count($beam) >= self::BEAM_WIDTH) {
+                    break;
+                }
+            }
+            if ($beam === []) {
+                throw new RuntimeException(
+                    'Die Blocksuche hat am ' . $dateKey . ' keinen Zustand mit einer möglichen Folgetagsbesetzung gefunden. Bitte Abwesenheitslage und Blockverteilung prüfen.'
+                );
+            }
         }
 
         // Ein am 31.12. laufender Block darf im Folgejahr fortgesetzt werden.
