@@ -17,6 +17,7 @@
 - Blöcke und Ruhezeiten werden über den Jahreswechsel fortgeführt. Die letzten Dienste des Vorjahres werden als Startzustand eingelesen.
 - Feste Abwesenheiten sind harte Sperren. Vorläufige Abwesenheiten können über die Vorschau zusätzlich als harte Sperren aktiviert werden.
 - Wenn sich keine vollständige Besetzung unter diesen Regeln finden lässt, wird die Vorschau mit Datum und Hinweis auf die unvereinbaren Abwesenheiten/Ruhezeiten abgebrochen. Es werden keine stillschweigenden Ruhezeitverletzungen erzeugt.
+- Eine längere Abwesenheit kann mit nur sechs Teammitgliedern die Besetzung mathematisch unmöglich machen: Dann bleiben nur fünf Kräfte für drei tägliche Dienste, während Blocklängen und Ruhezeiten gleichzeitig eingehalten werden müssen. In diesem Fall ist eine zusätzliche Ersatzkraft oder eine bewusste Änderung der Rahmenbedingungen erforderlich.
 
 ## Optimierungsziele
 
