@@ -43,7 +43,7 @@ final class BlockPlanningRules
 
         return match ($from . $to) {
             'FS', 'SN' => 0,
-            'FN' => 3,
+            'FN' => 10,
             'NF' => 0,
             'NS' => 100,
             'SF' => 100,
