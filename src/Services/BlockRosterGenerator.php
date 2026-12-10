@@ -204,8 +204,17 @@ final class BlockRosterGenerator
                         . '/' . $person['block_days'] . '/R' . $person['cooldown'];
                 }
                 error_log('Blockplanung ohne Tagesbesetzung am ' . $dateKey . ': ' . implode(', ', $diagnostic));
+                $availableCount = 0;
+                foreach (array_keys($beam[0]['people']) as $employeeId) {
+                    if (!isset($absenceMap[$dateKey][$employeeId])) {
+                        $availableCount++;
+                    }
+                }
                 throw new RuntimeException(
-                    'Für ' . $dateKey . ' ist unter Berücksichtigung der festen Abwesenheiten und Ruhezeiten keine vollständige Tagesbesetzung möglich. Bitte die Abwesenheiten oder die Planung vor diesem Datum prüfen.'
+                    'Für ' . $dateKey . ' ist keine vollständige Tagesbesetzung möglich. An diesem Tag sind '
+                    . $availableCount . ' von sechs Mitarbeitern nicht durch Abwesenheit gesperrt; '
+                    . 'die Block- und Ruhezeitregeln lassen mit der aktuellen Besetzung keine weitere vollständige Früh-/Spät-/Nachtfolge zu. '
+                    . 'Bitte eine Ersatzkraft einplanen oder die Rahmenbedingungen prüfen.'
                 );
             }
 
