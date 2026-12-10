@@ -45,8 +45,8 @@ final class BlockPlanningRules
             'FS', 'SN' => 0,
             'FN' => 10,
             'NF' => 0,
-            'NS' => 100,
-            'SF' => 100,
+            'NS' => 25,
+            'SF' => 25,
             default => 1000,
         };
     }
