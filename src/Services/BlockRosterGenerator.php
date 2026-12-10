@@ -90,7 +90,7 @@ final class BlockRosterGenerator
                     // Erst alle nicht fortgesetzten Blöcke abschließen und Ruhezeiten zählen.
                     foreach ($people as $id => &$person) {
                         $family = $option[$id] ?? null;
-                        if ($person['family'] !== null && $family !== $person['family']) {
+                        if ($person['family'] !== null && $family === null) {
                             if (!in_array($person['block_days'], [2, 4], true)) {
                                 continue 2;
                             }
@@ -212,9 +212,6 @@ final class BlockRosterGenerator
                 }
                 if ($person['family'] !== null) {
                     if ($person['family'] === $family && $person['block_days'] < 4) {
-                        $eligible[$family][] = (int) $id;
-                    } elseif ($person['family'] !== $family && in_array($person['block_days'], [2, 4], true)) {
-                        // Blockende ist heute möglich; die Ruhezeit beginnt nach dem heutigen Tag.
                         $eligible[$family][] = (int) $id;
                     }
                 } elseif ($person['cooldown'] === 0) {
