@@ -11,7 +11,13 @@ for ($id = 1; $id <= 6; $id++) {
     $employees[] = ['id' => $id, 'name' => 'Team' . $id, 'weekly_hours' => 40.0];
 }
 
-$plan = (new BlockRosterGenerator())->generate(2027, $employees);
+$absences = [[
+    'employee_user_id' => 1,
+    'start_date' => '2027-01-10',
+    'end_date' => '2027-01-15',
+    'absence_status' => 'fest',
+]];
+$plan = (new BlockRosterGenerator())->generate(2027, $employees, $absences);
 if (count($plan['shifts']) !== 365 * 3) {
     throw new RuntimeException('Der Generator muss jeden Kalendertag mit drei Diensten besetzen.');
 }
@@ -26,6 +32,12 @@ foreach ($byDate as $date => $families) {
     if (count($families) !== 3 || count(array_unique($families)) !== 3) {
         throw new RuntimeException('Unvollständige oder doppelte Tagesbesetzung am ' . $date);
     }
+    if ($date >= '2027-01-10' && $date <= '2027-01-15' && in_array(1, $families, true)) {
+        throw new RuntimeException('Eine feste Abwesenheit wurde am ' . $date . ' nicht eingehalten.');
+    }
+}
+if (($byDate['2027-01-09']['N'] ?? null) === 1) {
+    throw new RuntimeException('Ein Nachtdienst vor Beginn der Abwesenheit überschneidet sich mit deren erstem Tag.');
 }
 
 foreach ($byEmployee as $employeeId => $items) {
@@ -50,7 +62,9 @@ foreach ($byEmployee as $employeeId => $items) {
         }
         if ($index > 0) {
             $previous = $blocks[$index - 1];
-            $freeDays = (int) (new DateTimeImmutable($previous['end']))->diff(new DateTimeImmutable($block['start']))->format('%a') - 1;
+            $dayDistance = (int) (new DateTimeImmutable($previous['end']))->diff(new DateTimeImmutable($block['start']))->format('%a');
+            // Nachtdienste enden erst am Folgetag um 06:00; dieser Folgetag ist nicht vollständig frei.
+            $freeDays = $dayDistance - ($previous['family'] === 'N' ? 2 : 1);
             $required = $previous['family'] === 'N' ? 3 : 1;
             if ($freeDays < $required) {
                 throw new RuntimeException('Zu kurze Ruhezeit für Mitarbeiter ' . $employeeId);
@@ -59,4 +73,4 @@ foreach ($byEmployee as $employeeId => $items) {
     }
 }
 
-echo "BlockRosterGenerator: 1.095 Schichten und tägliche Vollbesetzung geprüft." . PHP_EOL;
+echo "BlockRosterGenerator: 1.095 Schichten, Vollbesetzung, feste Abwesenheit und Ruhezeiten geprüft." . PHP_EOL;
