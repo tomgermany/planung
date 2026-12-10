@@ -76,11 +76,50 @@ async function loadTeamConfiguration() {
     activeTeamId = Number(byId('year-team').value);
     invalidatePreview();
     const data = await api('team/year-planning/members?team_id=' + activeTeamId);
-    teamMembers = data.members;
+    teamMembers = Array.isArray(data.members) ? data.members : [];
     savedSlots = [];
     const slotPanel = byId('rotation-slot-fields')?.closest('.panel');
     if (slotPanel) slotPanel.hidden = true;
-    message('year-plan-message', 'Sechs aktive Mitarbeiter geladen. Die Teamleitung arbeitet regulär im Schichtmodell mit.');
+    renderTeamRoster();
+    const leadIncluded = teamMembers.some((member) => Number(member.is_team_lead) === 1);
+    const countOk = teamMembers.length === 6;
+    byId('calculate-year-plan').disabled = !countOk || !leadIncluded;
+    if (!countOk || !leadIncluded) {
+        const details = [];
+        if (!countOk) details.push(teamMembers.length + ' statt 6 aktive Teammitglieder');
+        if (!leadIncluded) details.push('Teamleitung fehlt in der aktiven Teammitgliedschaft');
+        message('year-plan-message', 'Planung noch nicht möglich: ' + details.join('; ') + '. Bitte Teammitgliedschaft und Aktivstatus in der Verwaltung prüfen.', true);
+    } else {
+        message('year-plan-message', 'Sechs aktive Schichtkräfte geladen – einschließlich Teamleitung als reguläres Rotationsmitglied.');
+    }
+}
+
+/**
+ * Zeigt transparent, welche aktiven Teammitglieder der Generator tatsächlich verwendet.
+ * Die Teamleitung wird anhand ihrer teambezogenen Rolle gekennzeichnet, aber nicht
+ * gesondert behandelt: Sie ist eine reguläre Schichtkraft im Sechserteam.
+ */
+function renderTeamRoster() {
+    const host = byId('year-plan-team-members');
+    if (!host) return;
+    host.replaceChildren();
+    teamMembers.forEach((member) => {
+        const item = document.createElement('li');
+        const name = document.createElement('span');
+        name.textContent = member.display_name;
+        item.append(name);
+        if (Number(member.is_team_lead) === 1) {
+            const role = document.createElement('strong');
+            role.className = 'year-plan-team-lead-label';
+            role.textContent = 'Teamleitung · Schichtkraft';
+            item.append(role);
+        }
+        host.append(item);
+    });
+    const count = document.createElement('li');
+    count.className = 'year-plan-team-count';
+    count.textContent = teamMembers.length + ' von 6 aktiven Schichtkräften';
+    host.append(count);
 }
 
 /** Zeichnet die sechs Rotationsplatz-Auswahllisten. */
