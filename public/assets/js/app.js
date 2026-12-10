@@ -2224,24 +2224,6 @@ async function handleFreeRequestDecision(event) {
  * @returns {Promise<boolean>} True, wenn ein Zuweisungsknopf verarbeitet wurde.
  */
 async function handlePoolAssign(event) {
-                ? `Antrag genehmigt. Der Dienst wurde entfernt; ${result.month} steht jetzt auf „Bearbeitung“.`
-                : 'Antrag abgelehnt. Der Dienst bleibt unverändert im Dienstplan.';
-        }
-    } catch (error) {
-        if (message) {
-            message.textContent = error.message;
-            message.classList.add('error');
-        }
-        button.disabled = false;
-    }
-}
-
-/**
- * Weist einen offenen Pooldienst durch die Teamleitung einem Mitarbeiter zu.
- * @param {MouseEvent} event Klickereignis im Monatskalender.
- * @returns {Promise<boolean>} True, wenn ein Zuweisungsknopf verarbeitet wurde.
- */
-async function handlePoolAssign(event) {
     const button = event.target.closest('[data-pool-assign-id]');
     if (!button || !activeTeamId) return false;
     const select = button.parentElement.querySelector('[data-pool-assign-member]');
