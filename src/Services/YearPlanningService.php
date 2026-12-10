@@ -270,6 +270,20 @@ final class YearPlanningService
         $contracts = $this->loadContracts($teamId, $ids, $year);
         $absences = $this->loadAbsences($teamId, $year);
         $nightPercent = $this->loadNightCreditPercent($teamId);
+        $priorQuery = $this->db->prepare(
+            'SELECT employee_user_id, date_value, start_time, end_time, type_code
+             FROM shifts
+             WHERE team_id = :team_id AND employee_user_id IN (' . implode(',', array_fill(0, count($ids), '?')) . ')
+               AND date_value BETWEEN ? AND ?
+             ORDER BY date_value, start_time'
+        );
+        $priorQuery->execute(array_merge(
+            [$teamId],
+            $ids,
+            [(new DateTimeImmutable(sprintf('%04d-01-01', $year)))->modify('-7 days')->format('Y-m-d'),
+             (new DateTimeImmutable(sprintf('%04d-01-01', $year)))->modify('-1 day')->format('Y-m-d')]
+        ));
+        $priorShifts = $priorQuery->fetchAll(PDO::FETCH_ASSOC);
         $employees = [];
         $targetMinutes = [];
         $contractMissing = [];
@@ -296,7 +310,8 @@ final class YearPlanningService
             $employees,
             $absences,
             $includeProvisional,
-            $nightPercent
+            $nightPercent,
+            $priorShifts
         );
 
         $names = [];
