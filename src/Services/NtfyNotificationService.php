@@ -14,7 +14,7 @@ final class NtfyNotificationService
 {
     public function __construct(private readonly PDO $database) {}
 
-    public function sendPlanStatus(int $teamId, string $month, string $status): void
+    public function sendPlanStatus(int $teamId, string $month, string $status): bool
     {
         $months = [
             1 => 'Januar', 2 => 'Februar', 3 => 'März', 4 => 'April',
@@ -22,28 +22,28 @@ final class NtfyNotificationService
             9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Dezember',
         ];
         $date = \DateTimeImmutable::createFromFormat('!Y-m', $month);
-        if (!$date) return;
+        if (!$date) return false;
         $statusLabels = ['entwurf'=>'Entwurf','bearbeitung'=>'Bearbeitung','fertig'=>'Fertig'];
         $message = 'Dienstplan ' . ($months[(int)$date->format('n')] ?? $date->format('m'))
             . ' ' . $date->format('Y') . ' Status ' . ($statusLabels[$status] ?? 'Geändert');
-        $this->queueAndSend($teamId, 'plan_status', $message);
+        return $this->queueAndSend($teamId, 'plan_status', $message);
     }
 
-    public function sendFreeDecision(int $teamId, string $displayName, string $date, string $decision): void
+    public function sendFreeDecision(int $teamId, string $displayName, string $date, string $decision): bool
     {
-        if (!in_array($decision, ['genehmigt','abgelehnt'], true)) return;
-        $this->queueAndSend($teamId, 'free_decision', sprintf(
+        if (!in_array($decision, ['genehmigt','abgelehnt'], true)) return false;
+        return $this->queueAndSend($teamId, 'free_decision', sprintf(
             'Frei %s %s %s', self::firstName($displayName), self::formatDate($date), $decision
         ));
     }
 
     public function sendSwapApplied(
         int $teamId, string $firstDisplayName, string $secondDisplayName, string $firstDate, string $secondDate
-    ): void {
+    ): bool {
         $dateLabel = $firstDate === $secondDate
             ? self::formatDate($firstDate)
             : self::formatDate($firstDate) . ' / ' . self::formatDate($secondDate);
-        $this->queueAndSend($teamId, 'swap_applied', sprintf(
+        return $this->queueAndSend($teamId, 'swap_applied', sprintf(
             'Tausch %s %s %s übernommen',
             self::firstName($firstDisplayName), self::firstName($secondDisplayName), $dateLabel
         ));
@@ -89,7 +89,7 @@ final class NtfyNotificationService
         return ['status'=>(string)($row['status'] ?? 'fehlgeschlagen'),'error'=>(string)($row['last_error'] ?? '')];
     }
 
-    private function queueAndSend(int $teamId, string $type, string $message): void
+    private function queueAndSend(int $teamId, string $type, string $message): bool
     {
         try {
             $insert = $this->database->prepare(
@@ -98,9 +98,11 @@ final class NtfyNotificationService
             );
             $insert->execute(['team_id'=>$teamId,'type'=>$type,'message'=>$message]);
             $this->attemptSend($teamId, (int)$this->database->lastInsertId());
+            return true;
         } catch (\Throwable $exception) {
             // Der externe Push-Dienst darf den bereits gespeicherten Fachvorgang nicht rückgängig machen.
             error_log('ntfy-Benachrichtigung konnte nicht in die Versandwarteschlange aufgenommen werden.');
+            return false;
         }
     }
 
