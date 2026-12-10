@@ -55,8 +55,8 @@ header("Content-Security-Policy: default-src 'self'; script-src 'self'; style-sr
 </div>
 <p id="year-plan-message" class="form-message" role="status" aria-live="polite"></p>
 </section>
-<section class="panel">
-<div class="panel-heading"><div><h2>1. Rotationsplätze</h2><p class="muted">Die sechs Plätze werden dem Team zugeordnet. Teamleitungen werden nicht als Rotationsmitglieder angeboten.</p></div></div>
+<section class="panel" hidden>
+<div class="panel-heading"><div><h2>Alte Rotationsplätze</h2><p class="muted">Die feste Matrixzuordnung wird vom neuen Blockmodell nicht mehr verwendet. Alle sechs aktiven Teammitglieder einschließlich Teamleitung werden automatisch berücksichtigt.</p></div></div>
 <div id="rotation-slot-fields" class="rotation-slot-grid"></div>
 <button id="save-rotation-slots" class="button secondary" type="button">Rotationsplätze speichern</button>
 <p id="rotation-slot-message" class="form-message" role="status"></p>
@@ -68,7 +68,7 @@ header("Content-Security-Policy: default-src 'self'; script-src 'self'; style-sr
 <section class="panel">
 <div class="panel-heading"><div><h2>2. Blockplanung berechnen</h2><p class="muted">Der Generator verteilt Früh-, Spät- und Nachtdienste in zusammenhängenden Zwei- oder Viererblöcken auf alle sechs Mitarbeiter. Vertragsstunden und feste Abwesenheiten werden berücksichtigt. Die Vorschau verändert noch keine Dienste.</p></div></div>
 <label class="checkbox-label"><input id="include-provisional" type="checkbox"> Vorläufige Abwesenheiten bei der Berechnung wie feste Abwesenheiten behandeln</label>
-<div class="year-plan-actions"><button id="calculate-year-plan" class="button primary" type="button">Blockplan berechnen</button><button id="commit-year-plan" class="button primary" type="button" disabled>Ausgewählte Variante übernehmen</button></div>
+<div class="year-plan-actions"><button id="calculate-year-plan" class="button primary" type="button">Blockplan berechnen</button><button id="commit-year-plan" class="button primary" type="button" disabled>Blockplan übernehmen</button></div>
 <div id="year-plan-comparison" class="year-plan-comparison"></div>
 <div class="year-plan-variant-choice" hidden>
 <label for="year-plan-variant">Planungsmodell</label>
@@ -78,17 +78,15 @@ header("Content-Security-Policy: default-src 'self'; script-src 'self'; style-sr
 </select>
 </div>
 <div class="planning-evaluation-rules">
-<h3>Vorgaben und Reihenfolge der Berechnung</h3>
-<p>Der Generator erstellt einen möglichst ausgewogenen Vorschlag. Die Kriterien werden in dieser Reihenfolge bewertet: Ein nachrangiges Ziel darf eine Verschlechterung eines vorrangigen Ziels nicht ausgleichen.</p>
-<ol>
-<li><strong>Belastungsverteilung nach Vertragsumfang:</strong> Gezählt werden die tatsächlichen Diensttage. Früh-, Spät- und Nachtdienst zählen jeweils als eine gleichwertige Belastungseinheit. Die Zielverteilung wird proportional zu den hinterlegten Wochenstunden berechnet. Die reduzierte Nachtanrechnung spielt bei dieser Belastungsbewertung keine Rolle.</li>
-<li><strong>Urlaub und Ruhezeiten:</strong> Es soll höchstens eine Person gleichzeitig im Urlaub sein. Überschneidungen werden in der Vorschau ausdrücklich angezeigt und müssen vor einer Übernahme geklärt werden. Variante 1 verwendet die bisherigen Regeln (ein vollständiger freier Kalendertag nach Früh-/Spätdienst, zwei nach Nachtdienst). Variante 2 prüft stattdessen mindestens 24 Stunden nach Früh-/Spätdienst und 48 Stunden nach Nachtdienst. Innerhalb eines fortlaufenden Schichtblocks bleibt die bisherige Ruhezeitprüfung bestehen.</li>
-<li><strong>Freie Wochenenden:</strong> Wochenendblöcke laufen Freitag bis Sonntag und werden nicht geteilt. Ein Wochenende gilt nur dann als vollständig frei, wenn Freitag, Samstag und Sonntag kein Dienst zugeordnet ist. Mindestgrenze: mindestens zwei vollständig freie Wochenenden je Mitarbeiter und vollständigem Sechs-Wochen-Zyklus. Die automatische Suche akzeptiert keinen Blocktausch, der diese Grenze unterschreitet. Innerhalb dieser Grenze soll die Zahl der gearbeiteten Wochenenden möglichst ausgewogen sein.</li>
-<li><strong>Verteilung der Dienstfamilien:</strong> Früh-, Spät- und Nachtdienste sollen über das Jahr möglichst gleichmäßig verteilt werden.</li>
-<li><strong>Stundenkonto:</strong> Erst zum Schluss wird die Abweichung zwischen Sollstunden und angerechneten Stunden berücksichtigt. Nachtdienste werden hierfür mit dem in der Verwaltung eingestellten Prozentsatz (Standard 12,5&nbsp;%) gutgeschrieben. Diese Gutschrift verändert niemals die Belastungszählung.</li>
-</ol>
-<p><strong>Blockbildung:</strong> FD, SD und ND umfassen Montag bis Donnerstag (vier Tage). FD-WE, SD-WE und ND-WE umfassen Freitag bis Sonntag (drei Tage). Die automatische Suche tauscht zunächst vollständige Blöcke; sie teilt einen Vier-Tages-Block nicht routinemäßig auf. Eine erforderliche Sonderaufteilung kann die Teamleitung nach Prüfung manuell vornehmen.</p>
-<p><strong>Best-Effort-Prinzip:</strong> Nicht jeder Konflikt lässt sich automatisch lösen. Der Generator erzeugt trotzdem einen Vorschlag, zeigt Abwesenheits- und Ruhezeitkonflikte an und überlässt die abschließende Korrektur der Teamleitung. Die Übernahme erfordert deren ausdrückliche Bestätigung.</p>
+<h3>Regeln des Blockmodells</h3>
+<ul>
+<li>Jeden Kalendertag besetzt der Generator genau einen Frühdienst (06–14 Uhr), einen Spätdienst (14–22 Uhr) und einen Nachtdienst (22–06 Uhr).</li>
+<li>Jede Person arbeitet in zusammenhängenden Blöcken von zwei oder vier Tagen derselben Schichtfamilie. Die Teamleitung zählt als reguläre Schichtkraft.</li>
+<li>Nach Früh- und Spätblöcken folgt mindestens ein vollständig dienstfreier Kalendertag. Nach einem Nachtblock folgen drei vollständig freie Kalendertage; der Morgen nach der letzten Nachtschicht zählt dabei nicht als voller freier Tag.</li>
+<li>Die Reihenfolge Früh → Spät → Nacht → Früh wird bevorzugt. Rückwärtswechsel wie Spät → Früh oder Nacht → Spät werden stark vermieden.</li>
+<li>Die Zahl der Dienste wird proportional zu den vertraglichen Wochenstunden verteilt. Früh-, Spät- und Nachtdienst zählen dabei jeweils als eine volle Belastungseinheit; die reduzierte Nachtanrechnung wirkt sich nur auf die gutgeschriebenen Stunden aus.</li>
+<li>Wochenenddienste und Früh-/Spät-/Nachtanteile werden ebenfalls möglichst proportional und ausgewogen verteilt. Abwesenheiten werden als feste Sperren berücksichtigt; vorläufige Abwesenheiten können optional wie feste Sperren behandelt werden.</li>
+</ul>
 </div>
 <div id="year-plan-summary" class="year-plan-summary" hidden></div>
 <div id="year-plan-alternatives" class="year-plan-alternatives"></div>
