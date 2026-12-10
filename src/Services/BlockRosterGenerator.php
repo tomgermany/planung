@@ -117,6 +117,19 @@ final class BlockRosterGenerator
                     // Erst alle nicht fortgesetzten Blöcke abschließen und Ruhezeiten zählen.
                     foreach ($people as $id => &$person) {
                         $family = $familyByEmployee[$id] ?? null;
+                        if ($forcedDay && $person['family'] !== null
+                            && $family !== null && $family !== $person['family']) {
+                            // Eine Notbesetzung darf einen laufenden Block
+                            // notfalls unterbrechen; die Verletzung wird bewertet
+                            // und der Tag in der Vorschau als Konflikt markiert.
+                            $dailyPenalty += 2500.0;
+                            if (!in_array($person['block_days'], [2, 4], true)) {
+                                $dailyPenalty += 1000.0;
+                            }
+                            $person['family'] = null;
+                            $person['block_days'] = 0;
+                            $person['cooldown'] = 0;
+                        }
                         if ($person['family'] !== null && $family === null) {
                             if (!in_array($person['block_days'], [2, 4], true)) {
                                 if ($forcedDay) {
