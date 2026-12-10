@@ -178,9 +178,9 @@ final class BlockRosterGenerator
                     $diagnostic[] = $employeeId . ':' . ($person['family'] ?? '-')
                         . '/' . $person['block_days'] . '/R' . $person['cooldown'];
                 }
+                error_log('Blockplanung ohne Tagesbesetzung am ' . $dateKey . ': ' . implode(', ', $diagnostic));
                 throw new RuntimeException(
-                    'Für ' . $dateKey . ' konnte keine vollständige Tagesbesetzung gefunden werden. Startzustände: '
-                    . implode(', ', $diagnostic)
+                    'Für ' . $dateKey . ' ist unter Berücksichtigung der festen Abwesenheiten und Ruhezeiten keine vollständige Tagesbesetzung möglich. Bitte die Abwesenheiten oder die Planung vor diesem Datum prüfen.'
                 );
             }
 
