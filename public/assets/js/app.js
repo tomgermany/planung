@@ -1453,8 +1453,7 @@ async function loadMonitoringData(teamId, year) {
                     '<td>' + escapeHtml(employee.name) + '</td><td>' + period.label + '</td>' +
                     '<td>' + counter.weekend.early + '</td><td>' + counter.weekend.late + '</td>' +
                     '<td>' + counter.weekend.night + '</td><td>' + weekendOther + '</td><td><strong>' + weekendTotal + '</strong></td>' +
-                    '<td>' + period.weekendSummary.free + '</td><td>' + period.weekendSummary.freeSundays +
-                    + '</td></tr>');
+                    '<td>' + period.weekendSummary.free + '</td><td>' + period.weekendSummary.freeSundays + '</td></tr>');
 
                 const differenceMinutes = period.actualMinutes - period.targetMinutes;
                 const differenceClass = period.targetMinutes > 0
