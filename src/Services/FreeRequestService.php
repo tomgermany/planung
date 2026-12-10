@@ -317,6 +317,14 @@ final class FreeRequestService
             }
 
             $this->database->commit();
+
+            // Nur die knappe Entscheidung wird nach erfolgreichem Commit versendet.
+            (new NtfyNotificationService())->sendFreeDecision(
+                (string) $request['employee_display_name'],
+                (string) $request['shift_date'],
+                $decision
+            );
+
             return [
                 'id' => (string) $requestId,
                 'status' => $decision,
