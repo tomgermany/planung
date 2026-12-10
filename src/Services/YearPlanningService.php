@@ -478,6 +478,10 @@ final class YearPlanningService
             'provisional_absence_dates' => $provisionalAbsenceDates,
             'provisional_absences' => $includeProvisional,
             'shift_count' => count($generated['shifts']),
+            'open_shift_count' => count(array_filter(
+                $generated['shifts'],
+                static fn(array $shift): bool => $shift['employee_id'] === null
+            )),
             'replacement_count' => 0,
             'night_credit_percent' => $nightPercent,
             'optimization_score' => round($generated['score'], 2),
@@ -2126,9 +2130,8 @@ final class YearPlanningService
             }
             // Planungskonflikte sind Hinweise für die Teamleitung, kein technisches Übernahmeverbot.
             // Die Teamleitung bestätigt die Übernahme ausdrücklich in der Oberfläche.
-            if (!$preview['capacity_summary']['sufficient']) {
-                throw new RuntimeException('Die vertragliche Gesamtstundenkapazität reicht nicht aus, um alle geplanten Dienststunden abzudecken.');
-            }
+            // Eine zu geringe Gesamtkapazität ist ein sichtbarer Planungskonflikt,
+            // darf aber die Übernahme des Entwurfs mit offenen Diensten nicht verhindern.
             foreach ($preview['employee_report'] as $employeeReport) {
                 if ($employeeReport['contract_missing']) {
                     throw new RuntimeException('Für alle sechs Schichtkräfte müssen Wochenstunden ab Januar des Planungsjahres hinterlegt sein.');
@@ -2176,6 +2179,7 @@ final class YearPlanningService
                 ], JSON_THROW_ON_ERROR),
                 'report_json' => json_encode([
                     'shift_count' => $preview['shift_count'],
+                    'open_shift_count' => $preview['open_shift_count'],
                     'replacement_count' => $preview['replacement_count'],
                     'capacity_summary' => $preview['capacity_summary'],
                     'alternatives' => $preview['alternatives'],
