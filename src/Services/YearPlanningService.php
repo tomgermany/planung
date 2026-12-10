@@ -156,6 +156,29 @@ final class YearPlanningService
             throw new RuntimeException('Bitte ein Kalenderjahr zwischen 2027 und 2035 auswählen.');
         }
 
+        // Neue Standardplanung: tagesgenauer Generator statt fester Sechs-Wochen-Matrix.
+        $result = $this->previewBlockModel($teamId, $year, $includeProvisional, $restVariant);
+        $existingQuery = $this->db->prepare(
+            'SELECT COUNT(*) FROM shifts WHERE team_id = :team_id AND date_value BETWEEN :from_date AND :until_date'
+        );
+        $existingQuery->execute([
+            'team_id' => $teamId,
+            'from_date' => sprintf('%04d-01-01', $year),
+            'until_date' => sprintf('%04d-12-31', $year),
+        ]);
+        $result['existing_shift_count'] = (int) $existingQuery->fetchColumn();
+        $result['preview_hash'] = hash('sha256', json_encode([
+            'year' => $year,
+            'shifts' => $result['shifts'],
+            'conflicts' => $result['conflicts'],
+            'employee_report' => $result['employee_report'],
+            'capacity_summary' => $result['capacity_summary'],
+            'include_provisional' => $includeProvisional,
+            'rest_variant' => $restVariant,
+            'existing_shift_count' => $result['existing_shift_count'],
+        ], JSON_THROW_ON_ERROR));
+        return $result;
+
         $slots = $this->slots($teamId);
         if (count($slots) !== 6) {
             throw new RuntimeException('Bitte zuerst alle sechs Rotationsplätze in der Jahresplanung zuordnen.');
@@ -230,6 +253,193 @@ final class YearPlanningService
         ], JSON_THROW_ON_ERROR));
 
         return $best;
+    }
+
+    /**
+     * Erstellt die Vorschau des neuen tagesgenauen 2-/4-Tage-Blockmodells.
+     * Die vorhandenen Vertragsstunden-, Abwesenheits- und Übernahmeprozesse bleiben erhalten.
+     */
+    private function previewBlockModel(int $teamId, int $year, bool $includeProvisional, string $restVariant): array
+    {
+        $members = $this->members($teamId);
+        if (count($members) !== 6) {
+            throw new RuntimeException('Für das Blockmodell müssen genau sechs aktive Mitarbeiter einschließlich Teamleitung vorhanden sein.');
+        }
+
+        $ids = array_map(static fn(array $member): int => (int) $member['id'], $members);
+        $contracts = $this->loadContracts($teamId, $ids, $year);
+        $absences = $this->loadAbsences($teamId, $year);
+        $nightPercent = $this->loadNightCreditPercent($teamId);
+        $employees = [];
+        $targetMinutes = [];
+        $contractMissing = [];
+
+        foreach ($members as $member) {
+            $id = (int) $member['id'];
+            $history = $contracts[$id] ?? [];
+            $annualTarget = $this->targetMinutesForYear($history, $year);
+            $weeklyHours = $this->weeklyHoursAt($history, sprintf('%04d-01', $year));
+            $employees[] = [
+                'id' => $id,
+                'name' => (string) $member['display_name'],
+                // Jahresdurchschnitt berücksichtigt unterjährige Vertragsänderungen.
+                'weekly_hours' => $annualTarget > 0
+                    ? $annualTarget / 60 / 52.142857
+                    : $weeklyHours,
+            ];
+            $targetMinutes[$id] = $annualTarget;
+            $contractMissing[$id] = $weeklyHours <= 0;
+        }
+
+        $generated = (new BlockRosterGenerator())->generate(
+            $year,
+            $employees,
+            $absences,
+            $includeProvisional,
+            $nightPercent
+        );
+
+        $names = [];
+        foreach ($members as $member) {
+            $names[(int) $member['id']] = (string) $member['display_name'];
+        }
+
+        $reportById = [];
+        foreach ($members as $member) {
+            $id = (int) $member['id'];
+            $reportById[$id] = [
+                'employee_id' => $id,
+                'employee_name' => $names[$id],
+                'contract_missing' => $contractMissing[$id],
+                'weekly_hours' => round($this->weeklyHoursAt($contracts[$id] ?? [], sprintf('%04d-01', $year)), 2),
+                'target_hours' => round($targetMinutes[$id] / 60, 1),
+                'credited_hours' => 0.0,
+                'difference_hours' => 0.0,
+                'assignments' => 0,
+                'target_workload_units' => 0.0,
+                'workload_difference' => 0.0,
+                'night_assignments' => 0,
+                'duty_blocks' => 0,
+                'max_consecutive_days' => 4,
+                'min_rest_after_night_hours' => null,
+                'free_weekends' => 0,
+                'partly_free_weekends' => 0,
+                'weekend_exceptions' => [],
+                'family_counts' => ['FD' => 0, 'SD' => 0, 'ND' => 0],
+            ];
+        }
+
+        $totalTargetMinutes = array_sum($targetMinutes);
+        foreach ($generated['shifts'] as &$shift) {
+            $id = (int) $shift['employee_id'];
+            $shift['employee_name'] = $names[$id];
+            $shift['base_employee_id'] = $id;
+            $shift['is_replacement'] = false;
+            $shift['credited_minutes'] = (int) $shift['credited_minutes'];
+            $reportById[$id]['assignments']++;
+            $reportById[$id]['credited_hours'] += $shift['credited_minutes'] / 60;
+            $familyKey = ['F' => 'FD', 'S' => 'SD', 'N' => 'ND'][$shift['family']];
+            $reportById[$id]['family_counts'][$familyKey]++;
+            if ($shift['family'] === 'N') {
+                $reportById[$id]['night_assignments']++;
+            }
+        }
+        unset($shift);
+
+        foreach ($reportById as $id => &$report) {
+            $report['credited_hours'] = round($report['credited_hours'], 1);
+            $report['difference_hours'] = round($report['credited_hours'] - $report['target_hours'], 1);
+            $report['target_workload_units'] = $totalTargetMinutes > 0
+                ? round(1095 * $targetMinutes[$id] / $totalTargetMinutes, 1)
+                : round(1095 / 6, 1);
+            $report['workload_difference'] = round($report['assignments'] - $report['target_workload_units'], 1);
+            $report['duty_blocks'] = $this->countGeneratedBlocks($generated['shifts'], (int) $id);
+        }
+        unset($report);
+
+        $start = new DateTimeImmutable(sprintf('%04d-01-01', $year));
+        $end = new DateTimeImmutable(sprintf('%04d-12-31', $year));
+        $multipleAbsences = $this->buildAbsenceOverview($absences, $start, $end, $includeProvisional);
+        $multipleVacations = $this->buildVacationOverlapOverview($absences, $start, $end, $includeProvisional);
+        $provisionalAbsenceDates = $this->buildProvisionalAbsenceOverview($absences, $start, $end);
+
+        $requiredHours = count($generated['shifts']) * 8;
+        $capacityHours = $totalTargetMinutes / 60;
+        $conflicts = [];
+        $provisionalWarnings = [];
+        if (!$includeProvisional) {
+            foreach ($absences as $absence) {
+                if ($absence['absence_status'] !== 'vorlaeufig') continue;
+                $provisionalWarnings[] = [
+                    'date' => $absence['start_date'],
+                    'employee_name' => $absence['employee_name'],
+                    'message' => 'Vorläufige Abwesenheit wurde bei der Berechnung nicht als feste Sperre behandelt.',
+                ];
+            }
+        }
+
+        return [
+            'year' => $year,
+            'selected_start_week' => 1,
+            'shifts' => $generated['shifts'],
+            'conflicts' => $conflicts,
+            'provisional_warnings' => $provisionalWarnings,
+            'employee_report' => array_values($reportById),
+            'capacity_summary' => [
+                'contract_capacity_hours' => round($capacityHours, 1),
+                'required_service_hours' => round($requiredHours, 1),
+                'reserve_hours' => round($capacityHours - $requiredHours, 1),
+                'sufficient' => $capacityHours >= $requiredHours,
+            ],
+            'multiple_absences' => $multipleAbsences,
+            'multiple_vacations' => $multipleVacations,
+            'provisional_absence_dates' => $provisionalAbsenceDates,
+            'provisional_absences' => $includeProvisional,
+            'shift_count' => count($generated['shifts']),
+            'replacement_count' => 0,
+            'night_credit_percent' => $nightPercent,
+            'optimization_score' => round($generated['score'], 2),
+            'total_days' => (int) $start->diff($end)->format('%a') + 1,
+            'min_rest_hours' => self::MIN_REST_HOURS,
+            'rest_variant' => $restVariant,
+            'rest_rule_description' => BlockPlanningRules::description(),
+            'alternatives' => [[
+                'start_week' => 1,
+                'score' => round($generated['score'], 2),
+                'conflicts' => 0,
+            ]],
+            'optimization' => [
+                'method' => $generated['diagnostics']['algorithm'],
+                'passes' => 1,
+                'absence_reassignments' => 0,
+                'weekend_balance_moves' => 0,
+                'objective' => [],
+                'block_exchanges' => 0,
+                'diagnostics' => $generated['diagnostics'],
+            ],
+        ];
+    }
+
+    /** Zählt zusammenhängende Schichtblöcke pro Mitarbeiter aus dem erzeugten Plan. */
+    private function countGeneratedBlocks(array $shifts, int $employeeId): int
+    {
+        $items = array_values(array_filter(
+            $shifts,
+            static fn(array $shift): bool => (int) $shift['employee_id'] === $employeeId
+        ));
+        usort($items, static fn(array $a, array $b): int => strcmp($a['date'], $b['date']));
+        $blocks = 0;
+        $previous = null;
+        foreach ($items as $item) {
+            $date = new DateTimeImmutable($item['date']);
+            if ($previous === null
+                || $previous['family'] !== $item['family']
+                || (new DateTimeImmutable($previous['date']))->modify('+1 day')->format('Y-m-d') !== $item['date']) {
+                $blocks++;
+            }
+            $previous = $item;
+        }
+        return $blocks;
     }
 
     /** Berechnet einen einzelnen Matrixstart und bewertet Besetzung und Verteilung. */
