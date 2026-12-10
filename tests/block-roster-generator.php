@@ -14,7 +14,7 @@ for ($id = 1; $id <= 6; $id++) {
 $absences = [[
     'employee_user_id' => 1,
     'start_date' => '2027-01-10',
-    'end_date' => '2027-01-23',
+    'end_date' => '2027-01-16',
     'absence_status' => 'fest',
 ]];
 $plan = (new BlockRosterGenerator())->generate(2027, $employees, $absences);
@@ -32,7 +32,7 @@ foreach ($byDate as $date => $families) {
     if (count($families) !== 3 || count(array_unique($families)) !== 3) {
         throw new RuntimeException('Unvollständige oder doppelte Tagesbesetzung am ' . $date);
     }
-    if ($date >= '2027-01-10' && $date <= '2027-01-23' && in_array(1, $families, true)) {
+    if ($date >= '2027-01-10' && $date <= '2027-01-16' && in_array(1, $families, true)) {
         throw new RuntimeException('Eine feste Abwesenheit wurde am ' . $date . ' nicht eingehalten.');
     }
 }
@@ -73,4 +73,23 @@ foreach ($byEmployee as $employeeId => $items) {
     }
 }
 
-echo "BlockRosterGenerator: 1.095 Schichten, Vollbesetzung, feste Abwesenheit und Ruhezeiten geprüft." . PHP_EOL;
+// Eine zweiwöchige Abwesenheit lässt nur fünf Kräfte übrig. Unter den
+// verbindlichen 2-/4-Tage-Blöcken und den Ruhezeiten ist die Folge ab
+// 17.01. nicht mehr vollständig besetzbar; der Generator muss das melden.
+$longAbsence = [[
+    'employee_user_id' => 1,
+    'start_date' => '2027-01-10',
+    'end_date' => '2027-01-23',
+    'absence_status' => 'fest',
+]];
+try {
+    (new BlockRosterGenerator())->generate(2027, $employees, $longAbsence);
+    throw new RuntimeException('Eine nicht lösbare zweiwöchige Abwesenheit wurde fälschlich als vollständiger Plan akzeptiert.');
+} catch (RuntimeException $exception) {
+    if (!str_contains($exception->getMessage(), '2027-01-17')
+        || !str_contains($exception->getMessage(), 'Ersatzkraft')) {
+        throw $exception;
+    }
+}
+
+echo "BlockRosterGenerator: 1.095 Schichten, 7-tägige Abwesenheit, Vollbesetzung, Blocklängen und Ruhezeiten geprüft; 14-tägige Abwesenheit korrekt als nicht lösbar erkannt." . PHP_EOL;
