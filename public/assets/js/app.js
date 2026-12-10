@@ -1412,7 +1412,7 @@ async function loadMonitoringData(teamId, year) {
                 employee.total.weekday.night + employee.total.weekend.night) +
             renderMonitoringBarTable('Vollständig freie Wochenenden (Sa + So)', rows, (employee) =>
                 getMonitoringWeekendSummary(employee.weekendDays, year).free, (employee) =>
-                getMonitoringWeekendSummary(employee.weekendDays, year).freeSundays + ' freie Sonntage / 15') +
+                getMonitoringWeekendSummary(employee.weekendDays, year).freeSundays + ' freie Sonntage') +
             renderMonitoringWeeklyHoursChart(rows);
 
         const dutyRows = [];
@@ -1454,7 +1454,7 @@ async function loadMonitoringData(teamId, year) {
                     '<td>' + counter.weekend.early + '</td><td>' + counter.weekend.late + '</td>' +
                     '<td>' + counter.weekend.night + '</td><td>' + weekendOther + '</td><td><strong>' + weekendTotal + '</strong></td>' +
                     '<td>' + period.weekendSummary.free + '</td><td>' + period.weekendSummary.freeSundays +
-                    (period.label === 'Jahressumme' ? ' / 15' : '') + '</td></tr>');
+                    + '</td></tr>');
 
                 const differenceMinutes = period.actualMinutes - period.targetMinutes;
                 const differenceClass = period.targetMinutes > 0
