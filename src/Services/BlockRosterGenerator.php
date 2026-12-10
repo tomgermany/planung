@@ -99,16 +99,13 @@ final class BlockRosterGenerator
             $nextBeamGroups = [];
 
             foreach ($beam as $state) {
+                // Nur regelkonforme Tagesbelegungen sind zulässig. Eine Notbesetzung
+                // würde unzulässige Block-/Ruhezeitverletzungen als scheinbar vollständigen
+                // Plan ausgeben. Wenn kein Zustand mehr eine legale Folge ermöglicht,
+                // wird weiter unten mit Datum und Hinweis auf eine Ersatzkraft abgebrochen.
                 $options = $this->dailyOptions($state['people'], $dateKey, $absenceMap);
-                $forcedDay = $options === [];
-                if ($forcedDay) {
-                    // Bei einer Sackgasse wird eine bestmögliche Belegung erzeugt.
-                    // Abwesenheiten und Blockregeln werden dabei nicht verschwiegen,
-                    // sondern als Konflikte an die Vorschau weitergereicht.
-                    $options = $this->emergencyDailyOptions($state['people'], $dateKey, $absenceMap);
-                }
                 foreach ($options as $option) {
-                    $optionForcedDay = $forcedDay;
+                    $optionForcedDay = false;
                     $people = $state['people'];
                     $dailyPenalty = 0.0;
                     $assignment = [];
