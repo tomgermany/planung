@@ -427,6 +427,26 @@ final class YearPlanningService
         $capacityHours = $totalTargetMinutes / 60;
         $conflicts = [];
 
+        // Tage, an denen die reguläre Blocksuche keine regelkonforme
+        // Besetzung mehr fand, bleiben im Plan sichtbar und werden als
+        // Konflikt an die Jahresvorschau/Besetzungsprüfung übergeben.
+        foreach (($generated['diagnostics']['forced_days'] ?? []) as $forcedDate) {
+            $assignedNames = [];
+            foreach ($generated['shifts'] as $generatedShift) {
+                if ($generatedShift['date'] === $forcedDate) {
+                    $assignedNames[] = $generatedShift['employee_name'];
+                }
+            }
+            $conflicts[] = [
+                'date' => $forcedDate,
+                'code' => 'Blockmodell',
+                'message' => 'Notbesetzung erforderlich: Die regulären Block-/Ruhezeitregeln ließen keine vollständige Folgebesetzung zu. Zugeordnet: '
+                    . implode(', ', array_unique($assignedNames))
+                    . '. Abwesenheiten und Regelverletzungen bitte in der Besetzungsprüfung kontrollieren.',
+                'suggested_substitute' => null,
+            ];
+        }
+
         return [
             'year' => $year,
             'selected_start_week' => 1,
@@ -455,7 +475,7 @@ final class YearPlanningService
             'alternatives' => [[
                 'start_week' => 1,
                 'score' => round($generated['score'], 2),
-                'conflicts' => 0,
+                'conflicts' => count($conflicts),
             ]],
             'optimization' => [
                 'method' => $generated['diagnostics']['algorithm'],
