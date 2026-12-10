@@ -135,21 +135,28 @@ final class NtfyNotificationService
             $settings = is_array($config) && is_array($config['ntfy'] ?? null) ? $config['ntfy'] : [];
         }
         $teamSettings = $settings['teams'][(string)$teamId] ?? null;
-        $baseUrl = rtrim((string)($settings['base_url'] ?? ''), '/');
+        // Ohne eigene Serveradresse wird der öffentliche ntfy-Dienst verwendet.
+        $baseUrl = rtrim((string)($settings['base_url'] ?? 'https://ntfy.sh'), '/');
         $topic = is_array($teamSettings) ? (string)($teamSettings['topic'] ?? '') : '';
-        $token = is_array($teamSettings) ? (string)($teamSettings['token'] ?? '') : '';
+        $token = is_array($teamSettings) ? trim((string)($teamSettings['token'] ?? '')) : '';
 
         if (($settings['enabled'] ?? false) !== true
             || !str_starts_with($baseUrl, 'https://')
-            || !preg_match('/^[A-Za-z0-9_-]{1,128}$/', $topic)
-            || trim($token) === '') {
+            || !preg_match('/^[A-Za-z0-9_-]{1,128}$/', $topic)) {
             $this->markFailed($teamId, $notificationId, 'Nicht konfiguriert');
             return;
         }
 
+        // Öffentliche Topics benötigen keinen Token. Bei geschützten Topics
+        // wird der Authorization-Header nur dann ergänzt, wenn ein Token vorliegt.
+        $headers = "Content-Type: text/plain; charset=utf-8\\r\\n";
+        if ($token !== '') {
+            $headers = "Authorization: Bearer ".$token."\\r\\n".$headers;
+        }
+
         $context = stream_context_create(['http'=>[
             'method'=>'POST',
-            'header'=>"Authorization: Bearer ".$token."\r\nContent-Type: text/plain; charset=utf-8\r\n",
+            'header'=>$headers,
             'content'=>$message,
             'timeout'=>4,
             'ignore_errors'=>true,
