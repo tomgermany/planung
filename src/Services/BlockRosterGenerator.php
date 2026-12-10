@@ -1,0 +1,272 @@
+<?php
+declare(strict_types=1);
+
+namespace App\Services;
+
+use DateTimeImmutable;
+use RuntimeException;
+
+/**
+ * Tagesgenauer Beam-Search-Generator für das 2-/4-Tage-Blockmodell.
+ *
+ * Pro Kalendertag werden Früh-, Spät- und Nachtdienst lückenlos besetzt.
+ * Jede Person kann nur einen Dienst gleichzeitig übernehmen. Blöcke werden
+ * ausschließlich nach zwei oder vier Einsatztagen beendet.
+ */
+final class BlockRosterGenerator
+{
+    private const FAMILIES = ['F', 'S', 'N'];
+    private const BEAM_WIDTH = 90;
+
+    /**
+     * @param array<int,array{id:int,name:string,weekly_hours:float}> $employees
+     * @param array<int,array{start_date:string,end_date:string,employee_user_id:int,absence_status:string}> $absences
+     * @return array{shifts:array,score:float,diagnostics:array}
+     */
+    public function generate(
+        int $year,
+        array $employees,
+        array $absences = [],
+        bool $includeProvisional = false,
+        float $nightCreditPercent = 12.5
+    ): array {
+        if (count($employees) !== 6) {
+            throw new RuntimeException('Das Blockmodell benötigt genau sechs aktive Mitarbeiter einschließlich der Teamleitung.');
+        }
+        if ($year < 2027 || $year > 2035) {
+            throw new RuntimeException('Das Planungsjahr muss zwischen 2027 und 2035 liegen.');
+        }
+
+        $ids = array_map(static fn(array $e): int => (int) $e['id'], $employees);
+        if (count(array_unique($ids)) !== 6 || in_array(0, $ids, true)) {
+            throw new RuntimeException('Die sechs Mitarbeiter müssen unterschiedliche gültige IDs besitzen.');
+        }
+
+        $targets = [];
+        $totalHours = 0.0;
+        foreach ($employees as $employee) {
+            $hours = max(0.01, (float) ($employee['weekly_hours'] ?? 0));
+            $targets[(int) $employee['id']] = $hours;
+            $totalHours += $hours;
+        }
+        foreach ($targets as $id => $hours) {
+            $targets[$id] = $hours / $totalHours;
+        }
+
+        $absenceMap = $this->buildAbsenceMap($absences, $includeProvisional);
+        $start = new DateTimeImmutable(sprintf('%04d-01-01', $year));
+        $end = new DateTimeImmutable(sprintf('%04d-12-31', $year));
+
+        $initialPeople = [];
+        foreach ($employees as $employee) {
+            $id = (int) $employee['id'];
+            $initialPeople[$id] = [
+                'family' => null,
+                'block_days' => 0,
+                'cooldown' => 0,
+                'last_family' => null,
+                'load' => 0,
+                'family_load' => ['F' => 0, 'S' => 0, 'N' => 0],
+                'blocks' => 0,
+            ];
+        }
+
+        $beam = [[
+            'people' => $initialPeople,
+            'assignments' => [],
+            'penalty' => 0.0,
+        ]];
+
+        for ($date = $start; $date <= $end; $date = $date->modify('+1 day')) {
+            $dateKey = $date->format('Y-m-d');
+            $nextBeam = [];
+
+            foreach ($beam as $state) {
+                foreach ($this->dailyOptions($state['people'], $dateKey, $absenceMap) as $option) {
+                    $people = $state['people'];
+                    $dailyPenalty = 0.0;
+                    $assignment = [];
+
+                    // Erst alle nicht fortgesetzten Blöcke abschließen und Ruhezeiten zählen.
+                    foreach ($people as $id => &$person) {
+                        $family = $option[$id] ?? null;
+                        if ($person['family'] !== null && $family !== $person['family']) {
+                            if (!in_array($person['block_days'], [2, 4], true)) {
+                                continue 2;
+                            }
+                            $person['cooldown'] = $person['family'] === 'N' ? 3 : 1;
+                            $person['family'] = null;
+                            $person['block_days'] = 0;
+                            $person['blocks']++;
+                        } elseif ($person['family'] === null && $person['cooldown'] > 0) {
+                            $person['cooldown']--;
+                        }
+
+                        if ($family !== null) {
+                            if ($person['family'] === null) {
+                                if ($person['cooldown'] > 0) {
+                                    continue 2;
+                                }
+                                $person['family'] = $family;
+                                $person['block_days'] = 1;
+                                if ($person['last_family'] !== null) {
+                                    $dailyPenalty += BlockPlanningRules::transitionPenalty(
+                                        $person['last_family'],
+                                        $family
+                                    );
+                                }
+                            } else {
+                                $person['block_days']++;
+                            }
+                            $person['last_family'] = $family;
+                            $person['load']++;
+                            $person['family_load'][$family]++;
+                            $assignment[$family] = $id;
+                        }
+                    }
+                    unset($person);
+
+                    // Kein laufender Block darf am Jahresende unvollständig sein.
+                    $nextBeam[] = [
+                        'people' => $people,
+                        'assignments' => $state['assignments'] + [$dateKey => $assignment],
+                        'penalty' => $state['penalty'] + $dailyPenalty
+                            + $this->loadImbalancePenalty($people, $targets),
+                    ];
+                }
+            }
+
+            if ($nextBeam === []) {
+                throw new RuntimeException(
+                    'Für ' . $dateKey . ' konnte unter den Block-, Ruhezeit- und Abwesenheitsregeln keine vollständige Tagesbesetzung gefunden werden.'
+                );
+            }
+
+            usort($nextBeam, static fn(array $a, array $b): int => $a['penalty'] <=> $b['penalty']);
+            $beam = array_slice($nextBeam, 0, self::BEAM_WIDTH);
+        }
+
+        // Nur vollständige Blöcke dürfen das Jahr beenden; eine Fortsetzung im Folgejahr
+        // wird hier nicht stillschweigend angenommen.
+        $validFinal = array_values(array_filter($beam, static function (array $state): bool {
+            foreach ($state['people'] as $person) {
+                if ($person['family'] !== null && !in_array($person['block_days'], [2, 4], true)) {
+                    return false;
+                }
+            }
+            return true;
+        }));
+        if ($validFinal === []) {
+            throw new RuntimeException('Der Jahresplan endet mit einem unvollständigen 2-/4-Tage-Block. Bitte den Jahresübergang prüfen.');
+        }
+
+        usort($validFinal, static fn(array $a, array $b): int => $a['penalty'] <=> $b['penalty']);
+        $best = $validFinal[0];
+        $shifts = [];
+        foreach ($best['assignments'] as $date => $assignment) {
+            foreach (self::FAMILIES as $family) {
+                $employeeId = $assignment[$family] ?? null;
+                if ($employeeId === null) {
+                    throw new RuntimeException('Interner Fehler: Eine Schicht ist nicht besetzt.');
+                }
+                $times = match ($family) {
+                    'F' => ['06:00:00', '14:00:00', 'Frühdienst', 'FD'],
+                    'S' => ['14:00:00', '22:00:00', 'Spätdienst', 'SD'],
+                    'N' => ['22:00:00', '06:00:00', 'Nachtdienst', 'ND'],
+                };
+                $shifts[] = [
+                    'date' => $date,
+                    'employee_id' => $employeeId,
+                    'family' => $family,
+                    'code' => $times[3],
+                    'type_name' => $times[2],
+                    'start_time' => $times[0],
+                    'end_time' => $times[1],
+                    'credited_minutes' => $family === 'N'
+                        ? (int) round(480 * $nightCreditPercent / 100)
+                        : 480,
+                ];
+            }
+        }
+
+        return [
+            'shifts' => $shifts,
+            'score' => (float) $best['penalty'],
+            'diagnostics' => [
+                'algorithm' => 'beam_search_daily_2_4_day_blocks',
+                'beam_width' => self::BEAM_WIDTH,
+                'days' => count($best['assignments']),
+                'employees' => count($employees),
+            ],
+        ];
+    }
+
+    /** Erstellt alle Tagesbelegungen mit je einer Person pro Schichtfamilie. */
+    private function dailyOptions(array $people, string $date, array $absenceMap): array
+    {
+        $eligible = ['F' => [], 'S' => [], 'N' => []];
+        foreach ($people as $id => $person) {
+            foreach (self::FAMILIES as $family) {
+                if (isset($absenceMap[$date][$id])) {
+                    continue;
+                }
+                if ($person['family'] !== null) {
+                    if ($person['family'] === $family && $person['block_days'] < 4) {
+                        $eligible[$family][] = (int) $id;
+                    } elseif ($person['family'] !== $family && in_array($person['block_days'], [2, 4], true)) {
+                        // Blockende ist heute möglich; die Ruhezeit beginnt nach dem heutigen Tag.
+                        $eligible[$family][] = (int) $id;
+                    }
+                } elseif ($person['cooldown'] === 0) {
+                    $eligible[$family][] = (int) $id;
+                }
+            }
+        }
+
+        $options = [];
+        foreach ($eligible['F'] as $f) {
+            foreach ($eligible['S'] as $s) {
+                if ($s === $f) continue;
+                foreach ($eligible['N'] as $n) {
+                    if ($n === $f || $n === $s) continue;
+                    $options[] = ['F' => $f, 'S' => $s, 'N' => $n];
+                }
+            }
+        }
+        return $options;
+    }
+
+    /** Abwesenheiten werden tagesgenau in eine schnelle Lookup-Tabelle umgewandelt. */
+    private function buildAbsenceMap(array $absences, bool $includeProvisional): array
+    {
+        $map = [];
+        foreach ($absences as $absence) {
+            if (($absence['absence_status'] ?? 'fest') !== 'fest'
+                && !($includeProvisional && ($absence['absence_status'] ?? '') === 'vorlaeufig')) {
+                continue;
+            }
+            $id = (int) $absence['employee_user_id'];
+            $from = new DateTimeImmutable((string) $absence['start_date']);
+            $until = new DateTimeImmutable((string) $absence['end_date']);
+            for ($date = $from; $date <= $until; $date = $date->modify('+1 day')) {
+                $map[$date->format('Y-m-d')][$id] = true;
+            }
+        }
+        return $map;
+    }
+
+    /** Bewertet die kumulierte Arbeitslast relativ zum individuellen Vertragsanteil. */
+    private function loadImbalancePenalty(array $people, array $targets): float
+    {
+        $ratios = [];
+        foreach ($people as $id => $person) {
+            $ratios[] = $person['load'] / max(0.0001, $targets[$id]);
+        }
+        $average = array_sum($ratios) / count($ratios);
+        $variance = 0.0;
+        foreach ($ratios as $ratio) {
+            $variance += ($ratio - $average) ** 2;
+        }
+        return $variance / count($ratios);
+    }
+}
