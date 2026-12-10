@@ -2091,6 +2091,7 @@ async function handleShiftSwapApply(event) {
     button.disabled = true;
     try {
         await applyShiftSwap(activeTeamId, offer.id);
+        await loadNtfyNotifications(activeTeamId);
         state.shifts = await fetchTeamShifts(activeTeamId, getCurrentMonthKey());
         await loadMonthPlanStatus();
         await loadFreeRequests(activeTeamId);
@@ -3074,6 +3075,10 @@ async function initializeApplication(user) {
         if (canManageShifts && !isOwnScheduleView) managedTeamAbsences = await fetchManagedTeamAbsences(activeTeamId);
         await loadMonthPlanStatus();
         await loadFreeRequests(activeTeamId);
+        await loadNtfyNotifications(activeTeamId).catch((error) => {
+            const message = document.querySelector('#ntfy-notifications-message');
+            if (message) { message.textContent = error.message; message.classList.add('error'); }
+        });
         renderApp();
 
         // Die Monitoringseite lädt unabhängig vom aktuell angezeigten Monat alle
