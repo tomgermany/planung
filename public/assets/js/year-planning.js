@@ -308,14 +308,6 @@ function renderPreview(result) {
 
 /** Berechnet beide Ruhezeitvarianten nacheinander; beide Vorschauen bleiben schreibfrei. */
 async function calculate() {
-    const selectedIds = Array.from({ length: 6 }, (_, index) => Number(byId('rotation-slot-' + (index + 1)).value));
-    const savedIds = savedSlots.slice().sort((a, b) => Number(a.slot_no) - Number(b.slot_no))
-        .map((entry) => Number(entry.employee_user_id));
-    if (selectedIds.length !== savedIds.length || selectedIds.some((id, index) => id !== savedIds[index])) {
-        message('year-plan-message', 'Bitte speichere die geänderte Zuordnung der sechs Rotationsplätze zuerst.', true);
-        byId('commit-year-plan').disabled = true;
-        return;
-    }
     try {
         previewResults = {};
         byId('commit-year-plan').disabled = true;
@@ -325,22 +317,15 @@ async function calculate() {
             year: Number(byId('year-value').value),
             include_provisional: byId('include-provisional').checked
         };
-        // Die PHP-Berechnungen laufen nacheinander, um das einfache Hosting nicht mit zwei Optimierern parallel zu belasten.
-        for (const variant of ['current', 'hours_24_48']) {
-            message('year-plan-message', variant === 'current'
-                ? 'Berechne Variante 1 von 2 – bisherige Vorgaben …'
-                : 'Berechne Variante 2 von 2 – 24/48 Stunden …');
-            const data = await api('team/year-planning/preview', {
-                method: 'POST',
-                body: { ...common, rest_variant: variant }
-            });
-            previewResults[variant] = data.preview;
-        }
+        message('year-plan-message', 'Berechne den tagesgenauen 2-/4-Tage-Blockplan …');
+        const data = await api('team/year-planning/preview', {
+            method: 'POST',
+            body: { ...common, rest_variant: 'current' }
+        });
+        previewResults.current = data.preview;
         selectedRestVariant = 'current';
-        byId('year-plan-variant').value = selectedRestVariant;
-        renderComparison();
-        renderPreview(previewResults[selectedRestVariant]);
-        message('year-plan-message', 'Beide Varianten wurden berechnet. Es wurden noch keine Dienste gespeichert.');
+        renderPreview(previewResults.current);
+        message('year-plan-message', 'Blockplan berechnet. Es wurden noch keine Dienste gespeichert.');
     } catch (error) {
         previewResults = {};
         byId('commit-year-plan').disabled = true;
@@ -411,7 +396,7 @@ async function commitPlan() {
                 rest_variant: selectedRestVariant
             }
         });
-        message('commit-result', data.created + ' Dienste für ' + data.year + ' wurden übernommen (Matrix-Startwoche ' + data.selected_start_week + ').');
+        message('commit-result', data.created + ' Dienste für ' + data.year + ' wurden übernommen (2-/4-Tage-Blockmodell).');
         byId('commit-year-plan').disabled = true;
     } catch (error) {
         message('commit-result', error.message, true);
