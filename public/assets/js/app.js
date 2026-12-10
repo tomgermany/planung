@@ -2215,11 +2215,13 @@ async function handleFreeRequestDecision(event) {
         }
 
         await loadFreeRequests(activeTeamId);
-        await loadNtfyNotifications(activeTeamId);
+        const ntfyStatusAvailable = await refreshNtfyNotifications();
         if (message) {
-            const deliveryWarning = ntfyNotifications.length
-                ? ' ACHTUNG: ntfy-Versand nicht bestätigt. Bitte den Mitarbeiter anderweitig informieren; Details stehen unter „ntfy-Benachrichtigungen“.'
-                : '';
+            const deliveryWarning = !ntfyStatusAvailable
+                ? ' ACHTUNG: Der ntfy-Versandstatus konnte nicht geprüft werden. Bitte den Mitarbeiter vorsichtshalber anderweitig informieren.'
+                : ntfyNotifications.length
+                    ? ' ACHTUNG: Es gibt nicht bestätigte ntfy-Benachrichtigungen. Bitte den Versandstatus prüfen und Mitarbeiter gegebenenfalls anderweitig informieren.'
+                    : '';
             message.textContent = (decision === 'genehmigt'
                 ? `Antrag genehmigt. Der Dienst wurde entfernt; ${result.month} steht jetzt auf „Bearbeitung“.`
                 : 'Antrag abgelehnt. Der Dienst bleibt unverändert im Dienstplan.') + deliveryWarning;
