@@ -27,7 +27,7 @@ function renderPrototypePage(): void
 <meta name="description" content="Interaktiver Prototyp einer teamweiten Dienstplanung">
 <title>Dienstplanung – Arbeitsmodell</title>
 <link rel="stylesheet" href="/assets/css/app.css?v=20261209-03">
-<script type="module" src="/assets/js/app.js?v=20261208-07"></script>
+<script type="module" src="/assets/js/app.js?v=20261210-01"></script>
 </head>
 <body class="dashboard-page">
 <header class="topbar"><strong>Dienstplanung</strong><div class="topbar-account"><select id="team-selector" class="team-selector" aria-label="Aktives Team" hidden></select><span id="current-user"></span><button id="password-toggle" class="button secondary" type="button" hidden>Kontoeinstellungen</button><a id="management-link" class="button secondary" href="/verwaltung.php" hidden>Verwaltung</a><a id="monitoring-link" class="button secondary" href="/monitoring.php" hidden>Monitoring</a><a id="own-schedule-link" class="button secondary" href="/?view=own" hidden>Eigener Dienstplan</a><a id="team-lead-view-link" class="button secondary" href="/" hidden>Zur Teamleitungsansicht</a><button id="logout-button" class="button secondary" type="button" hidden>Abmelden</button></div></header>
@@ -112,6 +112,10 @@ function renderPrototypePage(): void
 </section>
 
 <section class="panel calendar-panel">
+<div id="employee-color-filter-panel" class="employee-color-filter-panel" hidden>
+    <div class="employee-color-filter-heading"><strong>Mitarbeiter farblich hervorheben</strong><span class="muted">Nicht ausgewählte Dienste werden hellgrau angezeigt.</span></div>
+    <div id="employee-color-filter" class="employee-color-filter" aria-label="Mitarbeiter zur farblichen Hervorhebung auswählen"></div>
+</div>
 <section id="page-heading" class="page-heading calendar-overview-heading"><div><p class="eyebrow">Dienstplanübersicht</p><h1 id="month-heading">Dienstplan</h1><p id="management-heading-note" class="muted">Mindestbesetzung: mindestens eine Person zu jeder Zeit</p></div><div class="month-controls"><button class="button secondary" id="previous-month" type="button">Zurück</button><button class="button secondary" id="next-month" type="button">Weiter</button></div></section>
 <section id="summary-grid" class="summary-grid" aria-label="Monatsübersicht">
 <article class="summary-card"><span>Geplante Dienste</span><strong id="summary-shifts">0</strong></article>
