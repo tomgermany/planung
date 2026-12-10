@@ -156,19 +156,10 @@ final class BlockRosterGenerator
             $beam = array_slice($nextBeam, 0, self::BEAM_WIDTH);
         }
 
-        // Nur vollständige Blöcke dürfen das Jahr beenden; eine Fortsetzung im Folgejahr
-        // wird hier nicht stillschweigend angenommen.
-        $validFinal = array_values(array_filter($beam, static function (array $state): bool {
-            foreach ($state['people'] as $person) {
-                if ($person['family'] !== null && !in_array($person['block_days'], [2, 4], true)) {
-                    return false;
-                }
-            }
-            return true;
-        }));
-        if ($validFinal === []) {
-            throw new RuntimeException('Der Jahresplan endet mit einem unvollständigen 2-/4-Tage-Block. Bitte den Jahresübergang prüfen.');
-        }
+        // Ein am 31.12. laufender Block darf im Folgejahr fortgesetzt werden.
+        // Deshalb sind nur die inneren Blöcke zwingend abgeschlossen; die
+        // Jahresgrenze ist ausdrücklich eine mögliche Blockgrenze.
+        $validFinal = $beam;
 
         usort($validFinal, static fn(array $a, array $b): int => $a['penalty'] <=> $b['penalty']);
         $best = $validFinal[0];
@@ -207,6 +198,10 @@ final class BlockRosterGenerator
                 'beam_width' => self::BEAM_WIDTH,
                 'days' => count($best['assignments']),
                 'employees' => count($employees),
+                'open_blocks_at_year_end' => count(array_filter(
+                    $best['people'],
+                    static fn(array $person): bool => $person['family'] !== null
+                )),
             ],
         ];
     }
