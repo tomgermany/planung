@@ -26,8 +26,8 @@ assertBlockRule(3, BlockPlanningRules::requiredFreeDays('N'), 'Nach Nachtblock d
 assertBlockRule(0, BlockPlanningRules::transitionPenalty('F', 'S'), 'Früh zu Spät ist Vorwärtsrotation');
 assertBlockRule(0, BlockPlanningRules::transitionPenalty('S', 'N'), 'Spät zu Nacht ist Vorwärtsrotation');
 assertBlockRule(10, BlockPlanningRules::transitionPenalty('F', 'N'), 'Früh zu Nacht ist nur eine weniger günstige Ausweichfolge');
-assertBlockRule(100, BlockPlanningRules::transitionPenalty('N', 'S'), 'Nacht zu Spät wird stark vermieden');
-assertBlockRule(100, BlockPlanningRules::transitionPenalty('S', 'F'), 'Spät zu Früh wird stark vermieden');
+assertBlockRule(25, BlockPlanningRules::transitionPenalty('N', 'S'), 'Nacht zu Spät wird stark vermieden, bleibt aber als Ausweichfolge möglich');
+assertBlockRule(25, BlockPlanningRules::transitionPenalty('S', 'F'), 'Spät zu Früh wird stark vermieden, bleibt aber als Ausweichfolge möglich');
 
 assertBlockRule(1, BlockPlanningRules::fullFreeDaysBetween('2027-01-04', '2027-01-06'), 'Ein voller freier Tag');
 assertBlockRule(3, BlockPlanningRules::fullFreeDaysBetween('2027-01-04', '2027-01-08'), 'Drei volle freie Tage');
