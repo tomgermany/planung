@@ -318,13 +318,8 @@ final class FreeRequestService
 
             $this->database->commit();
 
-            // Eine automatische Rückstufung auf Bearbeitung ist ebenfalls eine Statusänderung.
-            if ($decision === 'genehmigt' && $previousMonthStatus !== 'bearbeitung') {
-                (new NtfyNotificationService())->sendPlanStatus($teamId, $month, 'bearbeitung');
-            }
-
-            // Nur die knappe Entscheidung wird nach erfolgreichem Commit versendet.
-            (new NtfyNotificationService())->sendFreeDecision(
+            // Pro Frei-Entscheidung wird genau eine Benachrichtigung erzeugt.
+            (new NtfyNotificationService($this->database))->sendFreeDecision(
                 $teamId,
                 (string) $request['employee_display_name'],
                 (string) $request['shift_date'],
