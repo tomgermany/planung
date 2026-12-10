@@ -16,7 +16,7 @@ use RuntimeException;
 final class BlockRosterGenerator
 {
     private const FAMILIES = ['F', 'S', 'N'];
-    private const BEAM_WIDTH = 90;
+    private const BEAM_WIDTH = 500;
 
     /**
      * @param array<int,array{id:int,name:string,weekly_hours:float}> $employees
