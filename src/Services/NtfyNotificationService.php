@@ -154,16 +154,51 @@ final class NtfyNotificationService
             $headers = "Authorization: Bearer ".$token."\r\n".$headers;
         }
 
-        $context = stream_context_create(['http'=>[
-            'method'=>'POST',
-            'header'=>$headers,
-            'content'=>$message,
-            'timeout'=>4,
-            'ignore_errors'=>true,
-        ]]);
-        $result = @file_get_contents($baseUrl.'/'.rawurlencode($topic), false, $context);
-        $headers = $http_response_header ?? [];
-        $statusLine = $headers[0] ?? '';
+        $httpCode = 0;
+        $transportError = '';
+
+        // cURL liefert auf Shared-Hosting-Systemen meist aussagekräftigere
+        // Verbindungsfehler als PHP-Streams. Die Zertifikatsprüfung bleibt aktiv.
+        if (function_exists('curl_init')) {
+            $curl = curl_init($baseUrl.'/'.rawurlencode($topic));
+            curl_setopt_array($curl, [
+                CURLOPT_POST => true,
+                CURLOPT_POSTFIELDS => $message,
+                CURLOPT_HTTPHEADER => array_values(array_filter(array_map('trim', explode("\\r\\n", $headers)))),
+                CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_CONNECTTIMEOUT => 8,
+                CURLOPT_TIMEOUT => 15,
+                CURLOPT_SSL_VERIFYPEER => true,
+                CURLOPT_SSL_VERIFYHOST => 2,
+            ]);
+            $result = curl_exec($curl);
+            $httpCode = (int)curl_getinfo($curl, CURLINFO_HTTP_CODE);
+            if ($result === false) {
+                $transportError = 'cURL: '.curl_error($curl);
+            }
+            curl_close($curl);
+        } else {
+            // Fallback, falls die cURL-Erweiterung beim Hoster nicht verfügbar ist.
+            $context = stream_context_create(['http'=>[
+                'method'=>'POST',
+                'header'=>$headers,
+                'content'=>$message,
+                'timeout'=>15,
+                'ignore_errors'=>true,
+            ]]);
+            error_clear_last();
+            $result = @file_get_contents($baseUrl.'/'.rawurlencode($topic), false, $context);
+            $responseHeaders = $http_response_header ?? [];
+            $statusLine = $responseHeaders[0] ?? '';
+            if (preg_match('/\\s(\\d{3})\\s/', $statusLine, $match)) {
+                $httpCode = (int)$match[1];
+            }
+            if ($result === false) {
+                $lastError = error_get_last();
+                $transportError = is_array($lastError) ? (string)($lastError['message'] ?? '') : '';
+            }
+        }
+
         if ($result !== false && preg_match('/\s2\d\d\s/', $statusLine)) {
             // Nach bestätigter Annahme wird der Nachrichtentext gelöscht; der Status bleibt als Nachweis.
             $this->database->prepare(
