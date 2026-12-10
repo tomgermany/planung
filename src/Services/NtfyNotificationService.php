@@ -3,15 +3,17 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use PDO;
+
 /**
- * Versendet bewusst datensparsame Ereignisbenachrichtigungen über ntfy.
- *
- * Die Konfiguration liegt ausschließlich in config.local.php außerhalb des Webroots.
- * Netzwerkfehler dürfen einen bereits gespeicherten Dienstplanvorgang nicht rückgängig machen.
+ * Datensparsame ntfy-Benachrichtigungen mit dauerhaftem Versandstatus.
+ * Der fachliche Vorgang ist bereits gespeichert, bevor der externe Versand startet.
+ * Fehlgeschlagene Nachrichten bleiben für einen manuellen erneuten Versand erhalten.
  */
 final class NtfyNotificationService
 {
-    /** Sendet eine Statusänderung eines Monatsplans. */
+    public function __construct(private readonly PDO $database) {}
+
     public function sendPlanStatus(int $teamId, string $month, string $status): void
     {
         $months = [
@@ -20,135 +22,164 @@ final class NtfyNotificationService
             9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Dezember',
         ];
         $date = \DateTimeImmutable::createFromFormat('!Y-m', $month);
-        if (!$date) {
-            return;
-        }
-
-        $monthLabel = ($months[(int) $date->format('n')] ?? $date->format('m'))
-            . ' ' . $date->format('Y');
-        $statusLabels = [
-            'entwurf' => 'Entwurf',
-            'bearbeitung' => 'Bearbeitung',
-            'fertig' => 'Fertig',
-        ];
-        $statusLabel = $statusLabels[$status] ?? 'Geändert';
-
-        $this->publish($teamId, 'Dienstplan ' . $monthLabel . ' Status ' . $statusLabel);
+        if (!$date) return;
+        $statusLabels = ['entwurf'=>'Entwurf','bearbeitung'=>'Bearbeitung','fertig'=>'Fertig'];
+        $message = 'Dienstplan ' . ($months[(int)$date->format('n')] ?? $date->format('m'))
+            . ' ' . $date->format('Y') . ' Status ' . ($statusLabels[$status] ?? 'Geändert');
+        $this->queueAndSend($teamId, 'plan_status', $message);
     }
 
-    /** Sendet die Entscheidung über einen Frei-Antrag ohne Dienst- oder Abwesenheitsdetails. */
     public function sendFreeDecision(int $teamId, string $displayName, string $date, string $decision): void
     {
-        if (!in_array($decision, ['genehmigt', 'abgelehnt'], true)) {
-            return;
-        }
-
-        $this->publish($teamId, sprintf(
-            'Frei %s %s %s',
-            self::firstName($displayName),
-            self::formatDate($date),
-            $decision
+        if (!in_array($decision, ['genehmigt','abgelehnt'], true)) return;
+        $this->queueAndSend($teamId, 'free_decision', sprintf(
+            'Frei %s %s %s', self::firstName($displayName), self::formatDate($date), $decision
         ));
     }
 
-    /** Sendet eine Nachricht erst nach administrativer Umsetzung eines angenommenen Tauschs. */
     public function sendSwapApplied(
-        int $teamId,
-        string $firstDisplayName,
-        string $secondDisplayName,
-        string $firstDate,
-        string $secondDate
+        int $teamId, string $firstDisplayName, string $secondDisplayName, string $firstDate, string $secondDate
     ): void {
         $dateLabel = $firstDate === $secondDate
             ? self::formatDate($firstDate)
             : self::formatDate($firstDate) . ' / ' . self::formatDate($secondDate);
-
-        $this->publish($teamId, sprintf(
+        $this->queueAndSend($teamId, 'swap_applied', sprintf(
             'Tausch %s %s %s übernommen',
-            self::firstName($firstDisplayName),
-            self::firstName($secondDisplayName),
-            $dateLabel
+            self::firstName($firstDisplayName), self::firstName($secondDisplayName), $dateLabel
         ));
     }
 
-    /** Liefert ausschließlich das erste Namenswort; leere Namen werden neutral ersetzt. */
-    public static function firstName(string $displayName): string
+    /** Teamleitung sieht ausschließlich noch nicht erfolgreich versendete Nachrichten. */
+    public function listPendingForTeam(int $teamId): array
     {
-        $name = trim($displayName);
-        if ($name === '') {
-            return 'Mitarbeiter';
-        }
-
-        $parts = preg_split('/\s+/u', $name);
-        return is_array($parts) && isset($parts[0]) && $parts[0] !== ''
-            ? $parts[0]
-            : 'Mitarbeiter';
+        $query = $this->database->prepare(
+            "SELECT id, notification_type, status, attempts, last_error, created_at, updated_at
+             FROM ntfy_notifications
+             WHERE team_id = :team_id AND status <> 'versendet'
+             ORDER BY created_at DESC, id DESC LIMIT 100"
+        );
+        $query->execute(['team_id'=>$teamId]);
+        return array_map(static fn(array $row): array => [
+            'id'=>(string)$row['id'],
+            'type'=>(string)$row['notification_type'],
+            'status'=>(string)$row['status'],
+            'attempts'=>(int)$row['attempts'],
+            'error'=>(string)($row['last_error'] ?? ''),
+            'createdAt'=>(string)$row['created_at'],
+            'updatedAt'=>(string)$row['updated_at'],
+        ], $query->fetchAll(PDO::FETCH_ASSOC));
     }
 
-    /** Formatiert ein ISO-Datum für eine kurze deutsche Benachrichtigung. */
+    /** Erneuter Versand ist ausschließlich für fehlgeschlagene Nachrichten möglich. */
+    public function retry(int $teamId, int $notificationId): array
+    {
+        $query = $this->database->prepare(
+            "SELECT status FROM ntfy_notifications WHERE id=:id AND team_id=:team_id LIMIT 1"
+        );
+        $query->execute(['id'=>$notificationId,'team_id'=>$teamId]);
+        $status = $query->fetchColumn();
+        if ($status === false) throw new \RuntimeException('Die Benachrichtigung wurde nicht gefunden.');
+        if ($status === 'versendet') throw new \RuntimeException('Diese Benachrichtigung wurde bereits versendet.');
+        $this->attemptSend($teamId, $notificationId);
+        $check = $this->database->prepare(
+            'SELECT status, last_error FROM ntfy_notifications WHERE id=:id AND team_id=:team_id LIMIT 1'
+        );
+        $check->execute(['id'=>$notificationId,'team_id'=>$teamId]);
+        $row = $check->fetch(PDO::FETCH_ASSOC) ?: [];
+        return ['status'=>(string)($row['status'] ?? 'fehlgeschlagen'),'error'=>(string)($row['last_error'] ?? '')];
+    }
+
+    private function queueAndSend(int $teamId, string $type, string $message): void
+    {
+        try {
+            $insert = $this->database->prepare(
+                "INSERT INTO ntfy_notifications (team_id, notification_type, message, status)
+                 VALUES (:team_id, :type, :message, 'ausstehend')"
+            );
+            $insert->execute(['team_id'=>$teamId,'type'=>$type,'message'=>$message]);
+            $this->attemptSend($teamId, (int)$this->database->lastInsertId());
+        } catch (\Throwable $exception) {
+            // Der externe Push-Dienst darf den bereits gespeicherten Fachvorgang nicht rückgängig machen.
+            error_log('ntfy-Benachrichtigung konnte nicht in die Versandwarteschlange aufgenommen werden.');
+        }
+    }
+
+    private function attemptSend(int $teamId, int $notificationId): void
+    {
+        $query = $this->database->prepare(
+            "SELECT message FROM ntfy_notifications
+             WHERE id=:id AND team_id=:team_id AND status <> 'versendet' LIMIT 1"
+        );
+        $query->execute(['id'=>$notificationId,'team_id'=>$teamId]);
+        $message = $query->fetchColumn();
+        if (!is_string($message) || $message === '') return;
+
+        $this->database->prepare(
+            "UPDATE ntfy_notifications SET status='ausstehend', attempts=attempts+1,
+             last_error=NULL WHERE id=:id AND team_id=:team_id"
+        )->execute(['id'=>$notificationId,'team_id'=>$teamId]);
+
+        $configFile = dirname(__DIR__, 2) . '/config.local.php';
+        $settings = [];
+        if (is_file($configFile)) {
+            $config = require $configFile;
+            $settings = is_array($config) && is_array($config['ntfy'] ?? null) ? $config['ntfy'] : [];
+        }
+        $teamSettings = $settings['teams'][(string)$teamId] ?? null;
+        $baseUrl = rtrim((string)($settings['base_url'] ?? ''), '/');
+        $topic = is_array($teamSettings) ? (string)($teamSettings['topic'] ?? '') : '';
+        $token = is_array($teamSettings) ? (string)($teamSettings['token'] ?? '') : '';
+
+        if (($settings['enabled'] ?? false) !== true
+            || !str_starts_with($baseUrl, 'https://')
+            || !preg_match('/^[A-Za-z0-9_-]{1,128}$/', $topic)
+            || trim($token) === '') {
+            $this->markFailed($teamId, $notificationId, 'Nicht konfiguriert');
+            return;
+        }
+
+        $context = stream_context_create(['http'=>[
+            'method'=>'POST',
+            'header'=>"Authorization: Bearer ".$token."\r\nContent-Type: text/plain; charset=utf-8\r\n",
+            'content'=>$message,
+            'timeout'=>4,
+            'ignore_errors'=>true,
+        ]]);
+        $result = @file_get_contents($baseUrl.'/'.rawurlencode($topic), false, $context);
+        $headers = $http_response_header ?? [];
+        $statusLine = $headers[0] ?? '';
+        if ($result !== false && preg_match('/\s2\d\d\s/', $statusLine)) {
+            // Nach bestätigter Annahme wird der Nachrichtentext gelöscht; der Status bleibt als Nachweis.
+            $this->database->prepare(
+                "UPDATE ntfy_notifications SET status='versendet', message=NULL, last_error=NULL,
+                 sent_at=CURRENT_TIMESTAMP WHERE id=:id AND team_id=:team_id"
+            )->execute(['id'=>$notificationId,'team_id'=>$teamId]);
+            return;
+        }
+
+        $error = preg_match('/\s(\d{3})\s/', $statusLine, $match)
+            ? 'HTTP '.$match[1] : 'Keine Antwort vom ntfy-Server';
+        $this->markFailed($teamId, $notificationId, $error);
+    }
+
+    private function markFailed(int $teamId, int $notificationId, string $error): void
+    {
+        $this->database->prepare(
+            "UPDATE ntfy_notifications SET status='fehlgeschlagen', last_error=:error,
+             updated_at=CURRENT_TIMESTAMP WHERE id=:id AND team_id=:team_id"
+        )->execute(['error'=>$error,'id'=>$notificationId,'team_id'=>$teamId]);
+        error_log('ntfy-Benachrichtigung fehlgeschlagen: '.$error);
+    }
+
+    private static function firstName(string $displayName): string
+    {
+        $parts = preg_split('/\s+/u', trim($displayName));
+        return is_array($parts) && !empty($parts[0]) ? $parts[0] : 'Mitarbeiter';
+    }
+
     private static function formatDate(string $date): string
     {
         $parsed = \DateTimeImmutable::createFromFormat('!Y-m-d', $date);
         return $parsed ? $parsed->format('d.m.Y') : $date;
-    }
-
-    /**
-     * Sendet über HTTPS mit Bearer-Token. Fehler werden protokolliert, aber nicht weitergeworfen,
-     * damit eine externe Push-Störung keine erfolgreiche Datenbankaktion fehlschlagen lässt.
-     */
-    private function publish(int $teamId, string $message): void
-    {
-        $configFile = dirname(__DIR__, 2) . '/config.local.php';
-        if (!is_file($configFile)) {
-            return;
-        }
-
-        $config = require $configFile;
-        $settings = is_array($config) ? ($config['ntfy'] ?? []) : [];
-        if (!is_array($settings) || ($settings['enabled'] ?? false) !== true) {
-            return;
-        }
-
-        $baseUrl = rtrim((string) ($settings['base_url'] ?? ''), '/');
-        // Jede Team-ID erhält einen eigenen privaten Topic, damit Benachrichtigungen
-        // verschiedener Teams nicht versehentlich zusammenlaufen.
-        $teamSettings = $settings['teams'][(string) $teamId] ?? null;
-        if (!is_array($teamSettings)) {
-            error_log('ntfy ist aktiviert, aber für dieses Team ist kein eigener Topic konfiguriert.');
-            return;
-        }
-        $topic = (string) ($teamSettings['topic'] ?? '');
-        $token = (string) ($teamSettings['token'] ?? '');
-
-        // Ein privater Topic und Token sind zwingend; öffentliche Topics sind nicht zulässig.
-        if (!str_starts_with($baseUrl, 'https://')
-            || !preg_match('/^[A-Za-z0-9_-]{1,128}$/', $topic)
-            || trim($token) === '') {
-            error_log('ntfy ist aktiviert, aber URL, privater Topic oder Token sind nicht korrekt konfiguriert.');
-            return;
-        }
-
-        $context = stream_context_create([
-            'http' => [
-                'method' => 'POST',
-                'header' => "Authorization: Bearer " . $token . "\r\n"
-                    . "Content-Type: text/plain; charset=utf-8\r\n"
-                    . "Title: Dienstplan\r\n"
-                    . "X-Markdown: false\r\n",
-                'content' => $message,
-                'timeout' => 4,
-                'ignore_errors' => true,
-            ],
-        ]);
-
-        $result = @file_get_contents($baseUrl . '/' . rawurlencode($topic), false, $context);
-        $responseHeaders = $http_response_header ?? [];
-        $statusLine = $responseHeaders[0] ?? '';
-
-        if ($result === false || !preg_match('/\s2\d\d\s/', $statusLine)) {
-            // Nachrichtentext und Token werden bewusst nicht ins Log geschrieben.
-            error_log('ntfy-Benachrichtigung konnte nicht zugestellt werden. HTTP-Status: '
-                . ($statusLine !== '' ? $statusLine : 'keine Antwort'));
-        }
     }
 }
