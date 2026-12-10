@@ -151,6 +151,14 @@ final class BlockRosterGenerator
                         continue;
                     }
 
+                    // Vorwärtsprüfung: Ein Tageszustand wird nur behalten, wenn
+                    // am Folgetag wenigstens eine vollständige F/S/N-Besetzung möglich bleibt.
+                    $tomorrowDate = (new DateTimeImmutable($dateKey))->modify('+1 day');
+                    if ($tomorrowDate <= $end
+                        && $this->dailyOptions($people, $tomorrowDate->format('Y-m-d'), $absenceMap) === []) {
+                        continue;
+                    }
+
                     // Kein laufender Block darf am Jahresende unvollständig sein.
                     $nextBeam[] = [
                         'people' => $people,
