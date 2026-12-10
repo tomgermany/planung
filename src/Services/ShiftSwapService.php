@@ -212,6 +212,7 @@ final class ShiftSwapService
 
             // Die Nachricht wird erst nach der tatsächlichen administrativen Umsetzung ausgelöst.
             (new NtfyNotificationService())->sendSwapApplied(
+                $teamId,
                 (string) $r['offered_employee_name'],
                 (string) $r['recipient_employee_name'],
                 (string) $r['offered_date'],
