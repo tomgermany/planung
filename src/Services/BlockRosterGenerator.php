@@ -88,6 +88,7 @@ final class BlockRosterGenerator
                     $people = $state['people'];
                     $dailyPenalty = 0.0;
                     $assignment = [];
+                    $validOption = true;
                     // Tagesoptionen sind nach Schichtfamilie indiziert; für die
                     // Zustandsfortschreibung benötigen wir die umgekehrte Zuordnung.
                     $familyByEmployee = array_flip($option);
@@ -97,7 +98,8 @@ final class BlockRosterGenerator
                         $family = $familyByEmployee[$id] ?? null;
                         if ($person['family'] !== null && $family === null) {
                             if (!in_array($person['block_days'], [2, 4], true)) {
-                                continue 2;
+                                $validOption = false;
+                                break;
                             }
                             $person['cooldown'] = $person['family'] === 'N' ? 3 : 1;
                             $person['family'] = null;
@@ -110,7 +112,8 @@ final class BlockRosterGenerator
                         if ($family !== null) {
                             if ($person['family'] === null) {
                                 if ($person['cooldown'] > 0) {
-                                    continue 2;
+                                    $validOption = false;
+                                    break;
                                 }
                                 $person['family'] = $family;
                                 $person['block_days'] = 1;
@@ -135,6 +138,9 @@ final class BlockRosterGenerator
                         }
                     }
                     unset($person);
+                    if (!$validOption) {
+                        continue;
+                    }
 
                     // Kein laufender Block darf am Jahresende unvollständig sein.
                     $nextBeam[] = [
