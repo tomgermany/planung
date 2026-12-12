@@ -15,7 +15,7 @@ Die vier Varianten sind unterschiedliche Berechnungswege, keine vier getrennten 
 ## Fachliche Anforderungen
 
 **Status:** Fachlicher Anforderungskatalog mit Umsetzungsabgleich  
-**Stand:** 07.12.2026  
+**Stand:** 12.12.2026  
 **Ziel:** Gemeinsame Grundlage für Fachkonzept, Architektur und weitere Entwicklung
 
 ### 1. Ziel und Gegenstand
