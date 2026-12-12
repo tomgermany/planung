@@ -54,6 +54,7 @@ jobs:
           php tests/year-planning-rules.php
           php tests/block-planning-rules.php
           APP_DB_DRIVER=sqlite APP_DB_PATH=:memory: php tests/sqlite-schema.php
+          php tests/sqlite-concurrency.php
           PLANUNG_TEST_DSN=sqlite::memory: php tests/year-planning-models.php
           PLANUNG_TEST_DSN=sqlite::memory: php tests/authorization-mysql.php
           php tests/block-roster-generator.php
