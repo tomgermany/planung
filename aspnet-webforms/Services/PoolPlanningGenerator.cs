@@ -34,7 +34,10 @@ namespace Planung.WebForms.Services
                 .ToList();
 
             var generated = new List<ShiftAssignment>();
-            DateTime firstDay = periodStart.Date;
+            // Include the previous calendar day so an overnight duty that
+            // began before the planning boundary can still cover its first
+            // hours (for example, 31 December 22:00 to 1 January 06:00).
+            DateTime firstDay = periodStart.Date.AddDays(-1);
             DateTime lastDayExclusive = periodEnd.Date;
 
             // If a non-midnight end is supplied, include that calendar day.
@@ -69,6 +72,14 @@ namespace Planung.WebForms.Services
                     if (end <= start)
                     {
                         end = end.AddDays(1);
+                    }
+
+                    // Keep only duties that intersect the requested planning
+                    // period. This retains a preceding overnight tail without
+                    // pulling unrelated prior-day duties into the proposal.
+                    if (end <= periodStart || start >= periodEnd)
+                    {
+                        continue;
                     }
 
                     generated.Add(new ShiftAssignment
