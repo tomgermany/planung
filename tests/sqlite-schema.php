@@ -45,9 +45,9 @@ assertSqliteSchema($foreignKeysEnabled === 1, 'SQLite-Fremdschlüssel sind nicht
 
 // BEGIN IMMEDIATE muss für konkurrierende Schreibvorgänge als PDO-Transaktion erkennbar sein.
 Database::beginTransaction($database);
-assertSqliteSchema($database->inTransaction(), 'SQLite-Schreibtransaktion wurde nicht korrekt geöffnet.');
-$database->rollBack();
-assertSqliteSchema(!$database->inTransaction(), 'SQLite-Schreibtransaktion wurde nicht korrekt zurückgerollt.');
+assertSqliteSchema(Database::inTransaction($database), 'SQLite-Schreibtransaktion wurde nicht korrekt geöffnet.');
+Database::rollBack($database);
+assertSqliteSchema(!Database::inTransaction($database), 'SQLite-Schreibtransaktion wurde nicht korrekt zurückgerollt.');
 
 $database->exec(
     "INSERT INTO teams (name, schedule_model) VALUES ('Testteam', 'rotation')"
