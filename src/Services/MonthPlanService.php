@@ -66,11 +66,16 @@ final class MonthPlanService
                     throw new RuntimeException('Die angemeldete Teamleitung wurde nicht gefunden.');
                 }
 
-                $save = $this->database->prepare(
-                    'INSERT INTO monthly_plan_statuses (team_id, month_key, status, updated_by)
-                     VALUES (:team_id, :month_key, :status, :updated_by)
-                     ON DUPLICATE KEY UPDATE status = VALUES(status), updated_by = VALUES(updated_by)'
-                );
+                // Die Konfliktklausel unterscheidet sich zwischen MySQL/MariaDB und SQLite.
+                $saveSql = $this->database->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite'
+                    ? 'INSERT INTO monthly_plan_statuses (team_id, month_key, status, updated_by)
+                       VALUES (:team_id, :month_key, :status, :updated_by)
+                       ON CONFLICT(team_id, month_key) DO UPDATE SET
+                           status = excluded.status, updated_by = excluded.updated_by'
+                    : 'INSERT INTO monthly_plan_statuses (team_id, month_key, status, updated_by)
+                       VALUES (:team_id, :month_key, :status, :updated_by)
+                       ON DUPLICATE KEY UPDATE status = VALUES(status), updated_by = VALUES(updated_by)';
+                $save = $this->database->prepare($saveSql);
                 $save->execute([
                     'team_id' => $teamId,
                     'month_key' => $month,
