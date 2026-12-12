@@ -8,7 +8,7 @@
 |---|---|
 | `mysql` | Bestehender Betriebsstandard |
 | `mariadb` | Wird über den PDO-MySQL-Treiber angesprochen |
-| `sqlite` | In Entwicklung; CI prüft Schema, Transaktionen, konkurrierende Schreibzugriffe, Login-Schutz, Service-Berechtigungen und Jahresplanungsvorschauen/-übernahmen |
+| `sqlite` | In Entwicklung; CI prüft Schema, Transaktionen, konkurrierende Schreibzugriffe, Login-Schutz, Service-Berechtigungen, HTTP-Authentifizierung/CSRF und Jahresplanungsvorschauen/-übernahmen |
 | SQL Server | Nicht implementiert |
 
 ## Lokale Konfiguration
@@ -40,4 +40,4 @@ Bei aktivem WAL-Modus können neben der Datenbankdatei auch `-wal`- und `-shm`-D
 
 ## Wichtig
 
-Die SQLite-Variante ist noch nicht produktiv freigegeben. Bereits automatisiert geprüft werden Schema und Dateirechte, Transaktionen, konkurrierende Schreibzugriffe, Login-Rate-Limit, zentrale Service-Berechtigungen sowie Vorschau und Übernahme der Jahresplanung für Rotation, Block und Pool. Vor einer Produktivfreigabe müssen zusätzlich die vollständigen API-Endpunkte, beide Rotations-Ruhezeitvarianten, Auditierung, Benachrichtigungen und Wiederherstellung mit SQLite geprüft werden. Die bestehende Manitu-Installation bleibt bis dahin auf MySQL/MariaDB.
+Die SQLite-Variante ist noch nicht produktiv freigegeben. Bereits automatisiert geprüft werden Schema und Dateirechte, Transaktionen, konkurrierende Schreibzugriffe, Login-Rate-Limit, zentrale Service-Berechtigungen sowie Vorschau und Übernahme der Jahresplanung für Rotation, Block und Pool. Vor einer Produktivfreigabe müssen zusätzlich sämtliche fachlichen API-Endpunkte, beide Rotations-Ruhezeitvarianten, vollständige Auditierungs- und Benachrichtigungsabläufe sowie Sicherung und Wiederherstellung mit SQLite geprüft werden. Die bestehende Manitu-Installation bleibt bis dahin auf MySQL/MariaDB.
