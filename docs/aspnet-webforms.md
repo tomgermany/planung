@@ -69,11 +69,11 @@ Vor einer produktiven Nutzung sind mindestens erforderlich:
 
 ## 6. Aktueller Projektumfang
 
-Angelegt sind das klassische Web-Forms-Projekt, eine minimale Startseite, Global.asax und eine vorläufige Web.config. Zusätzlich existiert eine erste eigenständige C#-Fachschicht mit Domänenmodellen, effektiver Vertragsstundenauflösung und einer Vorschauprüfung für ungültige Intervalle, fehlende Teamzugehörigkeit, Doppelbelegung, Abwesenheitskollisionen und Besetzungslücken. Konflikte werden gesammelt; der Vorschlag bleibt auswertbar.
+Angelegt sind das klassische Web-Forms-Projekt, eine minimale Startseite, Global.asax und eine vorläufige Web.config. Zusätzlich existiert eine erste eigenständige C#-Fachschicht mit Domänenmodellen, effektiver Vertragsstundenauflösung und einer Vorschauprüfung für ungültige Intervalle, fehlende Teamzugehörigkeit, Doppelbelegung, Abwesenheitskollisionen, Besetzungslücken und Überschneidungen mit bereits gespeicherten Diensten. Konflikte werden gesammelt; der Vorschlag bleibt auswertbar. Der erste konkrete Generator erzeugt Pooldienste aus konfigurierbaren Schichtvorlagen und behandelt Nachtdienste über Mitternacht korrekt. Noch offene Pooldienste werden als solche ausgewiesen und nicht fälschlich als fehlende Dienstvorlage behandelt.
 
 Ein paketfreies .NET-Regressionstestprojekt prüft Vertragsstundenhistorie, Nachtdienste über Mitternacht, Besetzungslücken, Abwesenheitskollisionen und Doppelbelegungen. GitHub Actions kompiliert die Web-Forms-Anwendung und führt diese Tests auf einem Windows-Runner aus.
 
-Noch nicht implementiert sind Anmeldung, produktiver Datenbankzugriff, die vier Planungsalgorithmen, kontrollierte transaktionale Übernahme, vollständige Dienstplanoberflächen, Teamverwaltung, Monitoring und API. Das Projekt ist daher weiterhin nicht produktiv einsetzbar.
+Noch nicht implementiert sind Anmeldung, produktiver Datenbankzugriff, die beiden Rotationsgeneratoren, der Blockgenerator, kontrollierte transaktionale Übernahme, vollständige Dienstplanoberflächen, Teamverwaltung, Monitoring und API. Das Projekt ist daher weiterhin nicht produktiv einsetzbar.
 
 ## 7. Benötigte Angaben aus der Zielumgebung
 
