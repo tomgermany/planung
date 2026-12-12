@@ -28,6 +28,19 @@ namespace Planung.WebForms.Domain
     }
 
     /// <summary>
+    /// Team-configured template used to create pool duties.
+    /// ActiveDays determines on which weekdays the template is generated.
+    /// </summary>
+    public sealed class ShiftTemplate
+    {
+        public string TypeCode { get; set; }
+        public string TypeName { get; set; }
+        public TimeSpan StartTime { get; set; }
+        public TimeSpan EndTime { get; set; }
+        public IList<DayOfWeek> ActiveDays { get; set; }
+    }
+
+    /// <summary>
     /// A concrete duty interval. End must be later than Start; overnight
     /// duties are represented by an End value on the following calendar day.
     /// A null StaffUserId represents an unassigned/open pool duty.
