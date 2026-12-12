@@ -28,9 +28,25 @@ namespace Planung.WebForms.Domain
 
             return history
                 .Where(entry => entry.StaffUserId == staffUserId
-                    && entry.EffectiveMonth <= effectiveMonth)
-                .OrderByDescending(entry => entry.EffectiveMonth)
+                    && new DateTime(entry.EffectiveMonth.Year, entry.EffectiveMonth.Month, 1) <= effectiveMonth)
+                .OrderByDescending(entry => entry.EffectiveMonth.Year)
+                .ThenByDescending(entry => entry.EffectiveMonth.Month)
                 .FirstOrDefault();
+        }
+
+        /// <summary>
+        /// Returns the stored weekly contract value as an exact decimal.
+        /// Hundredths are converted directly, so 40.00, 32.00 and 20.00
+        /// remain exact values and are never represented as binary floats.
+        /// </summary>
+        public static decimal? GetWeeklyHours(ContractHoursEntry entry)
+        {
+            if (entry == null || !entry.WeeklyHundredths.HasValue)
+            {
+                return null;
+            }
+
+            return entry.WeeklyHundredths.Value / 100m;
         }
 
         /// <summary>
