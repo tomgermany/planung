@@ -77,7 +77,7 @@ final class TeamService
                          ELSE '#4D697D'
                      END
                          ELSE tm.calendar_color END AS calendar_color,
-                    GROUP_CONCAT(ur.role_key ORDER BY ur.role_key SEPARATOR ',') AS roles
+                    GROUP_CONCAT(ur.role_key, ',') AS roles
              FROM team_memberships tm
              INNER JOIN users u ON u.id = tm.user_id
              LEFT JOIN user_roles ur ON ur.user_id = tm.user_id AND ur.team_id = tm.team_id
@@ -619,7 +619,7 @@ final class TeamService
             "SELECT u.id, u.email, u.display_name,
                     u.is_active AS account_is_active,
                     tm.is_active AS membership_is_active,
-                    GROUP_CONCAT(ur.role_key ORDER BY ur.role_key SEPARATOR ',') AS roles
+                    GROUP_CONCAT(ur.role_key, ',') AS roles
              FROM team_memberships tm
              INNER JOIN users u ON u.id = tm.user_id
              LEFT JOIN user_roles ur ON ur.user_id = tm.user_id AND ur.team_id = tm.team_id
