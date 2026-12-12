@@ -1,6 +1,6 @@
 # Technik – Architektur, PHP-Backend und API
 
-Dieses Dokument bündelt die technische Gesamtarchitektur und den Einstieg in das PHP-Backend. Sicherheitsanforderungen und Freigabekriterien sind ergänzend in [sicherheitsarchitektur.md](sicherheitsarchitektur.md) beschrieben.
+Dieses Dokument beschreibt die technische Gesamtarchitektur und den Einstieg in das PHP-Backend. Zusätzlich entsteht eine eigenständige ASP.NET-Web-Forms-Ausführung unter ../aspnet-webforms/. Beide Anwendungen teilen das Fachkonzept, aber nicht Laufzeit, Deployment oder automatisch die Datenbank. Die Microsoft-Zielumgebung ist noch zu bestätigen. Sicherheitsanforderungen und Freigabekriterien sind ergänzend in [sicherheitsarchitektur.md](sicherheitsarchitektur.md) beschrieben.
 
 ## Technische Gesamtarchitektur
 
@@ -10,7 +10,7 @@ Dieses Dokument bündelt die technische Gesamtarchitektur und den Einstieg in da
 
 ### 1. Verbindliche Architekturentscheidung
 
-Die Anwendung besitzt eine gemeinsame serverseitige Geschäftslogik und eine zentrale Datenhaltung.
+Die fachlichen Regeln und ihre Testfälle sind gemeinsam zu pflegen. Die beiden technischen Ausführungen besitzen dagegen getrennte Serveranwendungen, Laufzeiten und Datenzugriffsschichten. Eine gemeinsame Datenbank ist nicht vorausgesetzt.
 
 | Client | Ziel |
 |---|---|
@@ -20,7 +20,7 @@ Die Anwendung besitzt eine gemeinsame serverseitige Geschäftslogik und eine zen
 | Native iOS-App | Spätere Smartphone-App mit gleichem Funktionsumfang |
 | Windows-Desktop-Programm | Nicht vorgesehen; keine EXE und keine Installation |
 
-Alle Clients greifen auf dieselbe PHP-API und eine zentrale Datenbank zu. MySQL 8 und kompatible MariaDB-Versionen werden für die bestehende Manitu-Working-Installation verwendet. SQLite wird als weiterer Datenbanktreiber unterstützt und automatisiert geprüft; eine Produktivfreigabe setzt zusätzliche Integrations-, Parallelzugriffs- und Wiederherstellungstests voraus. Microsoft SQL Server wird derzeit nicht unterstützt. Rollen, Teamzugehörigkeit, Objektberechtigungen und fachliche Regeln werden zentral im Backend durchgesetzt.
+Die PHP-Ausführung stellt ihre PHP-API bereit und verwendet MySQL/MariaDB für die bestehende Manitu-Working-Installation sowie SQLite als zusätzlichen unterstützten Treiber. Die ASP.NET-Ausführung wird als eigenständige Web-Forms-Anwendung für Windows/IIS aufgebaut. Ihr Datenbankprovider ist noch offen, weil der Microsoft-Server und dessen Datenbank noch nicht bekannt sind. Microsoft SQL Server wird von der PHP-Ausführung derzeit nicht unterstützt. Rollen, Teamzugehörigkeit, Objektberechtigungen und fachliche Regeln müssen in jeder Ausführung serverseitig durchgesetzt werden.
 
 ### 2. Hosting- und Vertrauensmodell
 
@@ -36,7 +36,7 @@ Daraus folgt keine pauschale Datenschutzfreigabe: Transportverschlüsselung, Sch
 |---|---|---|
 | Browseroberfläche | HTML5, CSS, JavaScript-ES-Module | Kalender, Formulare, Mitarbeiter- und Teamleitungsansichten |
 | Smartphone-Clients | Native Android-/iOS-Technologie (später festzulegen) | Mobile Oberfläche und sichere API-Anbindung |
-| API | PHP 8.2+, JSON | Anmeldung, Kontoverwaltung, Dienstzeiten, Anträge, Tausche, Monitoring |
+| API / Server | PHP 8.2+, JSON (PHP-Ausführung); ASP.NET Web Forms / C# (zweite Ausführung) | Anmeldung, Kontoverwaltung, Dienstzeiten, Anträge, Tausche, Monitoring |
 | Datenbank | MySQL/MariaDB (bestehende Manitu-Working-Installation); SQLite (unterstützter zusätzlicher Treiber) | Benutzer, Rollen, Mitgliedschaften, Dienste, Anträge, Audit-Ereignisse |
 | Kommunikation | HTTPS, REST/JSON | Einheitliche Client-Server-Kommunikation |
 | Passwortschutz | PHP `password_hash()` mit Argon2id | Passwort-Hashing |
@@ -286,3 +286,14 @@ Manitu wird als vertrauenswürdiger, vertraglich gebundener Hosting-Anbieter bet
 Die GitHub-Actions-Prüfung führt neben Syntax- und JavaScript-Tests auch PHP-Regressionstests aus. `tests/authorization.php` prüft die zentrale Rollenentscheidung mit SQLite. `tests/authorization-mysql.php` verwendet derzeit den Kompatibilitätspfad `database/schema.sql` für eine frische MySQL-8-Datenbank und prüft tatsächliche Service-Aufrufe auf teamübergreifende Zugriffe bei Frei-Anträgen, Tauschen, Abwesenheiten und Pooldiensten.
 
 Die MySQL-Tests sind gezielte Negativtests für die geprüften Objektaktionen. Sie ersetzen weder einen vollständigen API-Routentest noch Parallelzugriffstests oder einen separaten Test auf der konkreten Manitu-/MariaDB-Version.
+
+
+---
+
+## Zweite technische Ausführung: ASP.NET Web Forms
+
+Die zweite Anwendung wird getrennt im Verzeichnis ../aspnet-webforms/ aufgebaut. Da im Zielumfeld bereits .aspx-Seiten verwendet werden, ist klassisches ASP.NET Web Forms mit C# und .NET Framework 4.8 zunächst die Entwicklungsannahme. Die installierte Version muss vor dem Deployment anhand des tatsächlichen Windows-/IIS-Servers bestätigt werden. ASP.NET Core ist kein direkter Host für klassische Web-Forms-Seiten.
+
+Die ASP.NET-Anwendung erhält eigene Authentifizierung, Sitzungsverwaltung, Rollen-/Objektberechtigungen, Geschäftsservices, Datenzugriffsschicht, Konfiguration und Tests. PHP-Dateien oder die PHP-API werden nicht als Laufzeitabhängigkeit verwendet. Das gemeinsame fachliche Referenzdokument ist fachkonzept.md.
+
+Der Datenbankprovider wird erst nach Klärung des Microsoft-Serverumfelds festgelegt. Bis dahin werden weder SQL-Server-Schema noch produktive Verbindungsparameter vorgetäuscht. Details und offene Voraussetzungen stehen in ../aspnet-webforms/README.md und aspnet-webforms.md.
