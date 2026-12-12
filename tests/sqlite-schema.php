@@ -10,6 +10,7 @@ require_once dirname(__DIR__) . '/src/Config/Database.php';
 require_once dirname(__DIR__) . '/src/Security/LoginRateLimiter.php';
 require_once dirname(__DIR__) . '/src/Services/ContractHoursService.php';
 require_once dirname(__DIR__) . '/src/Services/MonthPlanService.php';
+require_once dirname(__DIR__) . '/src/Services/NtfyNotificationService.php';
 
 /**
  * Prüft das vollständige SQLite-Neuanlageschema über dieselbe Verbindung,
