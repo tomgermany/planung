@@ -17,8 +17,8 @@ use RuntimeException;
  */
 final class Database
 {
-    /** @var \\WeakMap<PDO, bool>|null Manuell gestartete SQLite-Transaktionen. */
-    private static ?\\WeakMap $sqliteTransactions = null;
+    /** @var \WeakMap<PDO, bool>|null Manuell gestartete SQLite-Transaktionen. */
+    private static ?\WeakMap $sqliteTransactions = null;
 
     /**
      * Erzeugt eine PDO-Verbindung mit treiberspezifischen, sicheren Optionen.
@@ -211,9 +211,9 @@ final class Database
     }
 
     /** Erstellt die schwache Zuordnung, damit geschlossene PDO-Verbindungen freigegeben werden. */
-    private static function sqliteTransactionMap(): \\WeakMap
+    private static function sqliteTransactionMap(): \WeakMap
     {
-        self::$sqliteTransactions ??= new \\WeakMap();
+        self::$sqliteTransactions ??= new \WeakMap();
         return self::$sqliteTransactions;
     }
 
