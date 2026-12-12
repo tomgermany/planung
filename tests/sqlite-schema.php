@@ -3,9 +3,13 @@ declare(strict_types=1);
 
 use App\Config\Database;
 use App\Security\LoginRateLimiter;
+use App\Services\ContractHoursService;
+use App\Services\MonthPlanService;
 
 require_once dirname(__DIR__) . '/src/Config/Database.php';
 require_once dirname(__DIR__) . '/src/Security/LoginRateLimiter.php';
+require_once dirname(__DIR__) . '/src/Services/ContractHoursService.php';
+require_once dirname(__DIR__) . '/src/Services/MonthPlanService.php';
 
 /**
  * Prüft das vollständige SQLite-Neuanlageschema über dieselbe Verbindung,
