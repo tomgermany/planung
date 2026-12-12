@@ -21,6 +21,8 @@ namespace Planung.Domain.Tests
                 TestOvernightShiftAndCoverage();
                 TestCoverageGapIsReportedWithoutAborting();
                 TestAbsenceAndDoubleBookingAreReported();
+                TestUnknownTeamMemberIsReported();
+                TestContractHourPercentages();
                 Console.WriteLine("All ASP.NET domain tests passed.");
                 return 0;
             }
@@ -169,6 +171,49 @@ namespace Planung.Domain.Tests
                 "Overlapping assignments for one person must be reported.");
             Assert(preview.Conflicts.Any(item => item.Type == PlanningConflictType.AbsenceCollision),
                 "Assignments overlapping an absence must be reported.");
+        }
+
+
+        private static void TestUnknownTeamMemberIsReported()
+        {
+            DateTime start = new DateTime(2027, 1, 1, 6, 0, 0);
+            var service = new PlanningPreviewService();
+
+            PlanningPreview preview = service.Evaluate(
+                PlanningModel.RotationB,
+                start,
+                start.AddHours(8),
+                new[]
+                {
+                    new ShiftAssignment
+                    {
+                        TeamId = 1,
+                        StaffUserId = 99,
+                        Start = start,
+                        End = start.AddHours(8),
+                        TypeCode = "FD"
+                    }
+                },
+                new StaffAbsence[0],
+                new StaffMember[0]);
+
+            Assert(preview.Conflicts.Any(item =>
+                item.Type == PlanningConflictType.MissingStaffMember),
+                "A person outside the active team membership must be reported.");
+        }
+
+        private static void TestContractHourPercentages()
+        {
+            var fortyHours = new ContractHoursEntry { WeeklyHundredths = 4000 };
+            var thirtyTwoHours = new ContractHoursEntry { WeeklyHundredths = 3200 };
+            var twentyHours = new ContractHoursEntry { WeeklyHundredths = 2000 };
+
+            Assert(Math.Round(ContractHoursResolver.GetMonthlyTargetHours(fortyHours).Value, 2) == 173.33m,
+                "40 weekly hours must be preserved as 40.00 weekly hours.");
+            Assert(Math.Round(ContractHoursResolver.GetMonthlyTargetHours(thirtyTwoHours).Value, 2) == 138.67m,
+                "32 weekly hours must be preserved as 32.00 weekly hours.");
+            Assert(Math.Round(ContractHoursResolver.GetMonthlyTargetHours(twentyHours).Value, 2) == 86.67m,
+                "20 weekly hours must be preserved as 20.00 weekly hours.");
         }
 
         private static void Assert(bool condition, string message)
