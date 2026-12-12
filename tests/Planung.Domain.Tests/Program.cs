@@ -23,6 +23,7 @@ namespace Planung.Domain.Tests
                 TestAbsenceAndDoubleBookingAreReported();
                 TestUnknownTeamMemberIsReported();
                 TestContractHourPercentages();
+                TestExistingRosterCollisionIsReported();
                 Console.WriteLine("All ASP.NET domain tests passed.");
                 return 0;
             }
@@ -220,6 +221,49 @@ namespace Planung.Domain.Tests
                 "32 weekly hours must be preserved as 32.00 weekly hours.");
             Assert(Math.Round(ContractHoursResolver.GetMonthlyTargetHours(twentyHours).Value, 2) == 86.67m,
                 "20 weekly hours must be preserved as 20.00 weekly hours.");
+        }
+
+
+        private static void TestExistingRosterCollisionIsReported()
+        {
+            DateTime start = new DateTime(2027, 1, 1, 6, 0, 0);
+            var service = new PlanningPreviewService();
+
+            PlanningPreview preview = service.Evaluate(
+                PlanningModel.Block,
+                start,
+                start.AddHours(8),
+                new[]
+                {
+                    new ShiftAssignment
+                    {
+                        TeamId = 3,
+                        StaffUserId = 31,
+                        Start = start,
+                        End = start.AddHours(8),
+                        TypeCode = "FD"
+                    }
+                },
+                new StaffAbsence[0],
+                new[]
+                {
+                    new StaffMember { UserId = 31, DisplayName = "Testperson", IsActive = true }
+                },
+                new[]
+                {
+                    new ShiftAssignment
+                    {
+                        TeamId = 3,
+                        StaffUserId = 32,
+                        Start = start,
+                        End = start.AddHours(8),
+                        TypeCode = "FD"
+                    }
+                });
+
+            Assert(preview.Conflicts.Any(item =>
+                item.Type == PlanningConflictType.ExistingRosterCollision),
+                "A proposal must explicitly report overlap with a stored shift.");
         }
 
         private static void Assert(bool condition, string message)
