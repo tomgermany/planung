@@ -79,9 +79,45 @@ $role = $database->prepare(
     "INSERT INTO user_roles (user_id, team_id, role_key) VALUES (:user_id, :team_id, 'team_lead')"
 );
 $role->execute(['user_id' => $userId, 'team_id' => $teamId]);
+$employeeRole = $database->prepare(
+    "INSERT INTO user_roles (user_id, team_id, role_key) VALUES (:user_id, :team_id, 'employee')"
+);
+$employeeRole->execute(['user_id' => $userId, 'team_id' => $teamId]);
 
 $roleCount = (int) $database->query('SELECT COUNT(*) FROM user_roles')->fetchColumn();
-assertSqliteSchema($roleCount === 1, 'SQLite konnte Teammitgliedschaft und Rolle nicht speichern.');
+assertSqliteSchema($roleCount === 2, 'SQLite konnte mehrere Teamrollen nicht speichern.');
+
+// Die beiden fachlichen MySQL-Upserts müssen ihre SQLite-ON-CONFLICT-Varianten nutzen.
+$contractHours = new ContractHoursService($database);
+$contractHours->save($teamId, $userId, $userId, '2027-01', 2000, null);
+$contractHours->save($teamId, $userId, $userId, '2027-01', 3200, null);
+$hours = $contractHours->listForTeam($teamId);
+assertSqliteSchema(
+    count($hours) === 1 && $hours[0]['weeklyHundredths'] === 3200,
+    'SQLite-Vertragssollstunden-Upsert hat den bestehenden Monatseintrag nicht aktualisiert.'
+);
+
+$monthPlan = new MonthPlanService($database);
+$monthPlan->setStatus($teamId, $userId, '2027-01', 'bearbeitung');
+$monthPlan->setStatus($teamId, $userId, '2027-01', 'fertig');
+assertSqliteSchema(
+    $monthPlan->getStatus($teamId, '2027-01')['status'] === 'fertig',
+    'SQLite-Monatsstatus-Upsert hat den bestehenden Status nicht aktualisiert.'
+);
+
+$settingsUpsert = $database->prepare(
+    'INSERT INTO team_settings (team_id, night_shift_credit_percent, updated_by)
+     VALUES (:team_id, :percent, :actor_id)
+     ON CONFLICT(team_id) DO UPDATE SET
+         night_shift_credit_percent = excluded.night_shift_credit_percent,
+         updated_by = excluded.updated_by'
+);
+$settingsUpsert->execute(['team_id' => $teamId, 'percent' => 12.5, 'actor_id' => $userId]);
+$settingsUpsert->execute(['team_id' => $teamId, 'percent' => 15.0, 'actor_id' => $userId]);
+$creditPercent = (float) $database->query(
+    'SELECT night_shift_credit_percent FROM team_settings WHERE team_id = ' . $teamId
+)->fetchColumn();
+assertSqliteSchema($creditPercent === 15.0, 'SQLite-Team-Einstellungen wurden nicht per Upsert aktualisiert.');
 
 // Der Login-Schutz nutzt eine eigene SQLite-Upsert-Variante und muss Zähler atomar erhöhen.
 $rateLimiter = new LoginRateLimiter($database);
