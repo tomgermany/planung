@@ -4,8 +4,8 @@ Dieses Dokument bündelt die technische Gesamtarchitektur und den Einstieg in da
 
 ## Technische Gesamtarchitektur
 
-**Stand:** 08.12.2026  
-**Entwicklungsbranch:** `feintuning`  
+**Stand:** 12.12.2026  
+**Projektstatus:** Entwicklungs- und Working-Modell; keine Produktivfreigabe  
 **Zielplattform:** Browseranwendung bei Manitu; native Smartphone-Apps für Android und iOS als spätere Clients
 
 ### 1. Verbindliche Architekturentscheidung
@@ -20,7 +20,7 @@ Die Anwendung besitzt eine gemeinsame serverseitige Geschäftslogik und eine zen
 | Native iOS-App | Spätere Smartphone-App mit gleichem Funktionsumfang |
 | Windows-Desktop-Programm | Nicht vorgesehen; keine EXE und keine Installation |
 
-Alle Clients greifen auf dieselbe PHP-API und eine zentrale Datenbank zu. MySQL 8 und kompatible MariaDB-Versionen sind der bisherige Betriebsstandard. SQLite wird im Branch `sqlite` zusätzlich vorbereitet und ist erst nach vollständigen Integrations- und Parallelzugriffstests für den Betrieb freigegeben. Microsoft SQL Server wird derzeit nicht unterstützt. Rollen, Teamzugehörigkeit, Objektberechtigungen und fachliche Regeln werden zentral im Backend durchgesetzt.
+Alle Clients greifen auf dieselbe PHP-API und eine zentrale Datenbank zu. MySQL 8 und kompatible MariaDB-Versionen werden für die bestehende Manitu-Working-Installation verwendet. SQLite wird als weiterer Datenbanktreiber unterstützt und automatisiert geprüft; eine Produktivfreigabe setzt zusätzliche Integrations-, Parallelzugriffs- und Wiederherstellungstests voraus. Microsoft SQL Server wird derzeit nicht unterstützt. Rollen, Teamzugehörigkeit, Objektberechtigungen und fachliche Regeln werden zentral im Backend durchgesetzt.
 
 ### 2. Hosting- und Vertrauensmodell
 
@@ -37,7 +37,7 @@ Daraus folgt keine pauschale Datenschutzfreigabe: Transportverschlüsselung, Sch
 | Browseroberfläche | HTML5, CSS, JavaScript-ES-Module | Kalender, Formulare, Mitarbeiter- und Teamleitungsansichten |
 | Smartphone-Clients | Native Android-/iOS-Technologie (später festzulegen) | Mobile Oberfläche und sichere API-Anbindung |
 | API | PHP 8.2+, JSON | Anmeldung, Kontoverwaltung, Dienstzeiten, Anträge, Tausche, Monitoring |
-| Datenbank | MySQL/MariaDB (bestehender Standard); SQLite (Entwicklung im Branch `sqlite`) | Benutzer, Rollen, Mitgliedschaften, Dienste, Anträge, Audit-Ereignisse |
+| Datenbank | MySQL/MariaDB (bestehende Manitu-Working-Installation); SQLite (unterstützter zusätzlicher Treiber) | Benutzer, Rollen, Mitgliedschaften, Dienste, Anträge, Audit-Ereignisse |
 | Kommunikation | HTTPS, REST/JSON | Einheitliche Client-Server-Kommunikation |
 | Passwortschutz | PHP `password_hash()` mit Argon2id | Passwort-Hashing |
 
@@ -69,7 +69,7 @@ Nur Dateien aus `public/` sollen direkt vom Webserver ausgeliefert werden. Konfi
 
 Das Backend verwendet PHP und PDO mit Prepared Statements. Geheimnisse liegen in einer lokalen Konfigurationsdatei außerhalb des Webroots oder in geeigneten Umgebungsvariablen.
 
-Zentrale Datenbankpersistenz (aktuell MySQL/MariaDB; SQLite-Unterstützung im Aufbau):
+Zentrale Datenbankpersistenz (MySQL/MariaDB und SQLite):
 - Teams, globale Benutzerkonten, teambezogene Mitgliedschaften und Rollen;
 - Dienstplaneinträge und Poolstatus;
 - Frei-Anträge und Tauschangebote;
@@ -82,9 +82,9 @@ Dienstart-Vorlagen und individuelle Vorlageneinstellungen liegen derzeit lokal i
 
 ### 6. Fachliche Funktionen
 
-Die Anwendung enthält unter anderem Monatskalender, Dienste über Mitternacht, Besetzungsprüfung, Monatsstatus Entwurf/Bearbeitung/Fertig, Teamverwaltung, Frei-Anträge, Diensttausch, Rotationsmodell, Poolmodell, Abwesenheiten, Druck/iCal und Jahresmonitoring.
+Die Anwendung enthält unter anderem Monatskalender, Dienste über Mitternacht, Besetzungsprüfung, Monatsstatus Entwurf/Bearbeitung/Fertig, Teamverwaltung, Frei-Anträge, Diensttausch, mehrtägige Abwesenheiten, Druck/iCal und Jahresmonitoring. Die Jahresplanung bietet vier berechenbare Varianten: zwei Rotationsmodelle, ein Blockmodell und ein Poolmodell. Jedes berechnete Modell kann in der Vorschau bewertet, ausgewählt und übernommen werden.
 
-Die feste Rotation 2027 ist in `docs/ROTATIONSPLAN-2027.md` beschrieben. Sie ist keine allgemeine, frei konfigurierbare Rotations-Engine.
+Die konkrete Sechs-Wochen-Matrix für eines der Rotationsmodelle ist im [Fachkonzept](fachkonzept.md) dokumentiert. Sie ist von den weiteren Planungsvarianten zu unterscheiden.
 
 ### 7. API- und Berechtigungsregeln
 
@@ -118,7 +118,7 @@ Details und Freigabekriterien stehen in [sicherheitsarchitektur.md](sicherheitsa
 
 ### 10. Tests und Qualität
 
-GitHub Actions führt automatisierte Syntax- und Projektprüfungen aus. Diese Prüfungen sind keine vollständige Sicherheits- oder fachliche Abnahme.
+GitHub Actions führt automatisierte Syntax-, Projekt-, Datenbank- und ausgewählte Funktionsprüfungen aus. Dazu gehören Tests für Jahresplanungsvorschau und -übernahme. Diese Prüfungen sind keine vollständige Sicherheits- oder fachliche Abnahme.
 
 Vor Produktivfreigabe sind API- und Negativtests für alle Rollen, Teams und Objektzugriffe, Datenbank-Integrationstests für Login-Rate-Limiting, Tests für parallele Änderungen, Nachtdienste und Monatsgrenzen, Tests für Frei-Anträge und Tauschtransaktionen, Backup-/Restore-Tests und ein unabhängiger Sicherheitsreview erforderlich.
 
@@ -140,13 +140,13 @@ Eine Windows-EXE oder installierbare Desktop-Anwendung ist nicht Teil der Planun
 ## PHP-Backend und API-Einstieg
 
 **Status:** Entwicklungsgrundlage, keine Produktivfreigabe.  
-**Stand:** 07.12.2026
+**Stand:** 12.12.2026
 
 ### 1. Voraussetzungen
 
 - PHP 8.2 oder neuer;
 - PDO und PDO-MySQL für MySQL/MariaDB; PDO-SQLite zusätzlich für den SQLite-Betrieb;
-- MySQL 8.0 oder kompatibles MariaDB als bisheriger Betriebsstandard; SQLite ist im Branch `sqlite` noch nicht produktiv freigegeben;
+- MySQL 8.0 oder kompatibles MariaDB für die bestehende Manitu-Working-Installation; PDO_SQLite für den zusätzlichen SQLite-Betrieb (noch keine Produktivfreigabe);
 - Microsoft SQL Server wird derzeit nicht unterstützt;
 - HTTPS;
 - Argon2id-Unterstützung für Passwort-Hashing.
@@ -163,9 +163,9 @@ Die Teamleitungs-Verwaltungsseite `public/verwaltung.php` prüft die angemeldete
 
 Das vollständige MySQL-/MariaDB-Schema für eine neue, leere Datenbank liegt unter `database/mysql-mariadb/schema.sql`; das SQLite-Schema liegt unter `database/sqlite/schema.sql`. Die früheren Einmal-Updates wurden aus dem Working-Modell entfernt, da beide vollständigen Schemata bereits den aktuellen Tabellenstand enthalten. Die Reset-Skripte liegen ebenfalls getrennt nach Datenbanktyp. Der bisherige Pfad `database/schema.sql` bleibt vorerst als Kompatibilitätspfad für bestehende Tests erhalten.
 
-Konten, Rollen, Mitgliedschaften, Dienstzeiten, Frei-Anträge, Tauschangebote, Monatsstatus und Audit-Ereignisse werden zentral in MySQL geführt. Teams besitzen ein Dienstplanmodell (`rotation` oder `pool`); offene Pooldienste werden als nicht zugeordnete Einträge in `shifts` gekennzeichnet. Die Teamleitung kann weitere Teams anlegen und zwischen ihren Teamansichten wechseln.
+Konten, Rollen, Mitgliedschaften, Dienstzeiten, Frei-Anträge, Tauschangebote, Monatsstatus und Audit-Ereignisse werden zentral in der konfigurierten Datenbank geführt. Die Jahresplanung berechnet vier Varianten (zwei Rotationsmodelle, Blockmodell und Poolmodell); die Teamkonfiguration und die ausgewählte Planungsvariante sind dabei zu unterscheiden. Offene Pooldienste werden als nicht zugeordnete Einträge in `shifts` gekennzeichnet. Die Teamleitung kann weitere Teams anlegen und zwischen ihren Teamansichten wechseln.
 
-Die Vertragssollstunden werden teamweit in `employee_contract_hours` gespeichert. Wochenstunden liegen als ganzzahlige Hundertstelstunden vor (z. B. 20,00 h = 2000); Monatswerte werden erst bei der Berechnung mit 52/12 umgerechnet. Es wird intern nicht auf zwei Nachkommastellen gerundet. Abweichende Monatssollwerte können zusätzlich zeitlich gestaffelt hinterlegt werden. Dienstart-Vorlagen liegen weiterhin lokal im Browser. Die Jahresplanung verwendet eine serverseitige Sechs-Wochen-Matrix mit Werktagsblöcken Montag bis Donnerstag und Wochenendblöcken Freitag bis Sonntag. Die Berechnungs- und Bewertungsreihenfolge ist in `docs/jahresplanung-berechnungslogik.md` beschrieben. Die Rotation arbeitet als Best-Effort-Vorschlag: erkannte Konflikte werden angezeigt und können nach ausdrücklicher Bestätigung durch die Teamleitung manuell bearbeitet werden.
+Die Vertragssollstunden werden teamweit in `employee_contract_hours` gespeichert. Wochenstunden liegen als ganzzahlige Hundertstelstunden vor (z. B. 20,00 h = 2000); Monatswerte werden erst bei der Berechnung mit 52/12 umgerechnet. Es wird intern nicht auf zwei Nachkommastellen gerundet. Abweichende Monatssollwerte können zusätzlich zeitlich gestaffelt hinterlegt werden. Dienstart-Vorlagen liegen weiterhin lokal im Browser. Ein Rotationsmodell verwendet eine serverseitige Sechs-Wochen-Matrix mit Werktagsblöcken Montag bis Donnerstag und Wochenendblöcken Freitag bis Sonntag. Die modellübergreifende Jahresplanung erzeugt eine Vorschau und Bewertung für jedes berechnete Modell. Erkannte Konflikte werden ausgewiesen; fachliche Kollisionen dürfen nicht zu einem pauschalen Generatorabbruch führen. Die Teamleitung entscheidet nach Prüfung über die Übernahme.
 
 Dienstzeiten werden serverseitig verarbeitet. Eine Ende-zu-Ende-Verschlüsselung gegen den Hoster ist kein Projektziel; der Schutz der gespeicherten Daten, Backups und Zugriffe bleibt erforderlich.
 
