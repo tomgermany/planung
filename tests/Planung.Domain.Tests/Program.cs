@@ -208,6 +208,12 @@ namespace Planung.Domain.Tests
             var thirtyTwoHours = new ContractHoursEntry { WeeklyHundredths = 3200 };
             var twentyHours = new ContractHoursEntry { WeeklyHundredths = 2000 };
 
+            Assert(ContractHoursResolver.GetWeeklyHours(fortyHours).Value == 40.00m,
+                "40 weekly hours must remain exactly 40.00.");
+            Assert(ContractHoursResolver.GetWeeklyHours(thirtyTwoHours).Value == 32.00m,
+                "32 weekly hours must remain exactly 32.00.");
+            Assert(ContractHoursResolver.GetWeeklyHours(twentyHours).Value == 20.00m,
+                "20 weekly hours must remain exactly 20.00.");
             Assert(Math.Round(ContractHoursResolver.GetMonthlyTargetHours(fortyHours).Value, 2) == 173.33m,
                 "40 weekly hours must be preserved as 40.00 weekly hours.");
             Assert(Math.Round(ContractHoursResolver.GetMonthlyTargetHours(thirtyTwoHours).Value, 2) == 138.67m,
