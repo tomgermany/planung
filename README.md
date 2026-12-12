@@ -10,7 +10,6 @@ Responsive Dienstplan-Webanwendung mit PHP-Backend, MySQL und JavaScript. Der Br
 - Browser auf Windows, macOS, Linux und Smartphones: vollständiger Zugang ohne Installation.
 - Native Android- und iOS-Apps sind spätere Clients derselben Anwendung.
 - Alle Clients verwenden dieselbe PHP-API, Benutzerkonten, Rollen, Berechtigungen und MySQL-Datenbank.
-- Manitu wird als vertrauenswürdiger, vertraglich gebundener Hosting-Anbieter betrachtet. Vor Produktivbetrieb sind AVV nach Art. 28 DSGVO, TOM, Hostingbedingungen sowie Speicher- und Backup-Regelungen zu prüfen.
 - Ende-zu-Ende-Verschlüsselung gegen den Hosting-Anbieter ist kein Projektziel. Fachliche Daten werden serverseitig verarbeitet; HTTPS, sicherer Speicherschutz, restriktive Berechtigungen und Protokollierung bleiben erforderlich.
 
 ## Technische Grundlage
