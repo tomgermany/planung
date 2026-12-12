@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+require_once dirname(__DIR__) . '/src/Config/Database.php';
+
 /**
  * MySQL-Integrationstest der Jahresplanung mit Modellauswahl (Rotation, Block, Pool).
  *
