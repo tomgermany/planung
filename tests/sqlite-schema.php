@@ -77,6 +77,21 @@ $role->execute(['user_id' => $userId, 'team_id' => $teamId]);
 $roleCount = (int) $database->query('SELECT COUNT(*) FROM user_roles')->fetchColumn();
 assertSqliteSchema($roleCount === 1, 'SQLite konnte Teammitgliedschaft und Rolle nicht speichern.');
 
+// Der Login-Schutz nutzt eine eigene SQLite-Upsert-Variante und muss Zähler atomar erhöhen.
+$rateLimiter = new LoginRateLimiter($database);
+for ($attempt = 0; $attempt < 10; $attempt++) {
+    $rateLimiter->recordFailure('sqlite-test@example.invalid', '127.0.0.1');
+}
+assertSqliteSchema(
+    $rateLimiter->retryAfter('sqlite-test@example.invalid', '127.0.0.1') > 0,
+    'SQLite-Login-Rate-Limit hat den Account-IP-Zähler nicht erkannt.'
+);
+$rateLimiter->clearAccountIp('sqlite-test@example.invalid', '127.0.0.1');
+assertSqliteSchema(
+    $rateLimiter->retryAfter('sqlite-test@example.invalid', '127.0.0.1') === 0,
+    'SQLite-Login-Rate-Limit hat den Konto-IP-Zähler nicht zurückgesetzt.'
+);
+
 try {
     $database->exec(
         "INSERT INTO team_memberships (team_id, user_id) VALUES (999999, 999999)"
