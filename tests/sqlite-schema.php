@@ -107,4 +107,24 @@ try {
     // Erwartet: PRAGMA foreign_keys erzwingt die referenzielle Integrität.
 }
 
-echo "SQLite-Schema erfolgreich: Tabellen, Fremdschlüssel und Basisdaten geprüft." . PHP_EOL;
+// Zusätzlich wird eine persistente Datei getestet, wie sie lokale Installationen verwenden.
+$tempDatabasePath = tempnam(sys_get_temp_dir(), 'planung-sqlite-');
+if ($tempDatabasePath === false) {
+    throw new RuntimeException('Temporäre SQLite-Datei konnte nicht angelegt werden.');
+}
+unlink($tempDatabasePath);
+putenv('APP_DB_PATH=' . $tempDatabasePath);
+$fileDatabase = Database::connect();
+$fileTableCount = (int) $fileDatabase->query(
+    "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"
+)->fetchColumn();
+assertSqliteSchema($fileTableCount === count($requiredTables), 'Persistente SQLite-Datei wurde nicht vollständig initialisiert.');
+$fileMode = fileperms($tempDatabasePath);
+assertSqliteSchema($fileMode !== false && ($fileMode & 0777) === 0600, 'SQLite-Datei besitzt keine restriktiven Dateirechte.');
+unset($fileDatabase);
+@unlink($tempDatabasePath);
+@unlink($tempDatabasePath . '-wal');
+@unlink($tempDatabasePath . '-shm');
+putenv('APP_DB_PATH=:memory:');
+
+echo "SQLite-Schema erfolgreich: In-Memory- und Dateidatenbank, Fremdschlüssel, Transaktionen und Login-Rate-Limit geprüft." . PHP_EOL;
