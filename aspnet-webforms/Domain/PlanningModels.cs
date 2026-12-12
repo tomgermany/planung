@@ -92,7 +92,8 @@ namespace Planung.WebForms.Domain
         DoubleBooking,
         AbsenceCollision,
         CoverageGap,
-        ExistingRosterCollision
+        ExistingRosterCollision,
+        UnassignedPoolShift
     }
 
     /// <summary>
