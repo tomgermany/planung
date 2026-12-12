@@ -2,19 +2,28 @@
 declare(strict_types=1);
 
 /**
- * Beispiel für die lokale Manitu-Konfiguration.
- * Als config.local.php im Projektverzeichnis speichern und Zugangsdaten eintragen.
+ * Beispiel für die lokale Serverkonfiguration.
+ * Als config.local.php im Projektverzeichnis speichern.
  * Diese Datei niemals mit echten Zugangsdaten in Git hochladen.
  */
 return [
     'database' => [
+        // Unterstützt: mysql (auch MariaDB) oder sqlite.
+        'driver' => 'mysql',
+
+        // MySQL / MariaDB (z. B. Manitu)
         'host' => 'DB_HOST_AUS_MANITU_KUNDENMENUE',
         'name' => 'DATENBANKNAME',
         'user' => 'DATENBANKBENUTZER',
         'password' => 'HIER_EIGENES_DATENBANKPASSWORT_EINTRAGEN',
-        // Optional: nur eintragen, wenn Manitu einen abweichenden Port nennt.
+        // Optional: nur eintragen, wenn der Anbieter einen abweichenden Port nennt.
         // 'port' => 3306,
+
+        // SQLite: driver auf 'sqlite' setzen und einen Pfad außerhalb von public/ verwenden.
+        // __DIR__ verweist hier auf das Projektverzeichnis.
+        // 'path' => __DIR__ . '/data/planung.sqlite',
     ],
+
     // Für die einmalige Ersteinrichtung einen zufälligen Schlüssel mit mindestens 64 Zeichen setzen.
     // Diesen Schlüssel niemals in Git hochladen und nach erfolgreicher Einrichtung wieder entfernen.
     'installer_key' => 'HIER_EINEN_ZUFAELLIGEN_SCHLUESSEL_MIT_MINDESTENS_64_ZEICHEN_EINTRAGEN',
