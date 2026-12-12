@@ -1,8 +1,8 @@
 # Sicherheitsarchitektur – Dienstplanung
 
-**Geltungsbereich:** Browseranwendung mit PHP-Backend und MySQL bei Manitu; spätere native Android- und iOS-Clients  
-**Stand:** 08.12.2026  
-**Status:** Sicherheitsstand im Branch `feintuning`; noch keine Produktivfreigabe
+**Geltungsbereich:** Browseranwendung mit PHP-Backend und MySQL/MariaDB bei Manitu; SQLite als unterstützte Entwicklungsvariante; spätere native Android- und iOS-Clients  
+**Stand:** 12.12.2026  
+**Status:** Entwicklungs- und Working-Modell; noch keine Produktivfreigabe
 
 ## 1. Verbindliches Vertrauens- und Betriebsmodell
 
@@ -67,7 +67,7 @@ Die Login-Route verwendet datenbankgestütztes Rate-Limiting, das ohne Redis auf
 - ein erfolgreicher Login löscht nur den Konto-/IP-Zähler, nicht den gemeinsamen IP-Zähler;
 - ausgewertet wird `REMOTE_ADDR`; `X-Forwarded-For` wird ohne ausdrücklich konfigurierte vertrauenswürdige Proxy-Kette nicht verwendet.
 
-Für bestehende Datenbanken muss einmalig `database/add-login-rate-limits.sql` ausgeführt werden. Neue Datenbanken erhalten die Tabelle über `database/schema.sql`.
+Die Tabelle für das Login-Rate-Limiting ist Bestandteil der vollständigen aktuellen MySQL-/MariaDB- und SQLite-Schemata. Diese Schemata sind nur für neue, leere Datenbanken bestimmt; sie dürfen nicht über eine bestehende Datenbank importiert werden. Für die bestehende Manitu-Working-Datenbank sind keine alten Einzelmigrationen auszuführen, sofern keine gesonderte Update-Anweisung dies ausdrücklich vorsieht.
 
 Die Implementierung wird in der CI mit einer MySQL-8-Datenbank getestet. Ergänzend bestehen HTTP-Integrationstests für die API-Berechtigungen und Parallelzugriffstests für kritische Teamleitungsänderungen. Die Tests decken gezielte Szenarien ab, ersetzen aber keine vollständige Prüfung aller API-Routen oder eine unabhängige Sicherheitsabnahme.
 
