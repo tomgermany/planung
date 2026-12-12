@@ -50,6 +50,10 @@ Database::beginTransaction($database);
 assertSqliteSchema(Database::inTransaction($database), 'SQLite-Schreibtransaktion wurde nicht korrekt geöffnet.');
 Database::rollBack($database);
 assertSqliteSchema(!Database::inTransaction($database), 'SQLite-Schreibtransaktion wurde nicht korrekt zurückgerollt.');
+Database::beginTransaction($database);
+Database::commit($database);
+assertSqliteSchema(!Database::inTransaction($database), 'SQLite-Schreibtransaktion wurde nicht korrekt bestätigt.');
+assertSqliteSchema(Database::forUpdateClause($database) === '', 'SQLite darf keine FOR-UPDATE-Klausel erhalten.');
 
 $database->exec(
     "INSERT INTO teams (name, schedule_model) VALUES ('Testteam', 'rotation')"
