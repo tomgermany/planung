@@ -49,6 +49,17 @@ $db = new PDO($dsn, getenv('PLANUNG_TEST_DB_USER') ?: '', getenv('PLANUNG_TEST_D
     PDO::ATTR_EMULATE_PREPARES => false,
 ]);
 
+// Derselbe Modelltest kann gegen MySQL und SQLite laufen. Für SQLite wird
+// das eigenständige Schema auf die frische In-Memory-Datenbank angewendet.
+if ($db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {
+    $db->exec('PRAGMA foreign_keys = ON');
+    $sqliteSchema = file_get_contents(dirname(__DIR__) . '/database/sqlite/schema.sql');
+    if (!is_string($sqliteSchema) || trim($sqliteSchema) === '') {
+        throw new RuntimeException('Das SQLite-Schema für den Modelltest fehlt.');
+    }
+    $db->exec($sqliteSchema);
+}
+
 // Team 801: Rotation (sechs Schichtkräfte, Teamleitung ist eine davon).
 // Team 802: Pool (sechs Mitarbeiter, davon vier in einer Woche abwesend).
 // Team 803: noch ohne Modell.
