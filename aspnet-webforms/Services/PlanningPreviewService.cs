@@ -36,10 +36,13 @@ namespace Planung.WebForms.Services
 
             var shifts = (proposedShifts ?? Enumerable.Empty<ShiftAssignment>()).ToList();
             var absenceList = (absences ?? Enumerable.Empty<StaffAbsence>()).ToList();
-            var memberList = (teamMembers ?? Enumerable.Empty<StaffMember>())
-                .Where(member => member.IsActive)
-                .Select(member => member.UserId)
-                .ToList();
+            // Null means the caller did not load membership data. An empty
+            // list is a real snapshot of a team without active members.
+            IList<long> memberList = teamMembers == null
+                ? null
+                : teamMembers.Where(member => member.IsActive)
+                    .Select(member => member.UserId)
+                    .ToList();
             preview.Shifts = shifts;
 
             AddInvalidIntervalConflicts(preview, shifts);
@@ -73,10 +76,9 @@ namespace Planung.WebForms.Services
             IEnumerable<ShiftAssignment> shifts,
             IList<long> activeTeamMemberIds)
         {
-            // An empty member list means membership data was not supplied by
-            // the caller. In that case this check is deferred rather than
-            // incorrectly treating every assigned person as unknown.
-            if (activeTeamMemberIds.Count == 0)
+            // A null list means membership data was not supplied. An empty
+            // list is valid input and means every assigned person is unknown.
+            if (activeTeamMemberIds == null)
             {
                 return;
             }
