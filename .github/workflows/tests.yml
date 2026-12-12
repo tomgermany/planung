@@ -94,3 +94,8 @@ jobs:
         uses: microsoft/setup-msbuild@v2
       - name: ASP.NET-Web-Forms-Projekt kompilieren
         run: msbuild aspnet-webforms/Planung.WebForms.csproj /m /p:Configuration=Release
+      - name: ASP.NET-Domain-Tests kompilieren
+        run: msbuild tests/Planung.Domain.Tests/Planung.Domain.Tests.csproj /m /p:Configuration=Release
+      - name: ASP.NET-Domain-Tests ausführen
+        shell: pwsh
+        run: ./tests/Planung.Domain.Tests/bin/Release/Planung.Domain.Tests.exe
