@@ -211,10 +211,10 @@ final class TeamService
             }
             $this->writeMemberAudit($teamId, $actorUserId, $newMember, 'team_member.created');
 
-            $this->database->commit();
+            Database::commit($this->database);
         } catch (\Throwable $exception) {
-            if ($this->database->inTransaction()) {
-                $this->database->rollBack();
+            if (Database::inTransaction($this->database)) {
+                Database::rollBack($this->database);
             }
             throw $exception;
         }
@@ -260,7 +260,7 @@ final class TeamService
                 throw new RuntimeException('Das Benutzerkonto ist global deaktiviert. Eine Teamleitung kann diese Kontosperre nicht aufheben.');
             }
             if ($member['membership_is_active'] === $active) {
-                $this->database->commit();
+                Database::commit($this->database);
                 return;
             }
             if (!$active && in_array('team_lead', $member['roles'], true)
@@ -286,9 +286,9 @@ final class TeamService
                 $active ? 'team_member.activated' : 'team_member.deactivated',
                 ['scope' => 'team_membership']
             );
-            $this->database->commit();
+            Database::commit($this->database);
         } catch (\Throwable $exception) {
-            if ($this->database->inTransaction()) $this->database->rollBack();
+            if (Database::inTransaction($this->database)) Database::rollBack($this->database);
             throw $exception;
         }
     }
@@ -340,9 +340,9 @@ final class TeamService
                 // Das Passwort ist Teil des globalen Benutzerkontos, nicht nur der Teammitgliedschaft.
                 'scope' => 'global_user_account',
             ]);
-            $this->database->commit();
+            Database::commit($this->database);
         } catch (\Throwable $exception) {
-            if ($this->database->inTransaction()) $this->database->rollBack();
+            if (Database::inTransaction($this->database)) Database::rollBack($this->database);
             throw $exception;
         }
     }
@@ -362,9 +362,9 @@ final class TeamService
             );
             $update->execute(['color' => strtoupper($color), 'team_id' => $teamId, 'user_id' => $memberId]);
             $this->writeMemberAudit($teamId, $actorUserId, $member, 'team_member.color_changed', ['calendar_color' => strtoupper($color)]);
-            $this->database->commit();
+            Database::commit($this->database);
         } catch (\Throwable $exception) {
-            if ($this->database->inTransaction()) $this->database->rollBack();
+            if (Database::inTransaction($this->database)) Database::rollBack($this->database);
             throw $exception;
         }
     }
@@ -432,9 +432,9 @@ final class TeamService
                 $deleteUser->execute(['user_id' => $memberId]);
             }
 
-            $this->database->commit();
+            Database::commit($this->database);
         } catch (\Throwable $exception) {
-            if ($this->database->inTransaction()) $this->database->rollBack();
+            if (Database::inTransaction($this->database)) Database::rollBack($this->database);
             throw $exception;
         }
     }
@@ -507,10 +507,10 @@ final class TeamService
                 ], JSON_THROW_ON_ERROR),
             ]);
 
-            $this->database->commit();
+            Database::commit($this->database);
             return $teamId;
         } catch (\Throwable $exception) {
-            if ($this->database->inTransaction()) $this->database->rollBack();
+            if (Database::inTransaction($this->database)) Database::rollBack($this->database);
             throw $exception;
         }
     }
@@ -605,9 +605,9 @@ final class TeamService
                 ], JSON_THROW_ON_ERROR),
             ]);
 
-            $this->database->commit();
+            Database::commit($this->database);
         } catch (\Throwable $exception) {
-            if ($this->database->inTransaction()) $this->database->rollBack();
+            if (Database::inTransaction($this->database)) Database::rollBack($this->database);
             throw $exception;
         }
     }
