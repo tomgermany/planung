@@ -110,6 +110,10 @@ Die Anwendung verarbeitet fachliche Daten serverseitig. Eine Ende-zu-Ende-Versch
 - [SQLite-Hinweise](docs/sqlite.md)
 - [Sicherheitsarchitektur](docs/sicherheitsarchitektur.md)
 
+## Lizenz
+
+Der eigene Quellcode dieses Projekts steht unter der Apache License 2.0 mit der Commons Clause License Condition v1.0. Nutzung, Veränderung und kostenlose Weitergabe sind im Rahmen dieser Bedingungen erlaubt; der Verkauf der Software sowie kostenpflichtige Angebote, deren Wert ganz oder wesentlich aus ihrer Funktionalität stammt, sind untersagt. Die vollständigen Lizenzhinweise stehen in [`LICENSE`](LICENSE). Drittanbieter-Komponenten und eingebundene Ressourcen können abweichenden eigenen Lizenzbedingungen unterliegen.
+
 ## Entwicklungs- und Qualitätsregeln
 
 - PHP- und JavaScript-Funktionen erhalten aussagekräftige Kommentare.
