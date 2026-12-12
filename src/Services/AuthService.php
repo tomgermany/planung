@@ -3,6 +3,8 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Config\Database;
+
 use PDO;
 
 /**
@@ -241,7 +243,7 @@ final class AuthService
         }
         $sql .= ' WHERE id = :user_id AND is_active = 1';
 
-        $this->database->beginTransaction();
+        Database::beginTransaction($this->database);
         try {
             $update = $this->database->prepare($sql);
             $update->execute($parameters);
@@ -273,10 +275,10 @@ final class AuthService
                 'subject_email' => $snapshot['email'],
                 'metadata' => json_encode(['changed_fields' => $fields], JSON_THROW_ON_ERROR),
             ]);
-            $this->database->commit();
+            Database::commit($this->database);
         } catch (\Throwable $exception) {
-            if ($this->database->inTransaction()) {
-                $this->database->rollBack();
+            if (Database::inTransaction($this->database)) {
+                Database::rollBack($this->database);
             }
             throw $exception;
         }
