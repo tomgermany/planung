@@ -1,34 +1,37 @@
 # Dokumentationsübersicht
 
-Die Dokumentation wird zusammen mit dem jeweiligen Entwicklungsbranch gepflegt. Die zusätzliche SQLite-Unterstützung entsteht ausschließlich im Branch `sqlite`; sie wird nicht automatisch nach `main` übernommen.
+Diese Dokumentation beschreibt den aktuellen Entwicklungs- und Working-Stand der Dienstplananwendung. Sie ist zusammen mit dem Quellcode zu pflegen; Aussagen über Funktionen und Freigabestatus sind vom tatsächlichen Produktivbetrieb zu unterscheiden.
 
 ## Bedienung
 
 | Dokument | Zielgruppe | Inhalt |
 |---|---|---|
-| [benutzer.md](benutzer.md) | Mitarbeiter | Anmeldung, eigener Dienstplan, Pooldienste, Frei-Antrag, Diensttausch, Drucken und iCal |
-| [teamleitung.md](teamleitung.md) | Teamleitungen | Jahresplanung, Vertragssollstunden, Abwesenheiten, Dienstplanpflege, Frei-Anträge, Tausche, Monitoring und Teamverwaltung |
+| [benutzer.md](benutzer.md) | Mitarbeitende | Anmeldung, eigener Dienstplan, offene Pooldienste, Frei-Anträge, Diensttausch, Drucken und iCal |
+| [teamleitung.md](teamleitung.md) | Teamleitungen | Planungsmodelle, Jahresvorschau und Übernahme, Vertragssollstunden, Abwesenheiten, Dienstplanpflege, Monitoring und Teamverwaltung |
 
 ## Fachlichkeit und Technik
 
 | Dokument | Inhalt |
 |---|---|
-| [fachkonzept.md](fachkonzept.md) | Anforderungen, 4-/3-Tage-Schichtblöcke, Belastungs- und Optimierungslogik, Ruhezeiten, Wochenenden und Rotationsmatrix 2027 |
-| [technik.md](technik.md) | Gesamtarchitektur, Projektstruktur, PHP-Backend, API, Services und Tests |
-| [sqlite.md](sqlite.md) | Datenbanktreiber, SQLite-Konfiguration, Schema, Dateischutz und aktueller Entwicklungsstatus |
+| [fachkonzept.md](fachkonzept.md) | Fachliche Anforderungen, die vier Planungsvarianten, Bewertungslogik, Belastung, Ruhezeiten, Wochenenden und die konkrete Rotationsmatrix 2027 |
+| [BlockPlanning.md](BlockPlanning.md) | Einordnung des älteren Blockplanungs-Entwurfs; nicht als aktuelle Bedienungs- oder Regelreferenz verwenden |
+| [technik.md](technik.md) | Architektur, Projektstruktur, PHP-Backend, API, Datenhaltung und Tests |
+| [sqlite.md](sqlite.md) | SQLite-Konfiguration, Schema, Dateischutz, Parallelzugriffe und Prüfstatus |
 | [sicherheitsarchitektur.md](sicherheitsarchitektur.md) | Vertrauensmodell, Schutzmaßnahmen, Berechtigungstests und offene Freigabepunkte |
 
-## Betrieb
+## Betrieb und Datenbank
 
 | Dokument | Inhalt |
 |---|---|
-| [betrieb.md](betrieb.md) | Administration, Installation und Updates auf Manitu, Datenbankschema, Wartung, Backups und Reset-Skripte |
+| [betrieb.md](betrieb.md) | Manitu-Working-Modell, Installation einer neuen Instanz, Updates, Sicherungen und Reset-Skripte |
+| [../database/README.md](../database/README.md) | Datenbankschemata und Wartungsskripte nach Datenbankdialekt |
 
-## Pflege- und Freigabehinweise
+## Verbindliche Pflegehinweise
 
-- Fachliche Planungsregeln werden zentral in `fachkonzept.md` gepflegt. Das Teamleitungshandbuch erklärt die Bedienung und verweist bei Bedarf auf das Fachkonzept.
-- Technische Architektur und Backendbeschreibung stehen gemeinsam in `technik.md`.
-- Installation, Datenbank und Wartung stehen gemeinsam in `betrieb.md`.
-- Sicherheitsanforderungen und Freigabekriterien stehen ausschließlich in `sicherheitsarchitektur.md`; andere Dokumente verweisen darauf.
-- Vor jeder Installation oder Aktualisierung Branch und Commit kontrollieren und die Hinweise in `betrieb.md` beachten.
-- Die Anwendung ist noch nicht produktiv freigegeben. Bis zum Abschluss der Sicherheits-, Datenschutz- und Wiederherstellungsprüfungen ausschließlich synthetische Testdaten verwenden.
+- Die Anwendung bietet vier Planungsvarianten: zwei Rotationsmodelle, ein Blockmodell und ein Poolmodell.
+- Jedes berechnete Modell kann in der Jahresplanung als Vorschau geprüft und bewertet, ausgewählt und anschließend übernommen werden. Die Jahresplanung ist nicht auf Rotationsteams beschränkt.
+- Die Teamleitung entscheidet nach Prüfung der Bewertung und der angezeigten Konflikte über die Übernahme. Konflikte sind sichtbar zu machen und dürfen nicht durch stillschweigenden Abbruch oder stillschweigende Regelverletzung verborgen werden.
+- Fachliche Regeln und die genaue Bewertungslogik werden zentral in `fachkonzept.md` gepflegt. Das Teamleitungshandbuch beschreibt die Bedienung.
+- Technische Architektur und Backendbeschreibung stehen in `technik.md`; Installation und Wartung in `betrieb.md`.
+- Die Anwendung ist ein Entwicklungs- und Working-Modell und nicht produktiv freigegeben. Bis zur ausdrücklichen Freigabe ausschließlich synthetische Testdaten verwenden.
+- Vor Änderungen an der bestehenden Manitu-Working-Datenbank sind eine Sicherung und eine ausdrückliche, konkrete Migrationsanweisung erforderlich. Vollständige Schemata und Reset-Skripte dürfen nicht ungeprüft auf eine bereits befüllte Datenbank angewendet werden.
