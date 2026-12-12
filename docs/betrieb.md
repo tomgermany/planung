@@ -259,10 +259,8 @@ Falls das Paket keinen frei konfigurierbaren DocumentRoot erlaubt, kann die Repo
 3. Das vollständige Schema aus `database/mysql-mariadb/schema.sql` über phpMyAdmin in diese Datenbank importieren.
 4. Keine Zugangsdaten in die SQL-Datei oder ins Git-Repository eintragen.
 
-**Bei einer bereits eingerichteten Datenbank im aktuellen Arbeitsmodell:** Nach vollständiger Datenbanksicherung sind – jeweils genau einmal und nur wenn noch nicht angewendet – folgende datenerhaltende Updates in dieser Reihenfolge auszuführen:
+Das Working-Modell verwendet eine einzige Testdatenbank. Sie wird mit dem vollständigen aktuellen Schema eingerichtet; zusätzliche Einmal-Updates sind nicht Bestandteil des aktuellen Projekts. Das vollständige Schema darf nur in eine neue, leere Datenbank importiert werden. Die vorhandene Working-Datenbank wird nicht erneut mit dem Schema überschrieben.
 
-
-Die Updates erhalten bestehende Dienste und bestehende Teammodelle. Bei einer vollständig neuen, leeren Datenbank wird ausschließlich das aktuelle `database/mysql-mariadb/schema.sql` importiert; zusätzliche Update-Skripte sind dann nicht erforderlich. Die früheren Einzelmigrationen 001 bis 006 sind im aktuellen Arbeitsmodell nicht mehr enthalten. Niemals das vollständige Schema über eine bestehende Datenbank importieren und keine Updates blind wiederholen.
 
 Manitu stellt phpMyAdmin unter https://phpmyadmin.manitu.de/ bereit.
 
@@ -385,30 +383,22 @@ Vor Produktivbetrieb sind AVV nach Art. 28 DSGVO, TOM, Hostingbedingungen sowie 
 
 ### Neue Datenbank einrichten
 
-Für eine neue, leere Datenbank ist ausschließlich `schema.sql` vorgesehen.
+Die Datenbankdateien sind nach Dialekt getrennt:
 
-1. In phpMyAdmin die neu angelegte, leere Datenbank auswählen.
-2. Die Datei `schema.sql` über **Importieren** ausführen.
-3. Anschließend die Anwendung wie in der Installationsdokumentation beschrieben einrichten.
+- MySQL/MariaDB: `database/mysql-mariadb/schema.sql`
+- SQLite: `database/sqlite/schema.sql`
 
-`schema.sql` enthält den vollständigen aktuellen Tabellenstand. Es werden keine Migrationsdateien benötigt. Das Skript ist nicht dafür gedacht, eine bereits befüllte oder ältere Datenbank zu aktualisieren.
+Für eine neue, leere Datenbank wird ausschließlich das vollständige Schema des gewählten Datenbanktyps importiert. Die Reset-Skripte liegen im jeweiligen Unterverzeichnis.
 
 ### Testdaten zurücksetzen
 
-Die folgenden Dateien sind ausschließlich für die Entwicklung und das Working-Modell vorgesehen:
+Die Skripte sind ausschließlich für das Working-Modell bzw. Testdaten vorgesehen und löschen unwiderruflich:
 
-- **reset-testdaten.sql:** Löscht sämtliche Dienste und Audit-Ereignisse aller Teams. Benutzerkonten, Teams, Teammitgliedschaften, Rollen und Kalenderfarben bleiben erhalten.
-- **reset-rotation-2027.sql:** Löscht sämtliche Dienste des Kalenderjahres 2027 aus allen Teams. Andere Daten bleiben erhalten.
+- `reset-all.sql`: alle Datensätze, Tabellenstruktur bleibt erhalten.
+- `reset-rosters.sql`: Dienstplan- und Planungsdaten, ntfy-Benachrichtigungen sowie Audit-Ereignisse. Benutzer, Teams, Rollen/Mitgliedschaften, Vertragssollstunden, Abwesenheiten, Rotationsplätze und Teameinstellungen bleiben erhalten.
 
-#### Vollständiger Reset des Rotationsdienstplans
+Vor jedem Reset ein Backup anlegen und sicherstellen, dass die richtige Datenbank ausgewählt ist. Die Skripte werden nicht automatisch durch die Anwendung ausgeführt.
 
-1. In phpMyAdmin die Datenbank des Working-Modells auswählen.
-3. Die angezeigten Team-IDs und Datensatzanzahlen prüfen.
-5. In der abschließenden Ergebnistabelle müssen alle fünf Restzähler je Rotationsteam den Wert 0 anzeigen.
-
-Das Löschskript entfernt alle Zeiträume, nicht nur das Kalenderjahr 2027. Poolteams werden anhand von `teams.schedule_model` ausdrücklich ausgeschlossen. Abwesenheits- und sonstige Audit-Einträge bleiben erhalten.
-
-**Achtung:** Diese Skripte sind destruktive Testwerkzeuge und nicht für produktive Datenbanken bestimmt. Vor der Ausführung immer die ausgewählte Datenbank und die angezeigten Team-IDs prüfen.
 
 ### Mehrtägige Abwesenheiten
 
@@ -422,15 +412,8 @@ Das vollständige `schema.sql` enthält zusätzlich:
 - `team_absences.absence_status`: fest oder vorläufig.
 - `year_plan_runs`: Protokoll der ausdrücklich übernommenen Jahrespläne.
 
-#### Bestehende Datenbank aktualisieren
+Die Tabelle `team_absences`, die Rotationsplätze und die Jahresplanung sind bereits Bestandteil des vollständigen aktuellen Schemas. Für neue Datenbanken sind keine zusätzlichen Upgrade-Skripte erforderlich. Das Schema darf nicht über eine bereits befüllte Datenbank importiert werden.
 
-Bei einer bereits eingerichteten Datenbank **nicht** erneut `schema.sql` importieren. Stattdessen:
-
-1. Vorher in phpMyAdmin ein Datenbank-Backup erstellen.
-2. Falls die ältere Datenbank die Tabelle `team_absences` noch nicht enthält, zuerst `update-team-absences.sql` einmalig ausführen.
-4. Anschließend die Jahresplanung öffnen und die sechs Rotationsplätze dem Rotationsteam zuordnen.
-
-Vorhandene Abwesenheiten bleiben erhalten. Sie erhalten beim Upgrade automatisch die Vorgaben `Sonstiges` und `Fest`. Poolteams werden von der Jahresplanung nicht verändert.
 
 #### Ablauf der Jahresplanung
 
