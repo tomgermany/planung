@@ -962,7 +962,7 @@ function handleApiRequest(): never
         }
         try {
             $planner = new YearPlanningService($database);
-            JsonResponse::send(['success'=>true,'members'=>$planner->members($teamId),'slots'=>$planner->slots($teamId)]);
+            JsonResponse::send(['success'=>true,'members'=>$planner->members($teamId),'slots'=>$planner->slots($teamId),'schedule_model'=>$planner->teamScheduleModel($teamId),'team_shift_count'=>$planner->teamShiftCount($teamId)]);
         } catch (RuntimeException $exception) {
             JsonResponse::error('YEAR_PLAN_SETUP_FAILED', $exception->getMessage(), 422);
         }
@@ -990,12 +990,27 @@ function handleApiRequest(): never
         $year = (int)($input['year'] ?? 0);
         $includeProvisional = ($input['include_provisional'] ?? false) === true;
         $restVariant = is_string($input['rest_variant'] ?? null) ? $input['rest_variant'] : 'current';
+        $planModel = is_string($input['model'] ?? null) ? $input['model'] : 'block';
+        $employeeIds = null;
+        if (array_key_exists('employee_ids', $input)) {
+            if (!is_array($input['employee_ids'])) JsonResponse::error('INVALID_EMPLOYEES', 'Die Mitarbeiterauswahl ist ungültig.', 400);
+            $employeeIds = [];
+            foreach ($input['employee_ids'] as $candidate) {
+                if (!is_int($candidate) && !(is_string($candidate) && ctype_digit($candidate))) {
+                    JsonResponse::error('INVALID_EMPLOYEES', 'Die Mitarbeiterauswahl ist ungültig.', 400);
+                }
+                $employeeIds[] = (int) $candidate;
+            }
+        }
         if ($teamId < 1) JsonResponse::error('INVALID_TEAM', 'Die Team-ID ist ungültig.', 400);
+        if (!in_array($planModel, YearPlanningService::MODELS, true)) {
+            JsonResponse::error('INVALID_PLAN_MODEL', 'Das Planungsmodell ist ungültig.', 400);
+        }
         $database = Database::connect();
         if (!(new TeamService($database))->hasRole((int)$user['id'], $teamId, 'team_lead')) {
             JsonResponse::error('FORBIDDEN', 'Nur die Teamleitung darf die Jahresplanung berechnen.', 403);
         }
-        try { $result = (new YearPlanningService($database))->preview($teamId, $year, $includeProvisional, $restVariant); }
+        try { $result = (new YearPlanningService($database))->preview($teamId, $year, $includeProvisional, $restVariant, $planModel, $employeeIds); }
         catch (RuntimeException $exception) { JsonResponse::error('YEAR_PLAN_PREVIEW_FAILED', $exception->getMessage(), 422); }
         JsonResponse::send(['success'=>true,'preview'=>$result]);
     }
@@ -1005,15 +1020,19 @@ function handleApiRequest(): never
         $teamId = filter_input(INPUT_GET, 'team_id', FILTER_VALIDATE_INT);
         $year = filter_input(INPUT_GET, 'year', FILTER_VALIDATE_INT);
         $restVariant = is_string($_GET['rest_variant'] ?? null) ? $_GET['rest_variant'] : 'current';
+        $planModel = is_string($_GET['model'] ?? null) ? $_GET['model'] : null;
         if (!is_int($teamId) || $teamId < 1 || !is_int($year) || $year < 2027) {
             JsonResponse::error('INVALID_YEAR_PLAN_QUERY', 'Team oder Planungsjahr ist ungültig.', 400);
+        }
+        if ($planModel !== null && !in_array($planModel, YearPlanningService::MODELS, true)) {
+            JsonResponse::error('INVALID_PLAN_MODEL', 'Das Planungsmodell ist ungültig.', 400);
         }
         $database = Database::connect();
         if (!(new TeamService($database))->hasRole((int)$user['id'], $teamId, 'team_lead')) {
             JsonResponse::error('FORBIDDEN', 'Nur die Teamleitung darf Dienstplankonflikte prüfen.', 403);
         }
         try {
-            $result = (new YearPlanningService($database))->operationalConflicts($teamId, $year, $restVariant);
+            $result = (new YearPlanningService($database))->operationalConflicts($teamId, $year, $restVariant, $planModel);
         } catch (RuntimeException $exception) {
             JsonResponse::error('OPERATIONAL_CONFLICT_CHECK_FAILED', $exception->getMessage(), 422);
         }
@@ -1028,12 +1047,27 @@ function handleApiRequest(): never
         $includeProvisional = ($input['include_provisional'] ?? false) === true;
         $previewHash = is_string($input['preview_hash'] ?? null) ? $input['preview_hash'] : '';
         $restVariant = is_string($input['rest_variant'] ?? null) ? $input['rest_variant'] : 'current';
+        $planModel = is_string($input['model'] ?? null) ? $input['model'] : 'block';
+        $employeeIds = null;
+        if (array_key_exists('employee_ids', $input)) {
+            if (!is_array($input['employee_ids'])) JsonResponse::error('INVALID_EMPLOYEES', 'Die Mitarbeiterauswahl ist ungültig.', 400);
+            $employeeIds = [];
+            foreach ($input['employee_ids'] as $candidate) {
+                if (!is_int($candidate) && !(is_string($candidate) && ctype_digit($candidate))) {
+                    JsonResponse::error('INVALID_EMPLOYEES', 'Die Mitarbeiterauswahl ist ungültig.', 400);
+                }
+                $employeeIds[] = (int) $candidate;
+            }
+        }
         if ($teamId < 1) JsonResponse::error('INVALID_TEAM', 'Die Team-ID ist ungültig.', 400);
+        if (!in_array($planModel, YearPlanningService::MODELS, true)) {
+            JsonResponse::error('INVALID_PLAN_MODEL', 'Das Planungsmodell ist ungültig.', 400);
+        }
         $database = Database::connect();
         if (!(new TeamService($database))->hasRole((int)$user['id'], $teamId, 'team_lead')) {
             JsonResponse::error('FORBIDDEN', 'Nur die Teamleitung darf einen Jahresplan übernehmen.', 403);
         }
-        try { $result = (new YearPlanningService($database))->commit($teamId, (int)$user['id'], $year, $includeProvisional, $previewHash, $restVariant); }
+        try { $result = (new YearPlanningService($database))->commit($teamId, (int)$user['id'], $year, $includeProvisional, $previewHash, $restVariant, $planModel, $employeeIds); }
         catch (RuntimeException $exception) { JsonResponse::error('YEAR_PLAN_COMMIT_FAILED', $exception->getMessage(), 422); }
         JsonResponse::send(['success'=>true] + $result, 201);
     }

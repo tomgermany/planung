@@ -40,3 +40,21 @@ Die Vorschau bleibt schreibfrei. Erst commit() übernimmt die bestätigte Vorsch
 - tests/block-planning-rules.php: Blocklängen, Übergangspräferenzen und Ruhezeiten.
 - tests/block-roster-generator.php: Vollbesetzung, zweiwöchige feste Abwesenheit, Nachtdienst-Überschneidung und Block-/Ruhezeitregeln.
 - Beide Tests laufen in GitHub Actions auf dem Branch viererBlock.
+
+## Modellauswahl in der Jahresplanung
+
+Die Seite „Jahresplanung“ bietet der Teamleitung drei Planungsmodelle an. Jedes Modell wird auf Basis der aktiven Mitarbeiter, ihrer Wochenstunden und der Abwesenheiten berechnet und zeigt die entstehenden Konflikte. Die Berechnung ist schreibfrei und unabhängig vom gespeicherten Dienstplanmodell des Teams.
+
+| Modell | Berechnung | Voraussetzung | Konflikte |
+|---|---|---|---|
+| Rotation | Sechs-Wochen-Matrix mit sechs Rotationsplätzen, sechs Startphasen, Blocktausch; zwei Ruhezeitvarianten | sechs gespeicherte Rotationsplätze, mindestens sechs aktive Mitglieder | Abwesenheit, Ruhezeit (1 Tag nach FD/SD, 2 nach ND), Urlaubsüberschneidung |
+| Block | tagesgenaue 2-/4-Tage-Blöcke | genau sechs aktive Mitglieder einschließlich Teamleitung | Notbesetzung, Ruhezeit (1 Tag nach FD/SD, 3 nach ND), Urlaubsüberschneidung |
+| Pool | offene Dienste, keine Personenzuordnung | aktive Mitglieder mit Mitarbeiterrolle | Tage mit weniger als drei verfügbaren Mitarbeitern; Monate, in denen die vertragliche Kapazität den Dienstbedarf (24 Stunden je Tag) nicht deckt |
+
+„Alle Modelle berechnen und vergleichen“ stellt Dienste, Konflikte, Kapazität und Übernahmefähigkeit nebeneinander.
+
+**Mitarbeiterauswahl:** Die Teamleitung wählt für jede Berechnung die beteiligten Mitarbeiter aus den aktiven Teammitgliedern aus (Standard: alle). Das Blockmodell braucht genau sechs ausgewählte Personen, die Rotation belegt ihre sechs Plätze mit ausgewählten Personen (die Teamleitung kann einen Platz belegen), der Pool rechnet mit mindestens einer Person.
+
+**Übernahme:** Mit der Übernahme entscheidet sich die Teamleitung für ein Modell. Dabei wird das Dienstplanmodell des Teams gesetzt (Rotation und Block → `rotation`, Pool → `pool`; Eintrag im Audit-Protokoll) und der Dienstplan geschrieben. Der Wechsel ist nur möglich, solange das Team noch keine Dienste hat oder bereits dieses Modell nutzt. Bereits gespeicherte Dienste im Zieljahr werden nie überschrieben. Die manuelle Modellwahl in der Verwaltung bleibt zusätzlich bestehen.
+
+**API:** `POST /api/v1/team/year-planning/preview` und `.../commit` sowie `GET .../operational-conflicts` akzeptieren den Parameter `model` (`rotation`, `block`, `pool`; Standard `block`) sowie optional `employee_ids` (Liste der beteiligten Mitarbeiter-IDs; ohne Angabe nehmen alle teil).

@@ -140,4 +140,8 @@ for ($slot = 0; $slot < 6; $slot++) {
 
 assertSameValue(365 * 6, $checkedDays, 'Alle sechs Matrixstartphasen müssen vollständig geprüft werden');
 assertSameValue(365 * 6 * 3, $checkedShifts, 'Jede Tagesvariante muss drei Schichten enthalten');
+assertSameValue(3, YearPlanningRules::minimumFreeDaysAfter('ND'), 'Blockmodell: drei freie Tage nach ND');
+assertSameValue(2, YearPlanningRules::minimumFreeDaysAfter('ND-WE', 'rotation'), 'Rotation: zwei freie Tage nach ND');
+assertSameValue(1, YearPlanningRules::minimumFreeDaysAfter('FD', 'rotation'), 'Ein freier Tag nach FD');
+
 echo "Jahresplanungsregeln erfolgreich geprüft: {$checkedDays} Tagesvarianten, {$checkedShifts} Schichten, alle drei ND-WE-Nächte." . PHP_EOL;

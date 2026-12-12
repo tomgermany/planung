@@ -71,11 +71,15 @@ final class YearPlanningRules
 
     /**
      * Mindestzahl vollständig dienstfreier Kalendertage nach einem abgeschlossenen Shift.
-     * Nach einem Nachtdienstblock sind drei vollständig freie Kalendertage vorgeschrieben.
+     * Blockmodell: nach einem Nachtdienstblock drei vollständig freie Kalendertage.
+     * Rotationsmatrix: nach ND/ND-WE zwei vollständig freie Kalendertage (Regel aus main).
      */
-    public static function minimumFreeDaysAfter(string $code): int
+    public static function minimumFreeDaysAfter(string $code, string $model = 'block'): int
     {
-        return in_array($code, ['ND', 'ND-WE'], true) ? 3 : 1;
+        if (!in_array($code, ['ND', 'ND-WE'], true)) {
+            return 1;
+        }
+        return $model === 'rotation' ? 2 : 3;
     }
 
     /**
