@@ -774,3 +774,15 @@ body.dashboard-page .calendar-panel > .calendar-panel-heading {
 .year-planning-page .year-plan-comparison th { background:#f8fafc; }
 .year-planning-page .year-plan-variant-choice { display:grid; gap:7px; max-width:620px; margin:14px 0 20px; }
 .year-planning-page .year-plan-variant-choice label { margin:0; }
+
+
+/* Filter für die farbliche Hervorhebung einzelner Mitarbeiter im Teamleitungskalender. */
+.employee-color-filter-panel{display:flex;flex-direction:column;gap:10px;padding:12px 14px;margin-bottom:14px;border:1px solid #e1e5eb;border-radius:10px;background:#fafbfc}
+.employee-color-filter-heading{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 12px}
+.employee-color-filter-heading strong{font-size:.9rem}
+.employee-color-filter-heading .muted{font-size:.78rem}
+.employee-color-filter{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px}
+.employee-color-filter-item{display:inline-flex;align-items:center;gap:6px;font-size:.86rem;cursor:pointer;white-space:nowrap}
+.employee-color-filter-item input{width:16px;height:16px;margin:0;accent-color:#3971B9}
+.employee-color-filter-all{padding-right:12px;border-right:1px solid #d9dee6}
+@media(max-width:600px){.employee-color-filter{gap:10px 14px}.employee-color-filter-all{border-right:0;padding-right:0}}

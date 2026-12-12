@@ -557,6 +557,21 @@ export async function generateTeamPoolYear(teamId, year) {
     });
 }
 
+/** Lädt fehlgeschlagene oder noch ausstehende ntfy-Nachrichten für die Teamleitung. */
+export async function fetchNtfyNotifications(teamId) {
+    const payload = await apiRequest(`team/ntfy-notifications?team_id=${encodeURIComponent(teamId)}`);
+    return payload.notifications;
+}
+
+/** Stößt den Versand einer einzelnen fehlgeschlagenen ntfy-Nachricht erneut an. */
+export async function retryNtfyNotification(teamId, notificationId) {
+    const payload = await apiRequest('team/ntfy-notifications/retry', {
+        method: 'POST',
+        body: { team_id: teamId, notification_id: notificationId }
+    });
+    return payload.result;
+}
+
 /** Lädt die offenen Frei-Anträge der Teamleitung oder eigene Anträge des Mitarbeiters. */
 export async function fetchFreeRequests(teamId) {
     return apiRequest(`team/free-requests?team_id=${encodeURIComponent(teamId)}`);

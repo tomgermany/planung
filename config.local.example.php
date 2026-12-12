@@ -18,4 +18,17 @@ return [
     // Für die einmalige Ersteinrichtung einen zufälligen Schlüssel mit mindestens 64 Zeichen setzen.
     // Diesen Schlüssel niemals in Git hochladen und nach erfolgreicher Einrichtung wieder entfernen.
     'installer_key' => 'HIER_EINEN_ZUFAELLIGEN_SCHLUESSEL_MIT_MINDESTENS_64_ZEICHEN_EINTRAGEN',
+
+    // Optionale ntfy-Benachrichtigungen. Zugangsdaten ausschließlich lokal auf dem Server hinterlegen.
+    'ntfy' => [
+        'enabled' => false,
+        'base_url' => 'https://ntfy.sh',
+        // Team-ID als Schlüssel verwenden; pro Team einen eigenen privaten ntfy-Topic anlegen.
+        'teams' => [
+            '1' => [
+                'topic' => 'EIGENER_PRIVATER_TOPIC_FUER_TEAM_1',
+                'token' => 'NTFY_ACCESS_TOKEN_FUER_TEAM_1',
+            ],
+        ],
+    ],
 ];

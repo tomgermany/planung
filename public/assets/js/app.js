@@ -1,4 +1,4 @@
-import { createTeamMember, fetchTeamMembers, fetchTeamShifts, createTeamShift, deleteTeamShift, manageTeamMember, generateTeamPoolYear, fetchMonthPlanStatus, updateMonthPlanStatus, fetchFreeRequests, createFreeRequest, decideFreeRequest, fetchShiftSwaps, createShiftSwap, respondShiftSwap, applyShiftSwap, initializeAuth, fetchTeamSettings, saveTeamSettings, createTeam, fetchTeamScheduleModelStatus, saveTeamScheduleModel, createPoolShift, claimPoolShift, assignPoolShift, releasePoolShift, fetchTeamContractHours, saveTeamContractHours, fetchTeamAbsences, fetchManagedTeamAbsences, createTeamAbsence, updateTeamAbsence, deleteTeamAbsence } from './auth.js?v=20261208-02';
+import { createTeamMember, fetchTeamMembers, fetchTeamShifts, createTeamShift, deleteTeamShift, manageTeamMember, generateTeamPoolYear, fetchMonthPlanStatus, updateMonthPlanStatus, fetchFreeRequests, createFreeRequest, decideFreeRequest, fetchShiftSwaps, createShiftSwap, respondShiftSwap, applyShiftSwap, initializeAuth, fetchTeamSettings, saveTeamSettings, createTeam, fetchTeamScheduleModelStatus, saveTeamScheduleModel, createPoolShift, claimPoolShift, assignPoolShift, releasePoolShift, fetchTeamContractHours, saveTeamContractHours, fetchTeamAbsences, fetchManagedTeamAbsences, createTeamAbsence, updateTeamAbsence, deleteTeamAbsence, fetchNtfyNotifications, retryNtfyNotification } from './auth.js?v=20261210-01';
 import { calculateDayCoverage, calculateShiftDuration, compareShifts, isValidDateKey, shiftsOverlap, toDateKey, createShiftInterval } from './domain.js?v=20261205-8';
 
 const STORAGE_KEY = 'dienstplanung-prototyp-v1';
@@ -57,6 +57,9 @@ let canRequestShiftSwap = false;
 let isOwnScheduleView = false;
 let currentUserId = null;
 let teamMembers = [];
+// In der Teamleitungsansicht werden nur ausdrücklich ausgewählte Mitarbeiter farbig dargestellt.
+// Die Auswahl bleibt beim Monatswechsel und beim erneuten Rendern der Seite erhalten.
+let highlightedEmployeeIds = new Set();
 let teamAbsences = [];
 let managedTeamAbsences = [];
 let monthlyHoursHistory = [];
@@ -68,6 +71,7 @@ let requestedFreeShiftIds = new Set();
 let rejectedFreeRequests = [];
 let employeeSwapOffers = [];
 let teamSwapOffers = [];
+let ntfyNotifications = [];
 
 /**
  * Erstellt erfundene Beispieldienste für den ersten Aufruf.
@@ -658,10 +662,14 @@ function renderCalendarShift(shift, date) {
     const rawEmployeeColor = assignedMember?.calendar_color || shift.employeeColor || '#3971B9';
     const colorIndex = CALENDAR_COLORS.findIndex((color) => color.value === rawEmployeeColor.toUpperCase());
     const colorClass = ` calendar-shift-color-${colorIndex >= 0 ? colorIndex + 1 : 1}`;
+    // In der gemeinsamen Teamleitungsansicht steuert die Filterauswahl die Hervorhebung.
+    // Nicht ausgewählte Mitarbeiter und auch die eigenen Dienste bleiben dort neutral grau.
+    const isHighlighted = highlightedEmployeeIds.has(String(shift.employeeId));
     const shiftClass = shift.isPoolOpen
         ? ' calendar-shift-pool-open'
-        : (isOwnShift ? ' calendar-shift-own'
-            : (canManageShifts && !isOwnScheduleView ? ` calendar-shift-colored${colorClass}` : ' calendar-shift-neutral'));
+        : (canManageShifts && !isOwnScheduleView
+            ? (isHighlighted ? ` calendar-shift-colored${colorClass}` : ' calendar-shift-neutral')
+            : (isOwnShift ? ' calendar-shift-own' : ' calendar-shift-neutral'));
     const poolAssignAction = shift.isPoolOpen && canManageShifts && !isOwnScheduleView
         ? '<div class="pool-assign-controls"><select data-pool-assign-member="' + escapeHtml(shift.id) + '" aria-label="Mitarbeiter für offenen Dienst auswählen">'
             + '<option value="">Mitarbeiter auswählen</option>'
@@ -789,6 +797,42 @@ function renderCalendarAbsence(absence) {
  * Nachtdienste erscheinen ab Mitternacht zusätzlich am Folgetag.
  * @returns {void}
  */
+/** Rendert die Mitarbeiter-Auswahl für die farbliche Hervorhebung im Teamleitungskalender. */
+function renderEmployeeColorFilter() {
+    const container = document.querySelector('#employee-color-filter');
+    if (!container) return;
+    const employees = teamMembers.filter((member) => member.roles.includes('employee'));
+    const allSelected = employees.length > 0 && employees.every((member) => highlightedEmployeeIds.has(String(member.id)));
+    container.innerHTML = `<label class="employee-color-filter-item employee-color-filter-all">
+        <input type="checkbox" data-highlight-all ${allSelected ? 'checked' : ''}>
+        <strong>Zeige Alle</strong>
+    </label>` + employees.map((member) => `
+        <label class="employee-color-filter-item">
+            <input type="checkbox" data-highlight-employee="${escapeHtml(member.id)}" ${highlightedEmployeeIds.has(String(member.id)) ? 'checked' : ''}>
+            <span>${escapeHtml(member.display_name)}</span>
+        </label>`).join('');
+}
+
+/** Übernimmt die Filterauswahl und aktualisiert ausschließlich die Kalenderdarstellung. */
+function handleEmployeeColorFilterChange(event) {
+    const target = event.target;
+    if (!(target instanceof HTMLInputElement)) return;
+    const employees = teamMembers.filter((member) => member.roles.includes('employee'));
+    if (target.matches('[data-highlight-all]')) {
+        highlightedEmployeeIds = target.checked
+            ? new Set(employees.map((member) => String(member.id)))
+            : new Set();
+    } else if (target.matches('[data-highlight-employee]')) {
+        const employeeId = String(target.dataset.highlightEmployee);
+        if (target.checked) highlightedEmployeeIds.add(employeeId);
+        else highlightedEmployeeIds.delete(employeeId);
+    } else {
+        return;
+    }
+    renderEmployeeColorFilter();
+    renderShiftCalendar();
+}
+
 function renderShiftCalendar() {
     document.querySelector('#shift-calendar').innerHTML = renderCalendar((cell) => {
         const shifts = getShiftsForDate(cell.date);
@@ -1019,8 +1063,8 @@ function renderEmployeeHours() {
 /**
  * Erstellt einen leeren Zähler für eine Quartals- oder Jahressumme.
  * Jeder Dienst zählt als eine Belastungseinheit – unabhängig von seiner
- * arbeitszeitlichen Anrechnung. Tagdienste beginnen Montag bis Freitag,
- * Wochenenddienste am Samstag oder Sonntag.
+ * arbeitszeitlichen Anrechnung. Für die Dienststatistik zählt der Starttag:
+ * Samstag und Sonntag gelten als Wochenendtage.
  * @returns {object} Zähler für Tag- und Wochenenddienste.
  */
 function createMonitoringCounter() {
@@ -1047,23 +1091,28 @@ function getMonitoringShiftKind(shift) {
 }
 
 /**
- * Ordnet ein Wochenende seinem Samstag zu. So werden Samstag- und Sonntagsdienste
- * demselben Wochenende zugeordnet, auch wenn sie in verschiedenen Quartalen liegen.
- * @param {string} dateKey Startdatum des Dienstes.
- * @returns {string|null} Samstag des Wochenendes oder null bei Werktagen.
+ * Ordnet einen Dienst dem gesetzlichen Wochenend-Prüffenster zu.
+ * Für ein freies Wochenende zählen ausschließlich Samstag und Sonntag:
+ * Dienste am Samstag bzw. Sonntag belegen den jeweiligen Tag; ein
+ * Freitags-Nachtdienst zählt zusätzlich als Samstagsbelegung, weil er
+ * in den Samstag hineinreicht. Freitags-Früh-/Spätdienste bleiben unberücksichtigt.
+ * @param {object} shift Gespeicherter Dienst.
+ * @returns {{saturdayKey:string,weekendDay:number}|null} Wochenendtag oder null.
  */
 function getMonitoringWeekendAssignment(shift) {
     const date = new Date(shift.date + 'T12:00:00');
     const day = date.getDay();
     const isNight = getMonitoringShiftKind(shift) === 'night';
 
-    // Ein Freitag-Nachtdienst endet am Samstagmorgen und belegt daher das Wochenende.
-    // In der Dienstanzahl bleibt er wegen seines Startdatums trotzdem ein Werktagsdienst.
+    // Freitag-Nacht reicht bis Samstagmorgen und verhindert damit ein freies Wochenende.
     if (day === 5 && isNight) {
         date.setDate(date.getDate() + 1);
         return { saturdayKey: toDateKey(date), weekendDay: 6 };
     }
-    if (day === 6) return { saturdayKey: toDateKey(date), weekendDay: 6 };
+    if (day === 6) {
+        // Ein Samstags-ND reicht bis Sonntagmorgen und belegt damit auch den Sonntag.
+        return { saturdayKey: toDateKey(date), weekendDay: 6, alsoSunday: isNight };
+    }
     if (day === 0) {
         date.setDate(date.getDate() - 1);
         return { saturdayKey: toDateKey(date), weekendDay: 0 };
@@ -1072,9 +1121,11 @@ function getMonitoringWeekendAssignment(shift) {
 }
 
 /**
- * Zählt vollständige und teilweise freie Wochenenden in einem Kalenderzeitraum.
- * Ein Wochenende ist vollständig frei, wenn weder Samstag noch Sonntag ein Dienst
- * beginnt. Es ist teilweise frei, wenn nur an einem der beiden Tage Dienste beginnen.
+ * Zählt gesetzlich freie Wochenenden in einem Kalenderzeitraum.
+ * Gezählt werden ausschließlich Samstag und Sonntag. Ein Wochenende ist vollständig
+ * frei, wenn an keinem der beiden Tage ein Dienst beginnt bzw. ein Freitags-ND
+ * in den Samstag hineinreicht. Teilweise frei bedeutet: genau einer der beiden Tage
+ * ist dienstfrei.
  * @param {Map} weekendDays Gemerkte Einsatztage je Samstag.
  * @param {number} year Kalenderjahr.
  * @param {number|null} quarterIndex Quartal 0–3 oder null für das Gesamtjahr.
@@ -1107,7 +1158,20 @@ function getMonitoringWeekendSummary(weekendDays, year, quarterIndex = null) {
             worked += 1;
         }
     }
-    return { free, partlyFree, worked, total };
+
+    // Die gesetzliche Sonntagsruhe wird unabhängig davon gezählt, ob der Samstag frei war.
+    // Für jeden Sonntag wird geprüft, ob an diesem Sonntag ein Dienst beginnt.
+    let freeSundays = 0;
+    const sunday = new Date(periodStart);
+    while (sunday.getDay() !== 0) sunday.setDate(sunday.getDate() + 1);
+    for (let date = sunday; date <= periodEnd; date.setDate(date.getDate() + 7)) {
+        const saturdayDate = new Date(date);
+        saturdayDate.setDate(saturdayDate.getDate() - 1);
+        const days = weekendDays.get(toDateKey(saturdayDate));
+        if (!days || !days.sunday) freeSundays += 1;
+    }
+
+    return { free, partlyFree, worked, total, freeSundays };
 }
 
 /**
@@ -1159,8 +1223,9 @@ function renderMonitoringBarTable(title, employees, valueForEmployee, noteForEmp
  * @returns {string} HTML der Vergleichsgrafik.
  */
 function renderMonitoringWeeklyHoursChart(employees) {
-    // Die Teamleitung wird nicht in die 168 Stunden der regulären Teambesetzung eingerechnet.
-    const rosterEmployees = employees.filter((employee) => !employee.isTeamLead);
+    // Alle aktiven Schichtkräfte werden berücksichtigt – ausdrücklich auch die Teamleitung.
+    // Die 168 Stunden entsprechen der gesamten 24/7-Besetzung (3 Dienste à 8 Stunden täglich).
+    const rosterEmployees = employees;
     const totalContractHours = rosterEmployees.reduce((sum, employee) =>
         sum + Math.max(0, Number(employee.totalTarget || 0) / 52), 0);
     const rows = rosterEmployees.map((employee) => {
@@ -1291,8 +1356,9 @@ async function loadMonitoringData(teamId, year) {
                 if (kind) counter[group][kind] += 1;
             });
 
-            // Für die Wochenendbilanz wird nur vermerkt, an welchen Kalendertagen
-            // mindestens ein Dienst beginnt. Ein Freitag-Nachtdienst bleibt Werktag.
+            // Für die gesetzliche Wochenendbilanz zählen nur Samstag und Sonntag.
+            // Ein Freitags-ND wird dem Samstag zugerechnet, weil er in diesen hineinreicht;
+            // Freitags-Früh- und Spätdienste verändern die Zahl freier Wochenenden nicht.
             const weekendAssignment = getMonitoringWeekendAssignment(shift);
             if (weekendAssignment) {
                 const { saturdayKey, weekendDay } = weekendAssignment;
@@ -1301,7 +1367,7 @@ async function loadMonitoringData(teamId, year) {
                 }
                 const weekend = employee.weekendDays.get(saturdayKey);
                 if (weekendDay === 6) weekend.saturday = true;
-                if (weekendDay === 0) weekend.sunday = true;
+                if (weekendDay === 0 || weekendAssignment.alsoSunday) weekend.sunday = true;
             }
 
             // Nur das Planungs-Stundenkonto nutzt die konfigurierte Nachtdienst-Anrechnung.
@@ -1340,14 +1406,25 @@ async function loadMonitoringData(teamId, year) {
 
         // Die drei bestehenden Belastungsgrafiken bleiben inhaltlich unverändert.
         // Die vierte Grafik ergänzt den proportionalen Wochenstundenvergleich.
+        // Der Vertragsanteil zeigt, welchen prozentualen Anteil jeder Mitarbeiter
+        // an der gesamten vertraglichen Jahresarbeitszeit des Teams hat.
+        const totalContractHours = rows.reduce((sum, employee) => sum + employee.totalTarget, 0);
         charts.innerHTML =
             renderMonitoringBarTable('Dienste gesamt', rows, (employee) =>
-                employee.total.weekday.total + employee.total.weekend.total) +
+                employee.total.weekday.total + employee.total.weekend.total, (employee) => {
+                    const share = totalContractHours > 0
+                        ? (employee.totalTarget / totalContractHours) * 100
+                        : 0;
+                    return share.toLocaleString('de-DE', {
+                        minimumFractionDigits: 1,
+                        maximumFractionDigits: 1
+                    }) + ' % Anteil am Gesamtvertrag';
+                }) +
             renderMonitoringBarTable('Nachtdienste', rows, (employee) =>
                 employee.total.weekday.night + employee.total.weekend.night) +
-            renderMonitoringBarTable('Vollständig freie Wochenenden', rows, (employee) =>
+            renderMonitoringBarTable('Vollständig freie Wochenenden (Sa + So)', rows, (employee) =>
                 getMonitoringWeekendSummary(employee.weekendDays, year).free, (employee) =>
-                getMonitoringWeekendSummary(employee.weekendDays, year).partlyFree + ' teilweise frei') +
+                getMonitoringWeekendSummary(employee.weekendDays, year).freeSundays + ' freie Sonntage') +
             renderMonitoringWeeklyHoursChart(rows);
 
         const dutyRows = [];
@@ -1388,7 +1465,7 @@ async function loadMonitoringData(teamId, year) {
                     '<td>' + escapeHtml(employee.name) + '</td><td>' + period.label + '</td>' +
                     '<td>' + counter.weekend.early + '</td><td>' + counter.weekend.late + '</td>' +
                     '<td>' + counter.weekend.night + '</td><td>' + weekendOther + '</td><td><strong>' + weekendTotal + '</strong></td>' +
-                    '<td>' + period.weekendSummary.free + '</td><td>' + period.weekendSummary.partlyFree + '</td></tr>');
+                    '<td>' + period.weekendSummary.free + '</td><td>' + period.weekendSummary.freeSundays + '</td></tr>');
 
                 const differenceMinutes = period.actualMinutes - period.targetMinutes;
                 const differenceClass = period.targetMinutes > 0
@@ -1580,7 +1657,9 @@ async function handleMonthPlanStatusSave() {
         const result = await updateMonthPlanStatus(activeTeamId, getCurrentMonthKey(), select.value);
         monthPlanStatus = result.status;
         renderMonthPlanStatus();
-        message.textContent = `Status für ${getCurrentMonthKey()} auf „${PLAN_STATUS_LABELS[monthPlanStatus]}“ gesetzt.`;
+        const ntfyStatusAvailable = await refreshNtfyNotifications();
+        message.textContent = `Status für ${getCurrentMonthKey()} auf „${PLAN_STATUS_LABELS[monthPlanStatus]}“ gesetzt.`
+            + (result.notification_queued === false ? ' ACHTUNG: Die Benachrichtigung konnte nicht einmal in der Versandliste gespeichert werden.' : !ntfyStatusAvailable ? ' ACHTUNG: Der ntfy-Versandstatus konnte nicht geprüft werden.' : ntfyNotifications.length ? ' ACHTUNG: Es gibt nicht bestätigte ntfy-Benachrichtigungen; bitte den Benachrichtigungsbereich prüfen.' : '');
     } catch (error) {
         message.textContent = error.message;
         message.classList.add('error');
@@ -1795,6 +1874,85 @@ async function loadFreeRequests(teamId) {
     await loadShiftSwaps(teamId);
 }
 
+/** Lädt fehlgeschlagene ntfy-Nachrichten ausschließlich für die Teamleitungsansicht. */
+async function loadNtfyNotifications(teamId) {
+    if (!canManageShifts || isOwnScheduleView || !document.querySelector('#ntfy-notifications-panel')) return;
+    ntfyNotifications = await fetchNtfyNotifications(teamId);
+    renderNtfyNotifications();
+}
+
+/** Aktualisiert den Versandstatus, ohne einen bereits gespeicherten Fachvorgang als fehlgeschlagen darzustellen. */
+async function refreshNtfyNotifications() {
+    try {
+        await loadNtfyNotifications(activeTeamId);
+        return true;
+    } catch (error) {
+        ntfyNotifications = [];
+        const message = document.querySelector('#ntfy-notifications-message');
+        if (message) {
+            message.textContent = `Der Versandstatus konnte nicht geladen werden: ${error.message}`;
+            message.classList.add('error');
+        }
+        return false;
+    }
+}
+
+/** Zeigt Versandfehler mit einer gezielten manuellen Wiederholungsaktion an. */
+function renderNtfyNotifications() {
+    const section = document.querySelector('#ntfy-notifications-panel');
+    const body = document.querySelector('#ntfy-notifications-body');
+    if (!section || !body) return;
+    section.hidden = !canManageShifts || isOwnScheduleView;
+    if (!canManageShifts || isOwnScheduleView) return;
+    const labels = {
+        plan_status: 'Monatsstatus geändert',
+        free_decision: 'Frei-Antrag entschieden',
+        swap_applied: 'Diensttausch umgesetzt'
+    };
+    body.innerHTML = ntfyNotifications.length ? ntfyNotifications.map((item) => {
+        const created = new Date(String(item.createdAt).replace(' ', 'T'));
+        const createdLabel = Number.isNaN(created.getTime())
+            ? escapeHtml(item.createdAt)
+            : new Intl.DateTimeFormat('de-DE', { dateStyle: 'short', timeStyle: 'short' }).format(created);
+        const status = item.status === 'fehlgeschlagen' ? 'Versand fehlgeschlagen' : 'Noch nicht bestätigt';
+        const detail = item.error ? `<span class="muted">${escapeHtml(item.error)}</span>` : '';
+        return `<tr><td>${escapeHtml(labels[item.type] || 'Benachrichtigung')}</td>
+            <td>${createdLabel}</td><td>${item.attempts}</td>
+            <td><strong class="free-request-rejected">${status}</strong><br>${detail}</td>
+            <td><button class="button primary small" type="button" data-ntfy-retry-id="${escapeHtml(item.id)}">Erneut senden</button></td></tr>`;
+    }).join('') : '<tr><td colspan="5">Keine offenen oder fehlgeschlagenen ntfy-Benachrichtigungen.</td></tr>';
+}
+
+/** Wiederholt den Versand genau einer ausgewählten Benachrichtigung. */
+async function handleNtfyRetry(event) {
+    const button = event.target.closest('[data-ntfy-retry-id]');
+    if (!button || !activeTeamId || !canManageShifts) return;
+    button.disabled = true;
+    const message = document.querySelector('#ntfy-notifications-message');
+    if (message) {
+        message.textContent = 'Benachrichtigung wird erneut versendet …';
+        message.classList.remove('error');
+    }
+    try {
+        const result = await retryNtfyNotification(activeTeamId, button.dataset.ntfyRetryId);
+        const statusAvailable = await refreshNtfyNotifications();
+        if (message) {
+            message.textContent = result.status === 'versendet'
+                ? (statusAvailable
+                    ? 'Der ntfy-Server hat die Benachrichtigung angenommen.'
+                    : 'Der Versand wurde angestoßen; der aktuelle Status konnte jedoch nicht neu geladen werden.')
+                : `Der Versand ist weiterhin fehlgeschlagen. ${result.error || 'Bitte später erneut versuchen.'}`;
+            if (result.status !== 'versendet' || !statusAvailable) message.classList.add('error');
+        }
+    } catch (error) {
+        if (message) {
+            message.textContent = error.message;
+            message.classList.add('error');
+        }
+        button.disabled = false;
+    }
+}
+
 /** Lädt Tauschangebote des angemeldeten Mitarbeiters oder angenommene Tausche für die Teamleitung. */
 async function loadShiftSwaps(teamId) {
     const result = await fetchShiftSwaps(teamId);
@@ -1952,10 +2110,18 @@ async function handleShiftSwapApply(event) {
     if (!window.confirm(`Den angenommenen Tausch zwischen ${offer.senderName} und ${offer.recipientName} jetzt in den Dienstplan übernehmen?`)) return;
     button.disabled = true;
     try {
-        await applyShiftSwap(activeTeamId, offer.id);
+        const swapResult = await applyShiftSwap(activeTeamId, offer.id);
         state.shifts = await fetchTeamShifts(activeTeamId, getCurrentMonthKey());
         await loadMonthPlanStatus();
         await loadFreeRequests(activeTeamId);
+        const ntfyStatusAvailable = await refreshNtfyNotifications();
+        if (swapResult.notification_queued === false) {
+            window.alert('Der Tausch wurde umgesetzt, aber die ntfy-Benachrichtigung konnte nicht in der Versandliste gespeichert werden. Bitte informiere die Mitarbeiter anderweitig.');
+        } else if (!ntfyStatusAvailable) {
+            window.alert('Der Tausch wurde im Dienstplan umgesetzt. Der ntfy-Versandstatus konnte nicht geprüft werden. Bitte informiere die Mitarbeiter vorsichtshalber anderweitig.');
+        } else if (ntfyNotifications.length) {
+            window.alert('Der Tausch wurde umgesetzt. Es gibt nicht bestätigte ntfy-Benachrichtigungen; bitte prüfe den Versandstatus und informiere die Mitarbeiter gegebenenfalls anderweitig.');
+        }
         renderApp();
         const monitoringYear = document.querySelector('#monitoring-year');
         if (monitoringYear && document.body.classList.contains('monitoring-page')) {
@@ -2053,10 +2219,18 @@ async function handleFreeRequestDecision(event) {
         }
 
         await loadFreeRequests(activeTeamId);
+        const ntfyStatusAvailable = await refreshNtfyNotifications();
         if (message) {
-            message.textContent = decision === 'genehmigt'
+            const deliveryWarning = result.notification_queued === false
+                ? ' ACHTUNG: Die Benachrichtigung konnte nicht in der Versandliste gespeichert werden. Bitte den Mitarbeiter anderweitig informieren.'
+                : !ntfyStatusAvailable
+                    ? ' ACHTUNG: Der ntfy-Versandstatus konnte nicht geprüft werden. Bitte den Mitarbeiter vorsichtshalber anderweitig informieren.'
+                : ntfyNotifications.length
+                    ? ' ACHTUNG: Es gibt nicht bestätigte ntfy-Benachrichtigungen. Bitte den Versandstatus prüfen und Mitarbeiter gegebenenfalls anderweitig informieren.'
+                    : '';
+            message.textContent = (decision === 'genehmigt'
                 ? `Antrag genehmigt. Der Dienst wurde entfernt; ${result.month} steht jetzt auf „Bearbeitung“.`
-                : 'Antrag abgelehnt. Der Dienst bleibt unverändert im Dienstplan.';
+                : 'Antrag abgelehnt. Der Dienst bleibt unverändert im Dienstplan.') + deliveryWarning;
         }
     } catch (error) {
         if (message) {
@@ -2486,6 +2660,7 @@ async function loadTeamMembers(teamId) {
         const members = await fetchTeamMembers(teamId);
         teamMembers = members.filter((member) => member.is_active);
         renderShiftEmployeeOptions();
+        renderEmployeeColorFilter();
         const absenceEmployee = document.querySelector('#absence-employee');
         if (absenceEmployee) {
             absenceEmployee.innerHTML = '<option value="">Mitarbeiter auswählen</option>' + teamMembers
@@ -2745,6 +2920,8 @@ async function initializeApplication(user) {
     if (employeeSwapsBody) employeeSwapsBody.addEventListener('click', handleShiftSwapResponse);
     const teamSwapsBody = document.querySelector('#team-shift-swaps-body');
     if (teamSwapsBody) teamSwapsBody.addEventListener('click', handleShiftSwapApply);
+    const ntfyBody = document.querySelector('#ntfy-notifications-body');
+    if (ntfyBody) ntfyBody.addEventListener('click', handleNtfyRetry);
     // Entscheidungsaktionen der Teamleitung werden delegiert, damit Tabellenzeilen neu gerendert werden können.
     const freeRequestsBody = document.querySelector('#free-requests-body');
     if (freeRequestsBody) {
@@ -2764,6 +2941,8 @@ async function initializeApplication(user) {
             freeRequestClose.textContent = 'Abbrechen';
         });
     }
+    const employeeColorFilter = document.querySelector('#employee-color-filter');
+    if (employeeColorFilter) employeeColorFilter.addEventListener('change', handleEmployeeColorFilterChange);
     document.querySelector('#previous-month').addEventListener('click', showPreviousMonth);
     document.querySelector('#next-month').addEventListener('click', showNextMonth);
     // Der Rotationsjahresplan wird ausschließlich über die eigenständige Jahresplanungsseite erzeugt.
@@ -2856,6 +3035,8 @@ async function initializeApplication(user) {
     }
 
     if (leadTeam) {
+        const colorFilterPanel = document.querySelector('#employee-color-filter-panel');
+        if (colorFilterPanel) colorFilterPanel.hidden = isOwnScheduleView;
         const scheduleModelPanel = document.querySelector('#schedule-model-panel');
         if (scheduleModelPanel && scheduleModelStatus) {
             scheduleModelPanel.hidden = isOwnScheduleView || document.body.classList.contains('monitoring-page');
@@ -2925,6 +3106,7 @@ async function initializeApplication(user) {
         if (canManageShifts && !isOwnScheduleView) managedTeamAbsences = await fetchManagedTeamAbsences(activeTeamId);
         await loadMonthPlanStatus();
         await loadFreeRequests(activeTeamId);
+        await refreshNtfyNotifications();
         renderApp();
 
         // Die Monitoringseite lädt unabhängig vom aktuell angezeigten Monat alle
