@@ -4,7 +4,7 @@ declare(strict_types=1);
 require_once dirname(__DIR__) . '/src/Config/Database.php';
 
 /**
- * MySQL-Integrationstests für teamübergreifende Objektzugriffe.
+ * Datenbank-Integrationstests für teamübergreifende Objektzugriffe (MySQL/MariaDB und SQLite).
  *
  * Die Tests verwenden das vollständige Projektschema und eine eigene,
  * ausschließlich für CI bestimmte Datenbank. Sie prüfen echte Service-
