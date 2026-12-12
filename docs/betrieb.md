@@ -84,9 +84,6 @@ Für die bestehende Testdatenbank im Mehrteam-/Poolmodell werden – jeweils nac
 
 | Datei | Zweck |
 |---|---|
-| `database/update-pool-model.sql` | Ergänzt Team-Dienstplanmodell und offene Pooldienste |
-| `database/update-contract-hours.sql` | Legt die zentrale Historie der Vertragssollstunden an |
-| `database/update-team-model-selection.sql` | Ermöglicht den zunächst offenen Modellstatus; die Teamleitung wählt Rotation oder Pool |
 
 Die Dateien werden bei einer bestehenden Datenbank in dieser Reihenfolge jeweils einmal ausgeführt. Die letzte Migration lässt vorhandene Teams unverändert und setzt nur den Standard für künftig neu angelegte Teams auf `pending`. Neue Teams werden erst nach der Modellwahl durch ihre Teamleitung für die Dienstplanung freigeschaltet. Ein Wechsel ist serverseitig gesperrt, sobald mindestens ein Dienst im Team gespeichert wurde.
 
@@ -141,8 +138,6 @@ Wartungsarbeiten nur mit einer aktuellen Sicherung durchführen. Insbesondere di
 
 #### Vorhandene Reset-Skripte
 
-- `database/reset-testdaten.sql`: löscht alle Dienstzeilen und Audit-Ereignisse. Konten, Teams und Mitgliedschaften bleiben bestehen.
-- `database/reset-rotation-2027.sql`: löscht sämtliche Dienste im Kalenderjahr 2027 teamübergreifend. Konten, Mitgliedschaften, Farben und Audit-Ereignisse bleiben bestehen.
 
 Diese Skripte sind destruktiv und nicht Teil des normalen Betriebs. Nicht ausführen, wenn die zu löschenden Daten nicht ausdrücklich als Testdaten freigegeben und gesichert sind.
 
@@ -266,11 +261,6 @@ Falls das Paket keinen frei konfigurierbaren DocumentRoot erlaubt, kann die Repo
 
 **Bei einer bereits eingerichteten Datenbank im aktuellen Arbeitsmodell:** Nach vollständiger Datenbanksicherung sind – jeweils genau einmal und nur wenn noch nicht angewendet – folgende datenerhaltende Updates in dieser Reihenfolge auszuführen:
 
-1. `database/update-pool-model.sql` – ergänzt Team-Dienstplanmodell und offene Pooldienste.
-2. `database/update-contract-hours.sql` – legt die zentrale Historie der vertraglichen Sollstunden an.
-3. `database/update-team-model-selection.sql` – ermöglicht neu angelegten Teams, ihr Dienstplanmodell selbst festzulegen.
-4. `database/update-team-absences.sql` – legt die Tabelle für mehrtägige Abwesenheiten an.
-5. `database/add-login-rate-limits.sql` – ergänzt die Tabelle für Login-Rate-Limiting.
 
 Die Updates erhalten bestehende Dienste und bestehende Teammodelle. Bei einer vollständig neuen, leeren Datenbank wird ausschließlich das aktuelle `database/mysql-mariadb/schema.sql` importiert; zusätzliche Update-Skripte sind dann nicht erforderlich. Die früheren Einzelmigrationen 001 bis 006 sind im aktuellen Arbeitsmodell nicht mehr enthalten. Niemals das vollständige Schema über eine bestehende Datenbank importieren und keine Updates blind wiederholen.
 
@@ -409,15 +399,11 @@ Die folgenden Dateien sind ausschließlich für die Entwicklung und das Working-
 
 - **reset-testdaten.sql:** Löscht sämtliche Dienste und Audit-Ereignisse aller Teams. Benutzerkonten, Teams, Teammitgliedschaften, Rollen und Kalenderfarben bleiben erhalten.
 - **reset-rotation-2027.sql:** Löscht sämtliche Dienste des Kalenderjahres 2027 aus allen Teams. Andere Daten bleiben erhalten.
-- **preview-reset-rotation.sql:** Rein lesende Vorschau der Rotationsteams und der betroffenen Datensatzanzahlen.
-- **reset-rotation-all.sql:** Vollständiger Reset aller Dienstplandaten ausschließlich für Teams mit `schedule_model = 'rotation'`. Entfernt Dienste, Frei-Anträge, Tauschangebote, Monatsstatus und zugehörige Dienstplan-Audit-Ereignisse aus `audit_events`. Benutzer, Teams, Rollen, Mitgliedschaften, Kalenderfarben, Sollstunden, Abwesenheiten, Teameinstellungen und sämtliche Pool-Team-Daten bleiben erhalten.
 
 #### Vollständiger Reset des Rotationsdienstplans
 
 1. In phpMyAdmin die Datenbank des Working-Modells auswählen.
-2. Zuerst den Inhalt von `preview-reset-rotation.sql` im SQL-Reiter ausführen. Dieses Skript löscht nichts.
 3. Die angezeigten Team-IDs und Datensatzanzahlen prüfen.
-4. Nur wenn die Vorschau stimmt, den Inhalt von `reset-rotation-all.sql` im SQL-Reiter ausführen.
 5. In der abschließenden Ergebnistabelle müssen alle fünf Restzähler je Rotationsteam den Wert 0 anzeigen.
 
 Das Löschskript entfernt alle Zeiträume, nicht nur das Kalenderjahr 2027. Poolteams werden anhand von `teams.schedule_model` ausdrücklich ausgeschlossen. Abwesenheits- und sonstige Audit-Einträge bleiben erhalten.
@@ -425,8 +411,6 @@ Das Löschskript entfernt alle Zeiträume, nicht nur das Kalenderjahr 2027. Pool
 **Achtung:** Diese Skripte sind destruktive Testwerkzeuge und nicht für produktive Datenbanken bestimmt. Vor der Ausführung immer die ausgewählte Datenbank und die angezeigten Team-IDs prüfen.
 
 ### Mehrtägige Abwesenheiten
-
-Die Tabelle `team_absences` ist Bestandteil des vollständigen `schema.sql`. Bei einer neu angelegten Testdatenbank genügt der Import des vollständigen Schemas. Für eine bereits bestehende Datenbank muss `update-team-absences.sql` einmalig importiert werden. Das Skript nicht erneut ausführen, wenn die Tabelle bereits existiert. Das vollständige Schema darf nicht über eine bestehende Datenbank importiert werden.
 
 
 ### Jahresplanung für Rotationsteams
@@ -444,7 +428,6 @@ Bei einer bereits eingerichteten Datenbank **nicht** erneut `schema.sql` importi
 
 1. Vorher in phpMyAdmin ein Datenbank-Backup erstellen.
 2. Falls die ältere Datenbank die Tabelle `team_absences` noch nicht enthält, zuerst `update-team-absences.sql` einmalig ausführen.
-3. Danach `upgrade-jahresplanung.sql` einmalig im SQL-Reiter der bestehenden Working-Datenbank ausführen.
 4. Anschließend die Jahresplanung öffnen und die sechs Rotationsplätze dem Rotationsteam zuordnen.
 
 Vorhandene Abwesenheiten bleiben erhalten. Sie erhalten beim Upgrade automatisch die Vorgaben `Sonstiges` und `Fest`. Poolteams werden von der Jahresplanung nicht verändert.
