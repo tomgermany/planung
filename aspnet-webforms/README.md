@@ -10,12 +10,14 @@ Diese Anwendung ist kein PHP-Add-on und wird nicht auf dem Manitu-PHP-Webspace a
 
 ## Projektstatus
 
-Das Projektgerüst ist angelegt, aber noch keine funktionsfähige zweite Dienstplananwendung. Insbesondere fehlen derzeit:
+Das Projektgerüst und die erste unabhängige Fachschicht sind angelegt. Es gibt bereits C#-Domänenmodelle für Personen, Dienste, Abwesenheiten, Vertragsstunden und Planungskonflikte sowie einen Prüfdienst für Vorschauen. Der Prüfdienst sammelt Kollisionen, statt einen Vorschlag beim ersten Problem abzubrechen. Ein Windows-Build und ein paketfreier .NET-Regressionstest sind in GitHub Actions eingerichtet.
+
+Noch fehlen:
 - Anmeldung, Sitzungsverwaltung und Rollen-/Team-Berechtigungen;
-- Datenbankprovider und ein bestätigtes Zielschema;
-- fachliche Services für Dienstplanmodelle, Vorschau, Konflikte und Übernahme;
-- Mitarbeiter-, Teamleitungs-, Kalender-, Monitoring- und Verwaltungsoberflächen;
-- automatisierte .NET-Tests und ein reproduzierbarer Windows-Build.
+- konkrete Datenbankprovider und ein bestätigtes Zielschema;
+- die vier eigentlichen Generatoren für Rotations-, Block- und Poolmodelle;
+- kontrollierte, transaktionale Übernahme einer Vorschau;
+- Mitarbeiter-, Teamleitungs-, Kalender-, Monitoring- und Verwaltungsoberflächen.
 
 Die vorhandene PHP-Anwendung ist die fachliche Referenz. Funktionen werden schrittweise portiert und anhand gemeinsamer fachlicher Testfälle abgeglichen. Die PHP-Dateien werden dabei nicht in dieses Projekt eingebunden oder verändert.
 
@@ -31,7 +33,7 @@ Die .NET-Ausführung muss dieselben fachlichen Regeln und Ergebnisse wie die PHP
 - Ruhezeit-/Besetzungsprüfung, Monatsstatus, Frei-Anträge, Diensttausch und Monitoring;
 - Teamleitung kann – sofern dem jeweiligen Modell zugeordnet – selbst Dienste übernehmen.
 
-Die maßgeblichen Anforderungen stehen in `../docs/fachkonzept.md`.
+Die maßgeblichen Anforderungen stehen in `../docs/fachkonzept.md`. Die gemeinsame .NET-Vorschauprüfung liegt in `Services/PlanningPreviewService.cs`; die Domänenmodelle und die Vertragsstundenhistorie liegen unter `Domain/`.
 
 ## Datenbank
 
