@@ -10,12 +10,12 @@ Diese Anwendung ist kein PHP-Add-on und wird nicht auf dem Manitu-PHP-Webspace a
 
 ## Projektstatus
 
-Das Projektgerüst und die erste unabhängige Fachschicht sind angelegt. Es gibt bereits C#-Domänenmodelle für Personen, Dienste, Abwesenheiten, Vertragsstunden und Planungskonflikte sowie einen Prüfdienst für Vorschauen. Der Prüfdienst sammelt Kollisionen, statt einen Vorschlag beim ersten Problem abzubrechen. Ein Windows-Build und ein paketfreier .NET-Regressionstest sind in GitHub Actions eingerichtet.
+Das Projektgerüst und die erste unabhängige Fachschicht sind angelegt. Es gibt bereits C#-Domänenmodelle für Personen, Dienste, Abwesenheiten, Vertragsstunden und Planungskonflikte sowie einen Prüfdienst für Vorschauen. Der Prüfdienst sammelt Kollisionen, statt einen Vorschlag beim ersten Problem abzubrechen. Er erkennt auch Überschneidungen mit vorhandenen Diensten, damit eine spätere Übernahme nichts stillschweigend überschreibt. Für das Poolmodell gibt es bereits einen konfigurierbaren Generator, der tägliche Schichtvorlagen einschließlich Nachtdiensten über Mitternacht in offene Dienste umsetzt. Ein Windows-Build und paketfreie .NET-Regressionstests sind in GitHub Actions eingerichtet.
 
 Noch fehlen:
 - Anmeldung, Sitzungsverwaltung und Rollen-/Team-Berechtigungen;
 - konkrete Datenbankprovider und ein bestätigtes Zielschema;
-- die vier eigentlichen Generatoren für Rotations-, Block- und Poolmodelle;
+- die beiden Rotationsgeneratoren und der Blockgenerator;
 - kontrollierte, transaktionale Übernahme einer Vorschau;
 - Mitarbeiter-, Teamleitungs-, Kalender-, Monitoring- und Verwaltungsoberflächen.
 
