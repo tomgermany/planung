@@ -3,6 +3,8 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Config\Database;
+
 use DateTimeImmutable;
 use PDO;
 use RuntimeException;
@@ -21,7 +23,7 @@ final class ShiftSwapService
         if ($recipientShiftId < 1 || $offeredShiftId < 1 || $recipientShiftId === $offeredShiftId) {
             throw new RuntimeException('Bitte zwei unterschiedliche Dienste auswählen.');
         }
-        $this->database->beginTransaction();
+        Database::beginTransaction($this->database);
         try {
             $query = $this->database->prepare(
                 "SELECT s.id,s.employee_user_id,s.date_value,s.start_time,s.end_time,s.type_code,s.type_name,
@@ -34,7 +36,7 @@ final class ShiftSwapService
                      ON ur.team_id=s.team_id AND ur.user_id=u.id AND ur.role_key='employee'
                  WHERE s.team_id=:team_id AND s.id IN (:first_id,:second_id)
                    AND tm.is_active=1 AND u.is_active=1
-                 ORDER BY s.id FOR UPDATE"
+                 ORDER BY s.id" . Database::forUpdateClause($this->database)
             );
             $query->execute(['team_id'=>$teamId,'first_id'=>$offeredShiftId,'second_id'=>$recipientShiftId]);
             $rows=$query->fetchAll(PDO::FETCH_ASSOC);
@@ -159,9 +161,9 @@ final class ShiftSwapService
     public function respond(int $teamId,int $userId,int $offerId,string $decision): array
     {
         if(!in_array($decision,['angenommen','abgelehnt'],true)) throw new RuntimeException('Ungültige Tauschentscheidung.');
-        $this->database->beginTransaction();
+        Database::beginTransaction($this->database);
         try {
-            $q=$this->database->prepare('SELECT * FROM shift_swap_offers WHERE id=:id AND team_id=:team_id LIMIT 1 FOR UPDATE');
+            $q=$this->database->prepare('SELECT * FROM shift_swap_offers WHERE id=:id AND team_id=:team_id LIMIT 1' . Database::forUpdateClause($this->database));
             $q->execute(['id'=>$offerId,'team_id'=>$teamId]); $r=$q->fetch(PDO::FETCH_ASSOC);
             if(!$r || (int)$r['recipient_user_id']!==$userId) throw new RuntimeException('Dieses Tauschangebot ist nicht für dein Konto bestimmt.');
             if($r['status']!=='offen') throw new RuntimeException('Dieses Tauschangebot wurde bereits beantwortet.');
@@ -181,14 +183,14 @@ final class ShiftSwapService
     /** Teamleitung setzt den bereits angenommenen Tausch atomar im Dienstplan um. */
     public function apply(int $teamId,int $actorUserId,int $offerId): array
     {
-        $this->database->beginTransaction();
+        Database::beginTransaction($this->database);
         try {
-            $q=$this->database->prepare('SELECT * FROM shift_swap_offers WHERE id=:id AND team_id=:team_id LIMIT 1 FOR UPDATE');
+            $q=$this->database->prepare('SELECT * FROM shift_swap_offers WHERE id=:id AND team_id=:team_id LIMIT 1' . Database::forUpdateClause($this->database));
             $q->execute(['id'=>$offerId,'team_id'=>$teamId]); $r=$q->fetch(PDO::FETCH_ASSOC);
             if(!$r || $r['status']!=='angenommen') throw new RuntimeException('Der Tausch ist nicht mehr zur Umsetzung vorgemerkt.');
             $this->assertSwapStillPossible($teamId,$r);
             $first=(int)$r['offered_shift_id']; $second=(int)$r['recipient_shift_id'];
-            $shiftQ=$this->database->prepare('SELECT id,employee_user_id,date_value FROM shifts WHERE team_id=:team_id AND id IN (:first_id,:second_id) ORDER BY id FOR UPDATE');
+            $shiftQ=$this->database->prepare('SELECT id,employee_user_id,date_value FROM shifts WHERE team_id=:team_id AND id IN (:first_id,:second_id) ORDER BY id' . Database::forUpdateClause($this->database));
             $shiftQ->execute(['team_id'=>$teamId,'first_id'=>$first,'second_id'=>$second]);
             $shifts=$shiftQ->fetchAll(PDO::FETCH_ASSOC);
             if(count($shifts)!==2) throw new RuntimeException('Einer der Dienste wurde inzwischen gelöscht. Der Tausch kann nicht umgesetzt werden.');
@@ -231,7 +233,7 @@ final class ShiftSwapService
     {
         $ids=[(int)$r['offered_shift_id'],(int)$r['recipient_shift_id']];
         $q=$this->database->prepare('SELECT id,employee_user_id,date_value,start_time,end_time FROM shifts
-            WHERE team_id=:team_id AND id IN (:first_id,:second_id) ORDER BY id FOR UPDATE');
+            WHERE team_id=:team_id AND id IN (:first_id,:second_id) ORDER BY id' . Database::forUpdateClause($this->database));
         $q->execute(['team_id'=>$teamId,'first_id'=>$ids[0],'second_id'=>$ids[1]]);
         $rows=$q->fetchAll(PDO::FETCH_ASSOC);
         if(count($rows)!==2) throw new RuntimeException('Einer der Dienste ist nicht mehr vorhanden.');
