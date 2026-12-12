@@ -1,6 +1,16 @@
 # Fachkonzept – Dienstplanung und Jahresrotation
 
-Dieses Dokument bündelt die fachlichen Anforderungen, die Bewertungslogik der Jahresplanung und die konkrete Rotationsmatrix. Bei Abweichungen zwischen allgemeinen Anforderungen und der konkreten Rotationsdefinition ist die aktuelle Rotationsdefinition maßgeblich. Die Teamleitung bleibt für die abschließende fachliche Prüfung verantwortlich.
+Dieses Dokument bündelt die fachlichen Anforderungen, die Bewertungslogik der Jahresplanung und die konkreten Regeln einzelner Planungsmodelle. Modellbezogene Details gelten nur für das jeweils bezeichnete Modell und dürfen nicht als allgemeine Einschränkung der gesamten Jahresplanung verstanden werden. Die Teamleitung bleibt für die abschließende fachliche Prüfung verantwortlich.
+
+## Aktueller Stand der Jahresplanung (12.12.2026)
+
+Die Anwendung bietet vier berechenbare Planungsvarianten: **zwei Rotationsmodelle, ein Blockmodell und ein Poolmodell**. Jedes dieser Modelle kann in der Jahresplanung unabhängig vom aktuell eingestellten Teammodell berechnet werden. Die Vorschau zeigt die Bewertung, die Verteilung und erkannte Kollisionen. Die Teamleitung kann anschließend das gewünschte berechnete Modell auswählen und in den Dienstplan übernehmen.
+
+Die Jahresplanung ist daher ausdrücklich **nicht auf Rotationsteams beschränkt**. Die Auswahl der beteiligten Mitarbeiter und die jeweiligen Voraussetzungen richten sich nach dem gewählten Modell.
+
+Der Generator darf bei fachlichen Kollisionen nicht einfach abbrechen und dadurch das gesamte Ergebnis verwerfen. Er soll einen bestmöglichen, auswertbaren Vorschlag erzeugen und Kollisionen mit Datum und nachvollziehbarem Hinweis ausweisen. Dazu gehören insbesondere Konflikte mit Abwesenheiten, Ruhezeiten, fehlender Besetzung oder erforderlichem Ersatz. Die Teamleitung bewertet diese Hinweise und entscheidet über die Übernahme und anschließende Korrekturen. Ein Konflikt darf dabei weder verschwiegen noch als regelkonforme Besetzung dargestellt werden.
+
+Die vier Varianten sind unterschiedliche Berechnungswege, keine vier getrennten Anwendungen. Eine erfolgreiche Übernahme schreibt den ausgewählten Vorschlag als normalen Dienstplan. Vorhandene Dienste dürfen nicht stillschweigend überschrieben werden; technische Schutzprüfungen und fachliche Planungskonflikte sind getrennt zu behandeln.
 
 ## Fachliche Anforderungen
 
@@ -53,7 +63,7 @@ Es gibt derzeit keine separate globale Superadmin-Rolle in der Anwendung. Die te
 
 Schichtvorlagen enthalten Kürzel, Bezeichnung, Beginn und Ende. Die Uhrzeiten eines konkreten Dienstes können nach Auswahl einer Vorlage angepasst werden.
 
-**Aktuell umgesetzt:** Es gibt ein festes Rotationsmodell für 2027 sowie ein Poolmodell. Im Rotationsmodell umfassen FD, SD und ND jeweils Montag bis Donnerstag (vier Tage); FD-WE, SD-WE und ND-WE umfassen Freitag bis Sonntag (drei Tage). Der ND-WE besteht aus drei aufeinanderfolgenden Nächten und endet am Montag um 06:00 Uhr. Wochenendblöcke werden nicht geteilt. Die sechs Rotationsplätze durchlaufen eine feste Sechs-Wochen-Matrix. Im Poolmodell werden offene Früh-, Spät- und Nachtdienste für ein ganzes Kalenderjahr erzeugt. Mitarbeiter können offene Dienste selbst übernehmen; die Teamleitung kann Dienste zuweisen oder Übernahmen wieder aufheben. Dienstart-Vorlagen werden weiterhin im Browser-Speicher gehalten und sind nicht zentral synchronisiert. Dienstzeiten und Poolstatus werden zentral in MySQL gespeichert. Details der Matrix und des Jahresbeginns stehen in ROTATIONSPLAN-2027.md; die Optimierungsregeln in jahresplanung-berechnungslogik.md.
+**Aktuell umgesetzt:** Für die Jahresplanung stehen vier berechenbare Varianten bereit: zwei Rotationsmodelle, ein Blockmodell und ein Poolmodell. Jedes Modell kann unabhängig vom gespeicherten Teammodell in der Vorschau berechnet, bewertet, ausgewählt und übernommen werden. Die beiden Rotationsmodelle verwenden rotationsbasierte Zuteilungen; das Blockmodell berechnet Dienste anhand seiner Blockregeln; das Poolmodell erzeugt offene Dienste ohne feste Mitarbeiterzuordnung. Die konkrete Teilnehmerauswahl und die Voraussetzungen hängen vom jeweiligen Modell ab. Im Poolmodell können Mitarbeiter offene Dienste selbst übernehmen; die Teamleitung kann Dienste zuweisen oder Übernahmen wieder aufheben. Dienstart-Vorlagen und individuelle Vorlageneinstellungen liegen weiterhin lokal im Browser und werden nicht automatisch zwischen Geräten synchronisiert. Dienstzeiten und Poolstatus werden zentral in der konfigurierten Datenbank gespeichert. Die konkrete Sechs-Wochen-Matrix für das entsprechende Rotationsmodell ist weiter unten in diesem Dokument beschrieben.
 
 Dienste über Mitternacht werden im Kalender auf Start- und Folgetag dargestellt. Die Stundenberechnung berücksichtigt Monatsgrenzen.
 
@@ -157,12 +167,12 @@ Manitu wird als vertrauenswürdiger, vertraglich gebundener Hosting-Anbieter bet
 
 ---
 
-## Berechnungs- und Bewertungslogik der Jahresplanung
+## Modellbezogene Berechnungs- und Bewertungslogik: Sechs-Wochen-Rotation
 
 **Status:** Entwicklungs- und Testgrundlage, keine Produktivfreigabe.  
-**Geltungsbereich:** Rotationsteam mit sechs Rotationsplätzen; Jahresvorschau und Übernahme durch die Teamleitung.
+**Geltungsbereich:** Die folgenden konkreten Matrix-, Block- und Wochenenddetails beschreiben das hier dokumentierte Sechs-Wochen-Rotationsmodell. Sie sind nicht auf die anderen drei Planungsvarianten zu übertragen.
 
-### 1. Dienstblöcke und Abdeckung
+### 1. Dienstblöcke und Abdeckung (Sechs-Wochen-Rotationsmodell)
 
 Jeder Kalendertag benötigt drei Dienste:
 
@@ -210,14 +220,14 @@ Die Werte sind Zielgrößen, keine starren Zuteilungsgrenzen. Abweichungen könn
 
 ### 3. Ruhezeiten und Abwesenheiten
 
-Die Regeln werden geprüft, aber nicht als unerreichbare Perfektionsbedingung verwendet:
+Die Regeln werden geprüft und als Ziel- bzw. Konfliktkriterien bewertet. Wenn eine vollständig regelkonforme Besetzung nicht möglich ist, muss der Generator dennoch einen auswertbaren Vorschlag liefern und die Kollisionen sichtbar machen:
 
 - Nach einer Nachtdienstrunde müssen mindestens zwei vollständige Kalendertage ohne Dienst liegen. Der Morgen nach der letzten Nachtschicht zählt nicht als freier Tag.
 - Nach Früh- und Spätdiensten muss mindestens ein vollständiger Kalendertag frei sein. Zwei freie Tage sind eine bevorzugte, nachrangige Verbesserung.
 - Feste Abwesenheiten sollen möglichst nicht mit einem Dienst kollidieren.
 - Vorläufige Abwesenheiten werden je nach Auswahl entweder als Planungshindernis behandelt oder als gesonderte Warnung angezeigt.
 
-Eine Ruhezeit- oder Abwesenheitsverletzung wird als Konflikt in der Vorschau dokumentiert. Sie verhindert nicht automatisch die Erzeugung oder Übernahme des Vorschlags. Die Teamleitung prüft die Hinweise und entscheidet, welche Änderungen manuell erforderlich sind.
+Eine Ruhezeit- oder Abwesenheitsverletzung wird als Konflikt in der Vorschau dokumentiert. Sie darf nicht zum pauschalen Abbruch der Berechnung führen. Die Teamleitung prüft die Hinweise und entscheidet, welche Änderungen vor oder nach der Übernahme manuell erforderlich sind. Die Übernahme macht einen ausgewiesenen Konflikt nicht automatisch regelkonform.
 
 ### 4. Freie Wochenenden
 
@@ -268,7 +278,7 @@ Die Teamleitung erhält deshalb:
 - eine Liste erkannter Abwesenheits- und Ruhezeitkonflikte,
 - alternative Startphasen der Matrix.
 
-Die Teamleitung kann den Vorschlag nach Prüfung ausdrücklich übernehmen und Konflikte anschließend manuell korrigieren. Technische Schutzprüfungen bleiben bestehen: Im Zieljahr dürfen noch keine Dienste gespeichert sein, für alle sechs Rotationsmitglieder müssen Vertragsdaten vorliegen und die vertragliche Gesamtkapazität muss ausreichen. Bestehende Dienste werden niemals überschrieben.
+Die Teamleitung kann das ausgewählte Modell nach Prüfung ausdrücklich übernehmen und Konflikte anschließend manuell korrigieren. Technische Schutzprüfungen bleiben bestehen: Die für das Modell erforderlichen Stammdaten müssen vorliegen, eine Vorschau muss unverändert sein und vorhandene Dienste dürfen nicht stillschweigend überschrieben werden. Die konkreten Voraussetzungen unterscheiden sich je Modell.
 
 ### 9. Bekannte Grenzen dieser Version
 
@@ -281,7 +291,7 @@ Die Teamleitung kann den Vorschlag nach Prüfung ausdrücklich übernehmen und K
 
 ## Konkrete Sechs-Wochen-Matrix und Jahresbeginn 2027
 
-**Geltungsbereich:** Sechs feste Rotationsplätze eines Rotationsteams. Die Teamleitung gehört nicht zur Rotation und kann bei Bedarf manuell Dienste übernehmen.
+**Geltungsbereich:** Sechs feste Rotationsplätze des hier beschriebenen Rotationsmodells. Eine Teamleitung kann zugleich als Mitarbeiterin oder Mitarbeiter Dienste übernehmen, sofern sie im jeweiligen Team als planbare Person geführt und für das Modell ausgewählt ist.
 
 ### 1. Sechs-Wochen-Matrix
 
@@ -334,7 +344,7 @@ Die Rotation ist eine Ausgangsmatrix. Der Jahresplaner prüft sechs mögliche St
 
 ### 6. Erzeugung und Übernahme
 
-Die Erzeugung erfolgt serverseitig in einer MySQL-Transaktion. Dienste werden echten Benutzerkonten zugeordnet; die Teamleitung wird als Ersteller protokolliert. Eine erneute Erzeugung wird abgebrochen, wenn im Team bereits Dienste im Zieljahr vorhanden sind. Bestehende Dienste werden niemals überschrieben.
+Die Übernahme erfolgt serverseitig transaktional. Dienste werden den ausgewählten Benutzerkonten zugeordnet; die Teamleitung wird als ausführende Person protokolliert. Bereits gespeicherte Dienste dürfen nicht überschrieben werden. Wenn der Zielzeitraum bereits Dienste enthält, muss die Anwendung dies als technische Übernahmevoraussetzung kenntlich machen; der Generator darf fachliche Kollisionen innerhalb eines berechneten Vorschlags nicht mit einem pauschalen Abbruch verwechseln.
 
 Die Vorschau speichert noch keine Dienste. Konflikte sind kein generelles Übernahmeverbot: Die Teamleitung kann den Vorschlag nach Prüfung ausdrücklich übernehmen und anschließend manuell korrigieren. Technische Schutzprüfungen wie ausreichende Gesamtkapazität, vollständige Vertragsdaten und unveränderte Vorschau bleiben bestehen.
 
