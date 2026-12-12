@@ -37,6 +37,10 @@ namespace Planung.WebForms.Services
 
             var shifts = (proposedShifts ?? Enumerable.Empty<ShiftAssignment>()).ToList();
             var absenceList = (absences ?? Enumerable.Empty<StaffAbsence>()).ToList();
+            var existingShiftList = (existingShifts ?? Enumerable.Empty<ShiftAssignment>())
+                .Where(item => item.IsValidInterval)
+                .ToList();
+
             // Null means the caller did not load membership data. An empty
             // list is a real snapshot of a team without active members.
             IList<long> memberList = teamMembers == null
