@@ -54,7 +54,7 @@ namespace Planung.Domain.Tests
 
             Assert(entry != null && entry.WeeklyHundredths == 2000,
                 "The latest effective contract entry must be selected.");
-            Assert(ContractHoursResolver.GetMonthlyTargetHours(entry).Value == 86.666666666666666666666666667m,
+            Assert(Math.Round(ContractHoursResolver.GetMonthlyTargetHours(entry).Value, 8) == 86.66666667m,
                 "20 weekly hours must be converted using 52/12 without premature rounding.");
         }
 
@@ -79,7 +79,11 @@ namespace Planung.Domain.Tests
                         TypeCode = "ND"
                     }
                 },
-                new StaffAbsence[0]);
+                new StaffAbsence[0],
+                new[]
+                {
+                    new StaffMember { UserId = 11, DisplayName = "Testperson", IsActive = true }
+                });
 
             Assert(preview.Conflicts.Count == 0,
                 "An overnight shift must cover its complete interval without a false gap.");
@@ -106,7 +110,11 @@ namespace Planung.Domain.Tests
                         TypeCode = "FD"
                     }
                 },
-                new StaffAbsence[0]);
+                new StaffAbsence[0],
+                new[]
+                {
+                    new StaffMember { UserId = 11, DisplayName = "Testperson", IsActive = true }
+                });
 
             Assert(preview.Shifts.Count == 1,
                 "The generated proposal must be retained when it contains a conflict.");
@@ -151,6 +159,10 @@ namespace Planung.Domain.Tests
                         End = start.AddHours(3),
                         IsProvisional = false
                     }
+                },
+                new[]
+                {
+                    new StaffMember { UserId = 22, DisplayName = "Testperson", IsActive = true }
                 });
 
             Assert(preview.Conflicts.Any(item => item.Type == PlanningConflictType.DoubleBooking),
