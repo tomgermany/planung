@@ -41,6 +41,9 @@
     <Compile Include="..\..\aspnet-webforms\Services\PlanningPreviewService.cs">
       <Link>Services\PlanningPreviewService.cs</Link>
     </Compile>
+    <Compile Include="..\..\aspnet-webforms\Services\PoolPlanningGenerator.cs">
+      <Link>Services\PoolPlanningGenerator.cs</Link>
+    </Compile>
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
 </Project>
