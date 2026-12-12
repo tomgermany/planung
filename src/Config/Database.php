@@ -152,6 +152,32 @@ final class Database
         return $database;
     }
 
+    /**
+     * Beginnt eine Transaktion. SQLite erhält BEGIN IMMEDIATE, damit der
+     * Schreibzugriff bereits vor den anschließenden Prüf-SELECTs reserviert wird.
+     * Das vermeidet problematische Lock-Upgrades bei parallelen Änderungen.
+     */
+    public static function beginTransaction(PDO $database): void
+    {
+        if ($database->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {
+            $database->exec('BEGIN IMMEDIATE');
+            return;
+        }
+
+        $database->beginTransaction();
+    }
+
+    /**
+     * Liefert die Zeilensperrklausel nur für Datenbanken, die sie unterstützen.
+     * SQLite serialisiert Schreibtransaktionen und kennt kein SELECT FOR UPDATE.
+     */
+    public static function forUpdateClause(PDO $database): string
+    {
+        return $database->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite'
+            ? ''
+            : ' FOR UPDATE';
+    }
+
     /** Einheitliche PDO-Optionen für alle unterstützten Treiber. */
     private static function pdoOptions(): array
     {
