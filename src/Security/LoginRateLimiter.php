@@ -6,7 +6,7 @@ namespace App\Security;
 use PDO;
 
 /**
- * Begrenzt fehlgeschlagene Logins mit MySQL-Zählern statt Redis oder Dateisperren.
+ * Begrenzt fehlgeschlagene Logins mit Datenbankzählern (MySQL/MariaDB oder SQLite) statt Redis oder Dateisperren.
  *
  * Es werden keine Klartext-E-Mail-Adressen oder IP-Adressen gespeichert.
  * Die Kennungen werden per SHA-256 pseudonymisiert und nach Ablauf des Fensters
