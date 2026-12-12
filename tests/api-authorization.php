@@ -30,13 +30,23 @@ $db->exec('UPDATE teams SET is_active = 1 WHERE id IN (101, 202)');
 
 $port = 18765;
 $baseUrl = 'http://127.0.0.1:' . $port;
-$environment = array_merge(getenv(), [
-    'APP_DB_HOST' => '127.0.0.1',
-    'APP_DB_PORT' => '3306',
-    'APP_DB_NAME' => 'planung_test',
-    'APP_DB_USER' => 'root',
-    'APP_DB_PASSWORD' => 'root',
-]);
+$environment = getenv();
+if ($db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {
+    // Der echte API-Server öffnet dieselbe persistente Datei wie der Testprozess.
+    $sqlitePath = substr($dsn, strlen('sqlite:'));
+    $environment = array_merge($environment, [
+        'APP_DB_DRIVER' => 'sqlite',
+        'APP_DB_PATH' => $sqlitePath,
+    ]);
+} else {
+    $environment = array_merge($environment, [
+        'APP_DB_HOST' => '127.0.0.1',
+        'APP_DB_PORT' => '3306',
+        'APP_DB_NAME' => 'planung_test',
+        'APP_DB_USER' => 'root',
+        'APP_DB_PASSWORD' => 'root',
+    ]);
+}
 $descriptors = [
     0 => ['pipe', 'r'],
     1 => ['pipe', 'w'],
