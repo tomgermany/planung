@@ -30,7 +30,7 @@ Der Pfad sollte absolut sein und auf ein Verzeichnis außerhalb von `public/` ze
 
 Für eine neue, leere SQLite-Datenbank liegt das Schema in `database/sqlite/schema.sql`. Beim ersten Verbindungsaufbau wird dieses Schema automatisch eingespielt, wenn die Datenbank noch keine Anwendungstabellen enthält.
 
-Eine vorhandene SQLite-Datenbank wird nicht automatisch migriert oder überschrieben. Das MySQL-Schema `database/schema.sql` und das SQLite-Schema sind getrennte Dateien und müssen bei Schemaänderungen gemeinsam gepflegt werden.
+Eine vorhandene SQLite-Datenbank wird nicht automatisch migriert oder überschrieben. Das MySQL-/MariaDB-Schema `database/mysql-mariadb/schema.sql` und das SQLite-Schema sind getrennte Dateien und müssen bei Schemaänderungen gemeinsam gepflegt werden. `database/schema.sql` bleibt vorerst als Kompatibilitätspfad für bestehende Tests und Installationshinweise erhalten.
 
 ## Parallelzugriffe und Sicherungen
 
