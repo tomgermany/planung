@@ -12,7 +12,7 @@ Die Browseranwendung ist der vollständige Zugang auf Desktop, Tablet und Smartp
 
 - Monatskalender mit Tages-, Spät- und Nachtdiensten sowie Diensten über Mitternacht
 - Vier auswählbare bzw. berechenbare Dienstplanvarianten: zwei Rotationsmodelle, ein Blockmodell und ein Poolmodell
-- Jahresplanung für Rotationsteams mit Vorschau, Bewertung und Übernahme
+- Berechnung der Dienstplanmodelle mit Vorschau und Bewertung; jedes berechnete Modell kann ausgewählt und in den Dienstplan übernommen werden
 - Sechs Rotationsplätze und konfigurierbare Rotationszuordnung
 - Berücksichtigung von Beschäftigungsumfang, Vertragssollstunden und mehrtägigen Abwesenheiten in der Jahresplanung
 - Besetzungs- und Ruhezeitprüfung; erkannte Konflikte werden ausgewiesen und nicht stillschweigend übergangen
