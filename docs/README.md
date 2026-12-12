@@ -1,6 +1,6 @@
 # Dokumentationsübersicht
 
-Die Dokumentation beschreibt den aktuellen Entwicklungsstand des Branches `feintuning`. Änderungen auf diesem Branch werden nicht automatisch nach `main` übernommen.
+Die Dokumentation wird zusammen mit dem jeweiligen Entwicklungsbranch gepflegt. Die zusätzliche SQLite-Unterstützung entsteht ausschließlich im Branch `sqlite`; sie wird nicht automatisch nach `main` übernommen.
 
 ## Bedienung
 
@@ -15,6 +15,7 @@ Die Dokumentation beschreibt den aktuellen Entwicklungsstand des Branches `feint
 |---|---|
 | [fachkonzept.md](fachkonzept.md) | Anforderungen, 4-/3-Tage-Schichtblöcke, Belastungs- und Optimierungslogik, Ruhezeiten, Wochenenden und Rotationsmatrix 2027 |
 | [technik.md](technik.md) | Gesamtarchitektur, Projektstruktur, PHP-Backend, API, Services und Tests |
+| [sqlite.md](sqlite.md) | Datenbanktreiber, SQLite-Konfiguration, Schema, Dateischutz und aktueller Entwicklungsstatus |
 | [sicherheitsarchitektur.md](sicherheitsarchitektur.md) | Vertrauensmodell, Schutzmaßnahmen, Berechtigungstests und offene Freigabepunkte |
 
 ## Betrieb
