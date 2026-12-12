@@ -3,6 +3,8 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Config\Database;
+
 use PDO;
 use RuntimeException;
 
@@ -52,7 +54,7 @@ final class MonthPlanService
         }
 
         $changed = false;
-        $this->database->beginTransaction();
+        Database::beginTransaction($this->database);
         try {
             $current = $this->getStatus($teamId, $month);
             if ($current['status'] !== $status) {
@@ -103,10 +105,10 @@ final class MonthPlanService
                     ], JSON_THROW_ON_ERROR),
                 ]);
             }
-            $this->database->commit();
+            Database::commit($this->database);
         } catch (\Throwable $exception) {
-            if ($this->database->inTransaction()) {
-                $this->database->rollBack();
+            if (Database::inTransaction($this->database)) {
+                Database::rollBack($this->database);
             }
             throw $exception;
         }
