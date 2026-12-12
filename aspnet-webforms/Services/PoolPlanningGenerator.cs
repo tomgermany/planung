@@ -88,6 +88,8 @@ namespace Planung.WebForms.Services
                         StaffUserId = null,
                         EmployeeLabel = "Offener Pooldienst",
                         TypeCode = template.TypeCode,
+                        TypeName = template.TypeName,
+                        IsPoolOpen = true,
                         Start = start,
                         End = end
                     });
