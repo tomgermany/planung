@@ -161,7 +161,7 @@ Die Teamleitungs-Verwaltungsseite `public/verwaltung.php` prüft die angemeldete
 
 ### 3. Datenbank
 
-Das vollständige Schema für eine neue, leere Datenbank liegt in `database/schema.sql`. Für eine bestehende Testdatenbank werden – sofern noch nicht angewendet – die einmaligen Updates `database/update-pool-model.sql`, danach `database/update-contract-hours.sql` und anschließend `database/update-team-model-selection.sql` benötigt. Sie ergänzen das Poolmodell, die zentrale Vertragssollstundenhistorie und die Modellwahl für neu angelegte Teams. Vorhandene Dienste und bestehende Teammodelle bleiben erhalten. Jedes Update darf nur einmal und nur nach Datenbanksicherung ausgeführt werden.
+Das vollständige MySQL-/MariaDB-Schema für eine neue, leere Datenbank liegt unter `database/mysql-mariadb/schema.sql` (der bisherige Pfad `database/schema.sql` bleibt vorerst als Kompatibilitätspfad bestehen). Für eine bestehende Testdatenbank werden – sofern noch nicht angewendet – die einmaligen Updates `database/update-pool-model.sql`, danach `database/update-contract-hours.sql` und anschließend `database/update-team-model-selection.sql` benötigt. Sie ergänzen das Poolmodell, die zentrale Vertragssollstundenhistorie und die Modellwahl für neu angelegte Teams. Vorhandene Dienste und bestehende Teammodelle bleiben erhalten. Jedes Update darf nur einmal und nur nach Datenbanksicherung ausgeführt werden.
 
 Konten, Rollen, Mitgliedschaften, Dienstzeiten, Frei-Anträge, Tauschangebote, Monatsstatus und Audit-Ereignisse werden zentral in MySQL geführt. Teams besitzen ein Dienstplanmodell (`rotation` oder `pool`); offene Pooldienste werden als nicht zugeordnete Einträge in `shifts` gekennzeichnet. Die Teamleitung kann weitere Teams anlegen und zwischen ihren Teamansichten wechseln.
 
@@ -273,6 +273,6 @@ Manitu wird als vertrauenswürdiger, vertraglich gebundener Hosting-Anbieter bet
 
 ### 7. Automatisierte Berechtigungstests
 
-Die GitHub-Actions-Prüfung führt neben Syntax- und JavaScript-Tests auch PHP-Regressionstests aus. `tests/authorization.php` prüft die zentrale Rollenentscheidung mit SQLite. `tests/authorization-mysql.php` verwendet dagegen das vollständige `database/schema.sql` in einer frischen MySQL-8-Datenbank und prüft tatsächliche Service-Aufrufe auf teamübergreifende Zugriffe bei Frei-Anträgen, Tauschen, Abwesenheiten und Pooldiensten.
+Die GitHub-Actions-Prüfung führt neben Syntax- und JavaScript-Tests auch PHP-Regressionstests aus. `tests/authorization.php` prüft die zentrale Rollenentscheidung mit SQLite. `tests/authorization-mysql.php` verwendet derzeit den Kompatibilitätspfad `database/schema.sql` für eine frische MySQL-8-Datenbank und prüft tatsächliche Service-Aufrufe auf teamübergreifende Zugriffe bei Frei-Anträgen, Tauschen, Abwesenheiten und Pooldiensten.
 
 Die MySQL-Tests sind gezielte Negativtests für die geprüften Objektaktionen. Sie ersetzen weder einen vollständigen API-Routentest noch Parallelzugriffstests oder einen separaten Test auf der konkreten Manitu-/MariaDB-Version.
