@@ -54,7 +54,7 @@ Die vollständige Upload-Anleitung mit Bildschirmablauf befindet sich in [Abschn
 2. Dateien per SFTP/FTP hochladen.
 3. DocumentRoot auf `public/` setzen.
 4. Eigene MySQL-Datenbank und Datenbankbenutzer anlegen.
-5. `database/schema.sql` einmalig in phpMyAdmin importieren.
+5. `database/mysql-mariadb/schema.sql` einmalig in phpMyAdmin importieren.
 6. `config.local.php` aus der Vorlage erstellen und Zugangsdaten eintragen.
 7. Einen zufälligen `installer_key` mit mindestens 64 Zeichen eintragen.
 8. `/setup.php` ausschließlich über HTTPS aufrufen und erstes Teamleiterkonto anlegen.
@@ -74,11 +74,11 @@ Vor jedem Update:
 5. Nur die für die vorhandene Datenbank noch nicht ausgeführten Migrationen in der angegebenen Reihenfolge ausführen.
 6. Anmeldung, Mitarbeiteransicht, Teamleitungsansicht und die geänderte Funktion testen.
 
-Migrationen sind nicht beliebig wiederholbar. Nicht nochmals `database/schema.sql` über eine bestehende Datenbank importieren.
+Migrationen sind nicht beliebig wiederholbar. Nicht nochmals `database/mysql-mariadb/schema.sql` über eine bestehende Datenbank importieren.
 
 #### Datenbankupdates im aktuellen Arbeitsmodell
 
-Für eine neue, leere Datenbank wird ausschließlich das vollständige `database/schema.sql` importiert.
+Für eine neue, leere Datenbank wird ausschließlich das vollständige `database/mysql-mariadb/schema.sql` importiert.
 
 Für die bestehende Testdatenbank im Mehrteam-/Poolmodell werden – jeweils nach einer Sicherung und nur einmal – diese Dateien in der Reihenfolge ausgeführt:
 
@@ -261,7 +261,7 @@ Falls das Paket keinen frei konfigurierbaren DocumentRoot erlaubt, kann die Repo
 
 1. Im manitu-Kundenmenü eine eigene MySQL-Datenbank und einen eigenen Datenbankbenutzer anlegen.
 2. Hostname, Datenbankname, Benutzername und Passwort notieren.
-3. Das vollständige Schema aus `database/schema.sql` über phpMyAdmin in diese Datenbank importieren.
+3. Das vollständige Schema aus `database/mysql-mariadb/schema.sql` über phpMyAdmin in diese Datenbank importieren.
 4. Keine Zugangsdaten in die SQL-Datei oder ins Git-Repository eintragen.
 
 **Bei einer bereits eingerichteten Datenbank im aktuellen Arbeitsmodell:** Nach vollständiger Datenbanksicherung sind – jeweils genau einmal und nur wenn noch nicht angewendet – folgende datenerhaltende Updates in dieser Reihenfolge auszuführen:
@@ -272,7 +272,7 @@ Falls das Paket keinen frei konfigurierbaren DocumentRoot erlaubt, kann die Repo
 4. `database/update-team-absences.sql` – legt die Tabelle für mehrtägige Abwesenheiten an.
 5. `database/add-login-rate-limits.sql` – ergänzt die Tabelle für Login-Rate-Limiting.
 
-Die Updates erhalten bestehende Dienste und bestehende Teammodelle. Bei einer vollständig neuen, leeren Datenbank wird ausschließlich das aktuelle `database/schema.sql` importiert; zusätzliche Update-Skripte sind dann nicht erforderlich. Die früheren Einzelmigrationen 001 bis 006 sind im aktuellen Arbeitsmodell nicht mehr enthalten. Niemals das vollständige Schema über eine bestehende Datenbank importieren und keine Updates blind wiederholen.
+Die Updates erhalten bestehende Dienste und bestehende Teammodelle. Bei einer vollständig neuen, leeren Datenbank wird ausschließlich das aktuelle `database/mysql-mariadb/schema.sql` importiert; zusätzliche Update-Skripte sind dann nicht erforderlich. Die früheren Einzelmigrationen 001 bis 006 sind im aktuellen Arbeitsmodell nicht mehr enthalten. Niemals das vollständige Schema über eine bestehende Datenbank importieren und keine Updates blind wiederholen.
 
 Manitu stellt phpMyAdmin unter https://phpmyadmin.manitu.de/ bereit.
 
