@@ -246,7 +246,7 @@ Im Poolteam kann die Teamleitung einen vollständigen Jahres-Poolplan erzeugen. 
 
 ### 9. Browserfunktionen ohne API-/Datenbankpersistenz
 
-Dienstart-Vorlagen werden weiterhin lokal im Browser verwaltet. Die Vertragssollstunden sind davon ausdrücklich ausgenommen und werden zentral in MySQL gespeichert. Die zentrale Historie unterstützt Wochenstunden und feste Monatssollwerte mit Gültig-ab-Monat-Logik. Bei einer noch leeren zentralen Historie übernimmt die Anwendung passende alte lokale Monatssollwerte einmalig, sofern die Mitarbeiter-ID zu einem aktiven Konto des Teams gehört.
+Dienstart-Vorlagen werden weiterhin lokal im Browser verwaltet. Die Vertragssollstunden sind davon ausdrücklich ausgenommen und werden zentral in der konfigurierten Datenbank gespeichert. Die zentrale Historie unterstützt Wochenstunden und feste Monatssollwerte mit Gültig-ab-Monat-Logik. Bei einer noch leeren zentralen Historie übernimmt die Anwendung passende alte lokale Monatssollwerte einmalig, sofern die Mitarbeiter-ID zu einem aktiven Konto des Teams gehört.
 
 Druck und iCal-Export werden clientseitig ausgeführt. Der iCal-Export erzeugt eine Momentaufnahme des aktuell geladenen Monats und keine Live-Abonnementadresse.
 
