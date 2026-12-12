@@ -253,7 +253,7 @@ CREATE TABLE team_absences (
 CREATE TABLE rotation_slots (
 
     team_id INTEGER NOT NULL,
-    slot_no TINYINTEGER NOT NULL,
+    slot_no INTEGER NOT NULL,
     employee_user_id INTEGER NOT NULL,
     updated_by INTEGER NULL,
     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
