@@ -3,6 +3,8 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Config\Database;
+
 use DateTimeImmutable;
 use PDO;
 use RuntimeException;
@@ -227,7 +229,7 @@ final class ShiftService
             }
         }
 
-        $this->database->beginTransaction();
+        Database::beginTransaction($this->database);
         try {
             $insert = $this->database->prepare(
                 'INSERT INTO shifts
@@ -256,10 +258,10 @@ final class ShiftService
                 'employee_id' => $employeeId,
             ], $employeeUserId);
             $this->resetFinishedMonthAfterChange($teamId, $actorUserId, $date);
-            $this->database->commit();
+            Database::commit($this->database);
         } catch (\Throwable $exception) {
-            if ($this->database->inTransaction()) {
-                $this->database->rollBack();
+            if (Database::inTransaction($this->database)) {
+                Database::rollBack($this->database);
             }
             throw $exception;
         }
@@ -358,7 +360,7 @@ final class ShiftService
      */
     public function delete(int $teamId, int $actorUserId, int $shiftId): bool
     {
-        $this->database->beginTransaction();
+        Database::beginTransaction($this->database);
         try {
             $dateQuery = $this->database->prepare(
                 'SELECT date_value FROM shifts WHERE id = :id AND team_id = :team_id LIMIT 1'
@@ -370,7 +372,7 @@ final class ShiftService
             );
             $delete->execute(['id' => $shiftId, 'team_id' => $teamId]);
             if ($delete->rowCount() !== 1) {
-                $this->database->rollBack();
+                Database::rollBack($this->database);
                 return false;
             }
 
@@ -378,11 +380,11 @@ final class ShiftService
             if (is_string($shiftDate)) {
                 $this->resetFinishedMonthAfterChange($teamId, $actorUserId, $shiftDate);
             }
-            $this->database->commit();
+            Database::commit($this->database);
             return true;
         } catch (\Throwable $exception) {
-            if ($this->database->inTransaction()) {
-                $this->database->rollBack();
+            if (Database::inTransaction($this->database)) {
+                Database::rollBack($this->database);
             }
             throw $exception;
         }
@@ -420,7 +422,7 @@ final class ShiftService
         $assigned = 0;
         $skipped = 0;
         $load = array_fill_keys($members, 0);
-        $this->database->beginTransaction();
+        Database::beginTransaction($this->database);
         try {
             $update = $this->database->prepare(
                 'UPDATE shifts SET employee_user_id = :user_id, employee_id = :legacy_id
@@ -492,9 +494,9 @@ final class ShiftService
                 'actor_email' => $actor['email'],
                 'metadata' => json_encode(['assigned' => $assigned, 'skipped' => $skipped], JSON_THROW_ON_ERROR),
             ]);
-            $this->database->commit();
+            Database::commit($this->database);
         } catch (\Throwable $exception) {
-            if ($this->database->inTransaction()) $this->database->rollBack();
+            if (Database::inTransaction($this->database)) Database::rollBack($this->database);
             throw $exception;
         }
 
