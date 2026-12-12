@@ -3,6 +3,8 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Config\Database;
+
 use DateTimeImmutable;
 use PDO;
 use RuntimeException;
@@ -62,7 +64,7 @@ final class PoolService
         }
 
         [$name, $start, $end] = $types[$code];
-        $this->database->beginTransaction();
+        Database::beginTransaction($this->database);
         try {
         $insert = $this->database->prepare(
             'INSERT INTO shifts
@@ -149,7 +151,7 @@ final class PoolService
             'ND-WE' => ['Nachtdienst Wochenende', '22:00:00', '06:00:00'],
         ];
 
-        $this->database->beginTransaction();
+        Database::beginTransaction($this->database);
         try {
             $created = 0;
             $firstDay = new DateTimeImmutable($from);
@@ -214,14 +216,14 @@ final class PoolService
      */
     public function claimShift(int $teamId, int $employeeUserId, int $shiftId): array
     {
-        $this->database->beginTransaction();
+        Database::beginTransaction($this->database);
         try {
             $query = $this->database->prepare(
                 'SELECT s.id, s.date_value, s.start_time, s.end_time, s.type_code, s.type_name
                  FROM shifts s
                  INNER JOIN teams t ON t.id = s.team_id AND t.is_active = 1
                  WHERE s.id = :shift_id AND s.team_id = :team_id AND s.is_pool_open = 1
-                 FOR UPDATE'
+                ' . Database::forUpdateClause($this->database)
             );
             $query->execute(['shift_id' => $shiftId, 'team_id' => $teamId]);
             $shift = $query->fetch(PDO::FETCH_ASSOC);
@@ -318,14 +320,14 @@ final class PoolService
      */
     public function assignOpenShift(int $teamId, int $actorUserId, int $shiftId, int $memberUserId): array
     {
-        $this->database->beginTransaction();
+        Database::beginTransaction($this->database);
         try {
             $query = $this->database->prepare(
                 'SELECT s.id, s.date_value, s.start_time, s.end_time, s.type_code
                  FROM shifts s
                  INNER JOIN teams t ON t.id = s.team_id AND t.is_active = 1
                  WHERE s.id = :shift_id AND s.team_id = :team_id AND s.is_pool_open = 1
-                 FOR UPDATE'
+                ' . Database::forUpdateClause($this->database)
             );
             $query->execute(['shift_id' => $shiftId, 'team_id' => $teamId]);
             $shift = $query->fetch(PDO::FETCH_ASSOC);
@@ -401,7 +403,7 @@ final class PoolService
      */
     public function releaseAssignedShift(int $teamId, int $actorUserId, int $shiftId): array
     {
-        $this->database->beginTransaction();
+        Database::beginTransaction($this->database);
         try {
             // Der Datensatz wird gesperrt, damit eine gleichzeitige Änderung nicht verloren geht.
             $query = $this->database->prepare(
@@ -417,7 +419,7 @@ final class PoolService
                    AND s.is_pool_open = 0
                    AND s.employee_user_id IS NOT NULL
                    AND s.type_code IN ('FD', 'SD', 'ND', 'FD-WE', 'SD-WE', 'ND-WE')
-                 FOR UPDATE"
+                " . Database::forUpdateClause($this->database)
             );
             $query->execute(['shift_id' => $shiftId, 'team_id' => $teamId]);
             $shift = $query->fetch(PDO::FETCH_ASSOC);
