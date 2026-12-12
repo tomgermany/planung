@@ -20,7 +20,8 @@ namespace Planung.WebForms.Services
             DateTime periodEnd,
             IEnumerable<ShiftAssignment> proposedShifts,
             IEnumerable<StaffAbsence> absences,
-            IEnumerable<StaffMember> teamMembers)
+            IEnumerable<StaffMember> teamMembers,
+            IEnumerable<ShiftAssignment> existingShifts = null)
         {
             if (periodEnd <= periodStart)
             {
@@ -46,6 +47,7 @@ namespace Planung.WebForms.Services
             preview.Shifts = shifts;
 
             AddInvalidIntervalConflicts(preview, shifts);
+            AddExistingRosterConflicts(preview, shifts, existingShiftList);
             AddMissingStaffConflicts(preview, shifts, memberList);
             AddDoubleBookingConflicts(preview, shifts);
             AddAbsenceConflicts(preview, shifts, absenceList);
@@ -68,6 +70,35 @@ namespace Planung.WebForms.Services
                     StaffUserId = shift.StaffUserId,
                     Message = "Das Dienstende liegt nicht nach dem Dienstbeginn."
                 });
+            }
+        }
+
+        private static void AddExistingRosterConflicts(
+            PlanningPreview preview,
+            IEnumerable<ShiftAssignment> proposedShifts,
+            IEnumerable<ShiftAssignment> existingShifts)
+        {
+            foreach (ShiftAssignment proposed in proposedShifts.Where(item => item.IsValidInterval))
+            {
+                foreach (ShiftAssignment existing in existingShifts.Where(item =>
+                    item.TeamId == proposed.TeamId
+                    && item.Start < proposed.End
+                    && item.End > proposed.Start))
+                {
+                    DateTime collisionStart = proposed.Start > existing.Start
+                        ? proposed.Start : existing.Start;
+                    DateTime collisionEnd = proposed.End < existing.End
+                        ? proposed.End : existing.End;
+
+                    preview.Conflicts.Add(new PlanningConflict
+                    {
+                        Type = PlanningConflictType.ExistingRosterCollision,
+                        Start = collisionStart,
+                        End = collisionEnd,
+                        StaffUserId = proposed.StaffUserId,
+                        Message = "Der Vorschlag überschneidet sich mit einem bereits gespeicherten Dienst. Eine Übernahme darf diesen Dienst nicht stillschweigend überschreiben."
+                    });
+                }
             }
         }
 
