@@ -1,11 +1,11 @@
 # Handbuch für Teamleitungen
 
-**Geltungsbereich:** Entwicklungsstand des Branches `feintuning`  
+**Geltungsbereich:** Aktueller Entwicklungs- und Working-Stand der Anwendung  
 **Zielgruppe:** Benutzerkonten mit der Teamrolle `team_lead`
 
 Dieses Handbuch beschreibt die fachliche Arbeit der Teamleitung. Es unterscheidet zwei klar getrennte Arbeitsphasen:
 
-1. **Planungsmodus:** Einen neuen Jahres- oder Rotationsplan vorbereiten, erzeugen, prüfen und als Ausgangsplan übernehmen.
+1. **Planungsmodus:** Ein verfügbares Planungsmodell berechnen, die Vorschau und Bewertung prüfen, das gewünschte Modell auswählen und als Ausgangsplan übernehmen.
 2. **Betriebsmodus:** Den laufenden Dienstplan aktuell halten und auf Abwesenheiten, Frei-Anträge und Diensttausche reagieren.
 
 Der Planungsmodus schafft einen möglichst ausgewogenen Ausgangsplan. Der Betriebsmodus bildet die tatsächlichen Änderungen im Alltag ab. Auch ein sorgfältig erzeugter Jahresplan ist deshalb kein unveränderlicher Plan: Die Teamleitung bleibt für Prüfung, Anpassung und die laufende Besetzung verantwortlich.
@@ -28,27 +28,16 @@ Vor dem Erzeugen des Jahresplans sollte die Teamleitung die folgende Checkliste 
 
 ### 2.1 Team und Mitarbeiterkonten prüfen
 
-- Sind alle sechs für die Rotation vorgesehenen Mitarbeiter im richtigen Rotationsteam aktiv?
+- Sind alle für das ausgewählte Planungsmodell benötigten Personen im richtigen Team aktiv?
 - Sind ausgeschiedene oder längerfristig nicht verfügbare Personen korrekt deaktiviert bzw. aus dem Team entfernt?
-- Sind neue Mitarbeiter bereits angelegt und ist geklärt, ob sie zur festen Rotation gehören?
-- Ist die Teamleitung selbst korrekt als Teamleitung eingetragen? Sie gehört nicht automatisch zur Sechs-Wochen-Rotation und kann bei Bedarf manuell Dienste übernehmen.
+- Sind neue Mitarbeiter bereits angelegt und ist geklärt, ob und in welchem Umfang sie in die Planung einbezogen werden?
+- Sind die Rollen korrekt vergeben? Eine Teamleitung kann zugleich als Mitarbeiterin oder Mitarbeiter Dienste übernehmen, sofern sie für das gewählte Modell als planbare Person ausgewählt ist.
 
-Die Kontenzuordnung der aktuellen Rotation lautet:
-
-| Rotationsplatz | Mitarbeiterkonto |
-|---|---|
-| A | TeamA |
-| B | TeamB |
-| C | TeamC |
-| D | TeamD |
-| E | TeamF |
-| F | teamG |
-
-Änderungen an der Zusammensetzung der Rotation sollten vor der Jahresplanung geklärt werden. Die aktuelle Jahresvorlage ist auf diese sechs Rotationsmitglieder ausgelegt.
+Die Zahl und Auswahl der benötigten Personen richtet sich nach dem jeweils berechneten Modell. Die Teamleitung sollte die Teilnehmerauswahl vor jeder Berechnung kontrollieren.
 
 ### 2.2 Vertragliche Wochenstunden hinterlegen
 
-Für jedes Rotationsmitglied müssen die vertraglichen Wochenstunden mit dem richtigen Gültigkeitsbeginn in der Verwaltung hinterlegt sein.
+Für jede Person, die in die Berechnung einbezogen wird, müssen die vertraglichen Wochenstunden mit dem richtigen Gültigkeitsbeginn in der Verwaltung hinterlegt sein.
 
 Beispiele bei einer 40-Stunden-Vollzeitbasis:
 
@@ -76,13 +65,13 @@ So pflegst du die Werte:
 
 Ein neuer Eintrag gilt ab dem angegebenen Monat und bleibt für die Folgemonate gültig, bis ein neuer Wert hinterlegt wird. Frühere Monate behalten ihren damals gültigen Vertragswert. Änderungen sollten deshalb mit dem korrekten Wirksamkeitsmonat erfasst werden.
 
-**Welche Rolle spielen die Vertragsstunden bei der Rotation?** Sie dienen der Sollstundenübersicht und der Prüfung, ob die vertragliche Gesamtkapazität des Teams grundsätzlich zum Dienstbedarf passt. Die Schichtverteilung wird nicht einfach proportional zum Beschäftigungsumfang reduziert. Ein Mitarbeiter mit 50-%-Vertrag erhält also nicht automatisch halb so viele Rotationsblöcke. Die tatsächliche Dienstbelastung muss zusätzlich anhand der Anzahl und Art der Dienste sowie der Wochenend- und Nachtdienste beurteilt werden.
+**Welche Rolle spielen die Vertragsstunden?** Sie fließen in die Kapazitätsprüfung und in die Bewertung der Belastungsverteilung ein. Die angestrebte Gesamtbelastung wird im Verhältnis zu den individuellen Vertragsstunden betrachtet. Das ist von der Anrechnung von Stunden im Planungs-Stundenkonto zu unterscheiden: Ein Nachtdienst bleibt für die Belastungsbewertung eine volle Belastungseinheit, auch wenn ihm im Stundenkonto nur ein konfigurierter Anteil gutgeschrieben wird.
 
 Das Planungs-Stundenkonto ist ein organisatorischer Richtwert für die Teamleitung. Es ersetzt keine minutengenaue, rechtlich maßgebliche Arbeitszeit- oder Entgeltabrechnung.
 
 ### 2.3 Bekannte Abwesenheiten vollständig eintragen
 
-Vor der Jahresplanung müssen alle bereits bekannten Abwesenheitszeiträume der sechs Rotationsmitglieder erfasst sein.
+Vor der Jahresplanung müssen alle bereits bekannten Abwesenheitszeiträume der in die Berechnung einbezogenen Personen erfasst sein.
 
 Dazu gehören beispielsweise:
 
@@ -108,16 +97,16 @@ Die Abwesenheit wird bei der Erzeugung des Jahresplans berücksichtigt. Sie lös
 
 **Datenschutz:** In der gemeinsamen Kalenderansicht wird nur die Kennzeichnung „Abwesend“ angezeigt, nicht der vertrauliche Grund. Gründe und interne Notizen sind Teamleitungsdaten. Im aktuellen Entwicklungsstand dürfen wegen noch offener Sicherheits- und Verschlüsselungsarbeiten keine echten sensiblen Gesundheitsdaten eingetragen werden; bis zur ausdrücklichen Produktivfreigabe ausschließlich Testdaten verwenden.
 
-### 2.4 Dienstplanmodell und Planungsjahr prüfen
+### 2.4 Planungsmodell und Planungsjahr prüfen
 
-Die Jahresrotation ist nur für ein Team mit Rotationsmodell vorgesehen. Das Poolmodell funktioniert anders: Dort werden offene Dienste erzeugt, die Mitarbeiter selbst übernehmen können.
+Die Jahresplanung ist nicht auf Rotationsteams beschränkt. Es stehen vier Planungsvarianten zur Verfügung: zwei Rotationsmodelle, ein Blockmodell und ein Poolmodell. Jedes berechnete Modell kann in der Vorschau geprüft und bewertet, ausgewählt und anschließend übernommen werden.
 
 Vor dem Start kontrollieren:
 
 - Ist das richtige Team ausgewählt?
-- Ist das Team als **Rotationsmodell** eingerichtet?
 - Ist das gewünschte Planungsjahr ausgewählt?
-- Sind die Vertragsstunden für alle sechs Rotationsmitglieder vorhanden?
+- Ist die für das gewählte Modell passende Teilnehmerauswahl getroffen?
+- Sind die Vertragsstunden der einbezogenen Personen vorhanden?
 - Sind die bekannten Abwesenheiten eingetragen?
 - Gibt es im Zieljahr bereits gespeicherte Dienste?
 
@@ -125,20 +114,20 @@ Der Jahresplaner überschreibt keine bereits gespeicherten Dienste im Zieljahr. 
 
 ## 3. Jahresplan erzeugen und prüfen
 
-Die Funktion befindet sich in der Verwaltung unter **Dienstplan – Vorlagen** bzw. **Jahresplanung**.
+Die Funktion befindet sich in der Verwaltung im Bereich **Jahresplanung**. Die dort angebotenen Modelle werden unabhängig vom aktuell gespeicherten Dienstplanmodell des Teams berechnet.
 
 Empfohlener Ablauf:
 
-1. Das Rotations-Team auswählen.
-2. Das Planungsjahr kontrollieren.
-3. Die Jahresvorschau erzeugen.
-4. Die Zusammenfassung und die Mitarbeiterübersicht prüfen.
-5. Die angezeigten Planungskonflikte und Abwesenheitshinweise öffnen und fachlich bewerten.
-6. Erst danach die Übernahme ausdrücklich bestätigen.
+1. Das Team und das Planungsjahr auswählen.
+2. Die gewünschte Planungsvariante und die beteiligten Mitarbeiter festlegen.
+3. Die Vorschau für das Modell berechnen.
+4. Die Zusammenfassung, Bewertung, Belastungsverteilung und Mitarbeiterübersicht prüfen.
+5. Die angezeigten Planungskollisionen, Abwesenheitshinweise und sonstigen Abweichungen fachlich bewerten.
+6. Das gewünschte berechnete Modell auswählen und die Übernahme ausdrücklich bestätigen.
 
 ### 3.1 Was der Planer berücksichtigt
 
-Der Planer verwendet die hinterlegte Sechs-Wochen-Rotation und berücksichtigt die erfassten Abwesenheiten. Er versucht, die Dienstblöcke möglichst ausgewogen zu verteilen und die wesentlichen Erholungs- und Wochenendregeln zu beachten.
+Der Planer berechnet das jeweils ausgewählte Modell anhand der hinterlegten Teamdaten, Vertragsumfänge, Teilnehmerauswahl und erfassten Abwesenheiten. Die Vorschau zeigt die Bewertung und die erkannten Kollisionen des jeweiligen Modells. Die beiden Rotationsvarianten, das Blockmodell und das Poolmodell haben unterschiedliche Voraussetzungen und Planungslogiken.
 
 Die Belastung wird nicht allein anhand der angerechneten Arbeitsstunden beurteilt. Ein Nachtdienst bleibt für die Belastung ein Nachtdienst, auch wenn für das Planungs-Stundenkonto nur ein konfigurierter Anteil der Zeit angerechnet wird.
 
@@ -162,9 +151,9 @@ Der Planer ist bewusst kein System, das eine vermeintliche hundertprozentige Kon
 
 Die Anwendung schützt die Übernahme weiterhin durch technische Prüfungen. Dazu gehören insbesondere:
 
-- ausreichende vertragliche Gesamtkapazität im Verhältnis zum Dienstbedarf,
-- hinterlegte Vertragsstunden für alle sechs Rotationsmitglieder,
-- keine bereits gespeicherten Dienste im Zieljahr,
+- die für das ausgewählte Modell erforderlichen Teilnehmer und Stammdaten,
+- die für das Modell erforderlichen Vertrags- und Kapazitätsdaten,
+- keine unzulässige Überschreibung bereits gespeicherter Dienste im Zielzeitraum,
 - eine unveränderte Vorschau seit ihrer Erzeugung.
 
 Diese technischen Prüfungen sind von den fachlichen Planungshinweisen zu unterscheiden. Ein fachlicher Konflikt kann nach ausdrücklicher Prüfung akzeptiert werden; eine fehlende technische Voraussetzung kann dagegen die Übernahme verhindern.
@@ -326,7 +315,7 @@ Die vier Balkenübersichten zeigen:
 1. **Dienste gesamt:** alle gespeicherten Dienste je Mitarbeiter.
 2. **Nachtdienste:** alle als Nacht klassifizierten Dienste einschließlich Wochenendnächten.
 3. **Vollständig freie Wochenenden:** Wochenenden ohne zugeordneten Wochenenddienstblock.
-4. **Dienststunden pro Woche:** proportionale Verteilung der 168 wöchentlichen Abdeckungsstunden anhand der vertraglichen Wochenstunden des Rotationsteams. Die Teamleitung gehört nicht zur Rotation und wird in dieser Verteilung nicht berücksichtigt.
+4. **Dienststunden pro Woche:** proportionale Darstellung der wöchentlichen Abdeckung im Verhältnis zu den hinterlegten Vertragsstunden der für die Auswertung berücksichtigten Personen. Welche Personen einbezogen werden, richtet sich nach dem Team und dem gespeicherten Planungsmodell.
 
 Die Balkenhöhe wird innerhalb jeder Übersicht relativ zum höchsten Wert skaliert. Die angezeigten Zahlen sind die tatsächlichen Werte bzw. Zielwerte.
 
@@ -366,10 +355,7 @@ Ein ausgeglichenes Stundenkonto bedeutet deshalb nicht automatisch eine ausgewog
 
 ## 11. Teams und Dienstplanmodell
 
-Eine bestehende Teamleitung kann in der Verwaltung ein weiteres Team anlegen. Das neue Team wird zunächst ohne Dienstplanmodell angelegt. Anschließend kann die Teamleitung des neuen Teams unter **Verwaltung → Dienstplanmodell festlegen** zwischen diesen Varianten wählen:
-
-- **Rotationsmodell:** feste Sechs-Wochen-Rotation mit Jahresvorlage.
-- **Poolmodell:** offene Früh-, Spät- und Nachtdienste, die Mitarbeiter selbst übernehmen können.
+Eine bestehende Teamleitung kann in der Verwaltung ein weiteres Team anlegen. Das neue Team wird zunächst ohne Dienstplanmodell angelegt. Anschließend kann die Teamleitung des neuen Teams unter **Verwaltung → Dienstplanmodell festlegen** eine der für das Team vorgesehenen Dienstplanvarianten konfigurieren. Die Jahresplanung stellt darüber hinaus vier berechenbare Varianten bereit: zwei Rotationsmodelle, ein Blockmodell und ein Poolmodell. Jedes berechnete Modell kann in der Vorschau geprüft und bewertet sowie ausgewählt und übernommen werden.
 
 Die Auswahl kann geändert werden, solange im Team noch kein Dienst gespeichert wurde. Sobald mindestens ein Dienst vorhanden ist, sperrt das Backend einen Modellwechsel.
 
@@ -412,13 +398,13 @@ Der iCal-Export lädt die Dienste des aktuell ausgewählten Monats als `.ics`-Da
 
 ### Vor dem Planungsjahr
 
-1. Team und Rotationsmitglieder kontrollieren.
-2. Vertragliche Wochenstunden für alle Rotationsmitglieder mit korrektem Gültigkeitsmonat hinterlegen.
+1. Team und die für das gewählte Modell vorgesehenen Personen kontrollieren.
+2. Vertragliche Wochenstunden für alle in die Berechnung einbezogenen Personen mit korrektem Gültigkeitsmonat hinterlegen.
 3. Alle bekannten Abwesenheiten des Planungsjahres erfassen.
 4. Teammodell und Planungsjahr kontrollieren.
-5. Jahresvorschau erzeugen und die Belastungsverteilung prüfen.
+5. Die verfügbaren Planungsmodelle berechnen und ihre Vorschauen und Bewertungen vergleichen.
 6. Konflikte und Abwesenheitshinweise fachlich bewerten.
-7. Vorschlag nach ausdrücklicher Entscheidung übernehmen.
+7. Das gewünschte berechnete Modell auswählen und nach ausdrücklicher Entscheidung übernehmen.
 8. Monatspläne kontrollieren und den Betriebsmodus beginnen.
 
 ### Im laufenden Betrieb
