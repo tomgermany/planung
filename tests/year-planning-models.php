@@ -4,7 +4,7 @@ declare(strict_types=1);
 require_once dirname(__DIR__) . '/src/Config/Database.php';
 
 /**
- * MySQL-Integrationstest der Jahresplanung mit Modellauswahl (Rotation, Block, Pool).
+ * Datenbank-Integrationstest der Jahresplanung mit Modellauswahl (Rotation, Block, Pool).
  *
  * Geprüft wird, dass jedes Modell unabhängig vom gespeicherten Teammodell berechnet werden kann,
  * dass die Vorschau schreibfrei bleibt und dass die Übernahme nur zum Teammodell passt.
