@@ -2,21 +2,30 @@
 
 Die SQL-Dateien sind nach Datenbankdialekt getrennt:
 
-- `sqlite/`: SQLite-Schema und Reset-Skripte.
-- `mysql-mariadb/`: MySQL-8-/MariaDB-Schema und Reset-Skripte.
+- `mysql-mariadb/`: vollständiges MySQL-8-/MariaDB-Schema und Reset-Skripte; dies ist der Datenbanktyp der bestehenden Manitu-Working-Installation.
+- `sqlite/`: vollständiges SQLite-Schema und Reset-Skripte.
 - `sqlserver/`: Statushinweis; Microsoft SQL Server wird von der Anwendung derzeit nicht unterstützt.
 
-## Schema
+## Vollständige Schemata
 
-`schema.sql` legt eine vollständige Struktur in einer **neuen, leeren Datenbank** an. Es ist kein Upgrade-Skript für bestehende Datenbanken.
+- MySQL/MariaDB: `database/mysql-mariadb/schema.sql`
+- SQLite: `database/sqlite/schema.sql`
 
-Der bisherige Pfad `database/schema.sql` bleibt vorerst als Kompatibilitätspfad für bestehende Tests und Installationshinweise erhalten. Für neue MySQL-/MariaDB-Installationen ist `database/mysql-mariadb/schema.sql` der vorgesehene Pfad. SQLite wird von der Anwendung unter `database/sqlite/schema.sql` geladen.
+Ein vollständiges Schema ist ausschließlich für eine **neue, leere Datenbank** bestimmt. Es ist weder ein Upgrade-Skript noch eine Migration. Es darf nicht über eine bereits befüllte Datenbank importiert werden.
+
+Der bisherige Pfad `database/schema.sql` bleibt vorerst als Kompatibilitätspfad für bestehende Tests erhalten. Für neue MySQL-/MariaDB-Installationen ist ausschließlich `database/mysql-mariadb/schema.sql` der vorgesehene Pfad.
 
 ## Reset-Skripte
 
+Je Datenbanktyp gibt es zwei bewusst destruktive Wartungsskripte:
+
 - `reset-all.sql`: löscht alle Datensätze, behält aber sämtliche Tabellen und deren Struktur.
-- `reset-rosters.sql`: löscht Dienstplan- und Planungsdaten sowie ntfy-Benachrichtigungen und Audit-Ereignisse. Benutzer, Teams, Mitgliedschaften und Rollen, Vertragssollstunden, Abwesenheiten, Rotationsplätze und Teameinstellungen bleiben erhalten.
+- `reset-rosters.sql`: löscht Dienstplan- und Planungsdaten, Monatsstatus, Frei-Anträge, Tauschangebote, ntfy-Benachrichtigungen und Audit-Ereignisse. Benutzer, Teams, Rollen und Mitgliedschaften, Vertragssollstunden, Abwesenheiten, Rotationsplätze und Teameinstellungen bleiben erhalten.
 
-Beide Skripte sind destruktiv. Vor jeder Ausführung ist ein vollständiges Backup anzulegen. Sie werden **nicht** automatisch von der Anwendung ausgeführt. Nur manuell und auf dem bewusst ausgewählten Datenbanksystem ausführen.
+Die Skripte löschen keine Tabellen und werden von der Anwendung niemals automatisch ausgeführt. Vor jeder Ausführung ist ein vollständiges Backup anzulegen, der Datenbanktyp und die konkrete Zieldatenbank sind zu kontrollieren und die Löschung muss ausdrücklich gewollt sein.
 
-Die Reset-Skripte verwenden explizite Löschreihenfolgen bei weiterhin aktiven Fremdschlüsseln. Sie löschen keine Tabellen.
+## Bestehende Manitu-Working-Datenbank
+
+Auf Manitu existiert derzeit eine einzige Working-/Testdatenbank; es gibt keine getrennte Produktionsdatenbank. Diese Datenbank darf nicht durch einen erneuten Import des vollständigen Schemas ersetzt oder zurückgesetzt werden, nur weil Schema-Dateien im Repository aktualisiert wurden.
+
+Für normale Code-Updates bleiben Datenbank und lokale Konfiguration unverändert. Falls eine spätere Änderung tatsächlich eine Schemaanpassung erfordert, muss dafür eine eigene, ausdrücklich freigegebene Update-Anweisung erstellt werden. Vorher ist die bestehende Datenbank zu sichern. Reset-Skripte sind kein Ersatz für eine Migration.
