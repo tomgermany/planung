@@ -299,3 +299,93 @@ CREATE INDEX idx_shift_swap_team_status ON shift_swap_offers (team_id,status,cre
 CREATE INDEX idx_team_absences_period ON team_absences (team_id, start_date, end_date);
 CREATE INDEX idx_team_absences_employee_period ON team_absences (team_id, employee_user_id, start_date, end_date);
 CREATE INDEX idx_year_plan_runs_team_year ON year_plan_runs (team_id, plan_year, created_at);
+
+
+-- Keep MySQL's ON UPDATE CURRENT_TIMESTAMP behavior for SQLite tables.
+CREATE TRIGGER IF NOT EXISTS trg_login_rate_limits_updated_at
+AFTER UPDATE ON login_rate_limits
+FOR EACH ROW
+WHEN NEW.updated_at = OLD.updated_at
+BEGIN
+    UPDATE login_rate_limits SET updated_at = CURRENT_TIMESTAMP WHERE rowid = NEW.rowid;
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_users_updated_at
+AFTER UPDATE ON users
+FOR EACH ROW
+WHEN NEW.updated_at = OLD.updated_at
+BEGIN
+    UPDATE users SET updated_at = CURRENT_TIMESTAMP WHERE rowid = NEW.rowid;
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_team_settings_updated_at
+AFTER UPDATE ON team_settings
+FOR EACH ROW
+WHEN NEW.updated_at = OLD.updated_at
+BEGIN
+    UPDATE team_settings SET updated_at = CURRENT_TIMESTAMP WHERE rowid = NEW.rowid;
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_employee_contract_hours_updated_at
+AFTER UPDATE ON employee_contract_hours
+FOR EACH ROW
+WHEN NEW.updated_at = OLD.updated_at
+BEGIN
+    UPDATE employee_contract_hours SET updated_at = CURRENT_TIMESTAMP WHERE rowid = NEW.rowid;
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_shifts_updated_at
+AFTER UPDATE ON shifts
+FOR EACH ROW
+WHEN NEW.updated_at = OLD.updated_at
+BEGIN
+    UPDATE shifts SET updated_at = CURRENT_TIMESTAMP WHERE rowid = NEW.rowid;
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_monthly_plan_statuses_updated_at
+AFTER UPDATE ON monthly_plan_statuses
+FOR EACH ROW
+WHEN NEW.updated_at = OLD.updated_at
+BEGIN
+    UPDATE monthly_plan_statuses SET updated_at = CURRENT_TIMESTAMP WHERE rowid = NEW.rowid;
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_ntfy_notifications_updated_at
+AFTER UPDATE ON ntfy_notifications
+FOR EACH ROW
+WHEN NEW.updated_at = OLD.updated_at
+BEGIN
+    UPDATE ntfy_notifications SET updated_at = CURRENT_TIMESTAMP WHERE rowid = NEW.rowid;
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_free_requests_updated_at
+AFTER UPDATE ON free_requests
+FOR EACH ROW
+WHEN NEW.updated_at = OLD.updated_at
+BEGIN
+    UPDATE free_requests SET updated_at = CURRENT_TIMESTAMP WHERE rowid = NEW.rowid;
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_shift_swap_offers_updated_at
+AFTER UPDATE ON shift_swap_offers
+FOR EACH ROW
+WHEN NEW.updated_at = OLD.updated_at
+BEGIN
+    UPDATE shift_swap_offers SET updated_at = CURRENT_TIMESTAMP WHERE rowid = NEW.rowid;
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_team_absences_updated_at
+AFTER UPDATE ON team_absences
+FOR EACH ROW
+WHEN NEW.updated_at = OLD.updated_at
+BEGIN
+    UPDATE team_absences SET updated_at = CURRENT_TIMESTAMP WHERE rowid = NEW.rowid;
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_rotation_slots_updated_at
+AFTER UPDATE ON rotation_slots
+FOR EACH ROW
+WHEN NEW.updated_at = OLD.updated_at
+BEGIN
+    UPDATE rotation_slots SET updated_at = CURRENT_TIMESTAMP WHERE rowid = NEW.rowid;
+END;
