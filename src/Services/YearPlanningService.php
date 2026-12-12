@@ -3,6 +3,8 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Config\Database;
+
 use DateTimeImmutable;
 use PDO;
 use RuntimeException;
@@ -152,7 +154,7 @@ final class YearPlanningService
             }
         }
 
-        $this->db->beginTransaction();
+        Database::beginTransaction($this->db);
         try {
             // Löschen und Neuaufbau innerhalb derselben Transaktion erlaubt auch das Vertauschen von Plätzen.
             $delete = $this->db->prepare('DELETE FROM rotation_slots WHERE team_id = :team_id');
@@ -2477,10 +2479,10 @@ final class YearPlanningService
             ];
         }
 
-        $this->db->beginTransaction();
+        Database::beginTransaction($this->db);
         try {
             // Sperrt das Team während der Übernahme gegen eine parallele zweite Übernahme.
-            $teamLock = $this->db->prepare('SELECT id FROM teams WHERE id = :team_id FOR UPDATE');
+            $teamLock = $this->db->prepare('SELECT id FROM teams WHERE id = :team_id' . Database::forUpdateClause($this->db));
             $teamLock->execute(['team_id' => $teamId]);
             if ($teamLock->fetchColumn() === false) {
                 throw new RuntimeException('Das ausgewählte Team wurde nicht gefunden.');
@@ -2509,7 +2511,7 @@ final class YearPlanningService
             $existing = $this->db->prepare(
                 'SELECT id FROM shifts
                  WHERE team_id = :team_id AND date_value BETWEEN :from_date AND :until_date
-                 FOR UPDATE'
+                ' . Database::forUpdateClause($this->db)
             );
             $existing->execute(['team_id' => $teamId, 'from_date' => $from, 'until_date' => $until]);
             if ($existing->fetchColumn() !== false) {
