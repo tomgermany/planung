@@ -1,14 +1,14 @@
 # SQLite-Unterstützung
 
-**Status:** Entwicklungsarbeit im Branch `sqlite`; noch keine Produktivfreigabe.
+**Status:** SQLite-Unterstützung ist im Entwicklungsstand vorhanden und wird automatisiert geprüft; eine Produktivfreigabe ist damit nicht verbunden.
 
 ## Unterstützte Datenbanktypen
 
 | Treiber in `config.local.php` | Status |
 |---|---|
-| `mysql` | Bestehender Betriebsstandard |
+| `mysql` | Datenbanktyp der bestehenden Manitu-Working-Installation |
 | `mariadb` | Wird über den PDO-MySQL-Treiber angesprochen |
-| `sqlite` | In Entwicklung; CI prüft Schema, Transaktionen, konkurrierende Schreibzugriffe, Login-Schutz, Service-Berechtigungen, HTTP-Authentifizierung/CSRF und Jahresplanungsvorschauen/-übernahmen |
+| `sqlite` | Unterstützt im Entwicklungsstand; CI prüft Schema, Transaktionen, konkurrierende Schreibzugriffe, Login-Schutz, Service-Berechtigungen, HTTP-Authentifizierung/CSRF und Jahresplanungsvorschauen/-übernahmen |
 | SQL Server | Nicht implementiert |
 
 ## Lokale Konfiguration
@@ -40,4 +40,4 @@ Bei aktivem WAL-Modus können neben der Datenbankdatei auch `-wal`- und `-shm`-D
 
 ## Wichtig
 
-Die SQLite-Variante ist noch nicht produktiv freigegeben. Bereits automatisiert geprüft werden Schema und Dateirechte, Transaktionen, konkurrierende Schreibzugriffe, Login-Rate-Limit, zentrale Service-Berechtigungen sowie Vorschau und Übernahme der Jahresplanung für Rotation, Block und Pool. Vor einer Produktivfreigabe müssen zusätzlich sämtliche fachlichen API-Endpunkte, beide Rotations-Ruhezeitvarianten, vollständige Auditierungs- und Benachrichtigungsabläufe sowie Sicherung und Wiederherstellung mit SQLite geprüft werden. Die bestehende Manitu-Installation bleibt bis dahin auf MySQL/MariaDB.
+Die SQLite-Variante ist technisch unterstützt, aber noch nicht für einen produktiven Einsatz freigegeben. Automatisiert geprüft werden unter anderem Schema und Dateirechte, Transaktionen, konkurrierende Schreibzugriffe, Login-Rate-Limit, zentrale Service-Berechtigungen sowie Vorschau und Übernahme der Jahresplanung. Die Jahresplanung umfasst vier Varianten (zwei Rotationsmodelle, Blockmodell und Poolmodell); jedes berechnete Modell kann ausgewählt und übernommen werden. Vor einer Produktivfreigabe müssen die vollständige fachliche API-Abdeckung, Auditierungs- und Benachrichtigungsabläufe sowie Sicherung und Wiederherstellung mit SQLite abschließend geprüft werden. Die bestehende Manitu-Working-Installation verwendet weiterhin MySQL/MariaDB; sie wird durch diese Dokumentation nicht umgestellt.
