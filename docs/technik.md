@@ -205,15 +205,18 @@ Alle API-Routen liegen unter `/api/v1/`.
 | GET | `/team/shifts?team_id=...&month=YYYY-MM` | Dienste des Monats abrufen |
 | POST | `/team/shifts` | Dienst anlegen |
 | POST | `/team/shifts/delete` | Dienst löschen |
-| POST | `/team/rotation/generate-2027` | Rotationsplan 2027 erzeugen |
+| POST | `/team/rotation/generate-2027` | Direkte Erzeugung der festen Rotation 2027 (modellbezogener Alt-/Sonderpfad) |
 | POST | `/team/create` | Zusätzliches Team anlegen; das Modell wird zunächst durch die Teamleitung festgelegt |
 | GET | `/team/schedule-model` | Dienstplanmodell und Auswahlstatus des Teams abrufen |
-| POST | `/team/schedule-model` | Rotations- oder Poolmodell festlegen; Wechsel nach dem ersten gespeicherten Dienst gesperrt |
+| POST | `/team/schedule-model` | Gespeichertes Team-Dienstplanmodell festlegen; Wechsel nach dem ersten gespeicherten Dienst gesperrt |
 | POST | `/team/pool-shifts` | Offenen Pooldienst durch Teamleitung bereitstellen |
 | POST | `/team/pool-shifts/claim` | Offenen Pooldienst durch Mitarbeiter übernehmen |
 | POST | `/team/pool-shifts/assign` | Offenen Pooldienst durch Teamleitung zuweisen |
 | POST | `/team/pool-shifts/release` | Mitarbeiterzuordnung durch Teamleitung aufheben; der Dienst bleibt offen |
 | POST | `/team/pool/generate-year` | Vollständigen Jahres-Poolplan erzeugen |
+| POST | `/team/year-planning/preview` | Schreibfreie Jahresvorschau für das angeforderte Planungsmodell berechnen und bewerten |
+| POST | `/team/year-planning/commit` | Das ausgewählte, zuvor berechnete Modell nach erneuter Prüfung übernehmen |
+| GET | `/team/year-planning/operational-conflicts` | Bestehende bzw. operative Konflikte für den Planungszeitraum abrufen |
 | GET | `/team/plan-status?team_id=...&month=YYYY-MM` | Monatsstatus abrufen |
 | POST | `/team/plan-status` | Monatsstatus ändern |
 | GET | `/team/free-requests?team_id=...` | Offene Anträge für Teamleitung bzw. eigene Antragsstatus |
@@ -232,10 +235,13 @@ Schreibende Anfragen benötigen den Header `X-CSRF-Token`. Sitzungen werden serv
 
 - `AuthService`: Anmeldung, Passwortwechsel und Kontoeinstellungen.
 - `TeamService`: Teamrollen, Mitgliedskonten, Aktivierung, Passwort-Reset, Kalenderfarben und Kontolöschung.
-- `ShiftService`: zentrale Dienstabfrage, Anlage/Löschung, Überschneidungsprüfung und Rotationsgenerierung.
+- `ShiftService`: zentrale Dienstabfrage, Anlage/Löschung, Überschneidungsprüfung und dienstbezogene Operationen.
+- `YearPlanningService`: modellübergreifende Jahresvorschau, Bewertung, Konfliktauswertung und Übernahme der ausgewählten Planungsvariante.
+- `AbsenceService`: mehrtägige Abwesenheiten und deren teambezogene Verwaltung.
 - `FreeRequestService`: Frei-Anträge, Entscheidungen und abgelehnte Anträge.
 - `ShiftSwapService`: Tauschangebote, Zustimmung/Ablehnung und transaktionale Umsetzung.
 - `PoolService`: offene Pooldienste mit festen Dienstzeiten bereitstellen und durch Mitarbeiter transaktional übernehmen.
+- `NtfyNotificationService`: optionale, serverseitig konfigurierte Push-Benachrichtigungen über ntfy.
 - `ContractHoursService`: teamweite Sollstundenhistorie, Speicherung als Hundertstelstunden und Auditierung.
 
 Die Dienste verwenden Datenbanktransaktionen für zusammengehörige Änderungen. Audit-Ereignisse werden in derselben Anwendungsdatenbank gespeichert.
