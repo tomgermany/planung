@@ -3,6 +3,8 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Config\Database;
+
 use PDO;
 use RuntimeException;
 
@@ -90,7 +92,7 @@ final class ContractHoursService
             throw new RuntimeException('Der ausgewählte Mitarbeiter gehört nicht aktiv zu diesem Team.');
         }
 
-        $this->database->beginTransaction();
+        Database::beginTransaction($this->database);
         try {
             $upsertSql = $this->database->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite'
                 ? 'INSERT INTO employee_contract_hours
@@ -153,10 +155,10 @@ final class ContractHoursService
                     'monthly_hundredths' => $monthlyHundredths,
                 ], JSON_THROW_ON_ERROR),
             ]);
-            $this->database->commit();
+            Database::commit($this->database);
         } catch (\Throwable $exception) {
-            if ($this->database->inTransaction()) {
-                $this->database->rollBack();
+            if (Database::inTransaction($this->database)) {
+                Database::rollBack($this->database);
             }
             throw $exception;
         }
