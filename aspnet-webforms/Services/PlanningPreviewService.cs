@@ -19,7 +19,8 @@ namespace Planung.WebForms.Services
             DateTime periodStart,
             DateTime periodEnd,
             IEnumerable<ShiftAssignment> proposedShifts,
-            IEnumerable<StaffAbsence> absences)
+            IEnumerable<StaffAbsence> absences,
+            IEnumerable<StaffMember> teamMembers)
         {
             if (periodEnd <= periodStart)
             {
@@ -35,10 +36,14 @@ namespace Planung.WebForms.Services
 
             var shifts = (proposedShifts ?? Enumerable.Empty<ShiftAssignment>()).ToList();
             var absenceList = (absences ?? Enumerable.Empty<StaffAbsence>()).ToList();
+            var memberList = (teamMembers ?? Enumerable.Empty<StaffMember>())
+                .Where(member => member.IsActive)
+                .Select(member => member.UserId)
+                .ToList();
             preview.Shifts = shifts;
 
             AddInvalidIntervalConflicts(preview, shifts);
-            AddMissingStaffConflicts(preview, shifts);
+            AddMissingStaffConflicts(preview, shifts, memberList);
             AddDoubleBookingConflicts(preview, shifts);
             AddAbsenceConflicts(preview, shifts, absenceList);
             AddCoverageGapConflicts(preview, periodStart, periodEnd, shifts);
@@ -65,13 +70,29 @@ namespace Planung.WebForms.Services
 
         private static void AddMissingStaffConflicts(
             PlanningPreview preview,
-            IEnumerable<ShiftAssignment> shifts)
+            IEnumerable<ShiftAssignment> shifts,
+            IList<long> activeTeamMemberIds)
         {
-            foreach (ShiftAssignment shift in shifts.Where(item => item.StaffUserId.HasValue))
+            // An empty member list means membership data was not supplied by
+            // the caller. In that case this check is deferred rather than
+            // incorrectly treating every assigned person as unknown.
+            if (activeTeamMemberIds.Count == 0)
             {
-                // A missing user record is checked by the repository-backed
-                // application service once team membership data is available.
-                // This method intentionally does not infer a person from a label.
+                return;
+            }
+
+            foreach (ShiftAssignment shift in shifts.Where(item =>
+                item.StaffUserId.HasValue
+                && !activeTeamMemberIds.Contains(item.StaffUserId.Value)))
+            {
+                preview.Conflicts.Add(new PlanningConflict
+                {
+                    Type = PlanningConflictType.MissingStaffMember,
+                    Start = shift.Start,
+                    End = shift.End,
+                    StaffUserId = shift.StaffUserId,
+                    Message = "Die zugeordnete Person ist kein aktives Mitglied dieses Teams."
+                });
             }
         }
 
