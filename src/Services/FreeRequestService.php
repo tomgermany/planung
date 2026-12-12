@@ -89,10 +89,10 @@ final class FreeRequestService
                     'end'=>substr((string)$shift['end_time'],0,5),'type_code'=>$shift['type_code'],
                 ],JSON_THROW_ON_ERROR),
             ]);
-            $this->database->commit();
+            Database::commit($this->database);
             return ['id'=>(string)$requestId,'shift_id'=>(string)$shiftId,'status'=>'offen'];
         } catch (\Throwable $e) {
-            if ($this->database->inTransaction()) $this->database->rollBack();
+            if (Database::inTransaction($this->database)) Database::rollBack($this->database);
             throw $e;
         }
     }
@@ -322,7 +322,7 @@ final class FreeRequestService
                 ]);
             }
 
-            $this->database->commit();
+            Database::commit($this->database);
 
             // Pro Frei-Entscheidung wird genau eine Benachrichtigung erzeugt.
             $notificationQueued = (new NtfyNotificationService($this->database))->sendFreeDecision(
@@ -340,8 +340,8 @@ final class FreeRequestService
                 'notification_queued' => $notificationQueued,
             ];
         } catch (\Throwable $exception) {
-            if ($this->database->inTransaction()) {
-                $this->database->rollBack();
+            if (Database::inTransaction($this->database)) {
+                Database::rollBack($this->database);
             }
             throw $exception;
         }
