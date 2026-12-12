@@ -1,4 +1,5 @@
 using System;
+using System.Web;
 using System.Web.UI;
 
 namespace Planung.WebForms
@@ -14,9 +15,10 @@ namespace Planung.WebForms
         {
             if (!IsPostBack)
             {
-                // Display only the runtime family/version as a deployment check.
+                // HttpRuntime.TargetFramework reports the configured ASP.NET
+                // target; Environment.Version would report the CLR version only.
                 RuntimeInfo.Text = Server.HtmlEncode(
-                    "ASP.NET / .NET Framework " + Environment.Version.ToString());
+                    "ASP.NET / " + HttpRuntime.TargetFramework);
             }
         }
     }
