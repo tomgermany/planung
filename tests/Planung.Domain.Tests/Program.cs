@@ -306,10 +306,16 @@ namespace Planung.Domain.Tests
             var generator = new PoolPlanningGenerator();
             IList<ShiftAssignment> shifts = generator.Generate(5, start, end, templates);
 
-            Assert(shifts.Count == 3, "The pool generator must create all three configured daily duties.");
-            ShiftAssignment night = shifts.Single(item => item.TypeCode == "ND");
+            Assert(shifts.Count == 4,
+                "The pool generator must include the preceding overnight tail and the three duties starting on day one.");
+            ShiftAssignment night = shifts.Single(item =>
+                item.TypeCode == "ND" && item.Start.Date == start.Date);
+            ShiftAssignment precedingNight = shifts.Single(item =>
+                item.TypeCode == "ND" && item.Start.Date == start.AddDays(-1).Date);
             Assert(night.End == start.AddDays(1).AddHours(6),
                 "An overnight pool duty must end on the following calendar day.");
+            Assert(precedingNight.End == start.AddHours(6),
+                "The previous day's night duty must cover the first six hours of the planning period.");
             Assert(shifts.All(item => !item.StaffUserId.HasValue),
                 "Pool duties must initially remain unassigned.");
 
@@ -325,7 +331,7 @@ namespace Planung.Domain.Tests
             Assert(!preview.Conflicts.Any(item => item.Type == PlanningConflictType.CoverageGap),
                 "Configured open pool slots cover the service intervals in the planning preview.");
             Assert(preview.Conflicts.Count(item =>
-                item.Type == PlanningConflictType.UnassignedPoolShift) == 3,
+                item.Type == PlanningConflictType.UnassignedPoolShift) == 4,
                 "Every unassigned pool duty must be visible as an open duty.");
         }
 
