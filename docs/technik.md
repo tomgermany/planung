@@ -217,6 +217,9 @@ Alle API-Routen liegen unter `/api/v1/`.
 | POST | `/team/year-planning/preview` | Schreibfreie Jahresvorschau für das angeforderte Planungsmodell berechnen und bewerten |
 | POST | `/team/year-planning/commit` | Das ausgewählte, zuvor berechnete Modell nach erneuter Prüfung übernehmen |
 | GET | `/team/year-planning/operational-conflicts` | Bestehende bzw. operative Konflikte für den Planungszeitraum abrufen |
+| POST | `/team/year-planning/preview` | Schreibfreie Jahresvorschau für das angeforderte Planungsmodell berechnen und bewerten |
+| POST | `/team/year-planning/commit` | Das ausgewählte, zuvor berechnete Modell nach erneuter Prüfung übernehmen |
+| GET | `/team/year-planning/operational-conflicts` | Bestehende bzw. operative Konflikte für den Planungszeitraum abrufen |
 | GET | `/team/plan-status?team_id=...&month=YYYY-MM` | Monatsstatus abrufen |
 | POST | `/team/plan-status` | Monatsstatus ändern |
 | GET | `/team/free-requests?team_id=...` | Offene Anträge für Teamleitung bzw. eigene Antragsstatus |
@@ -241,6 +244,7 @@ Schreibende Anfragen benötigen den Header `X-CSRF-Token`. Sitzungen werden serv
 - `FreeRequestService`: Frei-Anträge, Entscheidungen und abgelehnte Anträge.
 - `ShiftSwapService`: Tauschangebote, Zustimmung/Ablehnung und transaktionale Umsetzung.
 - `PoolService`: offene Pooldienste mit festen Dienstzeiten bereitstellen und durch Mitarbeiter transaktional übernehmen.
+- `NtfyNotificationService`: optionale, serverseitig konfigurierte Push-Benachrichtigungen über ntfy.
 - `NtfyNotificationService`: optionale, serverseitig konfigurierte Push-Benachrichtigungen über ntfy.
 - `ContractHoursService`: teamweite Sollstundenhistorie, Speicherung als Hundertstelstunden und Auditierung.
 
