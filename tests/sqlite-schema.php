@@ -43,6 +43,12 @@ foreach ($requiredTables as $table) {
 $foreignKeysEnabled = (int) $database->query('PRAGMA foreign_keys')->fetchColumn();
 assertSqliteSchema($foreignKeysEnabled === 1, 'SQLite-Fremdschlüssel sind nicht aktiviert.');
 
+// BEGIN IMMEDIATE muss für konkurrierende Schreibvorgänge als PDO-Transaktion erkennbar sein.
+Database::beginTransaction($database);
+assertSqliteSchema($database->inTransaction(), 'SQLite-Schreibtransaktion wurde nicht korrekt geöffnet.');
+$database->rollBack();
+assertSqliteSchema(!$database->inTransaction(), 'SQLite-Schreibtransaktion wurde nicht korrekt zurückgerollt.');
+
 $database->exec(
     "INSERT INTO teams (name, schedule_model) VALUES ('Testteam', 'rotation')"
 );
