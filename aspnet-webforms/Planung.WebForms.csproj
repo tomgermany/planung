@@ -36,6 +36,11 @@
     <Reference Include="System.Web" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="Domain\PlanningModels.cs" />
+    <Compile Include="Domain\ContractHoursResolver.cs" />
+    <Compile Include="Services\PlanningPreviewService.cs" />
+  </ItemGroup>
+  <ItemGroup>
     <Content Include="Default.aspx" />
     <Content Include="Global.asax" />
     <Content Include="Web.config" />
