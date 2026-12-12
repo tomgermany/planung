@@ -135,6 +135,20 @@ final class Database
             $database->exec('PRAGMA synchronous = NORMAL');
         }
 
+        // Eine neue, leere SQLite-Datei erhält automatisch das versionierte SQLite-Schema.
+        // Bestehende Datenbanken werden niemals stillschweigend überschrieben oder migriert.
+        $tableCount = (int) $database->query(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"
+        )->fetchColumn();
+        if ($tableCount === 0) {
+            $schemaFile = dirname(__DIR__, 2) . '/database/sqlite/schema.sql';
+            $schema = is_file($schemaFile) ? file_get_contents($schemaFile) : false;
+            if (!is_string($schema) || trim($schema) === '') {
+                throw new RuntimeException('Das SQLite-Schema wurde nicht gefunden oder ist leer.');
+            }
+            $database->exec($schema);
+        }
+
         return $database;
     }
 
