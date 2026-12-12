@@ -92,19 +92,30 @@ final class ContractHoursService
 
         $this->database->beginTransaction();
         try {
-            $upsert = $this->database->prepare(
-                'INSERT INTO employee_contract_hours
+            $upsertSql = $this->database->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite'
+                ? 'INSERT INTO employee_contract_hours
                     (team_id, employee_user_id, effective_month, weekly_hundredths,
                      monthly_hundredths, updated_by)
-                 VALUES
+                   VALUES
                     (:team_id, :employee_id, :effective_month, :weekly_hundredths,
                      :monthly_hundredths, :updated_by)
-                 ON DUPLICATE KEY UPDATE
+                   ON CONFLICT(team_id, employee_user_id, effective_month) DO UPDATE SET
+                    weekly_hundredths = excluded.weekly_hundredths,
+                    monthly_hundredths = excluded.monthly_hundredths,
+                    updated_by = excluded.updated_by,
+                    updated_at = CURRENT_TIMESTAMP'
+                : 'INSERT INTO employee_contract_hours
+                    (team_id, employee_user_id, effective_month, weekly_hundredths,
+                     monthly_hundredths, updated_by)
+                   VALUES
+                    (:team_id, :employee_id, :effective_month, :weekly_hundredths,
+                     :monthly_hundredths, :updated_by)
+                   ON DUPLICATE KEY UPDATE
                     weekly_hundredths = VALUES(weekly_hundredths),
                     monthly_hundredths = VALUES(monthly_hundredths),
                     updated_by = VALUES(updated_by),
-                    updated_at = CURRENT_TIMESTAMP'
-            );
+                    updated_at = CURRENT_TIMESTAMP';
+            $upsert = $this->database->prepare($upsertSql);
             $upsert->execute([
                 'team_id' => $teamId,
                 'employee_id' => $employeeUserId,
