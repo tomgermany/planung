@@ -24,6 +24,7 @@ namespace Planung.Domain.Tests
                 TestUnknownTeamMemberIsReported();
                 TestContractHourPercentages();
                 TestExistingRosterCollisionIsReported();
+                TestPoolGeneratorCreatesOvernightOpenDuties();
                 Console.WriteLine("All ASP.NET domain tests passed.");
                 return 0;
             }
@@ -264,6 +265,68 @@ namespace Planung.Domain.Tests
             Assert(preview.Conflicts.Any(item =>
                 item.Type == PlanningConflictType.ExistingRosterCollision),
                 "A proposal must explicitly report overlap with a stored shift.");
+        }
+
+
+        private static void TestPoolGeneratorCreatesOvernightOpenDuties()
+        {
+            DateTime start = new DateTime(2027, 1, 1);
+            DateTime end = start.AddDays(1);
+            var allDays = new[]
+            {
+                DayOfWeek.Monday, DayOfWeek.Tuesday, DayOfWeek.Wednesday,
+                DayOfWeek.Thursday, DayOfWeek.Friday, DayOfWeek.Saturday,
+                DayOfWeek.Sunday
+            };
+            var templates = new[]
+            {
+                new ShiftTemplate
+                {
+                    TypeCode = "FD", TypeName = "Frühdienst",
+                    StartTime = new TimeSpan(6, 0, 0),
+                    EndTime = new TimeSpan(14, 0, 0),
+                    ActiveDays = allDays
+                },
+                new ShiftTemplate
+                {
+                    TypeCode = "SD", TypeName = "Spätdienst",
+                    StartTime = new TimeSpan(14, 0, 0),
+                    EndTime = new TimeSpan(22, 0, 0),
+                    ActiveDays = allDays
+                },
+                new ShiftTemplate
+                {
+                    TypeCode = "ND", TypeName = "Nachtdienst",
+                    StartTime = new TimeSpan(22, 0, 0),
+                    EndTime = new TimeSpan(6, 0, 0),
+                    ActiveDays = allDays
+                }
+            };
+
+            var generator = new PoolPlanningGenerator();
+            IList<ShiftAssignment> shifts = generator.Generate(5, start, end, templates);
+
+            Assert(shifts.Count == 3, "The pool generator must create all three configured daily duties.");
+            ShiftAssignment night = shifts.Single(item => item.TypeCode == "ND");
+            Assert(night.End == start.AddDays(1).AddHours(6),
+                "An overnight pool duty must end on the following calendar day.");
+            Assert(shifts.All(item => !item.StaffUserId.HasValue),
+                "Pool duties must initially remain unassigned.");
+
+            var previewService = new PlanningPreviewService();
+            PlanningPreview preview = previewService.Evaluate(
+                PlanningModel.Pool,
+                start,
+                end,
+                shifts,
+                new StaffAbsence[0],
+                new StaffMember[0]);
+
+            Assert(!preview.Conflicts.Any(item => item.Type == PlanningConflictType.CoverageGap),
+                "Configured open pool slots cover the service intervals in the planning preview.");
+            Assert(preview.Conflicts.Count(item =>
+                item.Type == PlanningConflictType.UnassignedPoolShift) == 3,
+                "Every unassigned pool duty must be visible as an open duty.");
         }
 
         private static void Assert(bool condition, string message)
