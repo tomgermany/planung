@@ -161,7 +161,7 @@ Die Teamleitungs-Verwaltungsseite `public/verwaltung.php` prüft die angemeldete
 
 ### 3. Datenbank
 
-Das vollständige MySQL-/MariaDB-Schema für eine neue, leere Datenbank liegt unter `database/mysql-mariadb/schema.sql` (der bisherige Pfad `database/schema.sql` bleibt vorerst als Kompatibilitätspfad bestehen). Für eine bestehende Testdatenbank werden – sofern noch nicht angewendet – die einmaligen Updates `database/update-pool-model.sql`, danach `database/update-contract-hours.sql` und anschließend `database/update-team-model-selection.sql` benötigt. Sie ergänzen das Poolmodell, die zentrale Vertragssollstundenhistorie und die Modellwahl für neu angelegte Teams. Vorhandene Dienste und bestehende Teammodelle bleiben erhalten. Jedes Update darf nur einmal und nur nach Datenbanksicherung ausgeführt werden.
+Das vollständige MySQL-/MariaDB-Schema für eine neue, leere Datenbank liegt unter `database/mysql-mariadb/schema.sql`; das SQLite-Schema liegt unter `database/sqlite/schema.sql`. Die früheren Einmal-Updates wurden aus dem Working-Modell entfernt, da beide vollständigen Schemata bereits den aktuellen Tabellenstand enthalten. Die Reset-Skripte liegen ebenfalls getrennt nach Datenbanktyp. Der bisherige Pfad `database/schema.sql` bleibt vorerst als Kompatibilitätspfad für bestehende Tests erhalten.
 
 Konten, Rollen, Mitgliedschaften, Dienstzeiten, Frei-Anträge, Tauschangebote, Monatsstatus und Audit-Ereignisse werden zentral in MySQL geführt. Teams besitzen ein Dienstplanmodell (`rotation` oder `pool`); offene Pooldienste werden als nicht zugeordnete Einträge in `shifts` gekennzeichnet. Die Teamleitung kann weitere Teams anlegen und zwischen ihren Teamansichten wechseln.
 
