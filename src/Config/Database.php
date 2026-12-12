@@ -161,7 +161,12 @@ final class Database
         // WAL verbessert die Lesekonkurrenz bei persistenten Dateien. Für :memory:
         // wäre die Einstellung wirkungslos und wird deshalb ausgelassen.
         if ($path !== ':memory:') {
-            $database->exec('PRAGMA journal_mode = WAL');
+            // WAL nur beim ersten Wechsel aktivieren; das erneute Setzen bei jedem
+            // HTTP-Request könnte unnötige Sperren auf einer bereits aktiven DB erzeugen.
+            $journalMode = strtolower((string) $database->query('PRAGMA journal_mode')->fetchColumn());
+            if ($journalMode !== 'wal') {
+                $database->exec('PRAGMA journal_mode = WAL');
+            }
             $database->exec('PRAGMA synchronous = NORMAL');
         }
 
