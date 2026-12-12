@@ -143,7 +143,7 @@ final class ShiftSwapService
     {
         $q=$this->database->prepare(
             "SELECT * FROM shift_swap_offers WHERE team_id=:team_id AND status IN ('offen','angenommen')
-             ORDER BY FIELD(status,'angenommen','offen'),created_at,id"
+             ORDER BY CASE status WHEN 'angenommen' THEN 0 WHEN 'offen' THEN 1 ELSE 2 END, created_at, id"
         );
         $q->execute(['team_id'=>$teamId]);
         return array_map(static fn(array $r):array=>[
