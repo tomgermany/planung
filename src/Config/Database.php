@@ -125,9 +125,36 @@ final class Database
             if (!is_writable($directory)) {
                 throw new RuntimeException('Das Verzeichnis der SQLite-Datenbank ist nicht beschreibbar.');
             }
+            if (is_link($path)) {
+                throw new RuntimeException('Die SQLite-Datenbankdatei darf kein symbolischer Link sein.');
+            }
+
+            // Eine SQLite-Datei unter public/ wäre direkt herunterladbar und ist deshalb unzulässig.
+            $publicDirectory = realpath(dirname(__DIR__, 2) . '/public');
+            $databaseDirectory = realpath($directory);
+            if ($publicDirectory !== false && $databaseDirectory !== false
+                && ($databaseDirectory === $publicDirectory
+                    || str_starts_with($databaseDirectory, $publicDirectory . DIRECTORY_SEPARATOR))) {
+                throw new RuntimeException('Die SQLite-Datenbank muss außerhalb des öffentlichen Verzeichnisses public/ liegen.');
+            }
+
+            if (is_file($path)) {
+                $realDatabaseFile = realpath($path);
+                if ($realDatabaseFile !== false && $publicDirectory !== false
+                    && str_starts_with($realDatabaseFile, $publicDirectory . DIRECTORY_SEPARATOR)) {
+                    throw new RuntimeException('Die SQLite-Datenbank muss außerhalb des öffentlichen Verzeichnisses public/ liegen.');
+                }
+                if (!is_writable($path)) {
+                    throw new RuntimeException('Die SQLite-Datenbankdatei ist nicht beschreibbar.');
+                }
+            }
         }
 
         $database = new PDO('sqlite:' . $path, null, null, self::pdoOptions());
+        if ($path !== ':memory:' && is_file($path)) {
+            // Die Datenbank enthält personenbezogene Dienstplandaten; Dateirechte eng setzen.
+            @chmod($path, 0600);
+        }
         $database->exec('PRAGMA foreign_keys = ON');
         $database->exec('PRAGMA busy_timeout = 5000');
 
