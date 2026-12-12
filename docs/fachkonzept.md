@@ -115,7 +115,7 @@ Blocktage sollen nicht mit genehmigtem Urlaub gleichgesetzt werden. Anzahl, Vorl
 
 **Aktuell umgesetzt:** Tausch- und Antragsinformationen werden in der Anwendung angezeigt. Tauschübersichten aktualisieren sich bei geöffneter Anwendung ungefähr alle 30 Sekunden.
 
-Nicht umgesetzt sind automatische E-Mail- und Push-Benachrichtigungen sowie ein unabhängiger Benachrichtigungskanal für administrative Zugriffe.
+Optionale Push-Benachrichtigungen über ntfy sind serverseitig je Team konfigurierbar. Automatische E-Mail-Benachrichtigungen und ein unabhängiger Benachrichtigungskanal für administrative Zugriffe sind nicht umgesetzt.
 
 ### 11. Audit und Nachvollziehbarkeit
 
@@ -129,7 +129,7 @@ Verbindliches Betriebsmodell: Manitu wird als vertrauenswürdiger, vertraglich g
 
 HTTPS, Argon2id-Passwort-Hashing, serverseitige Sitzungen, CSRF-Schutz und Login-Rate-Limiting sind im Entwicklungsstand vorhanden. Gezielte Rollen- und Objektberechtigungstests für Services und HTTP-API sowie MySQL- und Parallelzugriffstests sind vorhanden. Eine vollständige Prüfung sämtlicher API-Routen und Grenzfälle, unabhängige Audit-Sicherung, sichere Wiederherstellung und unabhängiger Sicherheitsreview sind noch offen.
 
-Dienstplandaten werden serverseitig verarbeitet und in MySQL gespeichert. Erforderlich bleiben angemessener Schutz der gespeicherten Daten und Backups, restriktive Berechtigungen, Protokollierung, Aufbewahrungs- und Löschregeln. Bis zur Produktivfreigabe ausschließlich synthetische Testdaten verwenden.
+Dienstplandaten werden serverseitig verarbeitet und in der konfigurierten Datenbank gespeichert (MySQL/MariaDB für die bestehende Manitu-Working-Installation; zusätzlich SQLite-Unterstützung). Erforderlich bleiben angemessener Schutz der gespeicherten Daten und Backups, restriktive Berechtigungen, Protokollierung, Aufbewahrungs- und Löschregeln. Bis zur Produktivfreigabe ausschließlich synthetische Testdaten verwenden.
 
 ### 13. Plattform und technische Leitlinien
 
