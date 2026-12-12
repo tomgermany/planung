@@ -11,7 +11,7 @@ Die Browseranwendung ist der vollständige Zugang auf Desktop, Tablet und Smartp
 ### Dienstplanung
 
 - Monatskalender mit Tages-, Spät- und Nachtdiensten sowie Diensten über Mitternacht
-- Zwei Dienstplanmodelle: Rotation und Jahres-Poolplan
+- Vier auswählbare bzw. berechenbare Dienstplanvarianten: zwei Rotationsmodelle, ein Blockmodell und ein Poolmodell
 - Jahresplanung für Rotationsteams mit Vorschau, Bewertung und Übernahme
 - Sechs Rotationsplätze und konfigurierbare Rotationszuordnung
 - Berücksichtigung von Beschäftigungsumfang, Vertragssollstunden und mehrtägigen Abwesenheiten in der Jahresplanung
