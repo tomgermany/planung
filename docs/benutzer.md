@@ -1,6 +1,6 @@
 # Benutzerhandbuch – Mitarbeiter
 
-**Geltungsbereich:** Webanwendung im Entwicklungsstand auf dem Branch `feintuning`  
+**Geltungsbereich:** Aktueller Entwicklungs- und Working-Stand der Webanwendung  
 **Zielgruppe:** Mitarbeiterinnen und Mitarbeiter mit einem persönlichen Benutzerkonto
 
 Dieses Handbuch beschreibt die Funktionen, die einem normalen Teammitglied zur Verfügung stehen. Die Darstellung kann sich mit weiteren Ausbaustufen ändern.
@@ -123,7 +123,7 @@ Die folgenden Funktionen sind noch nicht Bestandteil des aktuellen Mitarbeiterum
 - Urlaub, Fortbildung und sonstige Abwesenheitsanträge;
 - persönliche Blocktage;
 - freie Bearbeitung oder Änderung bereits zugeordneter Dienste durch Mitarbeiter (die Übernahme offener Pooldienste ist davon zu unterscheiden);
-- automatische E-Mail- oder Push-Mitteilungen;
+- automatische E-Mail-Mitteilungen; optionale Push-Mitteilungen über ntfy sind serverseitig konfigurierbar und hängen von der Teamkonfiguration ab;
 - ein integriertes Arbeitszeitkonto und die Erfassung tatsächlicher Einsätze während einer Nachtbereitschaft;
 - native Android- und iOS-Apps als spätere Clients mit derselben PHP-API; für Windows bleibt der Browserzugang vorgesehen.
 
@@ -138,8 +138,3 @@ Bitte melde fachliche Fehler oder fehlende Dienste an die Teamleitung. Ändere e
 - Verwende im aktuellen Entwicklungsstand keine echten sensiblen Mitarbeiter- oder Dienstplandaten, solange die in der Installations- und Sicherheitsdokumentation genannten Freigabepunkte offen sind.
 
 
-## Plattform- und Hostingentscheidung
-
-Die Browseranwendung bleibt der vollständige, installationsfreie Zugang. Native Apps für Android und iOS sind als spätere Clients vorgesehen und greifen auf dieselbe PHP-API und dieselbe MySQL-Datenbank zu. Für Windows wird keine EXE und keine installierbare Desktop-Anwendung entwickelt; Windows-Nutzer verwenden den Browser. Fachlogik und Berechtigungen werden ausschließlich zentral im PHP-Backend durchgesetzt.
-
-Manitu wird als vertrauenswürdiger, vertraglich gebundener Hosting-Anbieter betrachtet. Vor Produktivbetrieb sind AVV nach Art. 28 DSGVO, TOM, Hostingbedingungen sowie Speicher- und Backup-Regelungen zu prüfen. Eine Ende-zu-Ende-Verschlüsselung mit dem Ziel, den Hoster technisch vom Klartext auszuschließen, ist kein Projektziel. Das entbindet nicht von HTTPS, sicherer Speicherung, restriktiven Berechtigungen, Protokollierung und unabhängiger Sicherheitsprüfung.
