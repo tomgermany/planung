@@ -3,6 +3,8 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Config\Database;
+
 use DateTimeImmutable;
 use PDO;
 use RuntimeException;
@@ -256,7 +258,7 @@ final class AbsenceService
         [$employeeId, $start, $end, $type, $note, $category, $status] = $this->validateInput($input);
         $employeeName = $this->requireActiveMember($teamId, $employeeId);
         $this->assertNoOverlap($teamId, $employeeId, $start, $end, null);
-        $this->database->beginTransaction();
+        Database::beginTransaction($this->database);
         try {
             $insert = $this->database->prepare(
                 'INSERT INTO team_absences
@@ -273,10 +275,10 @@ final class AbsenceService
             $id = (int) $this->database->lastInsertId();
             $this->reopenAffectedMonths($teamId, $actorUserId, $start, $end);
             $this->audit($teamId, $actorUserId, 'absence.created', $id, $employeeName, $start, $end, ['absence_category' => $category, 'absence_status' => $status]);
-            $this->database->commit();
+            Database::commit($this->database);
             return $id;
         } catch (\Throwable $exception) {
-            if ($this->database->inTransaction()) $this->database->rollBack();
+            if (Database::inTransaction($this->database)) Database::rollBack($this->database);
             throw $exception;
         }
     }
@@ -294,7 +296,7 @@ final class AbsenceService
         [$employeeId, $start, $end, $type, $note, $category, $status] = $this->validateInput($input);
         $employeeName = $this->requireActiveMember($teamId, $employeeId);
         $this->assertNoOverlap($teamId, $employeeId, $start, $end, $absenceId);
-        $this->database->beginTransaction();
+        Database::beginTransaction($this->database);
         try {
             $update = $this->database->prepare(
                 'UPDATE team_absences
@@ -316,9 +318,9 @@ final class AbsenceService
             );
             $this->reopenAffectedMonths($teamId, $actorUserId, $start, $end);
             $this->audit($teamId, $actorUserId, 'absence.updated', $absenceId, $employeeName, $start, $end, ['absence_category' => $category, 'absence_status' => $status]);
-            $this->database->commit();
+            Database::commit($this->database);
         } catch (\Throwable $exception) {
-            if ($this->database->inTransaction()) $this->database->rollBack();
+            if (Database::inTransaction($this->database)) Database::rollBack($this->database);
             throw $exception;
         }
     }
@@ -326,7 +328,7 @@ final class AbsenceService
     /** Löscht eine Abwesenheit ausschließlich innerhalb des angegebenen Teams. */
     public function delete(int $teamId, int $actorUserId, int $absenceId): bool
     {
-        $this->database->beginTransaction();
+        Database::beginTransaction($this->database);
         try {
             $query = $this->database->prepare(
                 'SELECT a.start_date, a.end_date, a.absence_category, a.absence_status, u.display_name
@@ -336,7 +338,7 @@ final class AbsenceService
             $query->execute(['id' => $absenceId, 'team_id' => $teamId]);
             $row = $query->fetch(PDO::FETCH_ASSOC);
             if (!$row) {
-                $this->database->rollBack();
+                Database::rollBack($this->database);
                 return false;
             }
             $delete = $this->database->prepare('DELETE FROM team_absences WHERE id = :id AND team_id = :team_id');
@@ -347,10 +349,10 @@ final class AbsenceService
                 (string) $row['start_date'], (string) $row['end_date'],
                 ['absence_category' => (string) $row['absence_category'], 'absence_status' => (string) $row['absence_status']]
             );
-            $this->database->commit();
+            Database::commit($this->database);
             return true;
         } catch (\Throwable $exception) {
-            if ($this->database->inTransaction()) $this->database->rollBack();
+            if (Database::inTransaction($this->database)) Database::rollBack($this->database);
             throw $exception;
         }
     }
