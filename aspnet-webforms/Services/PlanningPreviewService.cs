@@ -51,6 +51,7 @@ namespace Planung.WebForms.Services
             preview.Shifts = shifts;
 
             AddInvalidIntervalConflicts(preview, shifts);
+            AddUnassignedPoolShiftConflicts(preview, shifts, model);
             AddExistingRosterConflicts(preview, shifts, existingShiftList);
             AddMissingStaffConflicts(preview, shifts, memberList);
             AddDoubleBookingConflicts(preview, shifts);
@@ -73,6 +74,29 @@ namespace Planung.WebForms.Services
                     End = shift.End,
                     StaffUserId = shift.StaffUserId,
                     Message = "Das Dienstende liegt nicht nach dem Dienstbeginn."
+                });
+            }
+        }
+
+        private static void AddUnassignedPoolShiftConflicts(
+            PlanningPreview preview,
+            IEnumerable<ShiftAssignment> shifts,
+            PlanningModel model)
+        {
+            if (model != PlanningModel.Pool)
+            {
+                return;
+            }
+
+            foreach (ShiftAssignment shift in shifts.Where(item =>
+                item.IsValidInterval && !item.StaffUserId.HasValue))
+            {
+                preview.Conflicts.Add(new PlanningConflict
+                {
+                    Type = PlanningConflictType.UnassignedPoolShift,
+                    Start = shift.Start,
+                    End = shift.End,
+                    Message = "Der Pooldienst ist noch keiner Person zugeordnet."
                 });
             }
         }
@@ -240,17 +264,17 @@ namespace Planung.WebForms.Services
                 DateTime segmentStart = points[i];
                 DateTime segmentEnd = points[i + 1];
 
-                bool coveredByAssignedPerson = shifts.Any(shift =>
+                bool coveredByDutySlot = shifts.Any(shift =>
                     shift.IsValidInterval
-                    && shift.StaffUserId.HasValue
+                    && (shift.StaffUserId.HasValue || preview.Model == PlanningModel.Pool)
                     && shift.Start <= segmentStart
                     && shift.End >= segmentEnd);
 
-                if (!coveredByAssignedPerson && !gapStart.HasValue)
+                if (!coveredByDutySlot && !gapStart.HasValue)
                 {
                     gapStart = segmentStart;
                 }
-                else if (coveredByAssignedPerson && gapStart.HasValue)
+                else if (coveredByDutySlot && gapStart.HasValue)
                 {
                     AddCoverageGap(preview, gapStart.Value, segmentStart);
                     gapStart = null;
