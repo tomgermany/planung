@@ -105,10 +105,10 @@ final class ShiftSwapService
             $this->audit($teamId,$actorUserId,'shift_swap.created',$id,$recipientId,[
                 'offered_shift_id'=>$offeredShiftId,'recipient_shift_id'=>$recipientShiftId
             ]);
-            $this->database->commit();
+            Database::commit($this->database);
             return ['id'=>(string)$id,'status'=>'offen'];
         } catch (\Throwable $e) {
-            if($this->database->inTransaction()) $this->database->rollBack();
+            if(Database::inTransaction($this->database)) Database::rollBack($this->database);
             throw $e;
         }
     }
@@ -172,10 +172,10 @@ final class ShiftSwapService
             $u->execute(['status'=>$decision,'id'=>$offerId,'team_id'=>$teamId]);
             if($u->rowCount()!==1) throw new RuntimeException('Das Tauschangebot wurde zwischenzeitlich bearbeitet.');
             $this->audit($teamId,$userId,$decision==='angenommen'?'shift_swap.accepted':'shift_swap.rejected',$offerId,(int)$r['offered_by_user_id'],[]);
-            $this->database->commit();
+            Database::commit($this->database);
             return ['id'=>(string)$offerId,'status'=>$decision];
         } catch(\Throwable $e) {
-            if($this->database->inTransaction()) $this->database->rollBack();
+            if(Database::inTransaction($this->database)) Database::rollBack($this->database);
             throw $e;
         }
     }
@@ -216,7 +216,7 @@ final class ShiftSwapService
             $this->audit($teamId,$actorUserId,'shift_swap.applied',$offerId,(int)$r['offered_by_user_id'],[
                 'offered_shift_id'=>$first,'recipient_shift_id'=>$second,'months'=>$months
             ]);
-            $this->database->commit();
+            Database::commit($this->database);
 
             // Pro administrativer Umsetzung wird genau eine Benachrichtigung erzeugt.
             $notificationQueued = (new NtfyNotificationService($this->database))->sendSwapApplied(
@@ -229,7 +229,7 @@ final class ShiftSwapService
 
             return ['id'=>(string)$offerId,'status'=>'umgesetzt','months'=>$months,'notification_queued'=>$notificationQueued];
         } catch(\Throwable $e) {
-            if($this->database->inTransaction()) $this->database->rollBack();
+            if(Database::inTransaction($this->database)) Database::rollBack($this->database);
             throw $e;
         }
     }
