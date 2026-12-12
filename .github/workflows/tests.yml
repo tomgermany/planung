@@ -53,9 +53,9 @@ jobs:
           php -l config.local.example.php
           php tests/year-planning-rules.php
           php tests/block-planning-rules.php
+          APP_DB_DRIVER=sqlite APP_DB_PATH=:memory: php tests/sqlite-schema.php
           php tests/block-roster-generator.php
           php tests/authorization.php
-          APP_DB_DRIVER=sqlite APP_DB_PATH=:memory: php tests/sqlite-schema.php
       - name: MySQL-Schema für Integrationstests bereitstellen
         run: mysql --host=127.0.0.1 --port=3306 --user=root --password=root planung_test < database/schema.sql
       - name: MySQL-Integrationstests für Objektberechtigungen
