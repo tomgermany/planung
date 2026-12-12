@@ -20,7 +20,7 @@ Die Anwendung besitzt eine gemeinsame serverseitige Geschäftslogik und eine zen
 | Native iOS-App | Spätere Smartphone-App mit gleichem Funktionsumfang |
 | Windows-Desktop-Programm | Nicht vorgesehen; keine EXE und keine Installation |
 
-Alle Clients greifen auf dieselbe PHP-API und dieselbe MySQL-Datenbank zu. Rollen, Teamzugehörigkeit, Objektberechtigungen und fachliche Regeln werden zentral im Backend durchgesetzt. Es gibt keine getrennte Geschäftslogik pro Client.
+Alle Clients greifen auf dieselbe PHP-API und eine zentrale Datenbank zu. MySQL 8 und kompatible MariaDB-Versionen sind der bisherige Betriebsstandard. SQLite wird im Branch `sqlite` zusätzlich vorbereitet und ist erst nach vollständigen Integrations- und Parallelzugriffstests für den Betrieb freigegeben. Microsoft SQL Server wird derzeit nicht unterstützt. Rollen, Teamzugehörigkeit, Objektberechtigungen und fachliche Regeln werden zentral im Backend durchgesetzt.
 
 ### 2. Hosting- und Vertrauensmodell
 
@@ -37,7 +37,7 @@ Daraus folgt keine pauschale Datenschutzfreigabe: Transportverschlüsselung, Sch
 | Browseroberfläche | HTML5, CSS, JavaScript-ES-Module | Kalender, Formulare, Mitarbeiter- und Teamleitungsansichten |
 | Smartphone-Clients | Native Android-/iOS-Technologie (später festzulegen) | Mobile Oberfläche und sichere API-Anbindung |
 | API | PHP 8.2+, JSON | Anmeldung, Kontoverwaltung, Dienstzeiten, Anträge, Tausche, Monitoring |
-| Datenbank | MySQL/MariaDB | Benutzer, Rollen, Mitgliedschaften, Dienste, Anträge, Audit-Ereignisse |
+| Datenbank | MySQL/MariaDB (bestehender Standard); SQLite (Entwicklung im Branch `sqlite`) | Benutzer, Rollen, Mitgliedschaften, Dienste, Anträge, Audit-Ereignisse |
 | Kommunikation | HTTPS, REST/JSON | Einheitliche Client-Server-Kommunikation |
 | Passwortschutz | PHP `password_hash()` mit Argon2id | Passwort-Hashing |
 
@@ -69,7 +69,7 @@ Nur Dateien aus `public/` sollen direkt vom Webserver ausgeliefert werden. Konfi
 
 Das Backend verwendet PHP und PDO mit Prepared Statements. Geheimnisse liegen in einer lokalen Konfigurationsdatei außerhalb des Webroots oder in geeigneten Umgebungsvariablen.
 
-Zentrale MySQL-Persistenz:
+Zentrale Datenbankpersistenz (aktuell MySQL/MariaDB; SQLite-Unterstützung im Aufbau):
 - Teams, globale Benutzerkonten, teambezogene Mitgliedschaften und Rollen;
 - Dienstplaneinträge und Poolstatus;
 - Frei-Anträge und Tauschangebote;
@@ -145,8 +145,9 @@ Eine Windows-EXE oder installierbare Desktop-Anwendung ist nicht Teil der Planun
 ### 1. Voraussetzungen
 
 - PHP 8.2 oder neuer;
-- PDO und PDO-MySQL;
-- MySQL 8.0 oder kompatibles MariaDB;
+- PDO und PDO-MySQL für MySQL/MariaDB; PDO-SQLite zusätzlich für den SQLite-Betrieb;
+- MySQL 8.0 oder kompatibles MariaDB als bisheriger Betriebsstandard; SQLite ist im Branch `sqlite` noch nicht produktiv freigegeben;
+- Microsoft SQL Server wird derzeit nicht unterstützt;
 - HTTPS;
 - Argon2id-Unterstützung für Passwort-Hashing.
 
