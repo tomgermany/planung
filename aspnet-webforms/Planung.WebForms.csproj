@@ -39,6 +39,7 @@
     <Compile Include="Domain\PlanningModels.cs" />
     <Compile Include="Domain\ContractHoursResolver.cs" />
     <Compile Include="Services\PlanningPreviewService.cs" />
+    <Compile Include="Services\PoolPlanningGenerator.cs" />
   </ItemGroup>
   <ItemGroup>
     <Content Include="Default.aspx" />
