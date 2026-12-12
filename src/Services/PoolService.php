@@ -87,9 +87,9 @@ final class PoolService
 
         $this->writeAudit($teamId, $actorUserId, 'pool_shift.created', $id, ['date' => $date, 'type' => $code]);
         $this->resetFinishedMonthAfterChange($teamId, $actorUserId, $date);
-        $this->database->commit();
+        Database::commit($this->database);
         } catch (\Throwable $exception) {
-            if ($this->database->inTransaction()) $this->database->rollBack();
+            if (Database::inTransaction($this->database)) Database::rollBack($this->database);
             throw $exception;
         }
         return [
@@ -200,10 +200,10 @@ final class PoolService
                 ], JSON_THROW_ON_ERROR),
             ]);
 
-            $this->database->commit();
+            Database::commit($this->database);
             return ['created' => $created, 'from' => $from, 'until' => $until, 'year' => $year];
         } catch (\Throwable $exception) {
-            if ($this->database->inTransaction()) $this->database->rollBack();
+            if (Database::inTransaction($this->database)) Database::rollBack($this->database);
             throw $exception;
         }
     }
@@ -306,10 +306,10 @@ final class PoolService
                 'date' => $shift['date_value'], 'type' => $shift['type_code'],
             ]);
             $this->resetFinishedMonthAfterChange($teamId, $employeeUserId, $shift['date_value']);
-            $this->database->commit();
+            Database::commit($this->database);
             return ['shift_id' => $shiftId, 'employee_id' => $employeeUserId, 'is_pool_open' => false];
         } catch (\Throwable $exception) {
-            if ($this->database->inTransaction()) $this->database->rollBack();
+            if (Database::inTransaction($this->database)) Database::rollBack($this->database);
             throw $exception;
         }
     }
@@ -386,10 +386,10 @@ final class PoolService
                 'employee_user_id' => $memberUserId,
             ]);
             $this->resetFinishedMonthAfterChange($teamId, $actorUserId, $shift['date_value']);
-            $this->database->commit();
+            Database::commit($this->database);
             return ['shift_id' => $shiftId, 'employee_id' => $memberUserId, 'is_pool_open' => false];
         } catch (\Throwable $exception) {
-            if ($this->database->inTransaction()) $this->database->rollBack();
+            if (Database::inTransaction($this->database)) Database::rollBack($this->database);
             throw $exception;
         }
     }
@@ -445,7 +445,7 @@ final class PoolService
                 'previous_employee_name' => (string) ($shift['employee_name'] ?? ''),
             ]);
             $this->resetFinishedMonthAfterChange($teamId, $actorUserId, $shift['date_value']);
-            $this->database->commit();
+            Database::commit($this->database);
 
             return [
                 'shift_id' => $shiftId,
@@ -453,7 +453,7 @@ final class PoolService
                 'is_pool_open' => true,
             ];
         } catch (\Throwable $exception) {
-            if ($this->database->inTransaction()) $this->database->rollBack();
+            if (Database::inTransaction($this->database)) Database::rollBack($this->database);
             throw $exception;
         }
     }
