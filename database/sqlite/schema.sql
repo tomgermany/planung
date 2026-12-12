@@ -1,15 +1,15 @@
 -- SQLite schema for a NEW, empty database.
 -- Keep this schema in sync with database/schema.sql (MySQL/MariaDB).
--- Date/time values are stored in ISO-8601-compatible TEXT fields.
--- SQLite serializes writers; foreign-key enforcement is enabled by Database::connect().
+-- Date/time values are stored as ISO-8601-compatible TEXT fields.
+-- SQLite foreign-key enforcement is enabled by Database::connect().
 -- Updated-at timestamps are maintained by application writes, not MySQL's ON UPDATE clause.
 
 CREATE TABLE teams (
 
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    name VARCHAR(120) NOT NULL,
-    schedule_model VARCHAR(20) NOT NULL DEFAULT 'pending',
-    is_active TINYINT(1) NOT NULL DEFAULT 1,
+    name TEXT NOT NULL,
+    schedule_model TEXT NOT NULL DEFAULT 'pending',
+    is_active INTEGER NOT NULL DEFAULT 1,
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT chk_teams_schedule_model CHECK (schedule_model IN ('pending', 'rotation', 'pool'))
 
@@ -17,10 +17,10 @@ CREATE TABLE teams (
 
 CREATE TABLE login_rate_limits (
 
-    bucket_type VARCHAR(16) NOT NULL,
-    identifier_hash CHAR(64) NOT NULL,
+    bucket_type TEXT NOT NULL,
+    identifier_hash TEXT NOT NULL,
     window_started_at TEXT NOT NULL,
-    attempt_count SMALLINTEGER NOT NULL DEFAULT 0,
+    attempt_count INTEGER NOT NULL DEFAULT 0,
     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (bucket_type, identifier_hash),
     CONSTRAINT chk_login_rate_limits_bucket CHECK (bucket_type IN ('ip', 'account_ip'))
@@ -30,11 +30,11 @@ CREATE TABLE login_rate_limits (
 CREATE TABLE users (
 
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    email VARCHAR(254) NOT NULL,
-    password_hash VARCHAR(255) NOT NULL,
-    display_name VARCHAR(120) NOT NULL,
-    is_active TINYINT(1) NOT NULL DEFAULT 1,
-    must_change_password TINYINT(1) NOT NULL DEFAULT 0,
+    email TEXT NOT NULL,
+    password_hash TEXT NOT NULL,
+    display_name TEXT NOT NULL,
+    is_active INTEGER NOT NULL DEFAULT 1,
+    must_change_password INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT uq_users_email UNIQUE (email)
@@ -43,7 +43,7 @@ CREATE TABLE users (
 CREATE TABLE team_settings (
 
     team_id INTEGER NOT NULL,
-    night_shift_credit_percent DECIMAL(5,2) NOT NULL DEFAULT 12.50,
+    night_shift_credit_percent NUMERIC NOT NULL DEFAULT 12.50,
     updated_by INTEGER NULL,
     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (team_id),
@@ -57,8 +57,8 @@ CREATE TABLE team_memberships (
 
     team_id INTEGER NOT NULL,
     user_id INTEGER NOT NULL,
-    is_active TINYINT(1) NOT NULL DEFAULT 1,
-    calendar_color CHAR(7) NOT NULL DEFAULT '#3971B9',
+    is_active INTEGER NOT NULL DEFAULT 1,
+    calendar_color TEXT NOT NULL DEFAULT '#3971B9',
     joined_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (team_id, user_id),
     CONSTRAINT fk_membership_team FOREIGN KEY (team_id) REFERENCES teams (id),
@@ -70,7 +70,7 @@ CREATE TABLE user_roles (
 
     user_id INTEGER NOT NULL,
     team_id INTEGER NOT NULL,
-    role_key VARCHAR(40) NOT NULL,
+    role_key TEXT NOT NULL,
     assigned_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (user_id, team_id, role_key),
     CONSTRAINT chk_user_roles_role CHECK (role_key IN ('employee', 'team_lead')),
@@ -85,15 +85,15 @@ CREATE TABLE audit_events (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     team_id INTEGER NULL,
     actor_user_id INTEGER NULL,
-    actor_display_name VARCHAR(120) NULL,
-    actor_email VARCHAR(254) NULL,
-    event_type VARCHAR(80) NOT NULL,
-    object_type VARCHAR(80) NULL,
-    object_id VARCHAR(80) NULL,
-    subject_display_name VARCHAR(120) NULL,
-    subject_email VARCHAR(254) NULL,
+    actor_display_name TEXT NULL,
+    actor_email TEXT NULL,
+    event_type TEXT NOT NULL,
+    object_type TEXT NULL,
+    object_id TEXT NULL,
+    subject_display_name TEXT NULL,
+    subject_email TEXT NULL,
     occurred_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    metadata_json JSON NULL,
+    metadata_json TEXT NULL,
     CONSTRAINT fk_audit_team FOREIGN KEY (team_id) REFERENCES teams (id)
 
 );
@@ -102,7 +102,7 @@ CREATE TABLE employee_contract_hours (
 
     team_id INTEGER NOT NULL,
     employee_user_id INTEGER NOT NULL,
-    effective_month CHAR(7) NOT NULL,
+    effective_month TEXT NOT NULL,
     weekly_hundredths INTEGER NULL,
     monthly_hundredths INTEGER NULL,
     updated_by INTEGER NULL,
@@ -124,15 +124,15 @@ CREATE TABLE shifts (
 
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     team_id INTEGER NOT NULL,
-    employee_id VARCHAR(40) NOT NULL,
+    employee_id TEXT NOT NULL,
     employee_user_id INTEGER NULL,
-    is_pool_open TINYINT(1) NOT NULL DEFAULT 0,
-    date_value DATE NOT NULL,
-    start_time TIME NOT NULL,
-    end_time TIME NOT NULL,
-    type_code VARCHAR(5) NULL,
-    type_name VARCHAR(60) NULL,
-    note VARCHAR(80) NULL,
+    is_pool_open INTEGER NOT NULL DEFAULT 0,
+    date_value TEXT NOT NULL,
+    start_time TEXT NOT NULL,
+    end_time TEXT NOT NULL,
+    type_code TEXT NULL,
+    type_name TEXT NULL,
+    note TEXT NULL,
     created_by INTEGER NULL,
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -145,8 +145,8 @@ CREATE TABLE shifts (
 CREATE TABLE IF NOT EXISTS monthly_plan_statuses (
 
     team_id INTEGER NOT NULL,
-    month_key CHAR(7) NOT NULL,
-    status VARCHAR(20) NOT NULL DEFAULT 'entwurf',
+    month_key TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'entwurf',
     updated_by INTEGER NULL,
     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (team_id, month_key),
@@ -160,11 +160,11 @@ CREATE TABLE ntfy_notifications (
 
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     team_id INTEGER NOT NULL,
-    notification_type VARCHAR(30) NOT NULL,
+    notification_type TEXT NOT NULL,
     message TEXT NULL,
-    status VARCHAR(20) NOT NULL DEFAULT 'ausstehend',
-    attempts SMALLINTEGER NOT NULL DEFAULT 0,
-    last_error VARCHAR(120) NULL,
+    status TEXT NOT NULL DEFAULT 'ausstehend',
+    attempts INTEGER NOT NULL DEFAULT 0,
+    last_error TEXT NULL,
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     sent_at TEXT,
@@ -179,14 +179,14 @@ CREATE TABLE free_requests (
     team_id INTEGER NOT NULL,
     shift_id INTEGER NOT NULL,
     employee_user_id INTEGER NULL,
-    employee_display_name VARCHAR(120) NOT NULL,
-    employee_email VARCHAR(254) NOT NULL,
-    shift_date DATE NOT NULL,
-    start_time TIME NOT NULL,
-    end_time TIME NOT NULL,
-    type_code VARCHAR(5) NULL,
-    type_name VARCHAR(60) NULL,
-    status VARCHAR(20) NOT NULL DEFAULT 'offen',
+    employee_display_name TEXT NOT NULL,
+    employee_email TEXT NOT NULL,
+    shift_date TEXT NOT NULL,
+    start_time TEXT NOT NULL,
+    end_time TEXT NOT NULL,
+    type_code TEXT NULL,
+    type_name TEXT NULL,
+    status TEXT NOT NULL DEFAULT 'offen',
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT chk_free_requests_status CHECK (status IN ('offen','genehmigt','abgelehnt')),
@@ -203,17 +203,17 @@ CREATE TABLE shift_swap_offers (
     recipient_user_id INTEGER NULL,
     offered_shift_id INTEGER NOT NULL,
     recipient_shift_id INTEGER NOT NULL,
-    offered_employee_name VARCHAR(120) NOT NULL,
-    recipient_employee_name VARCHAR(120) NOT NULL,
-    offered_date DATE NOT NULL,
-    offered_start TIME NOT NULL,
-    offered_end TIME NOT NULL,
-    offered_type_code VARCHAR(5) NULL,
-    recipient_date DATE NOT NULL,
-    recipient_start TIME NOT NULL,
-    recipient_end TIME NOT NULL,
-    recipient_type_code VARCHAR(5) NULL,
-    status VARCHAR(20) NOT NULL DEFAULT 'offen',
+    offered_employee_name TEXT NOT NULL,
+    recipient_employee_name TEXT NOT NULL,
+    offered_date TEXT NOT NULL,
+    offered_start TEXT NOT NULL,
+    offered_end TEXT NOT NULL,
+    offered_type_code TEXT NULL,
+    recipient_date TEXT NOT NULL,
+    recipient_start TEXT NOT NULL,
+    recipient_end TEXT NOT NULL,
+    recipient_type_code TEXT NULL,
+    status TEXT NOT NULL DEFAULT 'offen',
     applied_by INTEGER NULL,
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -230,12 +230,12 @@ CREATE TABLE team_absences (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     team_id INTEGER NOT NULL,
     employee_user_id INTEGER NOT NULL,
-    start_date DATE NOT NULL,
-    end_date DATE NOT NULL,
-    absence_type VARCHAR(120) NOT NULL,
-    absence_category VARCHAR(30) NOT NULL DEFAULT 'sonstiges',
-    absence_status VARCHAR(20) NOT NULL DEFAULT 'fest',
-    internal_note VARCHAR(500) NULL,
+    start_date TEXT NOT NULL,
+    end_date TEXT NOT NULL,
+    absence_type TEXT NOT NULL,
+    absence_category TEXT NOT NULL DEFAULT 'sonstiges',
+    absence_status TEXT NOT NULL DEFAULT 'fest',
+    internal_note TEXT NULL,
     created_by INTEGER NULL,
     updated_by INTEGER NULL,
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -270,11 +270,11 @@ CREATE TABLE year_plan_runs (
 
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     team_id INTEGER NOT NULL,
-    plan_year SMALLINTEGER NOT NULL,
+    plan_year INTEGER NOT NULL,
     created_by INTEGER NOT NULL,
-    status VARCHAR(20) NOT NULL DEFAULT 'vorschau',
-    options_json JSON NULL,
-    report_json JSON NULL,
+    status TEXT NOT NULL DEFAULT 'vorschau',
+    options_json TEXT NULL,
+    report_json TEXT NULL,
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT chk_year_plan_runs_status CHECK (status IN ('vorschau','uebernommen','verworfen')),
     CONSTRAINT fk_year_plan_runs_team FOREIGN KEY (team_id) REFERENCES teams(id) ON DELETE CASCADE,
@@ -282,7 +282,7 @@ CREATE TABLE year_plan_runs (
 
 );
 
--- Secondary indexes (the MySQL KEY declarations are represented as standalone indexes).
+-- Secondary indexes.
 CREATE INDEX idx_login_rate_limits_window ON login_rate_limits (window_started_at);
 CREATE INDEX idx_audit_team_time ON audit_events (team_id, occurred_at);
 CREATE INDEX idx_contract_hours_effective ON employee_contract_hours (team_id, effective_month);
