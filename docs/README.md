@@ -26,6 +26,10 @@ Diese Dokumentation beschreibt den aktuellen Entwicklungs- und Working-Stand der
 | [betrieb.md](betrieb.md) | Manitu-Working-Modell, Installation einer neuen Instanz, Updates, Sicherungen und Reset-Skripte |
 | [../database/README.md](../database/README.md) | Datenbankschemata und Wartungsskripte nach Datenbankdialekt |
 
+## Lizenz
+
+Die Projektlizenz ist in der Datei [`../LICENSE`](../LICENSE) festgehalten: Apache License 2.0 mit Commons Clause License Condition v1.0. Bei Weitergabe des Projekts müssen die Lizenzbedingungen und erforderlichen Hinweise mitgegeben werden. Drittanbieter-Abhängigkeiten behalten ihre jeweiligen eigenen Lizenzen.
+
 ## Verbindliche Pflegehinweise
 
 - Die Anwendung bietet vier Planungsvarianten: zwei Rotationsmodelle, ein Blockmodell und ein Poolmodell.
