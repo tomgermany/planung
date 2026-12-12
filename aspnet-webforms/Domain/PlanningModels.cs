@@ -78,7 +78,8 @@ namespace Planung.WebForms.Domain
         MissingStaffMember,
         DoubleBooking,
         AbsenceCollision,
-        CoverageGap
+        CoverageGap,
+        ExistingRosterCollision
     }
 
     /// <summary>
