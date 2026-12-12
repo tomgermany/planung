@@ -228,11 +228,15 @@ final class FreeRequestService
                 $previousMonthStatus = $monthStatusQuery->fetchColumn();
                 $previousMonthStatus = $previousMonthStatus === false ? 'entwurf' : (string) $previousMonthStatus;
 
-                $saveMonthStatus = $this->database->prepare(
-                    "INSERT INTO monthly_plan_statuses (team_id, month_key, status, updated_by)
-                     VALUES (:team_id, :month_key, 'bearbeitung', :actor_id)
-                     ON DUPLICATE KEY UPDATE status = 'bearbeitung', updated_by = VALUES(updated_by)"
-                );
+                $saveMonthStatusSql = $this->database->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite'
+                    ? "INSERT INTO monthly_plan_statuses (team_id, month_key, status, updated_by)
+                       VALUES (:team_id, :month_key, 'bearbeitung', :actor_id)
+                       ON CONFLICT(team_id, month_key) DO UPDATE SET
+                           status = 'bearbeitung', updated_by = excluded.updated_by"
+                    : "INSERT INTO monthly_plan_statuses (team_id, month_key, status, updated_by)
+                       VALUES (:team_id, :month_key, 'bearbeitung', :actor_id)
+                       ON DUPLICATE KEY UPDATE status = 'bearbeitung', updated_by = VALUES(updated_by)";
+                $saveMonthStatus = $this->database->prepare($saveMonthStatusSql);
                 $saveMonthStatus->execute([
                     'team_id' => $teamId,
                     'month_key' => $month,
