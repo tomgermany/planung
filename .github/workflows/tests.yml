@@ -98,4 +98,4 @@ jobs:
         run: msbuild tests/Planung.Domain.Tests/Planung.Domain.Tests.csproj /m /p:Configuration=Release
       - name: ASP.NET-Domain-Tests ausführen
         shell: pwsh
-        run: ./tests/Planung.Domain.Tests/bin/Release/Planung.Domain.Tests.exe
+        run: ./tests/Planung.Domain.Tests/bin/Planung.Domain.Tests.exe
