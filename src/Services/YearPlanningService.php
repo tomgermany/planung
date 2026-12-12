@@ -195,10 +195,10 @@ final class YearPlanningService
                 'actor_email' => $actor['email'],
                 'metadata' => json_encode(['employee_ids' => $ids], JSON_THROW_ON_ERROR),
             ]);
-            $this->db->commit();
+            Database::commit($this->db);
         } catch (Throwable $exception) {
-            if ($this->db->inTransaction()) {
-                $this->db->rollBack();
+            if (Database::inTransaction($this->db)) {
+                Database::rollBack($this->db);
             }
             throw $exception;
         }
@@ -2616,7 +2616,7 @@ final class YearPlanningService
                 ], JSON_THROW_ON_ERROR),
             ]);
 
-            $this->db->commit();
+            Database::commit($this->db);
             return [
                 'created' => $preview['shift_count'],
                 'year' => $year,
@@ -2624,8 +2624,8 @@ final class YearPlanningService
                 'model' => $model,
             ];
         } catch (Throwable $exception) {
-            if ($this->db->inTransaction()) {
-                $this->db->rollBack();
+            if (Database::inTransaction($this->db)) {
+                Database::rollBack($this->db);
             }
             throw $exception;
         }
