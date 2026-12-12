@@ -52,6 +52,8 @@ namespace Planung.WebForms.Domain
         public long? StaffUserId { get; set; }
         public string EmployeeLabel { get; set; }
         public string TypeCode { get; set; }
+        public string TypeName { get; set; }
+        public bool IsPoolOpen { get; set; }
         public DateTime Start { get; set; }
         public DateTime End { get; set; }
 
