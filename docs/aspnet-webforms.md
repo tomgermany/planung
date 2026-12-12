@@ -69,9 +69,11 @@ Vor einer produktiven Nutzung sind mindestens erforderlich:
 
 ## 6. Aktueller Projektumfang
 
-Angelegt sind das klassische Web-Forms-Projekt, eine minimale Startseite, Global.asax und eine vorläufige Web.config. Die Startseite dient ausschließlich dazu, die Laufzeitumgebung nach Bereitstellung zu prüfen.
+Angelegt sind das klassische Web-Forms-Projekt, eine minimale Startseite, Global.asax und eine vorläufige Web.config. Zusätzlich existiert eine erste eigenständige C#-Fachschicht mit Domänenmodellen, effektiver Vertragsstundenauflösung und einer Vorschauprüfung für ungültige Intervalle, fehlende Teamzugehörigkeit, Doppelbelegung, Abwesenheitskollisionen und Besetzungslücken. Konflikte werden gesammelt; der Vorschlag bleibt auswertbar.
 
-Noch nicht implementiert sind Anmeldung, Datenbankzugriff, Geschäftslogik, Dienstplanoberfläche, Teamverwaltung, Monitoring, API und automatisierte .NET-Tests. Das Gerüst ist daher nicht produktiv einsetzbar.
+Ein paketfreies .NET-Regressionstestprojekt prüft Vertragsstundenhistorie, Nachtdienste über Mitternacht, Besetzungslücken, Abwesenheitskollisionen und Doppelbelegungen. GitHub Actions kompiliert die Web-Forms-Anwendung und führt diese Tests auf einem Windows-Runner aus.
+
+Noch nicht implementiert sind Anmeldung, produktiver Datenbankzugriff, die vier Planungsalgorithmen, kontrollierte transaktionale Übernahme, vollständige Dienstplanoberflächen, Teamverwaltung, Monitoring und API. Das Projekt ist daher weiterhin nicht produktiv einsetzbar.
 
 ## 7. Benötigte Angaben aus der Zielumgebung
 
