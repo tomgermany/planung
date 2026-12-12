@@ -2,11 +2,13 @@
 declare(strict_types=1);
 
 use App\Config\Database;
+use App\Security\LoginRateLimiter;
 
 require_once dirname(__DIR__) . '/src/Config/Database.php';
+require_once dirname(__DIR__) . '/src/Security/LoginRateLimiter.php';
 
 /**
- * Prüft das vollständige SQLite-Neuanlag schema über dieselbe Verbindung,
+ * Prüft das vollständige SQLite-Neuanlageschema über dieselbe Verbindung,
  * die auch die Anwendung verwendet. Die Datenbank liegt nur im Arbeitsspeicher.
  */
 function assertSqliteSchema(bool $condition, string $message): void
