@@ -55,6 +55,16 @@ $db = new PDO($dsn, $user, $password, [
     PDO::ATTR_EMULATE_PREPARES => false,
 ]);
 
+// Der gleiche Service-Test kann zusätzlich gegen eine frische SQLite-Datenbank laufen.
+if ($db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {
+    $db->exec('PRAGMA foreign_keys = ON');
+    $sqliteSchema = file_get_contents(dirname(__DIR__) . '/database/sqlite/schema.sql');
+    if (!is_string($sqliteSchema) || trim($sqliteSchema) === '') {
+        throw new RuntimeException('Das SQLite-Schema für die Integrationstests fehlt.');
+    }
+    $db->exec($sqliteSchema);
+}
+
 // Die CI-Datenbank wird pro Workflow-Lauf neu angelegt und ist daher leer.
 $db->exec("INSERT INTO teams (id, name, schedule_model, is_active)
            VALUES (101, 'Team Eins', 'rotation', 1), (202, 'Team Zwei', 'pool', 1)");
