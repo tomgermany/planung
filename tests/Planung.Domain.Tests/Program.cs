@@ -1,0 +1,170 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Planung.WebForms.Domain;
+using Planung.WebForms.Services;
+
+namespace Planung.Domain.Tests
+{
+    /// <summary>
+    /// Small dependency-free regression runner for the shared .NET domain
+    /// services. A failing assertion returns a non-zero process exit code so
+    /// the suite can run on a Windows GitHub Actions runner.
+    /// </summary>
+    internal static class Program
+    {
+        private static int Main()
+        {
+            try
+            {
+                TestContractHoursResolution();
+                TestOvernightShiftAndCoverage();
+                TestCoverageGapIsReportedWithoutAborting();
+                TestAbsenceAndDoubleBookingAreReported();
+                Console.WriteLine("All ASP.NET domain tests passed.");
+                return 0;
+            }
+            catch (Exception exception)
+            {
+                Console.Error.WriteLine(exception);
+                return 1;
+            }
+        }
+
+        private static void TestContractHoursResolution()
+        {
+            var history = new List<ContractHoursEntry>
+            {
+                new ContractHoursEntry
+                {
+                    StaffUserId = 7,
+                    EffectiveMonth = new DateTime(2026, 1, 1),
+                    WeeklyHundredths = 4000
+                },
+                new ContractHoursEntry
+                {
+                    StaffUserId = 7,
+                    EffectiveMonth = new DateTime(2026, 7, 1),
+                    WeeklyHundredths = 2000
+                }
+            };
+
+            ContractHoursEntry entry = ContractHoursResolver.Resolve(
+                history, 7, new DateTime(2026, 8, 15));
+
+            Assert(entry != null && entry.WeeklyHundredths == 2000,
+                "The latest effective contract entry must be selected.");
+            Assert(ContractHoursResolver.GetMonthlyTargetHours(entry).Value == 86.666666666666666666666666667m,
+                "20 weekly hours must be converted using 52/12 without premature rounding.");
+        }
+
+        private static void TestOvernightShiftAndCoverage()
+        {
+            DateTime start = new DateTime(2027, 1, 1, 22, 0, 0);
+            DateTime end = new DateTime(2027, 1, 2, 6, 0, 0);
+            var service = new PlanningPreviewService();
+
+            PlanningPreview preview = service.Evaluate(
+                PlanningModel.RotationA,
+                start,
+                end,
+                new[]
+                {
+                    new ShiftAssignment
+                    {
+                        TeamId = 1,
+                        StaffUserId = 11,
+                        Start = start,
+                        End = end,
+                        TypeCode = "ND"
+                    }
+                },
+                new StaffAbsence[0]);
+
+            Assert(preview.Conflicts.Count == 0,
+                "An overnight shift must cover its complete interval without a false gap.");
+        }
+
+        private static void TestCoverageGapIsReportedWithoutAborting()
+        {
+            DateTime start = new DateTime(2027, 1, 1, 0, 0, 0);
+            DateTime end = start.AddHours(24);
+            var service = new PlanningPreviewService();
+
+            PlanningPreview preview = service.Evaluate(
+                PlanningModel.Pool,
+                start,
+                end,
+                new[]
+                {
+                    new ShiftAssignment
+                    {
+                        TeamId = 1,
+                        StaffUserId = 11,
+                        Start = start,
+                        End = start.AddHours(8),
+                        TypeCode = "FD"
+                    }
+                },
+                new StaffAbsence[0]);
+
+            Assert(preview.Shifts.Count == 1,
+                "The generated proposal must be retained when it contains a conflict.");
+            Assert(preview.Conflicts.Any(item => item.Type == PlanningConflictType.CoverageGap),
+                "Uncovered periods must be visible as coverage conflicts.");
+        }
+
+        private static void TestAbsenceAndDoubleBookingAreReported()
+        {
+            DateTime start = new DateTime(2027, 1, 1, 6, 0, 0);
+            var service = new PlanningPreviewService();
+
+            PlanningPreview preview = service.Evaluate(
+                PlanningModel.Block,
+                start,
+                start.AddHours(16),
+                new[]
+                {
+                    new ShiftAssignment
+                    {
+                        TeamId = 1,
+                        StaffUserId = 22,
+                        Start = start,
+                        End = start.AddHours(8),
+                        TypeCode = "FD"
+                    },
+                    new ShiftAssignment
+                    {
+                        TeamId = 1,
+                        StaffUserId = 22,
+                        Start = start.AddHours(4),
+                        End = start.AddHours(12),
+                        TypeCode = "SD"
+                    }
+                },
+                new[]
+                {
+                    new StaffAbsence
+                    {
+                        StaffUserId = 22,
+                        Start = start.AddHours(2),
+                        End = start.AddHours(3),
+                        IsProvisional = false
+                    }
+                });
+
+            Assert(preview.Conflicts.Any(item => item.Type == PlanningConflictType.DoubleBooking),
+                "Overlapping assignments for one person must be reported.");
+            Assert(preview.Conflicts.Any(item => item.Type == PlanningConflictType.AbsenceCollision),
+                "Assignments overlapping an absence must be reported.");
+        }
+
+        private static void Assert(bool condition, string message)
+        {
+            if (!condition)
+            {
+                throw new InvalidOperationException(message);
+            }
+        }
+    }
+}
