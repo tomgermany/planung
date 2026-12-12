@@ -17,6 +17,9 @@ use RuntimeException;
  */
 final class Database
 {
+    /** @var \\WeakMap<PDO, bool>|null Manuell gestartete SQLite-Transaktionen. */
+    private static ?\\WeakMap $sqliteTransactions = null;
+
     /**
      * Erzeugt eine PDO-Verbindung mit treiberspezifischen, sicheren Optionen.
      *
@@ -161,10 +164,57 @@ final class Database
     {
         if ($database->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {
             $database->exec('BEGIN IMMEDIATE');
+            self::sqliteTransactionMap()[$database] = true;
             return;
         }
 
         $database->beginTransaction();
+    }
+
+    /** Prüft auch manuell mit BEGIN IMMEDIATE gestartete SQLite-Transaktionen. */
+    public static function inTransaction(PDO $database): bool
+    {
+        if ($database->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite'
+            && isset(self::sqliteTransactionMap()[$database])) {
+            return true;
+        }
+
+        return $database->inTransaction();
+    }
+
+    /** Schließt sowohl reguläre PDO- als auch manuelle SQLite-Transaktionen ab. */
+    public static function commit(PDO $database): void
+    {
+        if ($database->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite'
+            && isset(self::sqliteTransactionMap()[$database])) {
+            $database->exec('COMMIT');
+            unset(self::sqliteTransactionMap()[$database]);
+            return;
+        }
+
+        $database->commit();
+    }
+
+    /** Rollt auch eine manuell mit BEGIN IMMEDIATE gestartete Transaktion zurück. */
+    public static function rollBack(PDO $database): void
+    {
+        if ($database->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite'
+            && isset(self::sqliteTransactionMap()[$database])) {
+            $database->exec('ROLLBACK');
+            unset(self::sqliteTransactionMap()[$database]);
+            return;
+        }
+
+        if ($database->inTransaction()) {
+            $database->rollBack();
+        }
+    }
+
+    /** Erstellt die schwache Zuordnung, damit geschlossene PDO-Verbindungen freigegeben werden. */
+    private static function sqliteTransactionMap(): \\WeakMap
+    {
+        self::$sqliteTransactions ??= new \\WeakMap();
+        return self::$sqliteTransactions;
     }
 
     /**
