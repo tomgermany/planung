@@ -199,9 +199,15 @@ final class ShiftSwapService
             $a->execute(['new_user'=>(int)$r['offered_by_user_id'],'new_employee'=>'user-'.(int)$r['offered_by_user_id'],'id'=>$second,'team_id'=>$teamId]);
             $months=array_unique([substr((string)$r['offered_date'],0,7),substr((string)$r['recipient_date'],0,7)]);
             foreach($months as $month){
-                $m=$this->database->prepare("INSERT INTO monthly_plan_statuses(team_id,month_key,status,updated_by)
-                    VALUES(:team_id,:month_key,'bearbeitung',:actor_id)
-                    ON DUPLICATE KEY UPDATE status='bearbeitung',updated_by=VALUES(updated_by)");
+                $monthStatusSql = $this->database->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite'
+                    ? "INSERT INTO monthly_plan_statuses(team_id,month_key,status,updated_by)
+                       VALUES(:team_id,:month_key,'bearbeitung',:actor_id)
+                       ON CONFLICT(team_id,month_key) DO UPDATE SET
+                           status='bearbeitung',updated_by=excluded.updated_by"
+                    : "INSERT INTO monthly_plan_statuses(team_id,month_key,status,updated_by)
+                       VALUES(:team_id,:month_key,'bearbeitung',:actor_id)
+                       ON DUPLICATE KEY UPDATE status='bearbeitung',updated_by=VALUES(updated_by)";
+                $m=$this->database->prepare($monthStatusSql);
                 $m->execute(['team_id'=>$teamId,'month_key'=>$month,'actor_id'=>$actorUserId]);
             }
             $u=$this->database->prepare("UPDATE shift_swap_offers SET status='umgesetzt',applied_by=:actor_id WHERE id=:id AND team_id=:team_id AND status='angenommen'");
