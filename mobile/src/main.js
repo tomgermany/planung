@@ -1,4 +1,5 @@
 import './styles.css';
+import { Capacitor } from '@capacitor/core';
 import { renderCalendar } from './screens/calendar.js';
 import { renderLogin } from './screens/login.js';
 import { login, logout, restoreSession } from './services/auth.js';
@@ -48,10 +49,13 @@ startApp().catch((error) => {
 });
 
 /**
- * Register the shell-only service worker for PWA installation.
- * API responses are excluded by public/sw.js and are never cached offline.
+ * Registriert den Shell-Service-Worker ausschließlich im Browser.
+ * Capacitor-Apps verwenden lokale native Assets; ein zusätzlicher PWA-Cache
+ * könnte eine veraltete index.html mit nicht mehr vorhandenen Bundle-Dateien liefern.
  */
-if ('serviceWorker' in navigator && window.isSecureContext) {
+if (!Capacitor.isNativePlatform() &&
+    'serviceWorker' in navigator &&
+    window.isSecureContext) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`, {
       scope: import.meta.env.BASE_URL,
