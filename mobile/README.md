@@ -4,7 +4,7 @@ Eigenständige Mitarbeiteroberfläche für Android, iOS und perspektivisch PWA. 
 
 ## Voraussetzungen
 
-- Node.js LTS und npm auf dem Entwicklungsrechner
+- Node.js 24 und npm auf dem Entwicklungsrechner (Capacitor 9)
 - Für Android: Android Studio und Android SDK
 - Für iOS: macOS und Xcode (alternativ ein geeigneter macOS-Builddienst)
 
@@ -23,16 +23,16 @@ npm run dev
 
 ```sh
 npm run build
+npm test
 ```
 
 Das erzeugte Bundle liegt in `dist/`.
 
 ## Capacitor vorbereiten
 
-Nach dem ersten erfolgreichen Build können die nativen Plattformen ergänzt werden:
+Die Android- und iOS-Pakete sind bereits in `package.json` enthalten. Nach dem ersten erfolgreichen Build:
 
 ```sh
-npm install @capacitor/android @capacitor/ios
 npx cap add android
 npx cap add ios
 npx cap sync
@@ -57,14 +57,29 @@ Die Adresse ist derzeit noch nicht automatisch fernkonfigurierbar. Ein späterer
 
 Das Projekt enthält ein Web-App-Manifest und einen Service Worker. Der Service Worker cached ausschließlich die statische App-Shell; API-Aufrufe und personenbezogene Dienstplandaten werden ausdrücklich nicht offline gespeichert. Für Installation und Service Worker ist HTTPS erforderlich (außer localhost).
 
+## Native Anmeldung und Biometrie
+
+- Native Anmeldung über `/api/v1/mobile/auth/login`; die PWA nutzt weiterhin PHP-Sitzung und CSRF.
+- Access-Token bleibt ausschließlich im Arbeitsspeicher und läuft nach 15 Minuten ab.
+- Nur der Refresh-Token wird im iOS-Keychain bzw. Android-Keystore abgelegt.
+- Das Lesen des Refresh-Tokens verlangt `BIOMETRY_CURRENT_SET` (Face ID/Touch ID/Fingerabdruck). Nach Änderung der registrierten biometrischen Merkmale ist eine erneute Passwortanmeldung nötig.
+- Refresh-Tokens werden bei jeder Verwendung rotiert. Der Client bündelt parallele Refresh-Aufrufe, damit kein Token versehentlich doppelt verwendet wird.
+- PWA/Web wird vor jedem Plugin-Aufruf abgewiesen; es gibt keinen localStorage-Fallback.
+- Wenn ein Gerät keine nutzbare Biometrie besitzt oder der Secure Storage nicht verfügbar ist, wird der Login nicht unsicher herabgestuft: Der Benutzer bleibt nur bis zum Ablauf des 15-Minuten-Access-Tokens angemeldet und muss sich danach erneut mit Passwort anmelden.
+
+Verwendet wird `@capgo/capacitor-native-biometric` in der zu Capacitor 9 passenden Hauptversion 9 (MPL-2.0). Die native Plugin-Integration muss nach Erzeugung der Android-/iOS-Projekte noch auf echten Geräten geprüft werden. Insbesondere die iOS-Face-ID-Nutzungsbeschreibung in `Info.plist` ist vor einem iOS-Gerätebuild zu ergänzen.
+
 ## Aktueller Funktionsumfang
 
 - Monatliche Kalendernavigation
 - Umschaltung zwischen „Meine Dienste“ und „Team“
-- responsive mobile Oberfläche mit sicherer Berücksichtigung von Safe Areas
-- zentraler API-Client als Integrationspunkt
+- Login-Oberfläche für native App und PWA
+- native Tokenverwaltung mit biometrisch geschütztem Refresh-Token
+- explizite Abmeldung
+- zentraler API-Client mit getrennten nativen/PWA-Authentifizierungswegen
+- CI-Prüfung des Webbundles und der PWA-Speicherschutz-Grenze
 
-Die PHP-API für native Anmeldung, Tokenrotation und die eigene Geräteverwaltung ist als Backend-Grundlage vorhanden. Noch nicht in der mobilen Oberfläche integriert sind Login, sichere Tokenablage, echte Dienstplandaten, Mitarbeiterfarben aus der API, Frei-Anträge, Diensttausch und native Push-Integration. Die Kalenderansicht zeigt deshalb ausdrücklich keine erfundenen Beispieldienste.
+Noch nicht in der mobilen Oberfläche integriert sind echte Dienstplandaten, Mitarbeiterfarben aus der API, Frei-Anträge, Diensttausch, vollständige Geräteverwaltung und native Push-Integration. Die Kalenderansicht zeigt deshalb ausdrücklich keine erfundenen Beispieldienste.
 
 ## Sicherheitshinweis
 
