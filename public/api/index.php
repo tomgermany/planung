@@ -42,6 +42,8 @@ SessionManager::start();
 
 header('Cache-Control: no-store, private');
 header('X-Content-Type-Options: nosniff');
+header('X-Frame-Options: DENY');
+header("Content-Security-Policy: default-src 'none'; frame-ancestors 'none'");
 header('Referrer-Policy: same-origin');
 
 /**
@@ -49,11 +51,41 @@ header('Referrer-Policy: same-origin');
  *
  * @return array<string, mixed> Dekodierte JSON-Eingaben.
  */
-function readJsonBody(): array
+function readJsonBody(int $maxBytes = 1_048_576): array
 {
-    $rawBody = file_get_contents('php://input');
+    // Content-Length vorab prüfen, damit bekannte große Requests gar nicht erst
+    // vollständig eingelesen werden. Der Stream wird zusätzlich hart begrenzt,
+    // weil Content-Length fehlen oder unzuverlässig sein kann.
+    $contentLength = $_SERVER['CONTENT_LENGTH'] ?? null;
+    if (is_string($contentLength) && $contentLength !== '' && ctype_digit($contentLength)) {
+        $normalizedLength = ltrim($contentLength, '0');
+        $maxLength = (string) $maxBytes;
+        if (
+            strlen($normalizedLength) > strlen($maxLength)
+            || (strlen($normalizedLength) === strlen($maxLength)
+                && strcmp($normalizedLength, $maxLength) > 0)
+        ) {
+            JsonResponse::error('PAYLOAD_TOO_LARGE', 'Die Anfrage ist zu groß.', 413);
+        }
+    }
+
+    $inputStream = fopen('php://input', 'rb');
+    if ($inputStream === false) {
+        return [];
+    }
+
+    try {
+        // Ein zusätzliches Byte genügt, um eine Überschreitung sicher zu erkennen.
+        $rawBody = stream_get_contents($inputStream, $maxBytes + 1);
+    } finally {
+        fclose($inputStream);
+    }
+
     if ($rawBody === false || $rawBody === '') {
         return [];
+    }
+    if (strlen($rawBody) > $maxBytes) {
+        JsonResponse::error('PAYLOAD_TOO_LARGE', 'Die Anfrage ist zu groß.', 413);
     }
 
     $decoded = json_decode($rawBody, true);
@@ -1151,7 +1183,9 @@ function handleApiRequest(): never
     // Übernimmt einmalig bisherige lokale Dienste aus dem Browser in die Teamdatenbank.
     if ($method === 'POST' && $path === '/api/v1/team/shifts/import') {
         $user = requireAuthenticatedUser();
-        $input = readJsonBody();
+        // Der einmalige Alt-Datenimport darf größere Datenmengen übertragen,
+        // bleibt aber ebenfalls auf maximal 10 MiB begrenzt.
+        $input = readJsonBody(10 * 1024 * 1024);
         $teamId = readPositiveInt($input, 'team_id');
         $legacyShifts = is_array($input['shifts'] ?? null) ? $input['shifts'] : [];
         if ($teamId < 1) {
