@@ -1,0 +1,122 @@
+<?php
+declare(strict_types=1);
+
+use App\Services\MobileAuthService;
+
+require_once dirname(__DIR__) . '/src/Config/Database.php';
+require_once dirname(__DIR__) . '/src/Services/AuthService.php';
+require_once dirname(__DIR__) . '/src/Services/MobileAuthService.php';
+
+function mobileAuthAssert(bool $condition, string $message): void
+{
+    if (!$condition) {
+        throw new RuntimeException('Mobile-Auth-Test fehlgeschlagen: ' . $message);
+    }
+}
+
+if (!in_array('sqlite', PDO::getAvailableDrivers(), true)) {
+    fwrite(STDERR, "PDO_SQLITE ist für diesen Test erforderlich.\n");
+    exit(1);
+}
+
+$database = new PDO('sqlite::memory:', null, null, [
+    PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+    PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+]);
+$database->exec('PRAGMA foreign_keys = ON');
+$schema = file_get_contents(dirname(__DIR__) . '/database/sqlite/schema.sql');
+if (!is_string($schema) || trim($schema) === '') {
+    throw new RuntimeException('SQLite-Schema fehlt.');
+}
+$database->exec($schema);
+
+$insertUser = $database->prepare(
+    'INSERT INTO users (email, password_hash, display_name, is_active, must_change_password)
+     VALUES (:email, :password_hash, :display_name, 1, 0)'
+);
+$insertUser->execute([
+    'email' => 'mobile-auth-test@example.invalid',
+    'password_hash' => password_hash('not-used-by-this-service-test', PASSWORD_ARGON2ID),
+    'display_name' => 'Mobile Testkonto',
+]);
+$userId = (int) $database->lastInsertId();
+
+$service = new MobileAuthService($database);
+$user = ['id' => $userId, 'must_change_password' => false];
+
+$first = $service->createSession(
+    $user,
+    'f2f7b50a-8d8c-4d3e-9f4b-123456789abc',
+    'android',
+    'Android-Testgerät',
+    '0.1.0'
+);
+mobileAuthAssert(isset($first['access_token'], $first['refresh_token']), 'Login hat keine Tokens ausgegeben.');
+mobileAuthAssert(strlen($first['access_token']) === 43 && strlen($first['refresh_token']) === 43, 'Tokenformat ist unerwartet.');
+
+$stored = $database->query('SELECT token_hash FROM mobile_access_tokens')->fetchColumn();
+mobileAuthAssert(
+    is_string($stored) && $stored === hash('sha256', $first['access_token']),
+    'Access-Token wurde nicht ausschließlich als SHA-256-Hash gespeichert.'
+);
+mobileAuthAssert(
+    $service->authenticateAccessToken($first['access_token']) !== null,
+    'Frisch ausgestelltes Access-Token wird nicht akzeptiert.'
+);
+
+$second = $service->refresh($first['refresh_token']);
+mobileAuthAssert(
+    $service->authenticateAccessToken($second['access_token']) !== null,
+    'Nach Rotation ausgestelltes Access-Token wird nicht akzeptiert.'
+);
+$oldRefresh = $database->prepare('SELECT used_at FROM mobile_refresh_tokens WHERE token_hash = :hash');
+$oldRefresh->execute(['hash' => hash('sha256', $first['refresh_token'])]);
+mobileAuthAssert($oldRefresh->fetchColumn() !== false, 'Altes Refresh-Token wurde nicht als verbraucht markiert.');
+
+$replayDetected = false;
+try {
+    $service->refresh($first['refresh_token']);
+} catch (RuntimeException $exception) {
+    $replayDetected = $exception->getMessage() === 'REFRESH_REPLAY_DETECTED';
+}
+mobileAuthAssert($replayDetected, 'Wiederverwendung eines verbrauchten Refresh-Tokens wurde nicht erkannt.');
+mobileAuthAssert(
+    $service->authenticateAccessToken($second['access_token']) === null,
+    'Nach Replay-Erkennung ist ein Access-Token des Geräts weiterhin gültig.'
+);
+$deviceState = $database->query('SELECT revoked_at, revoked_reason FROM mobile_devices')->fetch();
+mobileAuthAssert(
+    is_array($deviceState) && $deviceState['revoked_at'] !== null
+        && $deviceState['revoked_reason'] === 'refresh_replay',
+    'Replay-Erkennung hat das betroffene Gerät nicht gesperrt.'
+);
+
+// Ein zweites Gerät prüft Abmeldung und benutzerspezifische Geräteverwaltung.
+$third = $service->createSession(
+    $user,
+    'a1f7b50a-8d8c-4d3e-9f4b-123456789abc',
+    'ios',
+    'iPhone-Testgerät'
+);
+$devices = $service->listDevices($userId);
+mobileAuthAssert(count($devices) === 2, 'Geräteliste enthält nicht beide registrierten Geräte.');
+mobileAuthAssert($service->logout($third['access_token']), 'Abmeldung der aktuellen Token-Familie schlug fehl.');
+mobileAuthAssert(
+    $service->authenticateAccessToken($third['access_token']) === null,
+    'Access-Token ist nach Abmeldung weiterhin gültig.'
+);
+
+// Ein deaktiviertes Konto muss trotz noch nicht abgelaufenem Token sofort abgewiesen werden.
+$fourth = $service->createSession(
+    $user,
+    'b2f7b50a-8d8c-4d3e-9f4b-123456789abc',
+    'android',
+    'Weiteres Testgerät'
+);
+$database->prepare('UPDATE users SET is_active = 0 WHERE id = :id')->execute(['id' => $userId]);
+mobileAuthAssert(
+    $service->authenticateAccessToken($fourth['access_token']) === null,
+    'Ein deaktiviertes Konto kann ein bestehendes App-Token weiterverwenden.'
+);
+
+echo "Mobile-Auth-Service erfolgreich: Token-Hashing, Rotation, Replay-Widerruf, Logout, Geräteübersicht und Kontosperre geprüft.\n";
