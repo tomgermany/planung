@@ -18,6 +18,10 @@ function showCalendar(user, biometricReady = true) {
       await logout();
       showLogin();
     },
+    onSessionExpired: async () => {
+      await logout().catch(() => {});
+      showLogin();
+    },
   });
 }
 
