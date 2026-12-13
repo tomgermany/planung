@@ -1015,6 +1015,17 @@ function handleApiRequest(): never
         $teamId = readPositiveInt($input, 'team_id');
         $slotIds = is_array($input['employee_ids'] ?? null) ? $input['employee_ids'] : [];
         if ($teamId < 1) JsonResponse::error('INVALID_TEAM', 'Die Team-ID ist ungültig.', 400);
+
+        // Auch die Mitarbeiter-IDs der Rotationsplätze strikt als positive Integer lesen.
+        $validatedSlotIds = [];
+        foreach ($slotIds as $candidate) {
+            $candidateId = readPositiveInt(['id' => $candidate], 'id');
+            if ($candidateId < 1) {
+                JsonResponse::error('INVALID_EMPLOYEES', 'Die Mitarbeiterauswahl ist ungültig.', 400);
+            }
+            $validatedSlotIds[] = $candidateId;
+        }
+        $slotIds = $validatedSlotIds;
         $database = Database::connect();
         if (!(new TeamService($database))->hasRole((int)$user['id'], $teamId, 'team_lead')) {
             JsonResponse::error('FORBIDDEN', 'Nur die Teamleitung darf Rotationsplätze konfigurieren.', 403);
