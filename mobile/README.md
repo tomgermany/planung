@@ -64,8 +64,8 @@ Das Projekt enthält ein Web-App-Manifest und einen Service Worker. Der Service 
 - responsive mobile Oberfläche mit sicherer Berücksichtigung von Safe Areas
 - zentraler API-Client als Integrationspunkt
 
-Noch nicht enthalten: Login, echte Dienstplandaten, Mitarbeiterfarben aus der API, Frei-Anträge, Diensttausch, Geräteverwaltung und native Push-Integration. Die Kalenderansicht zeigt deshalb ausdrücklich keine erfundenen Beispieldienste.
+Die PHP-API für native Anmeldung, Tokenrotation und die eigene Geräteverwaltung ist als Backend-Grundlage vorhanden. Noch nicht in der mobilen Oberfläche integriert sind Login, sichere Tokenablage, echte Dienstplandaten, Mitarbeiterfarben aus der API, Frei-Anträge, Diensttausch und native Push-Integration. Die Kalenderansicht zeigt deshalb ausdrücklich keine erfundenen Beispieldienste.
 
 ## Sicherheitshinweis
 
-Die vorhandene PHP-Cookie-/CSRF-Anmeldung wird nicht als fertige native Authentifizierung behandelt. Vor dem produktiven API-Zugriff der nativen App ist ein eigener, widerrufbarer Token- und Gerätefluss erforderlich. Zugangsdaten oder Tokens dürfen nicht in Web-Storage abgelegt werden.
+Die vorhandene PHP-Cookie-/CSRF-Anmeldung wird nicht als native Authentifizierung verwendet. Die native API nutzt einen getrennten, widerrufbaren Token- und Gerätefluss. Erlaubte Capacitor-Ursprünge sind serverseitig begrenzt; für lokale Vite-Entwicklung muss `http://localhost:5173` bei Bedarf in `mobile.allowed_origins` der lokalen Serverkonfiguration ergänzt werden. Zugangsdaten oder Tokens dürfen nicht in Web-Storage abgelegt werden.
