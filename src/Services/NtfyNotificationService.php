@@ -64,7 +64,7 @@ final class NtfyNotificationService
             'type'=>(string)$row['notification_type'],
             'status'=>(string)$row['status'],
             'attempts'=>(int)$row['attempts'],
-            'error'=>(string)($row['last_error'] ?? ''),
+            'error'=>self::safeErrorForClient((string)($row['last_error'] ?? '')),
             'createdAt'=>(string)$row['created_at'],
             'updatedAt'=>(string)$row['updated_at'],
         ], $query->fetchAll(PDO::FETCH_ASSOC));
@@ -86,7 +86,7 @@ final class NtfyNotificationService
         );
         $check->execute(['id'=>$notificationId,'team_id'=>$teamId]);
         $row = $check->fetch(PDO::FETCH_ASSOC) ?: [];
-        return ['status'=>(string)($row['status'] ?? 'fehlgeschlagen'),'error'=>(string)($row['last_error'] ?? '')];
+        return ['status'=>(string)($row['status'] ?? 'fehlgeschlagen'),'error'=>self::safeErrorForClient((string)($row['last_error'] ?? ''))];
     }
 
     private function queueAndSend(int $teamId, string $type, string $message): bool
@@ -156,6 +156,7 @@ final class NtfyNotificationService
 
         $httpCode = 0;
         $transportError = '';
+        $transportFailure = 'Verbindungsfehler';
 
         // cURL liefert auf Shared-Hosting-Systemen meist aussagekräftigere
         // Verbindungsfehler als PHP-Streams. Die Zertifikatsprüfung bleibt aktiv.
@@ -168,13 +169,20 @@ final class NtfyNotificationService
                 CURLOPT_RETURNTRANSFER => true,
                 CURLOPT_CONNECTTIMEOUT => 8,
                 CURLOPT_TIMEOUT => 15,
+                // Keine Weiterleitungen: Authorization darf niemals an ein Redirect-Ziel gelangen.
+                CURLOPT_FOLLOWLOCATION => false,
                 CURLOPT_SSL_VERIFYPEER => true,
                 CURLOPT_SSL_VERIFYHOST => 2,
             ]);
             $result = curl_exec($curl);
             $httpCode = (int)curl_getinfo($curl, CURLINFO_HTTP_CODE);
             if ($result === false) {
-                $transportError = 'cURL: '.curl_error($curl);
+                $transportError = curl_error($curl);
+                $transportFailure = curl_errno($curl) === CURLE_OPERATION_TIMEDOUT
+                    ? 'Zeitüberschreitung'
+                    : 'Verbindungsfehler';
+                // Technische Details bleiben ausschließlich im Server-Log.
+                error_log('ntfy cURL-Transportfehler: '.$transportError);
             }
             curl_close($curl);
         } else {
@@ -185,6 +193,9 @@ final class NtfyNotificationService
                 'content'=>$message,
                 'timeout'=>15,
                 'ignore_errors'=>true,
+                // Auch der PHP-Stream-Fallback darf Redirects nicht verfolgen.
+                'follow_location'=>0,
+                'max_redirects'=>0,
             ]]);
             error_clear_last();
             $result = @file_get_contents($baseUrl.'/'.rawurlencode($topic), false, $context);
@@ -196,6 +207,13 @@ final class NtfyNotificationService
             if ($result === false) {
                 $lastError = error_get_last();
                 $transportError = is_array($lastError) ? (string)($lastError['message'] ?? '') : '';
+                $transportFailure = preg_match('/tim(?:e|ed)\\s*out|timeout/i', $transportError)
+                    ? 'Zeitüberschreitung'
+                    : 'Verbindungsfehler';
+                // DNS-, Netzwerk- und Hostdetails nicht in der Datenbank ablegen.
+                if ($transportError !== '') {
+                    error_log('ntfy Stream-Transportfehler: '.$transportError);
+                }
             }
         }
 
@@ -211,10 +229,9 @@ final class NtfyNotificationService
         if ($httpCode > 0) {
             $error = 'HTTP '.$httpCode;
         } elseif ($transportError !== '') {
-            // Technische Ursache für die Fehlersuche speichern; keine Zugangsdaten protokollieren.
-            $error = substr($transportError, 0, 240);
+            $error = $transportFailure;
         } else {
-            $error = 'Keine HTTP-Antwort; weder cURL- noch Stream-Fehler verfügbar';
+            $error = 'Verbindungsfehler';
         }
         $this->markFailed($teamId, $notificationId, $error);
     }
@@ -225,7 +242,25 @@ final class NtfyNotificationService
             "UPDATE ntfy_notifications SET status='fehlgeschlagen', last_error=:error,
              updated_at=CURRENT_TIMESTAMP WHERE id=:id AND team_id=:team_id"
         )->execute(['error'=>$error,'id'=>$notificationId,'team_id'=>$teamId]);
-        error_log('ntfy-Benachrichtigung fehlgeschlagen: '.$error);
+        error_log('ntfy-Benachrichtigung fehlgeschlagen ('.$error.').');
+    }
+
+    /**
+     * Gibt ausschließlich standardisierte Fehlertexte an die Teamleitung zurück.
+     * Bereits gespeicherte ältere Transportmeldungen werden ebenfalls neutralisiert.
+     */
+    private static function safeErrorForClient(string $error): string
+    {
+        $error = trim($error);
+        if (preg_match('/^HTTP ([1-5][0-9]{2})$/', $error, $match)) {
+            return 'HTTP '.$match[1];
+        }
+
+        return in_array($error, [
+            'Nicht konfiguriert',
+            'Zeitüberschreitung',
+            'Verbindungsfehler',
+        ], true) ? $error : ($error === '' ? '' : 'Versand fehlgeschlagen');
     }
 
     private static function firstName(string $displayName): string
