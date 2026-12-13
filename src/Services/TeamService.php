@@ -324,10 +324,23 @@ final class TeamService
                 throw new RuntimeException('Das Teammitglied wurde nicht gefunden.');
             }
 
+            // Das globale Benutzerkonto darf nur aktualisiert werden, solange
+            // die konkrete Mitgliedschaft im angefragten Team weiterhin besteht.
             $update = $this->database->prepare(
-                'UPDATE users SET password_hash = :hash, must_change_password = 1 WHERE id = :id'
+                'UPDATE users
+                 SET password_hash = :hash, must_change_password = 1
+                 WHERE id = :id
+                   AND EXISTS (
+                       SELECT 1
+                       FROM team_memberships tm
+                       WHERE tm.team_id = :team_id AND tm.user_id = users.id
+                   )'
             );
-            $update->execute(['hash' => $hash, 'id' => $memberId]);
+            $update->execute([
+                'hash' => $hash,
+                'id' => $memberId,
+                'team_id' => $teamId,
+            ]);
             if ($update->rowCount() !== 1) {
                 throw new RuntimeException('Das globale Benutzerkonto konnte nicht aktualisiert werden.');
             }
@@ -428,7 +441,15 @@ final class TeamService
             );
             $remainingMemberships->execute(['user_id' => $memberId]);
             if ((int) $remainingMemberships->fetchColumn() === 0) {
-                $deleteUser = $this->database->prepare('DELETE FROM users WHERE id = :user_id');
+                // Sicherheitsnetz direkt beim Löschen: Das globale Konto darf nur
+                // verschwinden, wenn tatsächlich keine Teammitgliedschaft mehr existiert.
+                $deleteUser = $this->database->prepare(
+                    'DELETE FROM users
+                     WHERE id = :user_id
+                       AND NOT EXISTS (
+                           SELECT 1 FROM team_memberships tm WHERE tm.user_id = users.id
+                       )'
+                );
                 $deleteUser->execute(['user_id' => $memberId]);
             }
 

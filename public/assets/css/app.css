@@ -303,17 +303,8 @@ body.dashboard-page.employee-view .calendar-delete {
         print-color-adjust: exact;
     }
 
-    body.printing-calendar::before {
-        content: attr(data-print-title);
-        display: block;
-        margin: 0 0 5mm;
-        font-size: 16pt;
-        font-weight: 700;
-    }
-
     body.printing-calendar .topbar,
     body.printing-calendar #login-view,
-    body.printing-calendar #page-heading,
     body.printing-calendar #summary-grid,
     body.printing-calendar .page-footer {
         display: none !important;
@@ -342,12 +333,26 @@ body.dashboard-page.employee-view .calendar-delete {
         border: 0 !important;
         border-radius: 0 !important;
         box-shadow: none !important;
-        break-inside: avoid;
+    }
+
+    /* Die Kalenderüberschrift bleibt beim eigentlichen Kalender statt auf einer
+       separaten Druckseite zu landen. */
+    body.printing-calendar #page-heading {
+        display: flex !important;
+        margin: 0 0 3mm !important;
+        padding: 0 !important;
+        break-after: avoid-page;
+    }
+
+    body.printing-calendar #page-heading .month-controls,
+    body.printing-calendar #page-heading #management-heading-note {
+        display: none !important;
     }
 
     body.printing-calendar .calendar-panel-heading {
         margin: 0 0 3mm !important;
         align-items: center;
+        break-after: avoid-page;
     }
 
     body.printing-calendar .calendar-panel-heading h2 {
@@ -371,7 +376,8 @@ body.dashboard-page.employee-view .calendar-delete {
         width: 100%;
         overflow: visible;
         border-radius: 0;
-        break-inside: avoid;
+        /* Der Monatskalender darf bei Bedarf regulär über Druckseiten umbrechen. */
+        break-inside: auto;
     }
 
     body.printing-calendar .calendar-weekday {

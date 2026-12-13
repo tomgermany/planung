@@ -3,9 +3,20 @@
 Options -Indexes
 RewriteEngine On
 
+# Versteckte Dateien und Verzeichnisse sind grundsätzlich nicht öffentlich.
+# Ausnahme: .well-known für ACME-/Let's-Encrypt-Prüfungen.
+# Die Regel greift auch bei versteckten Pfadbestandteilen und schützt damit
+# beispielsweise .git/config, .env sowie versteckte Unterverzeichnisse.
+RewriteRule (^|/)\.(?!well-known(?:/|$)) - [F,NC,L]
+
+# Datenbanken, Dumps, Konfigurationen, Schlüssel und Sicherungskopien
+# dürfen auch dann nicht ausgeliefert werden, wenn sie versehentlich im
+# Repository-Hauptverzeichnis oder in einem später ergänzten Ordner landen.
+RewriteRule \.(?:sqlite|sqlite3|db|db3|sql|dump|env|ini|conf|config|ya?ml|toml|bak|backup|old|orig|save|swp|swo|pem|key|p12|pfx)(?:\..*)?$ - [F,NC,L]
+
 # Interne Projektbereiche und lokale Geheimnisse dürfen niemals direkt über HTTP erreichbar sein.
-RewriteRule ^(src|database|docs|tests|bin|\.github)(/|$) - [F,L]
-RewriteRule ^(README\.md|package(-lock)?\.json|config\.local\.php)$ - [F,L]
+RewriteRule ^(src|database|docs|tests|bin|\.github)(/|$) - [F,NC,L]
+RewriteRule ^(README\.md|package(-lock)?\.json|config\.local\.php)$ - [F,NC,L]
 
 # Öffentliche Dateien werden aus public/ bedient, ohne die URL zu verändern.
 RewriteCond %{REQUEST_URI} !^/public/

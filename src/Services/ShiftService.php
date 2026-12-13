@@ -451,9 +451,14 @@ final class ShiftService
                     if ($newEnd <= $newStart) $newEnd = $newEnd->modify('+1 day');
                     foreach ($overlap->fetchAll() as $existing) {
                         $existingQuery = $this->database->prepare(
-                            'SELECT date_value, start_time, end_time FROM shifts WHERE id = :id'
+                            'SELECT date_value, start_time, end_time
+                             FROM shifts
+                             WHERE id = :id AND team_id = :team_id'
                         );
-                        $existingQuery->execute(['id' => $existing['id']]);
+                        $existingQuery->execute([
+                            'id' => $existing['id'],
+                            'team_id' => $teamId,
+                        ]);
                         $row = $existingQuery->fetch();
                         if (!$row) continue;
                         $oldStart = new DateTimeImmutable($row['date_value'] . ' ' . $row['start_time']);

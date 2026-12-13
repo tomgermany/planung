@@ -223,23 +223,34 @@ if (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 254
 }
 
 $lockName = 'planung_setup_' . substr(hash('sha256', (string) ($localConfig['database']['name'] ?? '')), 0, 32);
+$databaseDriver = $database->getAttribute(PDO::ATTR_DRIVER_NAME);
 $lockAcquired = false;
+$sqliteTransactionStarted = false;
 
 try {
-    // Ein MySQL-Advisory-Lock verhindert zwei parallele Erstinstallationen derselben Datenbank.
-    $lockStatement = $database->prepare('SELECT GET_LOCK(:lock_name, 10)');
-    $lockStatement->execute(['lock_name' => $lockName]);
-    $lockAcquired = (string) $lockStatement->fetchColumn() === '1';
+    if ($databaseDriver === 'mysql') {
+        // MySQL/MariaDB verwenden einen Advisory Lock für parallele Erstinstallationen.
+        $lockStatement = $database->prepare('SELECT GET_LOCK(:lock_name, 10)');
+        $lockStatement->execute(['lock_name' => $lockName]);
+        $lockAcquired = (string) $lockStatement->fetchColumn() === '1';
 
-    if (!$lockAcquired) {
-        renderSetupPage('Die Datenbank ist gerade durch einen anderen Installationsversuch gesperrt. Bitte kurz warten und erneut versuchen.', true, $csrfToken, [
-            'email' => $email,
-            'display_name' => $displayName,
-            'team_name' => $teamName,
-        ], 409);
+        if (!$lockAcquired) {
+            renderSetupPage('Die Datenbank ist gerade durch einen anderen Installationsversuch gesperrt. Bitte kurz warten und erneut versuchen.', true, $csrfToken, [
+                'email' => $email,
+                'display_name' => $displayName,
+                'team_name' => $teamName,
+            ], 409);
+        }
+    } elseif ($databaseDriver === 'sqlite') {
+        // BEGIN IMMEDIATE reserviert den SQLite-Schreibzugriff vor der erneuten Statusprüfung.
+        // Der konfigurierte busy_timeout lässt kurz auf einen parallelen Schreibvorgang warten.
+        Database::beginTransaction($database);
+        $sqliteTransactionStarted = true;
+    } else {
+        throw new RuntimeException('Der Datenbanktreiber unterstützt keine sichere Installationssperre.');
     }
 
-    // Nach Erhalt der Sperre wird der Installationsstatus erneut direkt in MySQL geprüft.
+    // Erst nach Erwerb der treiberspezifischen Sperre den Installationsstatus erneut prüfen.
     $counts = getSetupRecordCounts($database);
     if ($counts['users'] > 0 || $counts['teams'] > 0) {
         renderSetupPage('Die Datenbank wurde zwischenzeitlich eingerichtet oder verändert. Der Installationsvorgang wird deshalb nicht fortgesetzt.', false, '', [], 409);
@@ -250,7 +261,11 @@ try {
         throw new RuntimeException('Das Passwort konnte nicht sicher gehasht werden.');
     }
 
-    $database->beginTransaction();
+    // SQLite hat die BEGIN-IMMEDIATE-Transaktion bereits vor der Statusprüfung gestartet.
+    // Bei MySQL beginnt hier die eigentliche Transaktion nach Erwerb des Advisory Locks.
+    if (!$sqliteTransactionStarted) {
+        Database::beginTransaction($database);
+    }
 
     try {
         $teamStatement = $database->prepare('INSERT INTO teams (name) VALUES (:name)');
@@ -291,10 +306,10 @@ try {
             'object_id' => (string) $teamId,
         ]);
 
-        $database->commit();
+        Database::commit($database);
     } catch (Throwable $exception) {
-        if ($database->inTransaction()) {
-            $database->rollBack();
+        if (Database::inTransaction($database)) {
+            Database::rollBack($database);
         }
         throw $exception;
     }
@@ -311,12 +326,12 @@ try {
         'team_name' => $teamName,
     ], 500);
 } finally {
-    if ($lockAcquired) {
+    if ($lockAcquired && $databaseDriver === 'mysql') {
         try {
             $releaseStatement = $database->prepare('SELECT RELEASE_LOCK(:lock_name)');
             $releaseStatement->execute(['lock_name' => $lockName]);
         } catch (Throwable $exception) {
-            error_log('Ersteinrichtung: Datenbanksperre konnte nicht explizit freigegeben werden: ' . $exception->getMessage());
+            error_log('Ersteinrichtung: MySQL-Advisory-Lock konnte nicht explizit freigegeben werden: ' . $exception->getMessage());
         }
     }
 }
