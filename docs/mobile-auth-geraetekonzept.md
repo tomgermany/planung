@@ -23,10 +23,10 @@ Die PHP-API bleibt die fachliche und sicherheitsbezogene Autorität. Benutzersta
 - Nur gehashter Wert serverseitig speichern.
 - Einmalige Verwendung mit Rotation bei jeder Erneuerung.
 - Das vorherige Refresh-Token wird atomar ungültig.
-- Wird ein bereits verbrauchtes Token erneut vorgelegt, wird die zugehörige Token-Familie bzw. Geräteanmeldung widerrufen (Schutz vor Token-Replay).
+- Wird ein bereits verbrauchtes Token erneut vorgelegt, wird das gesamte betroffene Gerät einschließlich aller Token-Familien widerrufen (Schutz vor Token-Replay).
 - Logout und Gerätewiderruf machen die weitere Erneuerung unmöglich.
 
-Als Startwerte gelten 15 Minuten für Zugriffstokens, 30 Tage für ein einzelnes Refresh-Token und maximal 90 Tage absolute Laufzeit pro Token-Familie. Die Laufzeiten werden in der Sicherheitskonfiguration zentral gehalten; eine Rotation verlängert die absolute 90-Tage-Grenze nicht.
+Als Startwerte gelten 15 Minuten für Zugriffstokens, 30 Tage für ein einzelnes Refresh-Token und maximal 90 Tage absolute Laufzeit pro Token-Familie. Die Laufzeiten sind derzeit zentral als Konstanten im PHP-Token-Service definiert; eine Rotation verlängert die absolute 90-Tage-Grenze nicht.
 
 ### Gerätespeicher
 
@@ -38,7 +38,7 @@ Als Startwerte gelten 15 Minuten für Zugriffstokens, 30 Tage für ein einzelnes
 
 ## Geräteverwaltung
 
-Jede App-Installation erhält einen eigenen Geräteeintrag. Ein Benutzer kann seine eigenen Geräte sehen und einzeln abmelden/widerrufen. Teamleitungen erhalten eine teambezogene Übersicht, aber keine pauschale Möglichkeit, ein persönliches Gerät eines Benutzers für dessen andere Teams abzuschalten.
+Jede App-Installation erhält einen eigenen Geräteeintrag. Ein Benutzer kann seine eigenen Geräte sehen und einzeln abmelden/widerrufen. Der eigene Gerätewiderruf ist bereits über die native API verfügbar. Teamleitungen erhalten eine teambezogene Übersicht, aber keine pauschale Möglichkeit, ein persönliches Gerät eines Benutzers für dessen andere Teams abzuschalten.
 
 Ein teambezogener Zugriffsentzug muss daher von einem globalen Gerätewiderruf getrennt bleiben. Die genaue Bedienoberfläche und die Team-Sperrwirkung werden vor der Implementierung der Verwaltungsendpunkte festgelegt.
 
@@ -64,7 +64,7 @@ Alle Endpunkte liegen unter `/api/v1/mobile/` und sind ausschließlich für den 
 | GET | `/devices` | Eigene registrierte Geräte auflisten |
 | DELETE | `/devices/{id}` | Eigenes Gerät widerrufen |
 
-Die oben genannten Endpunkte sind im Branch `mobile` als erste native Authentifizierungsstufe implementiert. Die Geräteverwaltung ist zunächst auf die eigenen Geräte des angemeldeten Benutzers beschränkt. Teamleitungsaktionen benötigen gesonderte teamgebundene Endpunkte und Berechtigungsprüfungen und sind noch nicht implementiert.
+Die oben genannten Endpunkte sind im Branch `mobile` als erste native Authentifizierungsstufe implementiert. Die nativen Ursprünge `https://localhost` und `capacitor://localhost` sind für CORS freigegeben; zusätzliche Entwicklungsursprünge können über `mobile.allowed_origins` in `config.local.php` ergänzt werden. Die Geräteverwaltung ist zunächst auf die eigenen Geräte des angemeldeten Benutzers beschränkt. Teamleitungsaktionen benötigen gesonderte teamgebundene Endpunkte und Berechtigungsprüfungen und sind noch nicht implementiert.
 
 ## Login und Passwortwechsel
 
