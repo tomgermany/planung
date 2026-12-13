@@ -298,7 +298,7 @@ final class AbsenceService
             $update->execute([
                 'employee_id' => $employeeId, 'start_date' => $start, 'end_date' => $end,
                 'absence_type' => $category, 'absence_category' => $category, 'absence_status' => $status,
-                'internal_note' => $note !== '' ? $note : null,
+                'internal_note' => null,
                 'actor_id' => $actorUserId, 'id' => $absenceId, 'team_id' => $teamId,
             ]);
             // Nur die tatsächlich alten und neuen Abwesenheitsmonate erneut öffnen.
