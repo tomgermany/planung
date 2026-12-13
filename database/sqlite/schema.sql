@@ -389,3 +389,58 @@ WHEN NEW.updated_at = OLD.updated_at
 BEGIN
     UPDATE rotation_slots SET updated_at = CURRENT_TIMESTAMP WHERE rowid = NEW.rowid;
 END;
+
+
+-- Native App-Anmeldungen: Eine Zeile je App-Installation.
+-- Die Installationskennung dient nur zur Wiedererkennung, niemals als Authentifizierungsnachweis.
+CREATE TABLE mobile_devices (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL,
+    installation_id TEXT NOT NULL,
+    platform TEXT NOT NULL,
+    device_name TEXT NOT NULL DEFAULT 'Unbekanntes Gerät',
+    app_version TEXT NULL,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    last_seen_at TEXT NULL,
+    revoked_at TEXT NULL,
+    revoked_reason TEXT NULL,
+    CONSTRAINT uq_mobile_devices_installation UNIQUE (user_id, installation_id),
+    CONSTRAINT chk_mobile_devices_platform CHECK (platform IN ('android', 'ios')),
+    CONSTRAINT fk_mobile_devices_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+);
+
+CREATE TABLE mobile_refresh_tokens (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    device_id INTEGER NOT NULL,
+    token_hash TEXT NOT NULL,
+    token_family TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    expires_at TEXT NOT NULL,
+    used_at TEXT NULL,
+    revoked_at TEXT NULL,
+    CONSTRAINT uq_mobile_refresh_token_hash UNIQUE (token_hash),
+    CONSTRAINT fk_mobile_refresh_device FOREIGN KEY (device_id) REFERENCES mobile_devices (id) ON DELETE CASCADE
+);
+
+CREATE TABLE mobile_access_tokens (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    device_id INTEGER NOT NULL,
+    token_hash TEXT NOT NULL,
+    token_family TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    expires_at TEXT NOT NULL,
+    revoked_at TEXT NULL,
+    CONSTRAINT uq_mobile_access_token_hash UNIQUE (token_hash),
+    CONSTRAINT fk_mobile_access_device FOREIGN KEY (device_id) REFERENCES mobile_devices (id) ON DELETE CASCADE
+);
+
+CREATE INDEX idx_mobile_devices_user_status
+    ON mobile_devices (user_id, revoked_at, last_seen_at);
+CREATE INDEX idx_mobile_refresh_device_family
+    ON mobile_refresh_tokens (device_id, token_family);
+CREATE INDEX idx_mobile_refresh_expiry
+    ON mobile_refresh_tokens (expires_at);
+CREATE INDEX idx_mobile_access_device_family
+    ON mobile_access_tokens (device_id, token_family);
+CREATE INDEX idx_mobile_access_expiry
+    ON mobile_access_tokens (expires_at);
