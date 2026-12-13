@@ -441,7 +441,15 @@ final class TeamService
             );
             $remainingMemberships->execute(['user_id' => $memberId]);
             if ((int) $remainingMemberships->fetchColumn() === 0) {
-                $deleteUser = $this->database->prepare('DELETE FROM users WHERE id = :user_id');
+                // Sicherheitsnetz direkt beim Löschen: Das globale Konto darf nur
+                // verschwinden, wenn tatsächlich keine Teammitgliedschaft mehr existiert.
+                $deleteUser = $this->database->prepare(
+                    'DELETE FROM users
+                     WHERE id = :user_id
+                       AND NOT EXISTS (
+                           SELECT 1 FROM team_memberships tm WHERE tm.user_id = users.id
+                       )'
+                );
                 $deleteUser->execute(['user_id' => $memberId]);
             }
 
