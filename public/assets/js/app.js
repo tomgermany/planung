@@ -693,7 +693,7 @@ function renderCalendarShift(shift, date) {
         ? (alreadyRequested
             ? '<span class="free-request-submitted">Frei beantragt</span>'
             : `${lastRejection ? '<span class="free-request-rejected">Frei abgelehnt</span>' : ''}
-                <button class="free-request-button" type="button" data-free-request-id="${escapeHtml(shift.id)}">'Frei'</button>`)
+                <button class="free-request-button" type="button" data-free-request-id="${escapeHtml(shift.id)}">Frei</button>`)
         : '';
     // Beschäftigte können zusätzlich jeden eigenen Dienst einem konkreten Dienst
     // eines Kollegen zum Tausch anbieten.
