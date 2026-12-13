@@ -53,6 +53,10 @@ Die API-Basisadresse wird zentral in `src/config/api.js` aufgelöst. Für lokale
 
 Die Adresse ist derzeit noch nicht automatisch fernkonfigurierbar. Ein späterer URL-/Domainwechselmechanismus bleibt eine geplante Erweiterung. Keine Serveradresse in einzelnen Screens hinterlegen.
 
+## PWA-Grundlage
+
+Das Projekt enthält ein Web-App-Manifest und einen Service Worker. Der Service Worker cached ausschließlich die statische App-Shell; API-Aufrufe und personenbezogene Dienstplandaten werden ausdrücklich nicht offline gespeichert. Für Installation und Service Worker ist HTTPS erforderlich (außer localhost).
+
 ## Aktueller Funktionsumfang
 
 - Monatliche Kalendernavigation
