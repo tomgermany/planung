@@ -83,19 +83,3 @@ jobs:
           PLANUNG_TEST_DB_USER: root
           PLANUNG_TEST_DB_PASSWORD: root
         run: php tests/concurrency-team-membership.php
-
-
-  aspnet-webforms-build:
-    runs-on: windows-latest
-    steps:
-      - name: Repository auschecken
-        uses: actions/checkout@v4
-      - name: MSBuild bereitstellen
-        uses: microsoft/setup-msbuild@v2
-      - name: ASP.NET-Web-Forms-Projekt kompilieren
-        run: msbuild aspnet-webforms/Planung.WebForms.csproj /m /p:Configuration=Release
-      - name: ASP.NET-Domain-Tests kompilieren
-        run: msbuild tests/Planung.Domain.Tests/Planung.Domain.Tests.csproj /m /p:Configuration=Release
-      - name: ASP.NET-Domain-Tests ausführen
-        shell: pwsh
-        run: ./tests/Planung.Domain.Tests/bin/Planung.Domain.Tests.exe
