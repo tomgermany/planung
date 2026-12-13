@@ -57,7 +57,7 @@ export async function storeRefreshToken(refreshToken) {
   await NativeBiometric.setData({
     key: REFRESH_TOKEN_KEY,
     value: refreshToken,
-    accessControl: AccessControl.BiometryCurrentSet,
+    accessControl: AccessControl.BIOMETRY_CURRENT_SET,
     // Android verlangt bei biometrisch geschütztem setData sonst auch für
     // das Schreiben nach einer Token-Rotation eine zweite Biometrie-Abfrage.
     // Ein kurzes 60-Sekunden-Fenster erlaubt nur den unmittelbar zugehörigen
