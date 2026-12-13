@@ -11,7 +11,7 @@ Die PHP-API bleibt die fachliche und sicherheitsbezogene Autorität. Benutzersta
 ### Zugriffstoken
 
 - Kryptografisch zufälliges, undurchsichtiges Bearer-Token.
-- Kurze Lebensdauer (vorgesehen: 10–15 Minuten).
+- Kurze Lebensdauer (Startwert: 15 Minuten; zentral konfigurierbar).
 - Nur gehashter Tokenwert in der Datenbank; niemals Klartext speichern oder protokollieren.
 - Bei jeder Anfrage über `Authorization: Bearer …`.
 - Nur über HTTPS übertragen.
