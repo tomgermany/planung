@@ -172,7 +172,7 @@ final class AuthService
             $this->revokeMobileDevicesForUser($userId, 'password_changed');
             Database::commit($this->database);
             return true;
-        } catch (\\Throwable $exception) {
+        } catch (\Throwable $exception) {
             if (Database::inTransaction($this->database)) {
                 Database::rollBack($this->database);
             }
