@@ -9,9 +9,11 @@ if (!root) {
   throw new Error('App-Container #app wurde nicht gefunden.');
 }
 
-/** Rendert die Kalenderansicht mit einer expliziten Abmeldefunktion. */
-function showCalendar() {
+/** Rendert die Kalenderansicht mit Benutzerkontext und expliziter Abmeldung. */
+function showCalendar(user, biometricReady = true) {
   renderCalendar(root, {
+    user,
+    biometricReady,
     onLogout: async () => {
       await logout();
       showLogin();
@@ -24,13 +26,7 @@ function showLogin() {
   renderLogin(root, {
     onLogin: async (email, password) => {
       const result = await login(email, password);
-      showCalendar();
-      if (!result.biometricReady && result.user) {
-        const notice = root.querySelector('.notice-card p');
-        if (notice) {
-          notice.textContent = 'Die Anmeldung ist aktiv, aber biometrischer Gerätespeicher ist nicht verfügbar. Nach Ablauf des kurzen Zugriffstokens ist eine erneute Passwortanmeldung nötig.';
-        }
-      }
+      showCalendar(result.user, result.biometricReady);
     },
   });
 }
@@ -38,7 +34,7 @@ function showLogin() {
 /** Prüft beim Start eine vorhandene native oder PWA-Sitzung. */
 async function startApp() {
   const user = await restoreSession();
-  if (user) showCalendar();
+  if (user) showCalendar(user, true);
   else showLogin();
 }
 
