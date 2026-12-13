@@ -40,7 +40,12 @@ require_once dirname(__DIR__, 2) . '/src/Services/BlockPlanningRules.php';
 require_once dirname(__DIR__, 2) . '/src/Services/BlockRosterGenerator.php';
 require_once dirname(__DIR__, 2) . '/src/Services/YearPlanningService.php';
 
-SessionManager::start();
+// Native Token-Endpunkte benötigen keine PHP-Browsersitzung.
+$requestPath = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
+$requestPath = is_string($requestPath) ? rtrim($requestPath, '/') : '';
+if (!str_starts_with($requestPath, '/api/v1/mobile/')) {
+    SessionManager::start();
+}
 
 header('Cache-Control: no-store, private');
 header('X-Content-Type-Options: nosniff');
