@@ -6,6 +6,12 @@ RewriteEngine On
 RewriteCond %{HTTPS} !=on
 RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
 
+# Authorization-Header für PHP-FPM/FastCGI erhalten, damit native Bearer-Tokens
+# in PHP als HTTP_AUTHORIZATION verfügbar sind. Die Regel ist optional gekapselt.
+<IfModule mod_setenvif.c>
+    SetEnvIfNoCase Authorization "(.+)" HTTP_AUTHORIZATION=$1
+</IfModule>
+
 # Sicherheitsheader für PHP-Antworten und statische Dateien.
 # Die Regeln sind optional gekapselt, damit die Anwendung auch dann startet,
 # wenn mod_headers beim Hoster nicht verfügbar ist.
