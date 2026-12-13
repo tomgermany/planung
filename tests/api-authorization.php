@@ -292,6 +292,21 @@ try {
         throw new RuntimeException('Native Kalenderabfrage fehlgeschlagen: ' . $mobileCalendar['status'] . ' ' . (string) $mobileCalendar['raw']);
     }
 
+    // Ein Mitarbeiter kann seinen eigenen Dienst ohne Browser-CSRF-Token freigeben lassen.
+    $db->exec("INSERT INTO shifts
+        (id, team_id, employee_id, employee_user_id, is_pool_open, date_value,
+         start_time, end_time, type_code, type_name)
+        VALUES (2001, 101, 'user-2', 2, 0, '2027-01-20',
+                '06:00:00', '14:00:00', 'FD', 'Frühdienst')");
+    $mobileFreeRequest = $mobileHttp('POST', '/api/v1/mobile/data/team/free-requests', [
+        'team_id' => 101,
+        'shift_id' => 2001,
+    ], $mobileAccess);
+    if ($mobileFreeRequest['status'] !== 201) {
+        throw new RuntimeException('Native Frei-Antrag ohne Browser-CSRF-Token fehlgeschlagen: '
+            . $mobileFreeRequest['status'] . ' ' . (string) $mobileFreeRequest['raw']);
+    }
+
     $mobileForeignTeam = $mobileHttp(
         'GET',
         '/api/v1/mobile/data/team/shifts?team_id=202&month=2027-01',
