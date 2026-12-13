@@ -5,7 +5,7 @@
 
 -- Native App-Anmeldungen: Eine Zeile je App-Installation.
 -- Die Installationskennung dient nur zur Wiedererkennung, niemals als Authentifizierungsnachweis.
-CREATE TABLE mobile_devices (
+CREATE TABLE IF NOT EXISTS mobile_devices (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
     user_id BIGINT UNSIGNED NOT NULL,
     installation_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
@@ -25,7 +25,7 @@ CREATE TABLE mobile_devices (
 
 -- Refresh-Tokens werden gehasht gespeichert. Verbrauchte Datensätze bleiben zunächst
 -- erhalten, damit eine erneute Verwendung (Replay) erkannt und die Token-Familie gesperrt wird.
-CREATE TABLE mobile_refresh_tokens (
+CREATE TABLE IF NOT EXISTS mobile_refresh_tokens (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
     device_id BIGINT UNSIGNED NOT NULL,
     token_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
@@ -44,7 +44,7 @@ CREATE TABLE mobile_refresh_tokens (
 
 -- Kurzlebige Zugriffstokens werden ebenfalls nur gehasht gespeichert.
 -- Die Familienkennung erlaubt es, bei Refresh-Replay alle Tokens einer Anmeldung zu sperren.
-CREATE TABLE mobile_access_tokens (
+CREATE TABLE IF NOT EXISTS mobile_access_tokens (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
     device_id BIGINT UNSIGNED NOT NULL,
     token_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
