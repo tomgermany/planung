@@ -58,6 +58,11 @@ export async function storeRefreshToken(refreshToken) {
     key: REFRESH_TOKEN_KEY,
     value: refreshToken,
     accessControl: AccessControl.BiometryCurrentSet,
+    // Android verlangt bei biometrisch geschütztem setData sonst auch für
+    // das Schreiben nach einer Token-Rotation eine zweite Biometrie-Abfrage.
+    // Ein kurzes 60-Sekunden-Fenster erlaubt nur den unmittelbar zugehörigen
+    // Refresh-Vorgang; der Token bleibt weiterhin Keystore-geschützt.
+    authValidityDuration: 60,
     title: 'Dienstplanung entsperren',
     negativeButtonText: 'Abbrechen',
   });
@@ -72,6 +77,9 @@ export async function readRefreshToken() {
   const result = await NativeBiometric.getSecureData({
     key: REFRESH_TOKEN_KEY,
     reason: 'Dienstplanung sicher entsperren',
+    // Passt zum kurzen Schreibfenster in storeRefreshToken(), damit die
+    // Rotation nicht unmittelbar eine zweite Biometrie-Abfrage auslöst.
+    authValidityDuration: 60,
   });
   return typeof result.value === 'string' && result.value ? result.value : null;
 }
