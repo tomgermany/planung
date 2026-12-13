@@ -77,9 +77,13 @@ Verwendet wird `@capgo/capacitor-native-biometric` in der zu Capacitor 9 passend
 - native Tokenverwaltung mit biometrisch geschütztem Refresh-Token
 - explizite Abmeldung
 - zentraler API-Client mit getrennten nativen/PWA-Authentifizierungswegen
+- echte Monatsdienste aus der PHP-API
+- Umschaltung zwischen persönlichen Diensten und Teamübersicht
+- Mitarbeiterfarben aus dem bestehenden Backend, inklusive Teamlegende
+- Anzeige der Dienstzeiten und Fortsetzung über Mitternacht
 - CI-Prüfung des Webbundles und der PWA-Speicherschutz-Grenze
 
-Noch nicht in der mobilen Oberfläche integriert sind echte Dienstplandaten, Mitarbeiterfarben aus der API, Frei-Anträge, Diensttausch, vollständige Geräteverwaltung und native Push-Integration. Die Kalenderansicht zeigt deshalb ausdrücklich keine erfundenen Beispieldienste.
+Noch nicht in der mobilen Oberfläche integriert sind Frei-Anträge, Diensttausch, vollständige Geräteverwaltung und native Push-Integration. Die mobile Kalenderoberfläche ist jetzt an die echte API angebunden; sie verwendet keine erfundenen Beispieldienste.
 
 ## Sicherheitshinweis
 
