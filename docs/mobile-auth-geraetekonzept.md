@@ -26,7 +26,7 @@ Die PHP-API bleibt die fachliche und sicherheitsbezogene Autorität. Benutzersta
 - Wird ein bereits verbrauchtes Token erneut vorgelegt, wird die zugehörige Token-Familie bzw. Geräteanmeldung widerrufen (Schutz vor Token-Replay).
 - Logout und Gerätewiderruf machen die weitere Erneuerung unmöglich.
 
-Die endgültigen Laufzeiten und Aufbewahrungsfristen werden vor Implementierung in der Sicherheitskonfiguration festgelegt und dokumentiert.
+Als Startwerte gelten 15 Minuten für Zugriffstokens, 30 Tage für ein einzelnes Refresh-Token und maximal 90 Tage absolute Laufzeit pro Token-Familie. Die Laufzeiten werden in der Sicherheitskonfiguration zentral gehalten; eine Rotation verlängert die absolute 90-Tage-Grenze nicht.
 
 ### Gerätespeicher
 
@@ -80,7 +80,7 @@ Die vollständige Neuanlage erhält die neuen Tabellen über `database/schema.sq
 
 Vorgesehene Tabellen:
 - `mobile_devices`: Benutzer, Installationskennung, Plattform, Anzeigename, Registrierungs-/Aktivitätszeitpunkt, Widerrufsstatus.
-- `mobile_refresh_tokens`: gehashte Refresh-Token, Gerätezuordnung, Token-Familie, Ablaufzeit, Verbrauchs-/Widerrufszeitpunkt.
+- `mobile_refresh_tokens`: gehashte Refresh-Token, Gerätezuordnung, Token-Familie, gleitende Ablaufzeit, feste Ablaufgrenze der Token-Familie sowie Verbrauchs-/Widerrufszeitpunkt.
 - `mobile_access_tokens`: gehashte kurzlebige Zugriffstoken, Gerätezuordnung und Ablaufzeit.
 - Eine getrennte teambezogene Gerätesperre nur dann, wenn die Teamleitung tatsächlich einen Gerätezugriff auf genau ihr Team blockieren können soll.
 
