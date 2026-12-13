@@ -121,15 +121,18 @@ export function renderCalendar(root) {
 
     root.querySelector('[data-action="previous"]').addEventListener('click', () => {
       visibleMonth = new Date(year, month - 1, 1);
+      selectedDay = null;
       render();
     });
     root.querySelector('[data-action="next"]').addEventListener('click', () => {
       visibleMonth = new Date(year, month + 1, 1);
+      selectedDay = null;
       render();
     });
     root.querySelector('[data-action="today"]').addEventListener('click', () => {
       const now = new Date();
       visibleMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+      selectedDay = null;
       render();
     });
     root.querySelectorAll('[data-day]').forEach((button) => {
