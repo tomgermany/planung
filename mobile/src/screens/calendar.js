@@ -11,7 +11,7 @@ const MONTHS = [
  * native Login und die echte API-Anbindung fertig sind, zeigt der Kalender
  * einen klaren Hinweis, dass noch keine Serverdaten geladen wurden.
  */
-export function renderCalendar(root) {
+export function renderCalendar(root, { onLogout = null } = {}) {
   let visibleMonth = new Date();
   visibleMonth = new Date(visibleMonth.getFullYear(), visibleMonth.getMonth(), 1);
   let viewMode = 'own';
@@ -53,7 +53,7 @@ export function renderCalendar(root) {
             <span class="eyebrow">Mitarbeiter-App</span>
             <h1>Dienstplanung</h1>
           </div>
-          <button class="icon-button" type="button" aria-label="Einstellungen" title="Einstellungen" disabled>⚙</button>
+          <button class="logout-button" type="button" data-action="logout">Abmelden</button>
         </header>
 
         <main class="main-content">
@@ -119,7 +119,7 @@ export function renderCalendar(root) {
       </div>
     `;
 
-    root.querySelector('[data-action="previous"]').addEventListener('click', () => {
+    root.querySelector('[data-action="logout"]').addEventListener('click', async () => {\n      if (onLogout) await onLogout();\n    });\n    root.querySelector('[data-action="previous"]').addEventListener('click', () => {
       visibleMonth = new Date(year, month - 1, 1);
       selectedDay = null;
       render();
