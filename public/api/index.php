@@ -64,6 +64,43 @@ function readJsonBody(): array
     return $decoded;
 }
 
+
+/**
+ * Liest eine positive Ganzzahl aus einem JSON-Eingabearray.
+ *
+ * Akzeptiert ausschließlich echte Integer oder Dezimalziffern als String.
+ * Fließkommazahlen, Exponentialschreibweise, Leerzeichen und Überläufe
+ * werden abgewiesen, statt stillschweigend in eine andere ID umzuwandeln.
+ */
+function readPositiveInt(array $input, string $key): int
+{
+    $value = $input[$key] ?? null;
+
+    if (is_int($value)) {
+        return $value > 0 ? $value : 0;
+    }
+
+    if (!is_string($value) || $value === '' || !ctype_digit($value)) {
+        return 0;
+    }
+
+    $normalized = ltrim($value, '0');
+    if ($normalized === '') {
+        return 0;
+    }
+
+    // Verhindert einen Integer-Überlauf beim Cast sehr langer Eingaben.
+    $maxInteger = (string) PHP_INT_MAX;
+    if (
+        strlen($normalized) > strlen($maxInteger)
+        || (strlen($normalized) === strlen($maxInteger) && strcmp($normalized, $maxInteger) > 0)
+    ) {
+        return 0;
+    }
+
+    return (int) $normalized;
+}
+
 /**
  * Prüft, ob eine gültige Benutzeridentität in der Sitzung hinterlegt ist.
  *
@@ -291,7 +328,7 @@ function handleApiRequest(): never
     if ($method === 'POST' && $path === '/api/v1/team/schedule-model') {
         $user = requireAuthenticatedUser();
         $input = readJsonBody();
-        $teamId = isset($input['team_id']) && is_numeric($input['team_id']) ? (int) $input['team_id'] : 0;
+        $teamId = readPositiveInt($input, 'team_id');
         $scheduleModel = isset($input['schedule_model']) && is_string($input['schedule_model'])
             ? $input['schedule_model'] : '';
         if ($teamId < 1) {
@@ -333,7 +370,7 @@ function handleApiRequest(): never
     if ($method === 'POST' && $path === '/api/v1/team/members') {
         $user = requireAuthenticatedUser();
         $input = readJsonBody();
-        $teamId = isset($input['team_id']) && is_numeric($input['team_id']) ? (int) $input['team_id'] : 0;
+        $teamId = readPositiveInt($input, 'team_id');
         if ($teamId < 1) {
             JsonResponse::error('INVALID_TEAM', 'Die Team-ID ist ungültig.', 400);
         }
@@ -370,8 +407,8 @@ function handleApiRequest(): never
     if ($method === 'POST' && $path === '/api/v1/team/members/manage') {
         $user = requireAuthenticatedUser();
         $input = readJsonBody();
-        $teamId = isset($input['team_id']) && is_numeric($input['team_id']) ? (int) $input['team_id'] : 0;
-        $memberId = isset($input['member_id']) && is_numeric($input['member_id']) ? (int) $input['member_id'] : 0;
+        $teamId = readPositiveInt($input, 'team_id');
+        $memberId = readPositiveInt($input, 'member_id');
         $action = isset($input['action']) && is_string($input['action']) ? $input['action'] : '';
         if ($teamId < 1 || $memberId < 1) {
             JsonResponse::error('INVALID_MEMBER', 'Team- oder Mitarbeiter-ID ist ungültig.', 400);
@@ -431,9 +468,8 @@ function handleApiRequest(): never
     if ($method === 'POST' && $path === '/api/v1/team/ntfy-notifications/retry') {
         $user = requireAuthenticatedUser();
         $input = readJsonBody();
-        $teamId = isset($input['team_id']) && is_numeric($input['team_id']) ? (int)$input['team_id'] : 0;
-        $notificationId = isset($input['notification_id']) && is_numeric($input['notification_id'])
-            ? (int)$input['notification_id'] : 0;
+        $teamId = readPositiveInt($input, 'team_id');
+        $notificationId = readPositiveInt($input, 'notification_id');
         if ($teamId < 1 || $notificationId < 1) {
             JsonResponse::error('INVALID_NOTIFICATION', 'Team- oder Benachrichtigungs-ID ist ungültig.', 400);
         }
@@ -471,8 +507,8 @@ function handleApiRequest(): never
     if ($method === 'POST' && $path === '/api/v1/team/free-requests') {
         $user = requireAuthenticatedUser();
         $input = readJsonBody();
-        $teamId = isset($input['team_id']) && is_numeric($input['team_id']) ? (int)$input['team_id'] : 0;
-        $shiftId = isset($input['shift_id']) && is_numeric($input['shift_id']) ? (int)$input['shift_id'] : 0;
+        $teamId = readPositiveInt($input, 'team_id');
+        $shiftId = readPositiveInt($input, 'shift_id');
         if ($teamId < 1 || $shiftId < 1) JsonResponse::error('INVALID_REQUEST','Team- oder Dienst-ID ist ungültig.',400);
         $database = Database::connect();
         if (!(new TeamService($database))->hasRole((int)$user['id'],$teamId,'employee')) {
@@ -490,8 +526,8 @@ function handleApiRequest(): never
     if ($method === 'POST' && $path === '/api/v1/team/free-requests/decision') {
         $user = requireAuthenticatedUser();
         $input = readJsonBody();
-        $teamId = isset($input['team_id']) && is_numeric($input['team_id']) ? (int) $input['team_id'] : 0;
-        $requestId = isset($input['request_id']) && is_numeric($input['request_id']) ? (int) $input['request_id'] : 0;
+        $teamId = readPositiveInt($input, 'team_id');
+        $requestId = readPositiveInt($input, 'request_id');
         $decision = is_string($input['decision'] ?? null) ? $input['decision'] : '';
         if ($teamId < 1 || $requestId < 1) {
             JsonResponse::error('INVALID_REQUEST', 'Team- oder Antrags-ID ist ungültig.', 400);
@@ -537,9 +573,9 @@ function handleApiRequest(): never
     if ($method === 'POST' && $path === '/api/v1/team/shift-swaps') {
         $user = requireAuthenticatedUser();
         $input = readJsonBody();
-        $teamId = isset($input['team_id']) && is_numeric($input['team_id']) ? (int)$input['team_id'] : 0;
-        $offeredShiftId = isset($input['offered_shift_id']) && is_numeric($input['offered_shift_id']) ? (int)$input['offered_shift_id'] : 0;
-        $recipientShiftId = isset($input['recipient_shift_id']) && is_numeric($input['recipient_shift_id']) ? (int)$input['recipient_shift_id'] : 0;
+        $teamId = readPositiveInt($input, 'team_id');
+        $offeredShiftId = readPositiveInt($input, 'offered_shift_id');
+        $recipientShiftId = readPositiveInt($input, 'recipient_shift_id');
         if ($teamId < 1 || $offeredShiftId < 1 || $recipientShiftId < 1) JsonResponse::error('INVALID_REQUEST', 'Bitte beide Dienste auswählen.', 400);
         $database = Database::connect();
         if (!(new TeamService($database))->hasRole((int)$user['id'], $teamId, 'employee')) {
@@ -556,8 +592,8 @@ function handleApiRequest(): never
     if ($method === 'POST' && $path === '/api/v1/team/shift-swaps/respond') {
         $user = requireAuthenticatedUser();
         $input = readJsonBody();
-        $teamId = isset($input['team_id']) && is_numeric($input['team_id']) ? (int)$input['team_id'] : 0;
-        $offerId = isset($input['offer_id']) && is_numeric($input['offer_id']) ? (int)$input['offer_id'] : 0;
+        $teamId = readPositiveInt($input, 'team_id');
+        $offerId = readPositiveInt($input, 'offer_id');
         $decision = is_string($input['decision'] ?? null) ? $input['decision'] : '';
         if ($teamId < 1 || $offerId < 1) JsonResponse::error('INVALID_REQUEST', 'Team- oder Angebots-ID ist ungültig.', 400);
         $database = Database::connect();
@@ -575,8 +611,8 @@ function handleApiRequest(): never
     if ($method === 'POST' && $path === '/api/v1/team/shift-swaps/apply') {
         $user = requireAuthenticatedUser();
         $input = readJsonBody();
-        $teamId = isset($input['team_id']) && is_numeric($input['team_id']) ? (int)$input['team_id'] : 0;
-        $offerId = isset($input['offer_id']) && is_numeric($input['offer_id']) ? (int)$input['offer_id'] : 0;
+        $teamId = readPositiveInt($input, 'team_id');
+        $offerId = readPositiveInt($input, 'offer_id');
         if ($teamId < 1 || $offerId < 1) JsonResponse::error('INVALID_REQUEST', 'Team- oder Angebots-ID ist ungültig.', 400);
         $database = Database::connect();
         if (!(new TeamService($database))->hasRole((int)$user['id'], $teamId, 'team_lead')) {
@@ -609,8 +645,8 @@ function handleApiRequest(): never
     if ($method === 'POST' && $path === '/api/v1/team/contract-hours') {
         $user = requireAuthenticatedUser();
         $input = readJsonBody();
-        $teamId = isset($input['team_id']) && is_numeric($input['team_id']) ? (int) $input['team_id'] : 0;
-        $employeeId = isset($input['employee_id']) && is_numeric($input['employee_id']) ? (int) $input['employee_id'] : 0;
+        $teamId = readPositiveInt($input, 'team_id');
+        $employeeId = readPositiveInt($input, 'employee_id');
         $effectiveMonth = isset($input['effective_month']) && is_string($input['effective_month'])
             ? $input['effective_month'] : '';
         $weekly = $input['weekly_hundredths'] ?? null;
@@ -660,7 +696,7 @@ function handleApiRequest(): never
     if ($method === 'POST' && $path === '/api/v1/team/settings') {
         $user = requireAuthenticatedUser();
         $input = readJsonBody();
-        $teamId = isset($input['team_id']) && is_numeric($input['team_id']) ? (int) $input['team_id'] : 0;
+        $teamId = readPositiveInt($input, 'team_id');
         $creditPercent = $input['night_shift_credit_percent'] ?? null;
         if ($teamId < 1 || !is_numeric($creditPercent) || !is_finite((float) $creditPercent)
             || (float) $creditPercent < 0 || (float) $creditPercent > 100) {
@@ -716,7 +752,7 @@ function handleApiRequest(): never
     if ($method === 'POST' && $path === '/api/v1/team/plan-status') {
         $user = requireAuthenticatedUser();
         $input = readJsonBody();
-        $teamId = isset($input['team_id']) && is_numeric($input['team_id']) ? (int) $input['team_id'] : 0;
+        $teamId = readPositiveInt($input, 'team_id');
         $month = is_string($input['month'] ?? null) ? $input['month'] : '';
         $statusValue = is_string($input['status'] ?? null) ? $input['status'] : '';
         if ($teamId < 1) {
@@ -774,7 +810,7 @@ function handleApiRequest(): never
     if ($method === 'POST' && $path === '/api/v1/team/absences') {
         $user = requireAuthenticatedUser();
         $input = readJsonBody();
-        $teamId = isset($input['team_id']) && is_numeric($input['team_id']) ? (int) $input['team_id'] : 0;
+        $teamId = readPositiveInt($input, 'team_id');
         if ($teamId < 1) JsonResponse::error('INVALID_TEAM', 'Die Team-ID ist ungültig.', 400);
         $database = Database::connect();
         if (!(new TeamService($database))->hasRole((int) $user['id'], $teamId, 'team_lead')) {
@@ -791,8 +827,8 @@ function handleApiRequest(): never
     if ($method === 'POST' && $path === '/api/v1/team/absences/update') {
         $user = requireAuthenticatedUser();
         $input = readJsonBody();
-        $teamId = isset($input['team_id']) && is_numeric($input['team_id']) ? (int) $input['team_id'] : 0;
-        $absenceId = isset($input['absence_id']) && is_numeric($input['absence_id']) ? (int) $input['absence_id'] : 0;
+        $teamId = readPositiveInt($input, 'team_id');
+        $absenceId = readPositiveInt($input, 'absence_id');
         if ($teamId < 1 || $absenceId < 1) JsonResponse::error('INVALID_ABSENCE', 'Die Abwesenheits-ID ist ungültig.', 400);
         $database = Database::connect();
         if (!(new TeamService($database))->hasRole((int) $user['id'], $teamId, 'team_lead')) {
@@ -809,8 +845,8 @@ function handleApiRequest(): never
     if ($method === 'POST' && $path === '/api/v1/team/absences/delete') {
         $user = requireAuthenticatedUser();
         $input = readJsonBody();
-        $teamId = isset($input['team_id']) && is_numeric($input['team_id']) ? (int) $input['team_id'] : 0;
-        $absenceId = isset($input['absence_id']) && is_numeric($input['absence_id']) ? (int) $input['absence_id'] : 0;
+        $teamId = readPositiveInt($input, 'team_id');
+        $absenceId = readPositiveInt($input, 'absence_id');
         if ($teamId < 1 || $absenceId < 1) JsonResponse::error('INVALID_ABSENCE', 'Die Abwesenheits-ID ist ungültig.', 400);
         $database = Database::connect();
         if (!(new TeamService($database))->hasRole((int) $user['id'], $teamId, 'team_lead')) {
@@ -848,7 +884,7 @@ function handleApiRequest(): never
     if ($method === 'POST' && $path === '/api/v1/team/shifts') {
         $user = requireAuthenticatedUser();
         $input = readJsonBody();
-        $teamId = isset($input['team_id']) && is_numeric($input['team_id']) ? (int) $input['team_id'] : 0;
+        $teamId = readPositiveInt($input, 'team_id');
         if ($teamId < 1) {
             JsonResponse::error('INVALID_TEAM', 'Die Team-ID ist ungültig.', 400);
         }
@@ -871,7 +907,7 @@ function handleApiRequest(): never
     if ($method === 'POST' && $path === '/api/v1/team/pool-shifts') {
         $user = requireAuthenticatedUser();
         $input = readJsonBody();
-        $teamId = isset($input['team_id']) && is_numeric($input['team_id']) ? (int) $input['team_id'] : 0;
+        $teamId = readPositiveInt($input, 'team_id');
         if ($teamId < 1) JsonResponse::error('INVALID_TEAM', 'Die Team-ID ist ungültig.', 400);
         $database = Database::connect();
         if (!(new TeamService($database))->hasRole((int) $user['id'], $teamId, 'team_lead')) {
@@ -889,9 +925,9 @@ function handleApiRequest(): never
     if ($method === 'POST' && $path === '/api/v1/team/pool-shifts/assign') {
         $user = requireAuthenticatedUser();
         $input = readJsonBody();
-        $teamId = isset($input['team_id']) && is_numeric($input['team_id']) ? (int) $input['team_id'] : 0;
-        $shiftId = isset($input['shift_id']) && is_numeric($input['shift_id']) ? (int) $input['shift_id'] : 0;
-        $memberId = isset($input['member_id']) && is_numeric($input['member_id']) ? (int) $input['member_id'] : 0;
+        $teamId = readPositiveInt($input, 'team_id');
+        $shiftId = readPositiveInt($input, 'shift_id');
+        $memberId = readPositiveInt($input, 'member_id');
         if ($teamId < 1 || $shiftId < 1 || $memberId < 1) {
             JsonResponse::error('INVALID_POOL_ASSIGNMENT', 'Team-, Dienst- oder Mitarbeiter-ID ist ungültig.', 400);
         }
@@ -914,8 +950,8 @@ function handleApiRequest(): never
     if ($method === 'POST' && $path === '/api/v1/team/pool-shifts/release') {
         $user = requireAuthenticatedUser();
         $input = readJsonBody();
-        $teamId = isset($input['team_id']) && is_numeric($input['team_id']) ? (int) $input['team_id'] : 0;
-        $shiftId = isset($input['shift_id']) && is_numeric($input['shift_id']) ? (int) $input['shift_id'] : 0;
+        $teamId = readPositiveInt($input, 'team_id');
+        $shiftId = readPositiveInt($input, 'shift_id');
         if ($teamId < 1 || $shiftId < 1) {
             JsonResponse::error('INVALID_POOL_SHIFT', 'Team- oder Dienst-ID ist ungültig.', 400);
         }
@@ -939,8 +975,8 @@ function handleApiRequest(): never
     if ($method === 'POST' && $path === '/api/v1/team/pool-shifts/claim') {
         $user = requireAuthenticatedUser();
         $input = readJsonBody();
-        $teamId = isset($input['team_id']) && is_numeric($input['team_id']) ? (int) $input['team_id'] : 0;
-        $shiftId = isset($input['shift_id']) && is_numeric($input['shift_id']) ? (int) $input['shift_id'] : 0;
+        $teamId = readPositiveInt($input, 'team_id');
+        $shiftId = readPositiveInt($input, 'shift_id');
         if ($teamId < 1 || $shiftId < 1) {
             JsonResponse::error('INVALID_POOL_SHIFT', 'Team- oder Dienst-ID ist ungültig.', 400);
         }
@@ -976,7 +1012,7 @@ function handleApiRequest(): never
     if ($method === 'POST' && $path === '/api/v1/team/year-planning/slots') {
         $user = requireAuthenticatedUser();
         $input = readJsonBody();
-        $teamId = (int)($input['team_id'] ?? 0);
+        $teamId = readPositiveInt($input, 'team_id');
         $slotIds = is_array($input['employee_ids'] ?? null) ? $input['employee_ids'] : [];
         if ($teamId < 1) JsonResponse::error('INVALID_TEAM', 'Die Team-ID ist ungültig.', 400);
         $database = Database::connect();
@@ -991,7 +1027,7 @@ function handleApiRequest(): never
     if ($method === 'POST' && $path === '/api/v1/team/year-planning/preview') {
         $user = requireAuthenticatedUser();
         $input = readJsonBody();
-        $teamId = (int)($input['team_id'] ?? 0);
+        $teamId = readPositiveInt($input, 'team_id');
         $year = (int)($input['year'] ?? 0);
         $includeProvisional = ($input['include_provisional'] ?? false) === true;
         $restVariant = is_string($input['rest_variant'] ?? null) ? $input['rest_variant'] : 'current';
@@ -1001,10 +1037,11 @@ function handleApiRequest(): never
             if (!is_array($input['employee_ids'])) JsonResponse::error('INVALID_EMPLOYEES', 'Die Mitarbeiterauswahl ist ungültig.', 400);
             $employeeIds = [];
             foreach ($input['employee_ids'] as $candidate) {
-                if (!is_int($candidate) && !(is_string($candidate) && ctype_digit($candidate))) {
+                $candidateId = readPositiveInt(['id' => $candidate], 'id');
+                if ($candidateId < 1) {
                     JsonResponse::error('INVALID_EMPLOYEES', 'Die Mitarbeiterauswahl ist ungültig.', 400);
                 }
-                $employeeIds[] = (int) $candidate;
+                $employeeIds[] = $candidateId;
             }
         }
         if ($teamId < 1) JsonResponse::error('INVALID_TEAM', 'Die Team-ID ist ungültig.', 400);
@@ -1047,7 +1084,7 @@ function handleApiRequest(): never
     if ($method === 'POST' && $path === '/api/v1/team/year-planning/commit') {
         $user = requireAuthenticatedUser();
         $input = readJsonBody();
-        $teamId = (int)($input['team_id'] ?? 0);
+        $teamId = readPositiveInt($input, 'team_id');
         $year = (int)($input['year'] ?? 0);
         $includeProvisional = ($input['include_provisional'] ?? false) === true;
         $previewHash = is_string($input['preview_hash'] ?? null) ? $input['preview_hash'] : '';
@@ -1058,10 +1095,11 @@ function handleApiRequest(): never
             if (!is_array($input['employee_ids'])) JsonResponse::error('INVALID_EMPLOYEES', 'Die Mitarbeiterauswahl ist ungültig.', 400);
             $employeeIds = [];
             foreach ($input['employee_ids'] as $candidate) {
-                if (!is_int($candidate) && !(is_string($candidate) && ctype_digit($candidate))) {
+                $candidateId = readPositiveInt(['id' => $candidate], 'id');
+                if ($candidateId < 1) {
                     JsonResponse::error('INVALID_EMPLOYEES', 'Die Mitarbeiterauswahl ist ungültig.', 400);
                 }
-                $employeeIds[] = (int) $candidate;
+                $employeeIds[] = $candidateId;
             }
         }
         if ($teamId < 1) JsonResponse::error('INVALID_TEAM', 'Die Team-ID ist ungültig.', 400);
@@ -1081,7 +1119,7 @@ function handleApiRequest(): never
     if ($method === 'POST' && $path === '/api/v1/team/pool/generate-year') {
         $user = requireAuthenticatedUser();
         $input = readJsonBody();
-        $teamId = isset($input['team_id']) && is_numeric($input['team_id']) ? (int) $input['team_id'] : 0;
+        $teamId = readPositiveInt($input, 'team_id');
         $year = isset($input['year']) && is_numeric($input['year']) ? (int) $input['year'] : 0;
         if ($teamId < 1) JsonResponse::error('INVALID_TEAM', 'Die Team-ID ist ungültig.', 400);
         if ($year < 2027 || $year > 2035) JsonResponse::error('INVALID_YEAR', 'Bitte ein Kalenderjahr zwischen 2027 und 2035 auswählen.', 400);
@@ -1103,7 +1141,7 @@ function handleApiRequest(): never
     if ($method === 'POST' && $path === '/api/v1/team/shifts/import') {
         $user = requireAuthenticatedUser();
         $input = readJsonBody();
-        $teamId = isset($input['team_id']) && is_numeric($input['team_id']) ? (int) $input['team_id'] : 0;
+        $teamId = readPositiveInt($input, 'team_id');
         $legacyShifts = is_array($input['shifts'] ?? null) ? $input['shifts'] : [];
         if ($teamId < 1) {
             JsonResponse::error('INVALID_TEAM', 'Die Team-ID ist ungültig.', 400);
@@ -1131,7 +1169,7 @@ function handleApiRequest(): never
     if ($method === 'POST' && $path === '/api/v1/team/shifts/assign-legacy') {
         $user = requireAuthenticatedUser();
         $input = readJsonBody();
-        $teamId = isset($input['team_id']) && is_numeric($input['team_id']) ? (int) $input['team_id'] : 0;
+        $teamId = readPositiveInt($input, 'team_id');
         if ($teamId < 1) JsonResponse::error('INVALID_TEAM', 'Die Team-ID ist ungültig.', 400);
         $database = Database::connect();
         $teamService = new TeamService($database);
@@ -1150,8 +1188,8 @@ function handleApiRequest(): never
     if ($method === 'POST' && $path === '/api/v1/team/shifts/delete') {
         $user = requireAuthenticatedUser();
         $input = readJsonBody();
-        $teamId = isset($input['team_id']) && is_numeric($input['team_id']) ? (int) $input['team_id'] : 0;
-        $shiftId = isset($input['shift_id']) && is_numeric($input['shift_id']) ? (int) $input['shift_id'] : 0;
+        $teamId = readPositiveInt($input, 'team_id');
+        $shiftId = readPositiveInt($input, 'shift_id');
         if ($teamId < 1 || $shiftId < 1) {
             JsonResponse::error('INVALID_SHIFT', 'Team- oder Dienst-ID ist ungültig.', 400);
         }
