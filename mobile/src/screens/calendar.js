@@ -10,7 +10,7 @@ const MONTHS = [
  * Rendert den mobilen Kalender mit echten Diensten aus der PHP-API.
  * Die API bleibt die fachliche Quelle; die App filtert nur die Darstellung.
  */
-export function renderCalendar(root, { user = null, biometricReady = true, onLogout = null } = {}) {
+export function renderCalendar(root, { user = null, biometricReady = true, onLogout = null, onSessionExpired = null } = {}) {
   const teams = Array.isArray(user?.teams) ? user.teams : [];
   const employeeTeams = teams.filter((team) => Array.isArray(team.roles)
     && (team.roles.includes('employee') || team.roles.includes('team_lead')));
@@ -258,6 +258,13 @@ export function renderCalendar(root, { user = null, biometricReady = true, onLog
       render();
     } catch (error) {
       if (requestId !== loadSequence) return;
+      const authFailure = ['AUTH_REQUIRED', 'INVALID_REFRESH_TOKEN', 'REFRESH_TOKEN_EXPIRED', 'DEVICE_REVOKED']
+        .includes(error.code) || error.message === 'LOGIN_REQUIRED';
+      if (authFailure && onSessionExpired) {
+        loading = false;
+        await onSessionExpired();
+        return;
+      }
       loading = false;
       loadError = error.message || 'Der Dienstplan konnte nicht geladen werden.';
       shifts = [];
