@@ -117,3 +117,17 @@ button:focus-visible { outline: 3px solid #78a9dc; outline-offset: 2px; }
 .free-request-button { width: fit-content; min-height: 34px; margin-top: 7px; padding: 0 11px; border: 1px solid #b9cde2; border-radius: 9px; background: var(--accent-soft); color: var(--accent); font-size: 11px; font-weight: 750; cursor: pointer; }
 .free-request-button:disabled { opacity: .6; cursor: wait; }
 .free-request-message { margin: 12px 0 0; padding: 10px 11px; border-radius: 9px; background: #edf4fb; color: #315d86; font-size: 12px; line-height: 1.5; }
+
+/* Anmeldeoptionen: kompakte, gut antippbare Auswahlfelder */
+.login-card .login-option {
+  display: flex; align-items: flex-start; gap: 10px; margin-top: 12px;
+  padding: 11px 12px; border: 1px solid var(--line); border-radius: 11px;
+  background: #fbfcfe; cursor: pointer;
+}
+.login-card .login-option input {
+  flex: 0 0 19px; width: 19px; min-height: 19px; height: 19px;
+  margin: 2px 0 0; accent-color: var(--accent);
+}
+.login-card .login-option span { display: flex; flex-direction: column; gap: 4px; }
+.login-card .login-option strong { color: #435168; font-size: 12px; }
+.login-card .login-option small { color: var(--muted); font-size: 11px; font-weight: 400; line-height: 1.45; }
