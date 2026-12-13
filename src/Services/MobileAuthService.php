@@ -229,19 +229,20 @@ final class MobileAuthService
              INNER JOIN users u ON u.id = d.user_id
              WHERE at.token_hash = :token_hash
                AND at.revoked_at IS NULL
-               AND at.expires_at > :now_utc
+               AND at.expires_at > :access_now_utc
                AND d.revoked_at IS NULL
                AND EXISTS (
                    SELECT 1 FROM mobile_refresh_tokens rt
                    WHERE rt.device_id = at.device_id
                      AND rt.token_family = at.token_family
-                     AND rt.family_expires_at > :now_utc
+                     AND rt.family_expires_at > :family_now_utc
                )
              LIMIT 1'
         );
         $statement->execute([
             'token_hash' => hash('sha256', $accessToken),
-            'now_utc' => self::utcNow(),
+            'access_now_utc' => self::utcNow(),
+            'family_now_utc' => self::utcNow(),
         ]);
         $row = $statement->fetch();
 
