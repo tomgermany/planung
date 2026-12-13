@@ -164,6 +164,15 @@ export async function restoreSession() {
     currentUser = result.user;
     return currentUser;
   } catch (error) {
+    // Diagnose ohne Geheimnisse: Weder Access- noch Refresh-Token protokollieren.
+    // So lässt sich unterscheiden, ob Secure Storage, Biometrie oder API scheitert.
+    console.warn('Sitzungswiederherstellung fehlgeschlagen.', {
+      name: error?.name,
+      message: error?.message,
+      code: error?.code,
+      status: error?.status,
+    });
+
     // Biometrie-Abbruch ist kein Server-Logout. Der Benutzer kann die Anmeldung
     // erneut versuchen; ein ungültiger/abgelaufener Token führt zum Login-Bildschirm.
     if (error.code === 'USER_CANCEL' || error.code === 'APP_CANCEL') return null;
