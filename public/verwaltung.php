@@ -221,7 +221,7 @@ function renderPrototypePage(): void
 </section>
 
 <section id="absence-admin-panel" class="panel team-admin-panel" hidden>
-<div class="panel-heading"><div><h2>Mehr­tägige Abwesenheiten</h2><p class="muted">Urlaub, Krankheit, Fortbildung, Kur/Reha, unbezahlter Urlaub und weitere Gründe. Der Grund und die interne Notiz sind nur in dieser Verwaltung sichtbar; im Dienstplan erscheint ausschließlich „Abwesend: Name“.</p></div></div>
+<div class="panel-heading"><div><h2>Mehr­tägige Abwesenheiten</h2><p class="muted">Erfasst werden Mitarbeiter, Zeitraum und Abwesenheitsart. Im Dienstplan erscheint ausschließlich „Abwesend: Name“.</p></div></div>
 <form id="team-absence-form" class="member-form">
 <input id="absence-id" type="hidden" value="">
 <label for="absence-employee">Mitarbeiter</label>
@@ -231,13 +231,9 @@ function renderPrototypePage(): void
 <div><label for="absence-end">Letzter Abwesenheitstag (einschließlich)</label><input id="absence-end" name="end_date" type="date" required></div>
 </div>
 <div class="shift-type-time-fields">
-<div><label for="absence-category">Abwesenheitsart</label><select id="absence-category" name="absence_category" required><option value="urlaub">Urlaub</option><option value="fortbildung">Fortbildung</option><option value="elternzeit">Elternzeit</option><option value="sonstiges">Sonstiges</option></select></div>
+<div><label for="absence-category">Abwesenheitsart</label><select id="absence-category" name="absence_category" required><option value="urlaub">Urlaub</option><option value="fortbildung">Fortbildung</option><option value="freizeit">Freizeit</option><option value="sonstiges">Sonstiges</option></select></div>
 <div><label for="absence-status">Planungsstatus</label><select id="absence-status" name="absence_status" required><option value="fest">Fest</option><option value="vorlaeufig">Vorläufig</option></select></div>
 </div>
-<label for="absence-type">Bezeichnung / ergänzender Grund</label>
-<input id="absence-type" name="absence_type" maxlength="120" required placeholder="z. B. Sommerurlaub, Fortbildung Pflege">
-<label for="absence-note">Interne Notiz (optional)</label>
-<textarea id="absence-note" name="internal_note" maxlength="500" rows="2" placeholder="Nur für die Teamleitung sichtbar"></textarea>
 <div class="dialog-actions">
 <button id="absence-submit" class="button primary" type="submit">Abwesenheit speichern</button>
 <button id="absence-cancel-edit" class="button secondary" type="button" hidden>Bearbeitung abbrechen</button>
