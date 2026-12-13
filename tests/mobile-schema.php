@@ -66,14 +66,15 @@ $device->execute([
 $deviceId = (int) $database->lastInsertId();
 
 $refresh = $database->prepare(
-    'INSERT INTO mobile_refresh_tokens (device_id, token_hash, token_family, expires_at)
-     VALUES (:device_id, :token_hash, :token_family, :expires_at)'
+    'INSERT INTO mobile_refresh_tokens (device_id, token_hash, token_family, expires_at, family_expires_at)
+     VALUES (:device_id, :token_hash, :token_family, :expires_at, :family_expires_at)'
 );
 $refresh->execute([
     'device_id' => $deviceId,
     'token_hash' => hash('sha256', 'refresh-token-test'),
     'token_family' => '8d96b7a4-01a5-4c1b-8f25-123456789abc',
     'expires_at' => '2030-01-01 00:00:00',
+    'family_expires_at' => '2030-03-01 00:00:00',
 ]);
 
 $access = $database->prepare(
