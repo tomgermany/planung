@@ -1,3 +1,5 @@
+import { apiRequest } from '../services/api.js';
+
 const WEEKDAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
 const MONTHS = [
   'Januar', 'Februar', 'März', 'April', 'Mai', 'Juni',
@@ -5,23 +7,49 @@ const MONTHS = [
 ];
 
 /**
- * Erste UI-Stufe: Monatskalender und Umschaltung der Ansichten.
- *
- * Es werden hier absichtlich keine erfundenen Dienste angezeigt. Bis der
- * native Login und die echte API-Anbindung fertig sind, zeigt der Kalender
- * einen klaren Hinweis, dass noch keine Serverdaten geladen wurden.
+ * Rendert den mobilen Kalender mit echten Diensten aus der PHP-API.
+ * Die API bleibt die fachliche Quelle; die App filtert nur die Darstellung.
  */
-export function renderCalendar(root, { onLogout = null } = {}) {
+export function renderCalendar(root, { user = null, biometricReady = true, onLogout = null } = {}) {
+  const teams = Array.isArray(user?.teams) ? user.teams : [];
+  const employeeTeams = teams.filter((team) => Array.isArray(team.roles)
+    && (team.roles.includes('employee') || team.roles.includes('team_lead')));
+  let selectedTeamId = employeeTeams[0]?.id ?? teams[0]?.id ?? null;
   let visibleMonth = new Date();
   visibleMonth = new Date(visibleMonth.getFullYear(), visibleMonth.getMonth(), 1);
   let viewMode = 'own';
   let selectedDay = null;
+  let shifts = [];
+  let loading = false;
+  let loadError = '';
+  let loadSequence = 0;
+
+  function getVisibleShifts() {
+    if (viewMode === 'team') return shifts;
+    return shifts.filter((shift) => String(shift.employeeId) === String(user?.id));
+  }
+
+  function getShiftEndDate(shift) {
+    if (String(shift.end) <= String(shift.start)) {
+      const next = new Date(`${shift.date}T12:00:00`);
+      next.setDate(next.getDate() + 1);
+      return localDateKey(next);
+    }
+    return shift.date;
+  }
+
+  function shiftsForDate(dateKey) {
+    const visible = getVisibleShifts();
+    return visible.filter((shift) => shift.date === dateKey || getShiftEndDate(shift) === dateKey);
+  }
 
   function render() {
     const year = visibleMonth.getFullYear();
     const month = visibleMonth.getMonth();
+    const monthKey = `${year}-${String(month + 1).padStart(2, '0')}`;
     const firstDayOffset = (new Date(year, month, 1).getDay() + 6) % 7;
     const daysInMonth = new Date(year, month + 1, 0).getDate();
+    const visibleShifts = getVisibleShifts();
     const cells = [];
 
     for (let i = 0; i < firstDayOffset; i += 1) {
@@ -30,12 +58,26 @@ export function renderCalendar(root, { onLogout = null } = {}) {
 
     for (let day = 1; day <= daysInMonth; day += 1) {
       const date = new Date(year, month, day);
+      const dateKey = localDateKey(date);
       const isToday = isSameDate(date, new Date());
       const isWeekend = date.getDay() === 0 || date.getDay() === 6;
+      const dayShifts = shiftsForDate(dateKey);
+      const chips = dayShifts.slice(0, 2).map((shift) => {
+        const color = safeColor(shift.employeeColor);
+        const carryover = shift.date !== dateKey;
+        const label = carryover ? '↳' : escapeHtml(shift.typeCode || shift.typeName || 'Dienst');
+        const title = `${shift.employeeName || 'Offener Dienst'} · ${shift.start}–${shift.end}`;
+        return `<span class="shift-marker" style="--employee-color:${color}" title="${escapeHtml(title)}">${label}</span>`;
+      }).join('');
+      const overflow = dayShifts.length > 2
+        ? `<span class="shift-overflow">+${dayShifts.length - 2}</span>`
+        : '';
+
       cells.push(`
-        <button class="day-cell ${isToday ? 'day-cell--today' : ''} ${isWeekend ? 'day-cell--weekend' : ''}"
-          type="button" aria-label="${day}. ${MONTHS[month]} ${year}" data-day="${day}">
+        <button class="day-cell ${isToday ? 'day-cell--today' : ''} ${isWeekend ? 'day-cell--weekend' : ''} ${selectedDay === day ? 'day-cell--selected' : ''}"
+          type="button" aria-label="${day}. ${MONTHS[month]} ${year}, ${dayShifts.length} Dienste" data-day="${day}">
           <span class="day-number">${day}</span>
+          <span class="day-markers">${chips}${overflow}</span>
         </button>
       `);
     }
@@ -44,6 +86,39 @@ export function renderCalendar(root, { onLogout = null } = {}) {
     for (let i = 0; i < remaining; i += 1) {
       cells.push('<div class="day-cell day-cell--empty" aria-hidden="true"></div>');
     }
+
+    const teamOptions = employeeTeams.map((team) => (
+      `<option value="${Number(team.id)}" ${Number(team.id) === Number(selectedTeamId) ? 'selected' : ''}>${escapeHtml(team.name)}</option>`
+    )).join('');
+    const teamSelector = employeeTeams.length > 1
+      ? `<label class="team-select-label" for="team-select">Team</label><select id="team-select" class="team-select">${teamOptions}</select>`
+      : '';
+    const teamName = employeeTeams.find((team) => Number(team.id) === Number(selectedTeamId))?.name ?? '';
+    const selectedDateKey = selectedDay ? `${monthKey}-${String(selectedDay).padStart(2, '0')}` : null;
+    const selectedShifts = selectedDateKey ? shiftsForDate(selectedDateKey) : [];
+    const detailRows = selectedShifts.length
+      ? selectedShifts.map((shift) => {
+        const color = safeColor(shift.employeeColor);
+        const carryover = shift.date !== selectedDateKey;
+        return `
+          <div class="shift-detail">
+            <span class="employee-swatch" style="--employee-color:${color}"></span>
+            <div class="shift-detail-copy">
+              <strong>${escapeHtml(shift.typeName || shift.typeCode || 'Dienst')}${carryover ? ' · Fortsetzung' : ''}</strong>
+              <span>${escapeHtml(shift.employeeName || (shift.isPoolOpen ? 'Offener Dienst' : 'Nicht zugeordnet'))} · ${escapeHtml(shift.start)}–${escapeHtml(shift.end)}</span>
+            </div>
+          </div>`;
+      }).join('')
+      : '<p class="legend-placeholder">Für diesen Tag sind keine Dienste eingetragen.</p>';
+
+    const employeeLegend = viewMode === 'team' ? buildEmployeeLegend(visibleShifts) : '';
+    const noticeText = loadError
+      ? escapeHtml(loadError)
+      : loading
+        ? 'Der Dienstplan wird geladen …'
+        : biometricReady
+          ? 'Die Daten werden direkt aus dem Dienstplan geladen. Die Mitarbeiterfarben entsprechen der bestehenden Webanwendung.'
+          : 'Biometrischer Gerätespeicher ist nicht verfügbar. Nach Ablauf des kurzen Zugriffstokens ist eine erneute Passwortanmeldung nötig.';
 
     root.innerHTML = `
       <div class="app-shell">
@@ -60,7 +135,7 @@ export function renderCalendar(root, { onLogout = null } = {}) {
           <section class="calendar-section" aria-label="Dienstplankalender">
             <div class="calendar-toolbar">
               <div>
-                <span class="eyebrow">Dienstplan</span>
+                <span class="eyebrow">${escapeHtml(teamName || 'Dienstplan')}</span>
                 <h2>${MONTHS[month]} ${year}</h2>
               </div>
               <div class="month-controls">
@@ -69,6 +144,7 @@ export function renderCalendar(root, { onLogout = null } = {}) {
               </div>
             </div>
 
+            ${teamSelector}
             <div class="view-switch" role="group" aria-label="Kalenderansicht">
               <button type="button" data-view="own" class="${viewMode === 'own' ? 'is-active' : ''}" aria-pressed="${viewMode === 'own'}">Meine Dienste</button>
               <button type="button" data-view="team" class="${viewMode === 'team' ? 'is-active' : ''}" aria-pressed="${viewMode === 'team'}">Team</button>
@@ -81,33 +157,27 @@ export function renderCalendar(root, { onLogout = null } = {}) {
 
             <div class="calendar-footer">
               <button class="text-button" type="button" data-action="today">Heute anzeigen</button>
-              <span class="view-label">${viewMode === 'own' ? 'Persönliche Ansicht' : 'Gemeinsamer Teamplan'}</span>
+              <span class="view-label">${loading ? 'Aktualisierung …' : `${visibleShifts.length} Dienste · ${viewMode === 'own' ? 'Persönliche Ansicht' : 'Teamübersicht'}`}</span>
             </div>
           </section>
 
           <section class="selected-day-card" aria-live="polite">
             <div class="section-heading">
               <h3>${selectedDay ? `${selectedDay}. ${MONTHS[month]} ${year}` : 'Tag auswählen'}</h3>
-              <span class="muted-label">${selectedDay ? 'Tagesdetails' : 'Kalender'}</span>
+              <span class="muted-label">Tagesdetails</span>
             </div>
-            <p class="legend-placeholder">${selectedDay ? 'Für diesen Tag liegen noch keine Serverdaten vor. Nach der Anmeldung erscheinen hier Dienst, Uhrzeit, Mitarbeiterfarbe und mögliche Aktionen.' : 'Tippe auf einen Kalendertag, um später die zugehörigen Dienste und Aktionen zu sehen.'}</p>
+            ${selectedDay ? detailRows : '<p class="legend-placeholder">Tippe auf einen Kalendertag, um die zugehörigen Dienste und Uhrzeiten zu sehen.</p>'}
           </section>
 
           <section class="notice-card" aria-live="polite">
             <div class="notice-icon" aria-hidden="true">i</div>
             <div>
-              <h3>Kalender-Grundgerüst</h3>
-              <p>Die Monatsnavigation und der Wechsel zwischen eigener Ansicht und Teamansicht sind vorbereitet. Dienste und Mitarbeiterfarben werden nach Einrichtung der sicheren Anmeldung aus dem PHP-Backend geladen.</p>
+              <h3>${loadError ? 'Kalender nicht verfügbar' : 'Dienstplanverbindung'}</h3>
+              <p>${noticeText}</p>
             </div>
           </section>
 
-          <section class="legend-card">
-            <div class="section-heading">
-              <h3>Mitarbeiterfarben</h3>
-              <span class="muted-label">Teamübersicht</span>
-            </div>
-            <p class="legend-placeholder">Die bestehende Farbzuordnung wird direkt aus den Mitarbeiterdaten übernommen. Es wird keine zweite Farbliste gepflegt.</p>
-          </section>
+          ${employeeLegend}
         </main>
 
         <nav class="bottom-nav" aria-label="Hauptnavigation">
@@ -125,18 +195,18 @@ export function renderCalendar(root, { onLogout = null } = {}) {
     root.querySelector('[data-action="previous"]').addEventListener('click', () => {
       visibleMonth = new Date(year, month - 1, 1);
       selectedDay = null;
-      render();
+      loadMonth();
     });
     root.querySelector('[data-action="next"]').addEventListener('click', () => {
       visibleMonth = new Date(year, month + 1, 1);
       selectedDay = null;
-      render();
+      loadMonth();
     });
     root.querySelector('[data-action="today"]').addEventListener('click', () => {
       const now = new Date();
       visibleMonth = new Date(now.getFullYear(), now.getMonth(), 1);
       selectedDay = null;
-      render();
+      loadMonth();
     });
     root.querySelectorAll('[data-day]').forEach((button) => {
       button.addEventListener('click', () => {
@@ -147,12 +217,112 @@ export function renderCalendar(root, { onLogout = null } = {}) {
     root.querySelectorAll('[data-view]').forEach((button) => {
       button.addEventListener('click', () => {
         viewMode = button.dataset.view;
+        selectedDay = null;
         render();
       });
     });
+    const teamSelect = root.querySelector('#team-select');
+    if (teamSelect) {
+      teamSelect.addEventListener('change', () => {
+        selectedTeamId = Number(teamSelect.value);
+        selectedDay = null;
+        loadMonth();
+      });
+    }
+  }
+
+  /** Lädt einen Monatsplan; eine ältere Antwort darf neuere Ansichten nicht überschreiben. */
+  async function loadMonth() {
+    const requestId = ++loadSequence;
+    if (!selectedTeamId) {
+      shifts = [];
+      loadError = 'Deinem Konto ist derzeit kein Team mit Dienstplan zugeordnet.';
+      loading = false;
+      render();
+      return;
+    }
+
+    const year = visibleMonth.getFullYear();
+    const month = String(visibleMonth.getMonth() + 1).padStart(2, '0');
+    loading = true;
+    loadError = '';
+    render();
+
+    try {
+      const result = await apiRequest(
+        `/api/v1/team/shifts?team_id=${encodeURIComponent(selectedTeamId)}&month=${year}-${month}`,
+      );
+      if (requestId !== loadSequence) return;
+      shifts = Array.isArray(result.shifts) ? result.shifts : [];
+      loading = false;
+      render();
+    } catch (error) {
+      if (requestId !== loadSequence) return;
+      loading = false;
+      loadError = error.message || 'Der Dienstplan konnte nicht geladen werden.';
+      shifts = [];
+      render();
+    }
   }
 
   render();
+  loadMonth();
+}
+
+/** Erstellt die Mitarbeiterlegende aus denselben Farbdaten wie die Dienstchips. */
+function buildEmployeeLegend(shifts) {
+  const employees = new Map();
+  for (const shift of shifts) {
+    if (!shift.employeeName) continue;
+    const key = String(shift.employeeId);
+    if (!employees.has(key)) {
+      employees.set(key, {
+        name: shift.employeeName,
+        color: safeColor(shift.employeeColor),
+      });
+    }
+  }
+
+  if (employees.size === 0) return '';
+  const items = [...employees.values()]
+    .sort((left, right) => left.name.localeCompare(right.name, 'de'))
+    .map((employee) => `
+      <div class="employee-legend-item">
+        <span class="employee-swatch" style="--employee-color:${employee.color}"></span>
+        <span>${escapeHtml(employee.name)}</span>
+      </div>
+    `).join('');
+
+  return `
+    <section class="legend-card">
+      <div class="section-heading">
+        <h3>Mitarbeiterfarben</h3>
+        <span class="muted-label">Teamübersicht</span>
+      </div>
+      <div class="employee-legend">${items}</div>
+    </section>
+  `;
+}
+
+function safeColor(value) {
+  return typeof value === 'string' && /^#[0-9A-Fa-f]{6}$/.test(value) ? value : '#3971B9';
+}
+
+function escapeHtml(value) {
+  return String(value).replace(/[&<>"']/g, (character) => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;',
+  })[character]);
+}
+
+function localDateKey(date) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
 }
 
 function isSameDate(left, right) {
