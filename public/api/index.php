@@ -284,7 +284,12 @@ function handleMobileAuthRequest(string $method, string $path): never
             if ($code === 'REFRESH_REPLAY_DETECTED') {
                 JsonResponse::error($code, 'Eine ungültige Wiederverwendung wurde erkannt. Dieses Gerät wurde gesperrt.', 401);
             }
-            JsonResponse::error('INVALID_REFRESH_TOKEN', 'Die Anmeldung ist ungültig oder abgelaufen. Bitte melde dich erneut an.', 401);
+            if ($code === 'INVALID_REFRESH_TOKEN') {
+                JsonResponse::error('INVALID_REFRESH_TOKEN', 'Die Anmeldung ist ungültig oder abgelaufen. Bitte melde dich erneut an.', 401);
+            }
+            // Unerwartete Runtime-/Datenbankfehler dürfen nicht als ungültige
+            // Zugangsdaten maskiert werden; sie werden zentral protokolliert.
+            throw $exception;
         }
         JsonResponse::send(['success' => true] + $tokens);
     }
