@@ -1,0 +1,107 @@
+# Native Anmeldung und Geräteverwaltung
+
+## Ziel und Abgrenzung
+
+Die native Capacitor-App erhält einen eigenen Authentifizierungsweg. Die bestehende Browser-Anmeldung über PHP-Sitzungscookie und CSRF bleibt unverändert. Es werden weder Browser-Sitzungscookies in der App wiederverwendet noch Zugangsdaten oder Tokens in Local Storage, Session Storage oder IndexedDB gespeichert.
+
+Die PHP-API bleibt die fachliche und sicherheitsbezogene Autorität. Benutzerstatus, Teammitgliedschaften und Rollen werden serverseitig bei den jeweiligen API-Aktionen geprüft.
+
+## Sicherheitsmodell
+
+### Zugriffstoken
+
+- Kryptografisch zufälliges, undurchsichtiges Bearer-Token.
+- Kurze Lebensdauer (vorgesehen: 10–15 Minuten).
+- Nur gehashter Tokenwert in der Datenbank; niemals Klartext speichern oder protokollieren.
+- Bei jeder Anfrage über `Authorization: Bearer …`.
+- Nur über HTTPS übertragen.
+- Keine Berechtigungen/Rollen im Token kodieren; die API liest aktuelle Rechte aus der Datenbank.
+
+### Refresh-Token
+
+- Kryptografisch zufälliges, undurchsichtiges Token mit längerer, begrenzter Laufzeit.
+- Nur gehashter Wert serverseitig speichern.
+- Einmalige Verwendung mit Rotation bei jeder Erneuerung.
+- Das vorherige Refresh-Token wird atomar ungültig.
+- Wird ein bereits verbrauchtes Token erneut vorgelegt, wird die zugehörige Token-Familie bzw. Geräteanmeldung widerrufen (Schutz vor Token-Replay).
+- Logout und Gerätewiderruf machen die weitere Erneuerung unmöglich.
+
+Die endgültigen Laufzeiten und Aufbewahrungsfristen werden vor Implementierung in der Sicherheitskonfiguration festgelegt und dokumentiert.
+
+### Gerätespeicher
+
+- Android: Refresh-Token in Android Keystore-geschütztem Speicher.
+- iOS: Refresh-Token im Keychain.
+- Zugriffstoken möglichst nur im Arbeitsspeicher halten.
+- Biometrie schützt lokal den Zugriff auf den gespeicherten Schlüssel/das Token. Biometrische Merkmale werden weder übertragen noch serverseitig gespeichert.
+- Keine Geräte-Fingerprints als Sicherheitsnachweis verwenden; die Gerätekennung ist eine zufällige App-Installations-ID und kein Authentifizierungsfaktor.
+
+## Geräteverwaltung
+
+Jede App-Installation erhält einen eigenen Geräteeintrag. Ein Benutzer kann seine eigenen Geräte sehen und einzeln abmelden/widerrufen. Teamleitungen erhalten eine teambezogene Übersicht, aber keine pauschale Möglichkeit, ein persönliches Gerät eines Benutzers für dessen andere Teams abzuschalten.
+
+Ein teambezogener Zugriffsentzug muss daher von einem globalen Gerätewiderruf getrennt bleiben. Die genaue Bedienoberfläche und die Team-Sperrwirkung werden vor der Implementierung der Verwaltungsendpunkte festgelegt.
+
+Anzuzeigende Metadaten sollen datensparsam sein:
+- frei wählbarer bzw. vom Betriebssystem gelieferter Gerätename,
+- Plattform (Android/iOS),
+- Zeitpunkt der Registrierung,
+- letzte Aktivität,
+- Status (aktiv/widerrufen).
+
+Keine dauerhafte Speicherung von IP-Adresse, genauer Standortdaten oder unnötigen Geräte-Fingerprints. Falls eine IP für Missbrauchserkennung kurzfristig benötigt wird, gelten dafür getrennte, begrenzte Protokollierungsregeln.
+
+## Vorgesehene API-Endpunkte
+
+Alle Endpunkte liegen unter `/api/v1/mobile/` und sind ausschließlich für den Token-Flow vorgesehen.
+
+| Methode | Pfad | Zweck |
+|---|---|---|
+| POST | `/auth/login` | Passwort prüfen und Gerät registrieren |
+| POST | `/auth/refresh` | Refresh-Token rotieren und neues Zugriffstoken ausgeben |
+| POST | `/auth/logout` | Aktuelle Geräteanmeldung widerrufen |
+| GET | `/auth/me` | Aktuellen Benutzer und seine Teams liefern |
+| GET | `/devices` | Eigene registrierte Geräte auflisten |
+| DELETE | `/devices/{id}` | Eigenes Gerät widerrufen |
+
+Die Pfade sind ein Architekturvorschlag und werden vor dem API-Code mit den vorhandenen Routing-Konventionen abgeglichen. Geräteverwaltungsaktionen der Teamleitung benötigen gesonderte teamgebundene Endpunkte und Berechtigungsprüfungen.
+
+## Login und Passwortwechsel
+
+- Der bestehende Login-Rate-Limiter wird auch für native Passwortanmeldungen verwendet.
+- Fehlerantworten dürfen nicht verraten, ob ein Konto existiert oder deaktiviert ist.
+- Deaktivierte Konten erhalten keine nutzbare Geräteanmeldung.
+- Konten mit `must_change_password` erhalten zunächst nur einen eingeschränkten Authentifizierungszustand. Bis zum erfolgreichen Passwortwechsel dürfen keine Dienstplan- oder Teamdaten abgerufen werden.
+- Der Passwortwechsel muss serverseitig erfolgen; danach werden Tokens neu ausgegeben bzw. die Anmeldung sauber erneuert.
+
+## Datenbankentwurf
+
+Die vollständige Neuanlage erhält die neuen Tabellen über `database/schema.sql`. Für die bereits vorhandene Working-Model-Datenbank wird zusätzlich ein klar abgegrenztes SQL-Upgrade-Skript bereitgestellt; das vollständige Schema darf nicht erneut über eine bestehende Datenbank importiert werden.
+
+Vorgesehene Tabellen:
+- `mobile_devices`: Benutzer, Installationskennung, Plattform, Anzeigename, Registrierungs-/Aktivitätszeitpunkt, Widerrufsstatus.
+- `mobile_refresh_tokens`: gehashte Refresh-Token, Gerätezuordnung, Token-Familie, Ablaufzeit, Verbrauchs-/Widerrufszeitpunkt.
+- `mobile_access_tokens`: gehashte kurzlebige Zugriffstoken, Gerätezuordnung und Ablaufzeit.
+- Eine getrennte teambezogene Gerätesperre nur dann, wenn die Teamleitung tatsächlich einen Gerätezugriff auf genau ihr Team blockieren können soll.
+
+Alle Fremdschlüssel, eindeutigen Kennungen und Indizes werden so angelegt, dass Tokenrotation und Widerruf transaktional und ohne parallele Doppelverwendung erfolgen.
+
+## Audit und Datenschutz
+
+- Registrierung, Refresh-Replay, Logout und Widerruf werden sicherheitsrelevant protokolliert.
+- Audit-Einträge enthalten Benutzer-/Gerätebezug und Aktion, aber niemals Tokens, Passwörter oder vollständige Authorization-Header.
+- Geräteübersichten zeigen nur erforderliche Metadaten.
+- Ein globaler Gerätewiderruf durch den Benutzer betrifft nur dieses Gerät; ein Teamleiter darf nicht versehentlich alle Geräte eines teamübergreifend eingesetzten Benutzers widerrufen.
+
+## Implementierungsreihenfolge
+
+1. Datenbankschema und Upgrade-SQL ergänzen.
+2. Native Token- und Geräte-Services implementieren (Erzeugung, Hashing, Rotation, Ablauf, Widerruf, Replay-Erkennung).
+3. Native Auth-Endpunkte ergänzen, ohne Browser-Session-Flow zu verändern.
+4. Gemeinsame API-Authentifizierung so erweitern, dass native Tokens nur an explizit unterstützten Endpunkten akzeptiert werden.
+5. Tests für Ablauf, Rotation, Replay, Widerruf, deaktivierte Konten, Teamwechsel und parallele Refresh-Anfragen ergänzen.
+6. Erst danach Login-Oberfläche und sichere native Speicherung in Capacitor integrieren.
+
+## Noch nicht umgesetzt
+
+Dieses Dokument beschreibt das Zielbild. Es behauptet nicht, dass bereits native Tokens, Geräteverwaltung oder biometrische Anmeldung im Code vorhanden sind. Vor dem produktiven Einsatz sind Implementierung, Tests und ein Sicherheitsreview erforderlich.
