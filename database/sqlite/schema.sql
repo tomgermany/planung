@@ -241,7 +241,7 @@ CREATE TABLE team_absences (
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT chk_team_absences_period CHECK (end_date >= start_date),
-    CONSTRAINT chk_team_absences_category CHECK (absence_category IN ('urlaub','fortbildung','freizeit','elternzeit','sonstiges')),
+    CONSTRAINT chk_team_absences_category CHECK (absence_category IN ('urlaub','fortbildung','freizeit','sonstiges')),
     CONSTRAINT chk_team_absences_status CHECK (absence_status IN ('fest','vorlaeufig')),
     CONSTRAINT fk_team_absences_team FOREIGN KEY (team_id) REFERENCES teams (id) ON DELETE CASCADE,
     CONSTRAINT fk_team_absences_employee FOREIGN KEY (employee_user_id) REFERENCES users (id) ON DELETE CASCADE,
