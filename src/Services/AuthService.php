@@ -157,12 +157,27 @@ final class AuthService
             throw new \RuntimeException('Das neue Passwort konnte nicht sicher verarbeitet werden.');
         }
 
-        $update = $this->database->prepare(
-            'UPDATE users SET password_hash = :password_hash WHERE id = :user_id'
-        );
-        $update->execute(['password_hash' => $newHash, 'user_id' => $userId]);
+        Database::beginTransaction($this->database);
+        try {
+            $update = $this->database->prepare(
+                'UPDATE users SET password_hash = :password_hash WHERE id = :user_id'
+            );
+            $update->execute(['password_hash' => $newHash, 'user_id' => $userId]);
+            if ($update->rowCount() !== 1) {
+                Database::commit($this->database);
+                return false;
+            }
 
-        return $update->rowCount() === 1;
+            // Ein Passwortwechsel beendet auch alle nativen App-Anmeldungen.
+            $this->revokeMobileDevicesForUser($userId, 'password_changed');
+            Database::commit($this->database);
+            return true;
+        } catch (\\Throwable $exception) {
+            if (Database::inTransaction($this->database)) {
+                Database::rollBack($this->database);
+            }
+            throw $exception;
+        }
     }
 
 
@@ -256,6 +271,11 @@ final class AuthService
                 }
             }
 
+            if ($newPassword !== null && $newPassword !== '') {
+                // Ein geändertes Passwort invalidiert alle Geräte, nicht nur das aktuelle.
+                $this->revokeMobileDevicesForUser($userId, 'password_changed');
+            }
+
             $identity = $this->database->prepare('SELECT display_name, email FROM users WHERE id = :id');
             $identity->execute(['id' => $userId]);
             $snapshot = $identity->fetch() ?: ['display_name' => 'Unbekannt', 'email' => ''];
@@ -284,6 +304,38 @@ final class AuthService
         }
 
         return ['email' => $email, 'display_name' => $displayName];
+    }
+
+    /**
+     * Widerruft alle nativen Geräte und ihre Tokens nach einer Passwortänderung.
+     * Muss innerhalb derselben Transaktion wie die Passwortänderung aufgerufen werden.
+     */
+    private function revokeMobileDevicesForUser(int $userId, string $reason): void
+    {
+        $now = gmdate('Y-m-d H:i:s');
+        $devices = $this->database->prepare(
+            'UPDATE mobile_devices
+             SET revoked_at = COALESCE(revoked_at, :revoked_at),
+                 revoked_reason = COALESCE(revoked_reason, :reason)
+             WHERE user_id = :user_id'
+        );
+        $devices->execute([
+            'revoked_at' => $now,
+            'reason' => $reason,
+            'user_id' => $userId,
+        ]);
+
+        foreach (['mobile_refresh_tokens', 'mobile_access_tokens'] as $table) {
+            // Der Tabellenname stammt ausschließlich aus dieser festen internen Liste.
+            $tokens = $this->database->prepare(
+                'UPDATE ' . $table . '
+                 SET revoked_at = COALESCE(revoked_at, :revoked_at)
+                 WHERE device_id IN (
+                     SELECT id FROM mobile_devices WHERE user_id = :user_id
+                 )'
+            );
+            $tokens->execute(['revoked_at' => $now, 'user_id' => $userId]);
+        }
     }
 
 
