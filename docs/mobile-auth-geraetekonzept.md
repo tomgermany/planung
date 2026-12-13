@@ -64,7 +64,7 @@ Alle Endpunkte liegen unter `/api/v1/mobile/` und sind ausschließlich für den 
 | GET | `/devices` | Eigene registrierte Geräte auflisten |
 | DELETE | `/devices/{id}` | Eigenes Gerät widerrufen |
 
-Die Pfade sind ein Architekturvorschlag und werden vor dem API-Code mit den vorhandenen Routing-Konventionen abgeglichen. Geräteverwaltungsaktionen der Teamleitung benötigen gesonderte teamgebundene Endpunkte und Berechtigungsprüfungen.
+Die oben genannten Endpunkte sind im Branch `mobile` als erste native Authentifizierungsstufe implementiert. Die Geräteverwaltung ist zunächst auf die eigenen Geräte des angemeldeten Benutzers beschränkt. Teamleitungsaktionen benötigen gesonderte teamgebundene Endpunkte und Berechtigungsprüfungen und sind noch nicht implementiert.
 
 ## Login und Passwortwechsel
 
@@ -72,7 +72,7 @@ Die Pfade sind ein Architekturvorschlag und werden vor dem API-Code mit den vorh
 - Fehlerantworten dürfen nicht verraten, ob ein Konto existiert oder deaktiviert ist.
 - Deaktivierte Konten erhalten keine nutzbare Geräteanmeldung.
 - Konten mit `must_change_password` erhalten zunächst nur einen eingeschränkten Authentifizierungszustand. Bis zum erfolgreichen Passwortwechsel dürfen keine Dienstplan- oder Teamdaten abgerufen werden.
-- Der Passwortwechsel muss serverseitig erfolgen; danach werden Tokens neu ausgegeben bzw. die Anmeldung sauber erneuert.
+- Der Passwortwechsel muss serverseitig erfolgen. Ein Teamleitungs-Passwortreset sperrt sofort alle nativen Geräte des betroffenen Benutzerkontos. Auch ein selbst ausgeführter Passwortwechsel widerruft sämtliche Geräte; danach ist eine vollständige Neuanmeldung erforderlich.
 
 ## Datenbankentwurf
 
@@ -104,4 +104,4 @@ Alle Fremdschlüssel, eindeutigen Kennungen und Indizes werden so angelegt, dass
 
 ## Noch nicht umgesetzt
 
-Dieses Dokument beschreibt das Zielbild. Es behauptet nicht, dass bereits native Tokens, Geräteverwaltung oder biometrische Anmeldung im Code vorhanden sind. Vor dem produktiven Einsatz sind Implementierung, Tests und ein Sicherheitsreview erforderlich.
+Im Branch `mobile` sind der Token-Service, die nativen Login-/Refresh-/Logout-/Me-Endpunkte sowie die eigene Geräteübersicht und der eigene Gerätewiderruf umgesetzt. Ebenfalls vorhanden sind Service-Tests für Hashing, Rotation, Replay-Widerruf, Logout, Passwortwechsel und deaktivierte Konten. Noch offen sind insbesondere die Integration der Bearer-Authentifizierung in die übrigen mobilen Datenendpunkte, Teamleitungs-Geräteverwaltung, parallele Refresh-Integrationstests, Ablauf-/Aufbewahrungstests sowie die Capacitor-Speicherintegration. Vor einem produktiven Einsatz sind vollständige Tests und ein Sicherheitsreview erforderlich.
