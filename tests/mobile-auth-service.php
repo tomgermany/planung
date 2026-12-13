@@ -71,7 +71,8 @@ mobileAuthAssert(
 );
 $oldRefresh = $database->prepare('SELECT used_at FROM mobile_refresh_tokens WHERE token_hash = :hash');
 $oldRefresh->execute(['hash' => hash('sha256', $first['refresh_token'])]);
-mobileAuthAssert($oldRefresh->fetchColumn() !== false, 'Altes Refresh-Token wurde nicht als verbraucht markiert.');
+$usedAt = $oldRefresh->fetchColumn();
+mobileAuthAssert(is_string($usedAt) && $usedAt !== '', 'Altes Refresh-Token wurde nicht als verbraucht markiert.');
 
 $replayDetected = false;
 try {
