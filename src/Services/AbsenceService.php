@@ -88,7 +88,7 @@ final class AbsenceService
         ], $statement->fetchAll(PDO::FETCH_ASSOC));
     }
 
-    /** Lädt die vollständigen Angaben ausschließlich für die Teamleitungsverwaltung. */
+    /** Lädt Mitarbeiter, Zeitraum, Abwesenheitsart und Planungsstatus für die Teamleitungsverwaltung. */
     public function listForManagement(int $teamId, int $actorUserId): array
     {
         $statement = $this->database->prepare(
