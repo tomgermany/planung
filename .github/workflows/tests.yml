@@ -70,7 +70,9 @@ jobs:
           php tests/block-roster-generator.php
           php tests/authorization.php
       - name: MySQL-Schema für Integrationstests bereitstellen
-        run: mysql --host=127.0.0.1 --port=3306 --user=root --password=root planung_test < database/schema.sql
+        run: |
+          mysql --host=127.0.0.1 --port=3306 --user=root --password=root planung_test < database/schema.sql
+          mysql --host=127.0.0.1 --port=3306 --user=root --password=root planung_test < database/mysql-mariadb/upgrade-mobile-auth.sql
       - name: MySQL-Integrationstests für Objektberechtigungen
         env:
           PLANUNG_TEST_DSN: mysql:host=127.0.0.1;port=3306;dbname=planung_test;charset=utf8mb4
