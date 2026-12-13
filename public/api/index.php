@@ -186,6 +186,48 @@ function requireAuthenticatedUser(bool $allowPasswordChange = false): array
  */
 function handleMobileAuthRequest(string $method, string $path): never
 {
+    // Capacitor lädt die Oberfläche lokal und ruft die PHP-API über HTTPS auf.
+    // Deshalb werden ausschließlich explizit erlaubte App-Ursprünge freigegeben.
+    // Same-Origin-PWA-Aufrufe benötigen keine zusätzliche CORS-Freigabe.
+    $origin = $_SERVER['HTTP_ORIGIN'] ?? '';
+    if (is_string($origin) && $origin !== '') {
+        $requestScheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
+        $requestHost = strtolower((string) ($_SERVER['HTTP_HOST'] ?? ''));
+        $sameOrigin = strtolower($origin) === $requestScheme . '://' . $requestHost;
+
+        $allowedOrigins = ['https://localhost', 'capacitor://localhost'];
+        $localConfigFile = dirname(__DIR__, 2) . '/config.local.php';
+        if (is_file($localConfigFile)) {
+            $localConfig = require $localConfigFile;
+            if (is_array($localConfig)
+                && isset($localConfig['mobile']['allowed_origins'])
+                && is_array($localConfig['mobile']['allowed_origins'])) {
+                $configuredOrigins = array_values(array_filter(
+                    $localConfig['mobile']['allowed_origins'],
+                    static fn (mixed $value): bool => is_string($value) && $value !== ''
+                ));
+                $allowedOrigins = array_values(array_unique(array_merge($allowedOrigins, $configuredOrigins)));
+            }
+        }
+
+        if (!$sameOrigin && !in_array($origin, $allowedOrigins, true)) {
+            JsonResponse::error('ORIGIN_NOT_ALLOWED', 'Dieser App-Ursprung ist nicht freigegeben.', 403);
+        }
+        if (!$sameOrigin) {
+            header('Access-Control-Allow-Origin: ' . $origin);
+            header('Vary: Origin');
+            header('Access-Control-Allow-Headers: Authorization, Content-Type');
+            header('Access-Control-Allow-Methods: GET, POST, DELETE, OPTIONS');
+            header('Access-Control-Max-Age: 600');
+        }
+    }
+
+    // Browser-Preflight ohne Datenbankverbindung und ohne Authentifizierung beantworten.
+    if ($method === 'OPTIONS') {
+        http_response_code(204);
+        exit;
+    }
+
     $database = Database::connect();
     $mobileAuth = new MobileAuthService($database);
 
