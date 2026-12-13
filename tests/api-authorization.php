@@ -282,6 +282,33 @@ try {
         throw new RuntimeException('Native /auth/me lieferte nicht den angemeldeten Benutzer.');
     }
 
+    $secondDeviceLogin = $mobileHttp('POST', '/api/v1/mobile/auth/login', [
+        'email' => 'mitarbeiter1@example.test',
+        'password' => $password,
+        'installation_id' => 'e5f7b50a-8d8c-4d3e-9f4b-123456789abc',
+        'platform' => 'ios',
+        'device_name' => 'CI iPhone',
+    ]);
+    if ($secondDeviceLogin['status'] !== 201) {
+        throw new RuntimeException('Zweites Testgerät konnte nicht registriert werden.');
+    }
+    $secondDeviceAccess = (string) ($secondDeviceLogin['json']['access_token'] ?? '');
+    $secondDeviceId = (int) ($secondDeviceLogin['json']['device_id'] ?? 0);
+    $deviceList = $mobileHttp('GET', '/api/v1/mobile/devices', null, $mobileAccess);
+    if ($deviceList['status'] !== 200 || count($deviceList['json']['devices'] ?? []) !== 2) {
+        throw new RuntimeException('Eigene Geräteliste enthält nicht beide Geräte.');
+    }
+    $revokeSecondDevice = $mobileHttp('DELETE', '/api/v1/mobile/devices/' . $secondDeviceId, null, $mobileAccess);
+    if ($revokeSecondDevice['status'] !== 200) {
+        throw new RuntimeException('Eigenes Zweitgerät konnte nicht widerrufen werden.');
+    }
+    if ($mobileHttp('GET', '/api/v1/mobile/auth/me', null, $secondDeviceAccess)['status'] !== 401) {
+        throw new RuntimeException('Widerrufenes Zweitgerät konnte weiter auf die API zugreifen.');
+    }
+    if ($mobileHttp('GET', '/api/v1/mobile/auth/me', null, $mobileAccess)['status'] !== 200) {
+        throw new RuntimeException('Der Widerruf eines Zweitgeräts hat das aktuelle Gerät mitgesperrt.');
+    }
+
     $mobileCalendar = $mobileHttp(
         'GET',
         '/api/v1/mobile/data/team/shifts?team_id=101&month=2027-01',
