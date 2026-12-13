@@ -20,6 +20,10 @@ export function renderCalendar(root, { user = null, biometricReady = true, onLog
   let viewMode = 'own';
   let selectedDay = null;
   let shifts = [];
+  let requestedShiftIds = new Set();
+  let rejectedRequests = [];
+  let requestMessage = '';
+  let requestBusyShiftId = null;
   let loading = false;
   let loadError = '';
   let loadSequence = 0;
@@ -100,12 +104,28 @@ export function renderCalendar(root, { user = null, biometricReady = true, onLog
       ? selectedShifts.map((shift) => {
         const color = safeColor(shift.employeeColor);
         const carryover = shift.date !== selectedDateKey;
+        const isOwnShift = String(shift.employeeId) === String(user?.id) && !shift.isPoolOpen;
+        const shiftId = String(shift.id);
+        const isRequested = requestedShiftIds.has(shiftId);
+        const rejectedRequest = rejectedRequests.find((request) => String(request.shiftId) === shiftId);
+        const canRequestFree = isOwnShift && !carryover && !isRequested;
+        const actionLabel = rejectedRequest ? 'Erneut Antrag Frei' : 'Frei beantragen';
+        const statusMarkup = isRequested
+          ? '<span class="free-request-status is-pending">Frei beantragt</span>'
+          : rejectedRequest
+            ? '<span class="free-request-status is-rejected">Frei abgelehnt</span>'
+            : '';
+        const actionMarkup = canRequestFree
+          ? `<button class="free-request-button" type="button" data-free-shift="${escapeHtml(shiftId)}" ${requestBusyShiftId === shiftId ? 'disabled' : ''}>${requestBusyShiftId === shiftId ? 'Wird gesendet …' : actionLabel}</button>`
+          : '';
         return `
-          <div class="shift-detail">
+          <div class="shift-detail shift-detail--with-action">
             <span class="employee-swatch" style="--employee-color:${color}"></span>
             <div class="shift-detail-copy">
               <strong>${escapeHtml(shift.typeName || shift.typeCode || 'Dienst')}${carryover ? ' · Fortsetzung' : ''}</strong>
               <span>${escapeHtml(shift.employeeName || (shift.isPoolOpen ? 'Offener Dienst' : 'Nicht zugeordnet'))} · ${escapeHtml(shift.start)}–${escapeHtml(shift.end)}</span>
+              ${statusMarkup}
+              ${actionMarkup}
             </div>
           </div>`;
       }).join('')
@@ -167,6 +187,7 @@ export function renderCalendar(root, { user = null, biometricReady = true, onLog
               <span class="muted-label">Tagesdetails</span>
             </div>
             ${selectedDay ? detailRows : '<p class="legend-placeholder">Tippe auf einen Kalendertag, um die zugehörigen Dienste und Uhrzeiten zu sehen.</p>'}
+            ${requestMessage ? `<p class="free-request-message" role="status">${escapeHtml(requestMessage)}</p>` : ''}
           </section>
 
           <section class="notice-card" aria-live="polite">
@@ -214,6 +235,34 @@ export function renderCalendar(root, { user = null, biometricReady = true, onLog
         render();
       });
     });
+    root.querySelectorAll('[data-free-shift]').forEach((button) => {
+      button.addEventListener('click', async () => {
+        const shiftId = String(button.dataset.freeShift || '');
+        const shift = shifts.find((item) => String(item.id) === shiftId);
+        if (!shift || String(shift.employeeId) !== String(user?.id) || shift.isPoolOpen) return;
+        const dateLabel = new Date(`${shift.date}T12:00:00`).toLocaleDateString('de-DE');
+        const confirmed = window.confirm(`Möchtest du für deinen Dienst am ${dateLabel} (${shift.start}–${shift.end}) einen Frei-Antrag stellen?`);
+        if (!confirmed) return;
+
+        requestBusyShiftId = shiftId;
+        requestMessage = '';
+        render();
+        try {
+          await apiRequest('/api/v1/team/free-requests', {
+            method: 'POST',
+            body: { team_id: Number(selectedTeamId), shift_id: Number(shiftId) },
+          });
+          requestedShiftIds.add(shiftId);
+          rejectedRequests = rejectedRequests.filter((request) => String(request.shiftId) !== shiftId);
+          requestMessage = 'Dein Frei-Antrag wurde übermittelt. Der Dienst bleibt bis zur Entscheidung im Kalender eingetragen.';
+        } catch (error) {
+          requestMessage = error.message || 'Der Frei-Antrag konnte nicht übermittelt werden.';
+        } finally {
+          requestBusyShiftId = null;
+          render();
+        }
+      });
+    });
     root.querySelectorAll('[data-view]').forEach((button) => {
       button.addEventListener('click', () => {
         viewMode = button.dataset.view;
@@ -249,11 +298,15 @@ export function renderCalendar(root, { user = null, biometricReady = true, onLog
     render();
 
     try {
-      const result = await apiRequest(
-        `/api/v1/team/shifts?team_id=${encodeURIComponent(selectedTeamId)}&month=${year}-${month}`,
-      );
+      const [result, freeResult] = await Promise.all([
+        apiRequest(`/api/v1/team/shifts?team_id=${encodeURIComponent(selectedTeamId)}&month=${year}-${month}`),
+        apiRequest(`/api/v1/team/free-requests?team_id=${encodeURIComponent(selectedTeamId)}`),
+      ]);
       if (requestId !== loadSequence) return;
       shifts = Array.isArray(result.shifts) ? result.shifts : [];
+      requestedShiftIds = new Set(Array.isArray(freeResult.requested_shift_ids)
+        ? freeResult.requested_shift_ids.map(String) : []);
+      rejectedRequests = Array.isArray(freeResult.rejected_requests) ? freeResult.rejected_requests : [];
       loading = false;
       render();
     } catch (error) {
