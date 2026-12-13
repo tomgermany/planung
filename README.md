@@ -1,23 +1,12 @@
 # Dienstplanung
 
-Responsive, browserbasierte Dienstplan-Webanwendung für Teams mit Schicht- und Bereitschaftsdiensten. Das Repository enthält zwei technisch eigenständige Ausführungen: die bestehende PHP-Anwendung für Manitu und eine zusätzliche ASP.NET-Web-Forms-Anwendung für eine noch zu bestätigende Windows-/IIS-Umgebung.
+Responsive, browserbasierte Dienstplan-Webanwendung für Teams mit Schicht- und Bereitschaftsdiensten. Das Repository enthält die PHP-Anwendung mit JavaScript als gemeinsamer Grundlage für Browser und mögliche spätere native Clients.
 
 Die Browseranwendung ist der vollständige Zugang auf Desktop, Tablet und Smartphone. Native Apps für Android und iOS sind als mögliche spätere Clients vorgesehen.
 
 **Projektstatus:** Entwicklungs- und Working-Modell. Bis zu einer ausdrücklichen Produktivfreigabe ausschließlich synthetische Testdaten verwenden.
 
-## Zwei eigenständige Ausführungen
-
-| Ausführung | Technologie | Zielumgebung | Status |
-|---|---|---|---|
-| PHP | PHP 8.2+, JavaScript, PDO | Manitu Shared Hosting | Bestehendes Working-Modell |
-| ASP.NET | Klassisches ASP.NET Web Forms, zunächst .NET Framework 4.8 | Windows Server mit IIS | Projektgerüst; Zielversion muss am vorhandenen Server bestätigt werden |
-
-Die ASP.NET-Ausführung liegt getrennt unter [aspnet-webforms/](aspnet-webforms/). Sie ist kein PHP-Add-on und wird nicht auf dem Manitu-PHP-Webspace ausgeführt. Die Wahl von Web Forms berücksichtigt, dass im vorgesehenen Umfeld bereits .aspx-Seiten verwendet werden. Ob diese tatsächlich ASP.NET Web Forms sind und welche IIS-/Framework-Version installiert ist, muss noch geprüft werden. ASP.NET Core kann klassische Web-Forms-Seiten nicht direkt ausführen.
-
-Beide Anwendungen sollen dieselben fachlichen Regeln und Ergebnisse abbilden. Die PHP-Ausführung bleibt die bestehende Referenz, bis die ASP.NET-Version ihre fachliche Parität durch gemeinsame Testfälle nachgewiesen hat. Eine gemeinsame Datenbank wird nicht vorausgesetzt.
-
-## Funktionen der PHP-Referenzanwendung
+## Funktionen
 
 ### Dienstplanung
 
@@ -120,7 +109,6 @@ Die Anwendung verarbeitet fachliche Daten serverseitig. Eine Ende-zu-Ende-Versch
 - [Betrieb: Installation, Administration und Datenbank](docs/betrieb.md)
 - [SQLite-Hinweise](docs/sqlite.md)
 - [Sicherheitsarchitektur](docs/sicherheitsarchitektur.md)
-- [ASP.NET-Web-Forms-Projekt und offene Serverfragen](aspnet-webforms/README.md)
 
 ## Lizenz
 
