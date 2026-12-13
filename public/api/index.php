@@ -17,6 +17,7 @@ use App\Services\ContractHoursService;
 use App\Services\AbsenceService;
 use App\Services\YearPlanningService;
 use App\Services\NtfyNotificationService;
+use App\Services\MobileAuthService;
 
 require_once dirname(__DIR__, 2) . '/src/Http/JsonResponse.php';
 require_once dirname(__DIR__, 2) . '/src/Config/Database.php';
@@ -28,6 +29,7 @@ require_once dirname(__DIR__, 2) . '/src/Services/TeamService.php';
 require_once dirname(__DIR__, 2) . '/src/Services/ShiftService.php';
 require_once dirname(__DIR__, 2) . '/src/Services/MonthPlanService.php';
 require_once dirname(__DIR__, 2) . '/src/Services/NtfyNotificationService.php';
+require_once dirname(__DIR__, 2) . '/src/Services/MobileAuthService.php';
 require_once dirname(__DIR__, 2) . '/src/Services/FreeRequestService.php';
 require_once dirname(__DIR__, 2) . '/src/Services/ShiftSwapService.php';
 require_once dirname(__DIR__, 2) . '/src/Services/PoolService.php';
@@ -168,6 +170,175 @@ function requireAuthenticatedUser(bool $allowPasswordChange = false): array
 }
 
 /**
+ * Verarbeitet die eigenständige Token-API der nativen App.
+ *
+ * Diese Routen verwenden bewusst weder PHP-Session-Cookies noch CSRF-Tokens.
+ * Der Zugriff erfolgt ausschließlich über kurzlebige Bearer-Tokens bzw.
+ * den einmalig verwendbaren Refresh-Token. Die bestehenden Browser-Routen
+ * behalten ihren bisherigen Session-/CSRF-Schutz.
+ *
+ * @return never
+ */
+function handleMobileAuthRequest(string $method, string $path): never
+{
+    $database = Database::connect();
+    $mobileAuth = new MobileAuthService($database);
+
+    $authorization = $_SERVER['HTTP_AUTHORIZATION'] ?? '';
+    $accessToken = '';
+    if (is_string($authorization)
+        && preg_match('/^Bearer ([A-Za-z0-9_-]{43})$/D', trim($authorization), $matches) === 1) {
+        $accessToken = $matches[1];
+    }
+
+    if ($method === 'POST' && $path === '/api/v1/mobile/auth/login') {
+        $input = readJsonBody(16_384);
+        $email = isset($input['email']) && is_string($input['email']) ? trim($input['email']) : '';
+        $password = isset($input['password']) && is_string($input['password']) ? $input['password'] : '';
+        $installationId = isset($input['installation_id']) && is_string($input['installation_id'])
+            ? $input['installation_id'] : '';
+        $platform = isset($input['platform']) && is_string($input['platform']) ? strtolower($input['platform']) : '';
+        $deviceName = isset($input['device_name']) && is_string($input['device_name'])
+            ? $input['device_name'] : 'Unbekanntes Gerät';
+        $appVersion = isset($input['app_version']) && is_string($input['app_version'])
+            ? $input['app_version'] : null;
+
+        $clientIp = is_string($_SERVER['REMOTE_ADDR'] ?? null) ? $_SERVER['REMOTE_ADDR'] : 'unknown';
+        $rateLimiter = new LoginRateLimiter($database);
+        $retryAfter = $rateLimiter->retryAfter($email, $clientIp);
+        if ($retryAfter > 0) {
+            header('Retry-After: ' . $retryAfter);
+            JsonResponse::error(
+                'LOGIN_RATE_LIMITED',
+                'Zu viele fehlgeschlagene Anmeldeversuche. Bitte später erneut versuchen.',
+                429
+            );
+        }
+
+        if ($email === '' || $password === '' || strlen($email) > 254 || strlen($password) > 1024) {
+            $rateLimiter->recordFailure($email, $clientIp);
+            JsonResponse::error('LOGIN_FAILED', 'E-Mail-Adresse oder Passwort ist nicht korrekt.', 401);
+        }
+
+        $user = (new AuthService($database))->authenticate($email, $password);
+        if ($user === null) {
+            $rateLimiter->recordFailure($email, $clientIp);
+            JsonResponse::error('LOGIN_FAILED', 'E-Mail-Adresse oder Passwort ist nicht korrekt.', 401);
+        }
+        if (($user['must_change_password'] ?? false) === true) {
+            JsonResponse::error(
+                'PASSWORD_CHANGE_REQUIRED',
+                'Bitte ändere zuerst dein Passwort über die reguläre Webanmeldung.',
+                403
+            );
+        }
+
+        try {
+            $session = $mobileAuth->createSession(
+                $user,
+                $installationId,
+                $platform,
+                $deviceName,
+                $appVersion
+            );
+        } catch (RuntimeException $exception) {
+            if ($exception->getMessage() === 'DEVICE_REVOKED') {
+                JsonResponse::error(
+                    'DEVICE_REVOKED',
+                    'Dieses Gerät wurde gesperrt. Bitte wende dich an die zuständige Stelle.',
+                    403
+                );
+            }
+            if ($exception->getMessage() === 'INVALID_DEVICE') {
+                JsonResponse::error('INVALID_DEVICE', 'Die Geräteangaben sind ungültig.', 422);
+            }
+            if ($exception->getMessage() === 'PASSWORD_CHANGE_REQUIRED') {
+                JsonResponse::error('PASSWORD_CHANGE_REQUIRED', 'Bitte ändere zuerst dein Passwort.', 403);
+            }
+            throw $exception;
+        }
+
+        $rateLimiter->clearAccountIp($email, $clientIp);
+        JsonResponse::send(['success' => true, 'user' => $user] + $session, 201);
+    }
+
+    if ($method === 'POST' && $path === '/api/v1/mobile/auth/refresh') {
+        $input = readJsonBody(16_384);
+        $refreshToken = isset($input['refresh_token']) && is_string($input['refresh_token'])
+            ? $input['refresh_token'] : '';
+        try {
+            $tokens = $mobileAuth->refresh($refreshToken);
+        } catch (RuntimeException $exception) {
+            $code = $exception->getMessage();
+            if ($code === 'PASSWORD_CHANGE_REQUIRED') {
+                JsonResponse::error($code, 'Bitte ändere zuerst dein Passwort über die reguläre Webanmeldung.', 403);
+            }
+            if ($code === 'REFRESH_TOKEN_EXPIRED') {
+                JsonResponse::error($code, 'Die Anmeldung ist abgelaufen. Bitte melde dich erneut an.', 401);
+            }
+            if ($code === 'REFRESH_REPLAY_DETECTED') {
+                JsonResponse::error($code, 'Eine ungültige Wiederverwendung wurde erkannt. Dieses Gerät wurde gesperrt.', 401);
+            }
+            JsonResponse::error('INVALID_REFRESH_TOKEN', 'Die Anmeldung ist ungültig oder abgelaufen. Bitte melde dich erneut an.', 401);
+        }
+        JsonResponse::send(['success' => true] + $tokens);
+    }
+
+    if ($method === 'POST' && $path === '/api/v1/mobile/auth/logout') {
+        if ($accessToken === '' || $mobileAuth->authenticateAccessToken($accessToken) === null) {
+            JsonResponse::error('AUTH_REQUIRED', 'Bitte melde dich erneut an.', 401);
+        }
+        $mobileAuth->logout($accessToken);
+        JsonResponse::send(['success' => true]);
+    }
+
+    if ($method === 'GET' && $path === '/api/v1/mobile/auth/me') {
+        if ($accessToken === '') {
+            JsonResponse::error('AUTH_REQUIRED', 'Bitte melde dich erneut an.', 401);
+        }
+        $user = $mobileAuth->authenticateAccessToken($accessToken);
+        if ($user === null) {
+            JsonResponse::error('AUTH_REQUIRED', 'Bitte melde dich erneut an.', 401);
+        }
+        JsonResponse::send(['success' => true, 'user' => $user]);
+    }
+
+    if ($method === 'GET' && $path === '/api/v1/mobile/devices') {
+        if ($accessToken === '') {
+            JsonResponse::error('AUTH_REQUIRED', 'Bitte melde dich erneut an.', 401);
+        }
+        $user = $mobileAuth->authenticateAccessToken($accessToken);
+        if ($user === null) {
+            JsonResponse::error('AUTH_REQUIRED', 'Bitte melde dich erneut an.', 401);
+        }
+        JsonResponse::send([
+            'success' => true,
+            'devices' => $mobileAuth->listDevices((int) $user['id']),
+        ]);
+    }
+
+    if ($method === 'DELETE' && preg_match('#^/api/v1/mobile/devices/([1-9][0-9]*)$#D', $path, $matches) === 1) {
+        if ($accessToken === '') {
+            JsonResponse::error('AUTH_REQUIRED', 'Bitte melde dich erneut an.', 401);
+        }
+        $user = $mobileAuth->authenticateAccessToken($accessToken);
+        if ($user === null) {
+            JsonResponse::error('AUTH_REQUIRED', 'Bitte melde dich erneut an.', 401);
+        }
+        $deviceId = filter_var($matches[1], FILTER_VALIDATE_INT);
+        if (!is_int($deviceId) || $deviceId < 1) {
+            JsonResponse::error('INVALID_DEVICE', 'Die Gerätekennung ist ungültig.', 400);
+        }
+        if (!$mobileAuth->revokeOwnDevice((int) $user['id'], $deviceId)) {
+            JsonResponse::error('DEVICE_NOT_FOUND', 'Das Gerät wurde nicht gefunden.', 404);
+        }
+        JsonResponse::send(['success' => true]);
+    }
+
+    JsonResponse::error('NOT_FOUND', 'Der mobile API-Endpunkt wurde nicht gefunden.', 404);
+}
+
+/**
  * Ermittelt Methode und API-Pfad und verarbeitet die unterstützten Auth-Endpunkte.
  *
  * @return never
@@ -177,6 +348,11 @@ function handleApiRequest(): never
     $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
     $path = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
     $path = is_string($path) ? rtrim($path, '/') : '';
+
+    // Native Token-Routen vor dem Browser-CSRF-Check verarbeiten.
+    if (str_starts_with($path, '/api/v1/mobile/')) {
+        handleMobileAuthRequest($method, $path);
+    }
 
     if ($method === 'GET' && $path === '/api/v1/auth/csrf') {
         JsonResponse::send(['success' => true, 'csrf_token' => CsrfProtection::getToken()]);
