@@ -11,7 +11,7 @@
 const productionBaseUrl = 'https://planung.rueger.eu';
 const configuredBaseUrl = import.meta.env.VITE_API_BASE_URL?.trim() || productionBaseUrl;
 
-export const API_BASE_URL = configuredBaseUrl.replace(/\\/+$/, '');
+export const API_BASE_URL = configuredBaseUrl.replace(/\/+$/, '');
 
 export function apiUrl(path) {
   const normalizedPath = path.startsWith('/') ? path : `/${path}`;
