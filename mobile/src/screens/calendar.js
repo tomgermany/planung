@@ -22,6 +22,7 @@ export function renderCalendar(root, { user = null, biometricReady = true, onLog
   let shifts = [];
   let requestedShiftIds = new Set();
   let rejectedRequests = [];
+  let freeRequestsLoaded = false;
   let requestMessage = '';
   let requestBusyShiftId = null;
   let loading = false;
@@ -108,7 +109,7 @@ export function renderCalendar(root, { user = null, biometricReady = true, onLog
         const shiftId = String(shift.id);
         const isRequested = requestedShiftIds.has(shiftId);
         const rejectedRequest = rejectedRequests.find((request) => String(request.shiftId) === shiftId);
-        const canRequestFree = isOwnShift && !carryover && !isRequested;
+        const canRequestFree = freeRequestsLoaded && isOwnShift && !carryover && !isRequested;
         const actionLabel = rejectedRequest ? 'Erneut Antrag Frei' : 'Frei beantragen';
         const statusMarkup = isRequested
           ? '<span class="free-request-status is-pending">Frei beantragt</span>'
@@ -232,6 +233,7 @@ export function renderCalendar(root, { user = null, biometricReady = true, onLog
     root.querySelectorAll('[data-day]').forEach((button) => {
       button.addEventListener('click', () => {
         selectedDay = Number(button.dataset.day);
+        requestMessage = '';
         render();
       });
     });
@@ -298,15 +300,28 @@ export function renderCalendar(root, { user = null, biometricReady = true, onLog
     render();
 
     try {
-      const [result, freeResult] = await Promise.all([
+      // Der Kalender bleibt auch dann nutzbar, wenn die separate Statusabfrage
+      // für Frei-Anträge vorübergehend fehlschlägt.
+      const [shiftResult, freeRequestResult] = await Promise.allSettled([
         apiRequest(`/api/v1/team/shifts?team_id=${encodeURIComponent(selectedTeamId)}&month=${year}-${month}`),
         apiRequest(`/api/v1/team/free-requests?team_id=${encodeURIComponent(selectedTeamId)}`),
       ]);
       if (requestId !== loadSequence) return;
+      if (shiftResult.status === 'rejected') throw shiftResult.reason;
+      const result = shiftResult.value;
       shifts = Array.isArray(result.shifts) ? result.shifts : [];
-      requestedShiftIds = new Set(Array.isArray(freeResult.requested_shift_ids)
-        ? freeResult.requested_shift_ids.map(String) : []);
-      rejectedRequests = Array.isArray(freeResult.rejected_requests) ? freeResult.rejected_requests : [];
+      if (freeRequestResult.status === 'fulfilled') {
+        const freeResult = freeRequestResult.value;
+        requestedShiftIds = new Set(Array.isArray(freeResult.requested_shift_ids)
+          ? freeResult.requested_shift_ids.map(String) : []);
+        rejectedRequests = Array.isArray(freeResult.rejected_requests) ? freeResult.rejected_requests : [];
+        freeRequestsLoaded = true;
+      } else {
+        requestedShiftIds = new Set();
+        rejectedRequests = [];
+        freeRequestsLoaded = false;
+        requestMessage = 'Der Status deiner Frei-Anträge konnte gerade nicht geladen werden. Die Kalenderansicht bleibt verfügbar.';
+      }
       loading = false;
       render();
     } catch (error) {
