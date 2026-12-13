@@ -5,7 +5,7 @@
 
 -- Native App-Anmeldungen: Eine Zeile je App-Installation.
 -- Die Installationskennung dient nur zur Wiedererkennung, niemals als Authentifizierungsnachweis.
-CREATE TABLE mobile_devices (
+CREATE TABLE IF NOT EXISTS mobile_devices (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id INTEGER NOT NULL,
     installation_id TEXT NOT NULL,
@@ -21,7 +21,7 @@ CREATE TABLE mobile_devices (
     CONSTRAINT fk_mobile_devices_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
 );
 
-CREATE TABLE mobile_refresh_tokens (
+CREATE TABLE IF NOT EXISTS mobile_refresh_tokens (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     device_id INTEGER NOT NULL,
     token_hash TEXT NOT NULL,
@@ -35,7 +35,7 @@ CREATE TABLE mobile_refresh_tokens (
     CONSTRAINT fk_mobile_refresh_device FOREIGN KEY (device_id) REFERENCES mobile_devices (id) ON DELETE CASCADE
 );
 
-CREATE TABLE mobile_access_tokens (
+CREATE TABLE IF NOT EXISTS mobile_access_tokens (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     device_id INTEGER NOT NULL,
     token_hash TEXT NOT NULL,
