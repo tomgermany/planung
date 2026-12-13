@@ -337,6 +337,7 @@ CREATE TABLE mobile_refresh_tokens (
     token_family CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     expires_at DATETIME NOT NULL,
+    family_expires_at DATETIME NOT NULL,
     used_at DATETIME NULL,
     revoked_at DATETIME NULL,
     PRIMARY KEY (id),
