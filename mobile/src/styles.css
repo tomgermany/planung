@@ -108,3 +108,12 @@ button:focus-visible { outline: 3px solid #78a9dc; outline-offset: 2px; }
 .employee-legend { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; margin-top: 13px; }
 .employee-legend-item { display: flex; align-items: center; gap: 8px; min-width: 0; color: #536176; font-size: 11px; }
 .employee-legend-item .employee-swatch { flex-basis: 9px; width: 9px; height: 18px; }
+
+/* Frei-Antrag: Aktionen erscheinen ausschließlich in den Tagesdetails. */
+.shift-detail--with-action { align-items: flex-start; }
+.free-request-status { display: inline-flex; width: fit-content; margin-top: 5px; padding: 4px 8px; border-radius: 7px; font-size: 11px; font-weight: 700; }
+.free-request-status.is-pending { background: #e8f4ec; color: #267044; }
+.free-request-status.is-rejected { background: #fff0ed; color: #a13b30; }
+.free-request-button { width: fit-content; min-height: 34px; margin-top: 7px; padding: 0 11px; border: 1px solid #b9cde2; border-radius: 9px; background: var(--accent-soft); color: var(--accent); font-size: 11px; font-weight: 750; cursor: pointer; }
+.free-request-button:disabled { opacity: .6; cursor: wait; }
+.free-request-message { margin: 12px 0 0; padding: 10px 11px; border-radius: 9px; background: #edf4fb; color: #315d86; font-size: 12px; line-height: 1.5; }
