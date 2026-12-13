@@ -104,6 +104,31 @@ Alle Fremdschlüssel, eindeutigen Kennungen und Indizes werden so angelegt, dass
 5. Tests für Ablauf, Rotation, Replay, Widerruf, deaktivierte Konten, Teamwechsel und parallele Refresh-Anfragen ergänzen.
 6. Erst danach Login-Oberfläche und sichere native Speicherung in Capacitor integrieren.
 
-## Noch nicht umgesetzt
+## Client-Implementierung im Branch `mobile`
 
-Im Branch `mobile` sind der Token-Service, die nativen Login-/Refresh-/Logout-/Me-Endpunkte sowie die eigene Geräteübersicht und der eigene Gerätewiderruf umgesetzt. Ebenfalls vorhanden sind Service-Tests für Hashing, Rotation, Replay-Widerruf, Logout, Passwortwechsel und deaktivierte Konten. Noch offen sind insbesondere die Integration der Bearer-Authentifizierung in die übrigen mobilen Datenendpunkte, Teamleitungs-Geräteverwaltung, parallele Refresh-Integrationstests, Ablauf-/Aufbewahrungstests sowie die Capacitor-Speicherintegration. Vor einem produktiven Einsatz sind vollständige Tests und ein Sicherheitsreview erforderlich.
+Die erste native Client-Stufe ist inzwischen integriert:
+
+- Login-Maske für native App und PWA.
+- Native Anmeldung über `/api/v1/mobile/auth/login`; die PWA bleibt beim bestehenden Cookie-/CSRF-Verfahren.
+- Access-Token ausschließlich im Arbeitsspeicher, mit 15 Minuten Laufzeit.
+- Refresh-Token ausschließlich im nativen Keychain/Keystore, geschützt mit `BIOMETRY_CURRENT_SET`.
+- Die Installationskennung wird ebenfalls nativ gespeichert, jedoch ohne biometrische Abfrage; sie ist kein Geheimnis und kein Authentifizierungsfaktor.
+- Der Client bündelt parallele Refresh-Aufrufe zu genau einem Request. Das ist zwingend, weil ein Replay serverseitig das ganze Gerät sperrt.
+- Native Datenaufrufe werden auf den Pfad `/api/v1/mobile/data/…` umgeleitet und verwenden Bearer-Authentifizierung. Die PWA verwendet weiterhin die bestehenden API-Pfade und PHP-Cookies.
+- Abmeldung widerruft die aktuelle native Token-Familie und löscht den lokalen Refresh-Token.
+- Die Web/PWA-Laufzeit wird vor jedem Plugin-Aufruf abgewiesen. Es existiert kein localStorage-Fallback für Zugangsdaten oder Tokens.
+- Wenn biometrischer Gerätespeicher nicht verfügbar ist, wird nicht auf ungeschützte Speicherung ausgewichen. Die Anmeldung bleibt höchstens bis zum Ablauf des kurzlebigen Access-Tokens aktiv; danach ist eine erneute Passwortanmeldung nötig.
+
+Als Capacitor-Plugin wird `@capgo/capacitor-native-biometric` in Hauptversion 9 verwendet (MPL-2.0, passend zu Capacitor 9). Die Plugin-API bietet biometrisch geschützte Datenablage im Keychain/Keystore. Der Web-Mock wird bewusst nicht verwendet. Die native Integration muss noch auf realen Android- und iOS-Geräten geprüft werden; insbesondere die Face-ID-Nutzungsbeschreibung in der iOS-`Info.plist` ist vor dem iOS-Gerätebuild zu ergänzen.
+
+## Noch offen
+
+- Echte Kalenderdaten und Mitarbeiterfarben in der mobilen Oberfläche anzeigen.
+- Vollständige persönliche Frei-Antrags- und Tauschoberfläche.
+- Vollständige eigene Geräteverwaltung in der App; Teamleitungs-Geräteverwaltung bleibt gesondert zu entwerfen.
+- Native Plattformprojekte erzeugen und Android-/iOS-Builds auf echten Geräten testen.
+- iOS-Face-ID-Konfiguration und Android-Berechtigungen prüfen.
+- Refresh-Verhalten, Biometrieabbruch, Tokenablauf, Gerätewiderruf und Neu-Registrierung auf echten Geräten testen.
+- Manitu-CORS und Weitergabe des Authorization-Headers nach Deployment nochmals praktisch prüfen.
+
+Vor einem produktiven Einsatz sind vollständige Tests, ein Sicherheitsreview und eine Prüfung der Plugin-Lizenz-/Releasebedingungen erforderlich.
