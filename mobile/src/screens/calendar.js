@@ -15,6 +15,7 @@ export function renderCalendar(root) {
   let visibleMonth = new Date();
   visibleMonth = new Date(visibleMonth.getFullYear(), visibleMonth.getMonth(), 1);
   let viewMode = 'own';
+  let selectedDay = null;
 
   function render() {
     const year = visibleMonth.getFullYear();
@@ -84,6 +85,14 @@ export function renderCalendar(root) {
             </div>
           </section>
 
+          <section class="selected-day-card" aria-live="polite">
+            <div class="section-heading">
+              <h3>${selectedDay ? `${selectedDay}. ${MONTHS[month]} ${year}` : 'Tag auswählen'}</h3>
+              <span class="muted-label">${selectedDay ? 'Tagesdetails' : 'Kalender'}</span>
+            </div>
+            <p class="legend-placeholder">${selectedDay ? 'Für diesen Tag liegen noch keine Serverdaten vor. Nach der Anmeldung erscheinen hier Dienst, Uhrzeit, Mitarbeiterfarbe und mögliche Aktionen.' : 'Tippe auf einen Kalendertag, um später die zugehörigen Dienste und Aktionen zu sehen.'}</p>
+          </section>
+
           <section class="notice-card" aria-live="polite">
             <div class="notice-icon" aria-hidden="true">i</div>
             <div>
@@ -122,6 +131,12 @@ export function renderCalendar(root) {
       const now = new Date();
       visibleMonth = new Date(now.getFullYear(), now.getMonth(), 1);
       render();
+    });
+    root.querySelectorAll('[data-day]').forEach((button) => {
+      button.addEventListener('click', () => {
+        selectedDay = Number(button.dataset.day);
+        render();
+      });
     });
     root.querySelectorAll('[data-view]').forEach((button) => {
       button.addEventListener('click', () => {
