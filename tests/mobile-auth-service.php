@@ -114,7 +114,7 @@ $fourth = $service->createSession(
     'android',
     'Weiteres Testgerät'
 );
-$authService = new \\App\\Services\\AuthService($database);
+$authService = new \App\Services\AuthService($database);
 mobileAuthAssert(
     $authService->changePassword($userId, 'not-used-by-this-service-test', 'another-secure-password-2026'),
     'Passwortwechsel für das Testkonto ist fehlgeschlagen.'
@@ -143,4 +143,4 @@ mobileAuthAssert(
     'Ein deaktiviertes Konto kann ein bestehendes App-Token weiterverwenden.'
 );
 
-echo "Mobile-Auth-Service erfolgreich: Token-Hashing, Rotation, Replay-Widerruf, Logout, Geräteübersicht und Kontosperre geprüft.\n";
+echo "Mobile-Auth-Service erfolgreich: Token-Hashing, Rotation, Replay-Widerruf, Logout, Geräteübersicht, Passwortwiderruf und Kontosperre geprüft.\n";
