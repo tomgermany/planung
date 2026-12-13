@@ -143,4 +143,29 @@ mobileAuthAssert(
     'Ein deaktiviertes Konto kann ein bestehendes App-Token weiterverwenden.'
 );
 
-echo "Mobile-Auth-Service erfolgreich: Token-Hashing, Rotation, Replay-Widerruf, Logout, Geräteübersicht, Passwortwiderruf und Kontosperre geprüft.\n";
+// Die absolute 90-Tage-Familiengrenze muss auch ein noch junges Access-Token beenden.
+$expirySession = $service->createSession(
+    $user,
+    'd4f7b50a-8d8c-4d3e-9f4b-123456789abc',
+    'android',
+    'Ablauftest'
+);
+$database->prepare(
+    'UPDATE mobile_refresh_tokens SET family_expires_at = :expiry WHERE token_hash = :hash'
+)->execute([
+    'expiry' => '2000-01-01 00:00:00',
+    'hash' => hash('sha256', $expirySession['refresh_token']),
+]);
+mobileAuthAssert(
+    $service->authenticateAccessToken($expirySession['access_token']) === null,
+    'Ein Access-Token überlebt die absolute Token-Familiengrenze.'
+);
+$familyExpired = false;
+try {
+    $service->refresh($expirySession['refresh_token']);
+} catch (RuntimeException $exception) {
+    $familyExpired = $exception->getMessage() === 'REFRESH_TOKEN_EXPIRED';
+}
+mobileAuthAssert($familyExpired, 'Die absolute Laufzeit der Token-Familie wurde nicht erzwungen.');
+
+echo "Mobile-Auth-Service erfolgreich: Token-Hashing, Rotation, Replay-Widerruf, Logout, Geräteübersicht, Passwortwiderruf, Kontosperre und Familienablauf geprüft.\n";
