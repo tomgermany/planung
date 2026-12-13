@@ -66,6 +66,8 @@ Alle Endpunkte liegen unter `/api/v1/mobile/` und sind ausschließlich für den 
 
 Die oben genannten Endpunkte sind im Branch `mobile` als erste native Authentifizierungsstufe implementiert. Die nativen Ursprünge `https://localhost` und `capacitor://localhost` sind für CORS freigegeben; zusätzliche Entwicklungsursprünge können über `mobile.allowed_origins` in `config.local.php` ergänzt werden. Die Geräteverwaltung ist zunächst auf die eigenen Geräte des angemeldeten Benutzers beschränkt. Teamleitungsaktionen benötigen gesonderte teamgebundene Endpunkte und Berechtigungsprüfungen und sind noch nicht implementiert.
 
+Für Mitarbeiterdaten wird ein separater Pfad verwendet: `/api/v1/mobile/data/…`. Er leitet nur eine feste Positivliste bestehender Mitarbeiter-Endpunkte an die vorhandene Fachlogik weiter. Dazu gehören Kalenderdienste, Monatsstatus, Abwesenheiten, persönliche Frei-Anträge, persönliche Tauschangebote und die Übernahme offener Pooldienste. Verwaltungsendpunkte sind nicht freigegeben; teamweite Leitungslisten werden auch bei Konten mit mehreren Rollen in der mobilen Mitarbeiteransicht ausgeblendet. Die vorhandenen Team- und Rollenprüfungen bleiben maßgeblich.
+
 ## Login und Passwortwechsel
 
 - Der bestehende Login-Rate-Limiter wird auch für native Passwortanmeldungen verwendet.
