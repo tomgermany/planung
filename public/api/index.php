@@ -147,7 +147,10 @@ function readPositiveInt(array $input, string $key): int
  */
 function requireAuthenticatedUser(bool $allowPasswordChange = false): array
 {
-    $user = $_SESSION['user'] ?? null;
+    // Native Mitarbeiter-Endpunkte setzen nach erfolgreicher Bearer-Prüfung
+    // einen request-lokalen Benutzer. Browser-Endpunkte verwenden unverändert die PHP-Sitzung.
+    $mobileUser = $GLOBALS['mobile_api_user'] ?? null;
+    $user = is_array($mobileUser) ? $mobileUser : ($_SESSION['user'] ?? null);
     if (!is_array($user) || !isset($user['id'])) {
         JsonResponse::error('AUTH_REQUIRED', 'Bitte melden Sie sich erneut an.', 401);
     }
@@ -159,7 +162,9 @@ function requireAuthenticatedUser(bool $allowPasswordChange = false): array
     $activeCheck->execute(['id' => (int) $user['id']]);
     $activeStatus = $activeCheck->fetchColumn();
     if ((int) $activeStatus !== 1) {
-        SessionManager::destroy();
+        if (!is_array($mobileUser)) {
+            SessionManager::destroy();
+        }
         JsonResponse::error('ACCOUNT_DISABLED', 'Dieses Benutzerkonto wurde deaktiviert.', 401);
     }
 
@@ -175,16 +180,9 @@ function requireAuthenticatedUser(bool $allowPasswordChange = false): array
 }
 
 /**
- * Verarbeitet die eigenständige Token-API der nativen App.
- *
- * Diese Routen verwenden bewusst weder PHP-Session-Cookies noch CSRF-Tokens.
- * Der Zugriff erfolgt ausschließlich über kurzlebige Bearer-Tokens bzw.
- * den einmalig verwendbaren Refresh-Token. Die bestehenden Browser-Routen
- * behalten ihren bisherigen Session-/CSRF-Schutz.
- *
- * @return never
+ * Prüft den Ursprung und beantwortet CORS-Preflight für sämtliche nativen API-Routen.
  */
-function handleMobileAuthRequest(string $method, string $path): never
+function applyMobileCorsHeaders(string $method): void
 {
     // Capacitor lädt die Oberfläche lokal und ruft die PHP-API über HTTPS auf.
     // Deshalb werden ausschließlich explizit erlaubte App-Ursprünge freigegeben.
@@ -219,6 +217,7 @@ function handleMobileAuthRequest(string $method, string $path): never
             header('Access-Control-Allow-Headers: Authorization, Content-Type');
             header('Access-Control-Allow-Methods: GET, POST, DELETE, OPTIONS');
             header('Access-Control-Max-Age: 600');
+            header('Access-Control-Expose-Headers: Retry-After');
         }
     }
 
@@ -227,7 +226,60 @@ function handleMobileAuthRequest(string $method, string $path): never
         http_response_code(204);
         exit;
     }
+}
 
+/**
+ * Authentifiziert eine eng begrenzte Auswahl vorhandener Mitarbeiter-Endpunkte
+ * über Bearer-Token und leitet sie anschließend an die unveränderte Fachlogik weiter.
+ *
+ * @return string Der interne bestehende API-Pfad.
+ */
+function handleMobileDataRequest(string $method, string $path): string
+{
+    $targetPath = '/api/v1' . substr($path, strlen('/api/v1/mobile/data'));
+    $allowedRoutes = [
+        'GET /api/v1/team/shifts',
+        'GET /api/v1/team/plan-status',
+        'GET /api/v1/team/absences',
+        'GET /api/v1/team/free-requests',
+        'POST /api/v1/team/free-requests',
+        'GET /api/v1/team/shift-swaps',
+        'POST /api/v1/team/shift-swaps',
+        'POST /api/v1/team/shift-swaps/respond',
+        'GET /api/v1/team/pool-shifts',
+        'POST /api/v1/team/pool-shifts/claim',
+    ];
+    if (!in_array($method . ' ' . $targetPath, $allowedRoutes, true)) {
+        JsonResponse::error('MOBILE_ROUTE_NOT_ALLOWED', 'Dieser Endpunkt ist in der Mitarbeiter-App nicht freigegeben.', 404);
+    }
+
+    $authorization = $_SERVER['HTTP_AUTHORIZATION'] ?? '';
+    if (!is_string($authorization)
+        || preg_match('/^Bearer ([A-Za-z0-9_-]{43})$/D', trim($authorization), $matches) !== 1) {
+        JsonResponse::error('AUTH_REQUIRED', 'Bitte melde dich erneut an.', 401);
+    }
+
+    $user = (new MobileAuthService(Database::connect()))->authenticateAccessToken($matches[1]);
+    if ($user === null) {
+        JsonResponse::error('AUTH_REQUIRED', 'Bitte melde dich erneut an.', 401);
+    }
+
+    $GLOBALS['mobile_api_user'] = $user;
+    return $targetPath;
+}
+
+/**
+ * Verarbeitet die eigenständige Token-API der nativen App.
+ *
+ * Diese Routen verwenden bewusst weder PHP-Session-Cookies noch CSRF-Tokens.
+ * Der Zugriff erfolgt ausschließlich über kurzlebige Bearer-Tokens bzw.
+ * den einmalig verwendbaren Refresh-Token. Die bestehenden Browser-Routen
+ * behalten ihren bisherigen Session-/CSRF-Schutz.
+ *
+ * @return never
+ */
+function handleMobileAuthRequest(string $method, string $path): never
+{
     $database = Database::connect();
     $mobileAuth = new MobileAuthService($database);
 
@@ -401,16 +453,21 @@ function handleApiRequest(): never
     $path = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
     $path = is_string($path) ? rtrim($path, '/') : '';
 
-    // Native Token-Routen vor dem Browser-CSRF-Check verarbeiten.
+    // Native API-Routen sind vom Browser-Session-/CSRF-Flow getrennt.
     if (str_starts_with($path, '/api/v1/mobile/')) {
-        handleMobileAuthRequest($method, $path);
+        applyMobileCorsHeaders($method);
+        if (str_starts_with($path, '/api/v1/mobile/data/')) {
+            $path = handleMobileDataRequest($method, $path);
+        } else {
+            handleMobileAuthRequest($method, $path);
+        }
     }
 
     if ($method === 'GET' && $path === '/api/v1/auth/csrf') {
         JsonResponse::send(['success' => true, 'csrf_token' => CsrfProtection::getToken()]);
     }
 
-    if ($method === 'POST') {
+    if ($method === 'POST' && !isset($GLOBALS['mobile_api_user'])) {
         CsrfProtection::verifyRequest();
     }
 
