@@ -107,16 +107,39 @@ mobileAuthAssert(
     'Access-Token ist nach Abmeldung weiterhin gültig.'
 );
 
-// Ein deaktiviertes Konto muss trotz noch nicht abgelaufenem Token sofort abgewiesen werden.
+// Ein Passwortwechsel widerruft alle nativen Geräte des Benutzerkontos.
 $fourth = $service->createSession(
     $user,
     'b2f7b50a-8d8c-4d3e-9f4b-123456789abc',
     'android',
     'Weiteres Testgerät'
 );
-$database->prepare('UPDATE users SET is_active = 0 WHERE id = :id')->execute(['id' => $userId]);
+$authService = new \\App\\Services\\AuthService($database);
+mobileAuthAssert(
+    $authService->changePassword($userId, 'not-used-by-this-service-test', 'another-secure-password-2026'),
+    'Passwortwechsel für das Testkonto ist fehlgeschlagen.'
+);
 mobileAuthAssert(
     $service->authenticateAccessToken($fourth['access_token']) === null,
+    'Ein Passwortwechsel hat ein bestehendes App-Token nicht widerrufen.'
+);
+
+// Ein deaktiviertes Konto muss trotz noch nicht abgelaufenem Token sofort abgewiesen werden.
+$insertUser->execute([
+    'email' => 'mobile-disabled-test@example.invalid',
+    'password_hash' => password_hash('not-used-by-this-service-test', PASSWORD_ARGON2ID),
+    'display_name' => 'Deaktiviertes Testkonto',
+]);
+$disabledUserId = (int) $database->lastInsertId();
+$fifth = $service->createSession(
+    ['id' => $disabledUserId, 'must_change_password' => false],
+    'c3f7b50a-8d8c-4d3e-9f4b-123456789abc',
+    'android',
+    'Deaktiviertes Testgerät'
+);
+$database->prepare('UPDATE users SET is_active = 0 WHERE id = :id')->execute(['id' => $disabledUserId]);
+mobileAuthAssert(
+    $service->authenticateAccessToken($fifth['access_token']) === null,
     'Ein deaktiviertes Konto kann ein bestehendes App-Token weiterverwenden.'
 );
 
