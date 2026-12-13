@@ -12,6 +12,7 @@ on:
       - sicherheit
       - feintuning
       - viererBlock
+      - sqlite
   pull_request:
 
 jobs:
@@ -52,6 +53,14 @@ jobs:
           php -l config.local.example.php
           php tests/year-planning-rules.php
           php tests/block-planning-rules.php
+          APP_DB_DRIVER=sqlite APP_DB_PATH=:memory: php tests/sqlite-schema.php
+          PLANUNG_TEST_DSN=sqlite::memory: php tests/year-planning-models.php
+          php tests/sqlite-concurrency.php
+          PLANUNG_TEST_DSN=sqlite::memory: php tests/authorization-mysql.php
+          rm -f /tmp/planung-api-integration.sqlite*
+          PLANUNG_TEST_DSN=sqlite:/tmp/planung-api-integration.sqlite php tests/authorization-mysql.php
+          PLANUNG_TEST_DSN=sqlite:/tmp/planung-api-integration.sqlite php tests/api-authorization.php
+          rm -f /tmp/planung-api-integration.sqlite*
           php tests/block-roster-generator.php
           php tests/authorization.php
       - name: MySQL-Schema für Integrationstests bereitstellen

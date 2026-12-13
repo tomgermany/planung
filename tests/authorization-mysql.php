@@ -1,8 +1,10 @@
 <?php
 declare(strict_types=1);
 
+require_once dirname(__DIR__) . '/src/Config/Database.php';
+
 /**
- * MySQL-Integrationstests für teamübergreifende Objektzugriffe.
+ * Datenbank-Integrationstests für teamübergreifende Objektzugriffe (MySQL/MariaDB und SQLite).
  *
  * Die Tests verwenden das vollständige Projektschema und eine eigene,
  * ausschließlich für CI bestimmte Datenbank. Sie prüfen echte Service-
@@ -52,6 +54,16 @@ $db = new PDO($dsn, $user, $password, [
     PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
     PDO::ATTR_EMULATE_PREPARES => false,
 ]);
+
+// Der gleiche Service-Test kann zusätzlich gegen eine frische SQLite-Datenbank laufen.
+if ($db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {
+    $db->exec('PRAGMA foreign_keys = ON');
+    $sqliteSchema = file_get_contents(dirname(__DIR__) . '/database/sqlite/schema.sql');
+    if (!is_string($sqliteSchema) || trim($sqliteSchema) === '') {
+        throw new RuntimeException('Das SQLite-Schema für die Integrationstests fehlt.');
+    }
+    $db->exec($sqliteSchema);
+}
 
 // Die CI-Datenbank wird pro Workflow-Lauf neu angelegt und ist daher leer.
 $db->exec("INSERT INTO teams (id, name, schedule_model, is_active)

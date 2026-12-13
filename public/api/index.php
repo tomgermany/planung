@@ -670,12 +670,17 @@ function handleApiRequest(): never
         if (!(new TeamService($database))->hasRole((int) $user['id'], $teamId, 'team_lead')) {
             JsonResponse::error('FORBIDDEN', 'Nur die Teamleitung darf Vergütungsregeln ändern.', 403);
         }
-        $statement = $database->prepare(
-            'INSERT INTO team_settings (team_id, night_shift_credit_percent, updated_by)
-             VALUES (:team_id, :credit_percent, :updated_by)
-             ON DUPLICATE KEY UPDATE night_shift_credit_percent = VALUES(night_shift_credit_percent),
-                                     updated_by = VALUES(updated_by)'
-        );
+        $settingsSql = $database->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite'
+            ? 'INSERT INTO team_settings (team_id, night_shift_credit_percent, updated_by)
+               VALUES (:team_id, :credit_percent, :updated_by)
+               ON CONFLICT(team_id) DO UPDATE SET
+                   night_shift_credit_percent = excluded.night_shift_credit_percent,
+                   updated_by = excluded.updated_by'
+            : 'INSERT INTO team_settings (team_id, night_shift_credit_percent, updated_by)
+               VALUES (:team_id, :credit_percent, :updated_by)
+               ON DUPLICATE KEY UPDATE night_shift_credit_percent = VALUES(night_shift_credit_percent),
+                                       updated_by = VALUES(updated_by)';
+        $statement = $database->prepare($settingsSql);
         $statement->execute([
             'team_id' => $teamId,
             'credit_percent' => round((float) $creditPercent, 2),

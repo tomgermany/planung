@@ -8,26 +8,74 @@ use PDOException;
 use RuntimeException;
 
 /**
- * Stellt eine zentral konfigurierte PDO-Verbindung zur MySQL-Datenbank bereit.
+ * Stellt die zentral konfigurierte PDO-Verbindung bereit.
  *
- * Die bevorzugte Konfiguration liegt in config.local.php im Projektverzeichnis
- * außerhalb des empfohlenen Webroots public/. Umgebungsvariablen bleiben als
- * Alternative für Server mit entsprechender Konfigurationsmöglichkeit erhalten.
+ * Der Treiber wird ausschließlich hier ausgewählt. Die Fachservices erhalten
+ * weiterhin eine PDO-Verbindung und müssen keine Zugangsdaten kennen.
+ * Unterstützt werden MySQL/MariaDB und SQLite. SQL-Server ist bewusst noch
+ * nicht freigeschaltet, solange dessen SQL-Dialekt nicht vollständig getestet ist.
  */
 final class Database
 {
+    /** @var \WeakMap<PDO, bool>|null Manuell gestartete SQLite-Transaktionen. */
+    private static ?\WeakMap $sqliteTransactions = null;
+
     /**
-     * Erzeugt eine PDO-Verbindung mit sicheren Standardoptionen.
+     * Erzeugt eine PDO-Verbindung mit treiberspezifischen, sicheren Optionen.
      *
      * @return PDO Aktive Datenbankverbindung.
-     * @throws RuntimeException Wenn Konfigurationswerte fehlen oder die Verbindung scheitert.
+     * @throws RuntimeException Bei ungültiger Konfiguration oder Verbindungsfehlern.
      */
     public static function connect(): PDO
     {
         $localConfig = self::loadLocalConfig();
         $databaseConfig = $localConfig['database'] ?? [];
+        if (!is_array($databaseConfig)) {
+            throw new RuntimeException('Der Abschnitt database in config.local.php muss ein Array sein.');
+        }
 
-        // Umgebungsvariablen haben Vorrang; Shared Hosting kann die lokale Datei verwenden.
+        $driver = strtolower((string) (self::setting('APP_DB_DRIVER', $databaseConfig, 'driver') ?? 'mysql'));
+
+        try {
+            if ($driver === 'sqlite') {
+                return self::connectSqlite($databaseConfig);
+            }
+
+            if ($driver !== 'mysql' && $driver !== 'mariadb') {
+                throw new RuntimeException('Der konfigurierte Datenbanktreiber wird nicht unterstützt: ' . $driver);
+            }
+
+            return self::connectMysql($databaseConfig);
+        } catch (PDOException $exception) {
+            // Der Datenbankfehler bleibt im Serverlog und wird nicht an Clients ausgegeben.
+            error_log('Datenbankverbindung (' . $driver . ') fehlgeschlagen: ' . $exception->getMessage());
+            throw new RuntimeException('Die Datenbank ist derzeit nicht erreichbar.');
+        }
+    }
+
+    /**
+     * Liefert den aktiv konfigurierten Treiber für gezielte Dialektentscheidungen.
+     * MySQL bleibt aus Kompatibilitätsgründen der Standard für bestehende Installationen.
+     */
+    public static function driverName(): string
+    {
+        $config = self::loadLocalConfig();
+        $databaseConfig = $config['database'] ?? [];
+        if (!is_array($databaseConfig)) {
+            throw new RuntimeException('Der Abschnitt database in config.local.php muss ein Array sein.');
+        }
+
+        $driver = strtolower((string) (self::setting('APP_DB_DRIVER', $databaseConfig, 'driver') ?? 'mysql'));
+        if (!in_array($driver, ['mysql', 'mariadb', 'sqlite'], true)) {
+            throw new RuntimeException('Der konfigurierte Datenbanktreiber wird nicht unterstützt: ' . $driver);
+        }
+
+        return $driver === 'mariadb' ? 'mysql' : $driver;
+    }
+
+    /** Baut eine Verbindung zu MySQL oder MariaDB auf. */
+    private static function connectMysql(array $databaseConfig): PDO
+    {
         $host = self::setting('APP_DB_HOST', $databaseConfig, 'host');
         $name = self::setting('APP_DB_NAME', $databaseConfig, 'name');
         $user = self::setting('APP_DB_USER', $databaseConfig, 'user');
@@ -38,7 +86,7 @@ final class Database
             || !is_string($name) || trim($name) === ''
             || !is_string($user) || trim($user) === ''
             || !is_string($password)) {
-            throw new RuntimeException('Die Datenbankverbindung ist nicht vollständig konfiguriert.');
+            throw new RuntimeException('Die MySQL-Datenbankverbindung ist nicht vollständig konfiguriert.');
         }
 
         $portValue = $port === null || $port === '' ? null : filter_var($port, FILTER_VALIDATE_INT);
@@ -51,24 +99,182 @@ final class Database
             . ';dbname=' . $name
             . ';charset=utf8mb4';
 
-        try {
-            return new PDO($dsn, $user, $password, [
-                PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
-                PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-                PDO::ATTR_EMULATE_PREPARES => false,
-                PDO::ATTR_STRINGIFY_FETCHES => false,
-            ]);
-        } catch (PDOException $exception) {
-            // Der eigentliche Datenbankfehler bleibt im Serverlog und wird nicht an Clients ausgegeben.
-            error_log('Datenbankverbindung fehlgeschlagen: ' . $exception->getMessage());
-            throw new RuntimeException('Die Datenbank ist derzeit nicht erreichbar.');
-        }
+        return new PDO($dsn, $user, $password, self::pdoOptions());
     }
 
     /**
-     * Lädt die optionale, nicht versionierte Konfigurationsdatei aus dem Projektverzeichnis.
+     * Baut eine SQLite-Verbindung auf und aktiviert Fremdschlüssel sowie
+     * eine kurze Wartezeit bei konkurrierenden Schreibzugriffen.
      *
-     * @return array<string, mixed> Lokale Anwendungskonfiguration oder ein leeres Array.
+     * Die Datenbankdatei sollte außerhalb von public/ liegen und durch
+     * Dateisystemrechte vor direktem Zugriff geschützt sein.
+     */
+    private static function connectSqlite(array $databaseConfig): PDO
+    {
+        $path = self::setting('APP_DB_PATH', $databaseConfig, 'path');
+        if (!is_string($path) || trim($path) === '') {
+            throw new RuntimeException('Für SQLite muss database.path oder APP_DB_PATH gesetzt sein.');
+        }
+
+        $path = trim($path);
+        if ($path !== ':memory:') {
+            $directory = dirname($path);
+            if (!is_dir($directory) && !mkdir($directory, 0770, true) && !is_dir($directory)) {
+                throw new RuntimeException('Das Verzeichnis für die SQLite-Datenbank konnte nicht angelegt werden.');
+            }
+            if (!is_writable($directory)) {
+                throw new RuntimeException('Das Verzeichnis der SQLite-Datenbank ist nicht beschreibbar.');
+            }
+            if (is_link($path)) {
+                throw new RuntimeException('Die SQLite-Datenbankdatei darf kein symbolischer Link sein.');
+            }
+
+            // Eine SQLite-Datei unter public/ wäre direkt herunterladbar und ist deshalb unzulässig.
+            $publicDirectory = realpath(dirname(__DIR__, 2) . '/public');
+            $databaseDirectory = realpath($directory);
+            if ($publicDirectory !== false && $databaseDirectory !== false
+                && ($databaseDirectory === $publicDirectory
+                    || str_starts_with($databaseDirectory, $publicDirectory . DIRECTORY_SEPARATOR))) {
+                throw new RuntimeException('Die SQLite-Datenbank muss außerhalb des öffentlichen Verzeichnisses public/ liegen.');
+            }
+
+            if (is_file($path)) {
+                $realDatabaseFile = realpath($path);
+                if ($realDatabaseFile !== false && $publicDirectory !== false
+                    && str_starts_with($realDatabaseFile, $publicDirectory . DIRECTORY_SEPARATOR)) {
+                    throw new RuntimeException('Die SQLite-Datenbank muss außerhalb des öffentlichen Verzeichnisses public/ liegen.');
+                }
+                if (!is_writable($path)) {
+                    throw new RuntimeException('Die SQLite-Datenbankdatei ist nicht beschreibbar.');
+                }
+            }
+        }
+
+        $database = new PDO('sqlite:' . $path, null, null, self::pdoOptions());
+        if ($path !== ':memory:' && is_file($path)) {
+            // Die Datenbank enthält personenbezogene Dienstplandaten; Dateirechte eng setzen.
+            @chmod($path, 0600);
+        }
+        $database->exec('PRAGMA foreign_keys = ON');
+        $database->exec('PRAGMA busy_timeout = 5000');
+
+        // WAL verbessert die Lesekonkurrenz bei persistenten Dateien. Für :memory:
+        // wäre die Einstellung wirkungslos und wird deshalb ausgelassen.
+        if ($path !== ':memory:') {
+            // WAL nur beim ersten Wechsel aktivieren; das erneute Setzen bei jedem
+            // HTTP-Request könnte unnötige Sperren auf einer bereits aktiven DB erzeugen.
+            $journalMode = strtolower((string) $database->query('PRAGMA journal_mode')->fetchColumn());
+            if ($journalMode !== 'wal') {
+                $database->exec('PRAGMA journal_mode = WAL');
+            }
+            $database->exec('PRAGMA synchronous = NORMAL');
+        }
+
+        // Eine neue, leere SQLite-Datei erhält automatisch das versionierte SQLite-Schema.
+        // Bestehende Datenbanken werden niemals stillschweigend überschrieben oder migriert.
+        $tableCount = (int) $database->query(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"
+        )->fetchColumn();
+        if ($tableCount === 0) {
+            $schemaFile = dirname(__DIR__, 2) . '/database/sqlite/schema.sql';
+            $schema = is_file($schemaFile) ? file_get_contents($schemaFile) : false;
+            if (!is_string($schema) || trim($schema) === '') {
+                throw new RuntimeException('Das SQLite-Schema wurde nicht gefunden oder ist leer.');
+            }
+            $database->exec($schema);
+        }
+
+        return $database;
+    }
+
+    /**
+     * Beginnt eine Transaktion. SQLite erhält BEGIN IMMEDIATE, damit der
+     * Schreibzugriff bereits vor den anschließenden Prüf-SELECTs reserviert wird.
+     * Das vermeidet problematische Lock-Upgrades bei parallelen Änderungen.
+     */
+    public static function beginTransaction(PDO $database): void
+    {
+        if ($database->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {
+            $database->exec('BEGIN IMMEDIATE');
+            self::sqliteTransactionMap()[$database] = true;
+            return;
+        }
+
+        $database->beginTransaction();
+    }
+
+    /** Prüft auch manuell mit BEGIN IMMEDIATE gestartete SQLite-Transaktionen. */
+    public static function inTransaction(PDO $database): bool
+    {
+        if ($database->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite'
+            && isset(self::sqliteTransactionMap()[$database])) {
+            return true;
+        }
+
+        return $database->inTransaction();
+    }
+
+    /** Schließt sowohl reguläre PDO- als auch manuelle SQLite-Transaktionen ab. */
+    public static function commit(PDO $database): void
+    {
+        if ($database->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite'
+            && isset(self::sqliteTransactionMap()[$database])) {
+            $database->exec('COMMIT');
+            unset(self::sqliteTransactionMap()[$database]);
+            return;
+        }
+
+        $database->commit();
+    }
+
+    /** Rollt auch eine manuell mit BEGIN IMMEDIATE gestartete Transaktion zurück. */
+    public static function rollBack(PDO $database): void
+    {
+        if ($database->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite'
+            && isset(self::sqliteTransactionMap()[$database])) {
+            $database->exec('ROLLBACK');
+            unset(self::sqliteTransactionMap()[$database]);
+            return;
+        }
+
+        if ($database->inTransaction()) {
+            $database->rollBack();
+        }
+    }
+
+    /** Erstellt die schwache Zuordnung, damit geschlossene PDO-Verbindungen freigegeben werden. */
+    private static function sqliteTransactionMap(): \WeakMap
+    {
+        self::$sqliteTransactions ??= new \WeakMap();
+        return self::$sqliteTransactions;
+    }
+
+    /**
+     * Liefert die Zeilensperrklausel nur für Datenbanken, die sie unterstützen.
+     * SQLite serialisiert Schreibtransaktionen und kennt kein SELECT FOR UPDATE.
+     */
+    public static function forUpdateClause(PDO $database): string
+    {
+        return $database->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite'
+            ? ''
+            : ' FOR UPDATE';
+    }
+
+    /** Einheitliche PDO-Optionen für alle unterstützten Treiber. */
+    private static function pdoOptions(): array
+    {
+        return [
+            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+            PDO::ATTR_EMULATE_PREPARES => false,
+            PDO::ATTR_STRINGIFY_FETCHES => false,
+        ];
+    }
+
+    /**
+     * Lädt die optionale, nicht versionierte Konfigurationsdatei.
+     *
+     * @return array<string, mixed>
      */
     private static function loadLocalConfig(): array
     {
@@ -85,14 +291,7 @@ final class Database
         return $config;
     }
 
-    /**
-     * Liest einen Wert zuerst aus der Prozessumgebung und danach aus der lokalen Konfiguration.
-     *
-     * @param string $environmentName Name der möglichen Umgebungsvariable.
-     * @param array<string, mixed> $config Datenbankkonfiguration aus config.local.php.
-     * @param string $configKey Schlüssel innerhalb des database-Abschnitts.
-     * @return mixed Konfigurationswert oder null, wenn er nicht gesetzt ist.
-     */
+    /** Liest zuerst eine Umgebungsvariable und danach den lokalen Konfigurationswert. */
     private static function setting(string $environmentName, array $config, string $configKey): mixed
     {
         $environmentValue = getenv($environmentName);

@@ -3,6 +3,8 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Config\Database;
+
 use PDO;
 use RuntimeException;
 
@@ -75,7 +77,7 @@ final class TeamService
                          ELSE '#4D697D'
                      END
                          ELSE tm.calendar_color END AS calendar_color,
-                    GROUP_CONCAT(ur.role_key ORDER BY ur.role_key SEPARATOR ',') AS roles
+                    GROUP_CONCAT(ur.role_key) AS roles
              FROM team_memberships tm
              INNER JOIN users u ON u.id = tm.user_id
              LEFT JOIN user_roles ur ON ur.user_id = tm.user_id AND ur.team_id = tm.team_id
@@ -155,7 +157,7 @@ final class TeamService
             throw new RuntimeException('Das Initialpasswort konnte nicht sicher verarbeitet werden.');
         }
 
-        $this->database->beginTransaction();
+        Database::beginTransaction($this->database);
 
         try {
             $userStatement = $this->database->prepare(
@@ -209,10 +211,10 @@ final class TeamService
             }
             $this->writeMemberAudit($teamId, $actorUserId, $newMember, 'team_member.created');
 
-            $this->database->commit();
+            Database::commit($this->database);
         } catch (\Throwable $exception) {
-            if ($this->database->inTransaction()) {
-                $this->database->rollBack();
+            if (Database::inTransaction($this->database)) {
+                Database::rollBack($this->database);
             }
             throw $exception;
         }
@@ -236,12 +238,12 @@ final class TeamService
             throw new RuntimeException('Die eigene Teamleitung kann sich nicht selbst deaktivieren.');
         }
 
-        $this->database->beginTransaction();
+        Database::beginTransaction($this->database);
         try {
             // Die Teamsperre serialisiert parallele Änderungen, damit nicht zwei
             // Teamleitungen gleichzeitig jeweils die vermeintlich letzte andere deaktivieren.
             $teamLock = $this->database->prepare(
-                'SELECT id FROM teams WHERE id = :team_id AND is_active = 1 FOR UPDATE'
+                'SELECT id FROM teams WHERE id = :team_id AND is_active = 1' . Database::forUpdateClause($this->database)
             );
             $teamLock->execute(['team_id' => $teamId]);
             if ($teamLock->fetchColumn() === false) {
@@ -258,7 +260,7 @@ final class TeamService
                 throw new RuntimeException('Das Benutzerkonto ist global deaktiviert. Eine Teamleitung kann diese Kontosperre nicht aufheben.');
             }
             if ($member['membership_is_active'] === $active) {
-                $this->database->commit();
+                Database::commit($this->database);
                 return;
             }
             if (!$active && in_array('team_lead', $member['roles'], true)
@@ -284,9 +286,9 @@ final class TeamService
                 $active ? 'team_member.activated' : 'team_member.deactivated',
                 ['scope' => 'team_membership']
             );
-            $this->database->commit();
+            Database::commit($this->database);
         } catch (\Throwable $exception) {
-            if ($this->database->inTransaction()) $this->database->rollBack();
+            if (Database::inTransaction($this->database)) Database::rollBack($this->database);
             throw $exception;
         }
     }
@@ -307,7 +309,7 @@ final class TeamService
             throw new RuntimeException('Das Passwort konnte nicht sicher verarbeitet werden.');
         }
 
-        $this->database->beginTransaction();
+        Database::beginTransaction($this->database);
         try {
             // Der Teamkontext wird bis zum globalen Passwort-Update gesperrt geprüft.
             $membership = $this->database->prepare(
@@ -315,7 +317,7 @@ final class TeamService
                  FROM team_memberships tm
                  INNER JOIN teams t ON t.id = tm.team_id AND t.is_active = 1
                  WHERE tm.team_id = :team_id AND tm.user_id = :member_id
-                 FOR UPDATE'
+                ' . Database::forUpdateClause($this->database)
             );
             $membership->execute(['team_id' => $teamId, 'member_id' => $memberId]);
             if ($membership->fetchColumn() === false) {
@@ -338,9 +340,9 @@ final class TeamService
                 // Das Passwort ist Teil des globalen Benutzerkontos, nicht nur der Teammitgliedschaft.
                 'scope' => 'global_user_account',
             ]);
-            $this->database->commit();
+            Database::commit($this->database);
         } catch (\Throwable $exception) {
-            if ($this->database->inTransaction()) $this->database->rollBack();
+            if (Database::inTransaction($this->database)) Database::rollBack($this->database);
             throw $exception;
         }
     }
@@ -353,16 +355,16 @@ final class TeamService
         if (!preg_match('/^#[0-9A-Fa-f]{6}$/', $color)) {
             throw new RuntimeException('Bitte eine gültige sechsstellige HTML-Farbe auswählen.');
         }
-        $this->database->beginTransaction();
+        Database::beginTransaction($this->database);
         try {
             $update = $this->database->prepare(
                 'UPDATE team_memberships SET calendar_color = :color WHERE team_id = :team_id AND user_id = :user_id'
             );
             $update->execute(['color' => strtoupper($color), 'team_id' => $teamId, 'user_id' => $memberId]);
             $this->writeMemberAudit($teamId, $actorUserId, $member, 'team_member.color_changed', ['calendar_color' => strtoupper($color)]);
-            $this->database->commit();
+            Database::commit($this->database);
         } catch (\Throwable $exception) {
-            if ($this->database->inTransaction()) $this->database->rollBack();
+            if (Database::inTransaction($this->database)) Database::rollBack($this->database);
             throw $exception;
         }
     }
@@ -379,12 +381,12 @@ final class TeamService
             throw new RuntimeException('Die eigene Teamleitung kann nicht aus dem Team entfernt werden.');
         }
 
-        $this->database->beginTransaction();
+        Database::beginTransaction($this->database);
         try {
             // Dieselbe Teamsperre wie bei der Deaktivierung verhindert, dass
             // parallele Teamleitungsänderungen das Team ohne Leitung zurücklassen.
             $teamLock = $this->database->prepare(
-                'SELECT id FROM teams WHERE id = :team_id AND is_active = 1 FOR UPDATE'
+                'SELECT id FROM teams WHERE id = :team_id AND is_active = 1' . Database::forUpdateClause($this->database)
             );
             $teamLock->execute(['team_id' => $teamId]);
             if ($teamLock->fetchColumn() === false) {
@@ -430,9 +432,9 @@ final class TeamService
                 $deleteUser->execute(['user_id' => $memberId]);
             }
 
-            $this->database->commit();
+            Database::commit($this->database);
         } catch (\Throwable $exception) {
-            if ($this->database->inTransaction()) $this->database->rollBack();
+            if (Database::inTransaction($this->database)) Database::rollBack($this->database);
             throw $exception;
         }
     }
@@ -453,7 +455,7 @@ final class TeamService
             throw new RuntimeException('Bitte einen Teamnamen mit höchstens 120 Zeichen angeben.');
         }
 
-        $this->database->beginTransaction();
+        Database::beginTransaction($this->database);
         try {
             $insertTeam = $this->database->prepare(
                 "INSERT INTO teams (name, schedule_model) VALUES (:name, 'pending')"
@@ -505,10 +507,10 @@ final class TeamService
                 ], JSON_THROW_ON_ERROR),
             ]);
 
-            $this->database->commit();
+            Database::commit($this->database);
             return $teamId;
         } catch (\Throwable $exception) {
-            if ($this->database->inTransaction()) $this->database->rollBack();
+            if (Database::inTransaction($this->database)) Database::rollBack($this->database);
             throw $exception;
         }
     }
@@ -554,11 +556,11 @@ final class TeamService
             throw new RuntimeException('Bitte Rotationsmodell oder Poolmodell auswählen.');
         }
 
-        $this->database->beginTransaction();
+        Database::beginTransaction($this->database);
         try {
             // Die Teamzeile wird gesperrt, damit zwei parallele Modelländerungen nicht kollidieren.
             $teamQuery = $this->database->prepare(
-                'SELECT schedule_model FROM teams WHERE id = :team_id AND is_active = 1 FOR UPDATE'
+                'SELECT schedule_model FROM teams WHERE id = :team_id AND is_active = 1' . Database::forUpdateClause($this->database)
             );
             $teamQuery->execute(['team_id' => $teamId]);
             $previousModel = $teamQuery->fetchColumn();
@@ -603,9 +605,9 @@ final class TeamService
                 ], JSON_THROW_ON_ERROR),
             ]);
 
-            $this->database->commit();
+            Database::commit($this->database);
         } catch (\Throwable $exception) {
-            if ($this->database->inTransaction()) $this->database->rollBack();
+            if (Database::inTransaction($this->database)) Database::rollBack($this->database);
             throw $exception;
         }
     }
@@ -617,7 +619,7 @@ final class TeamService
             "SELECT u.id, u.email, u.display_name,
                     u.is_active AS account_is_active,
                     tm.is_active AS membership_is_active,
-                    GROUP_CONCAT(ur.role_key ORDER BY ur.role_key SEPARATOR ',') AS roles
+                    GROUP_CONCAT(ur.role_key) AS roles
              FROM team_memberships tm
              INNER JOIN users u ON u.id = tm.user_id
              LEFT JOIN user_roles ur ON ur.user_id = tm.user_id AND ur.team_id = tm.team_id

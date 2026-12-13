@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 namespace App\Services;
+
+use App\Config\Database;
 use PDO;
 use RuntimeException;
 
@@ -13,7 +15,7 @@ final class FreeRequestService
     public function create(int $teamId, int $employeeUserId, int $shiftId): array
     {
         if ($shiftId < 1) throw new RuntimeException('Bitte einen gültigen Dienst auswählen.');
-        $this->database->beginTransaction();
+        Database::beginTransaction($this->database);
         try {
             // Der Dienst muss dem angemeldeten Benutzer im angegebenen Team gehören.
             $q = $this->database->prepare(
@@ -27,7 +29,7 @@ final class FreeRequestService
                      ON ur.team_id = s.team_id AND ur.user_id = u.id AND ur.role_key = 'employee'
                  WHERE s.id = :shift_id AND s.team_id = :team_id
                    AND s.employee_user_id = :employee_id AND tm.is_active = 1 AND u.is_active = 1
-                 LIMIT 1 FOR UPDATE"
+                 LIMIT 1" . Database::forUpdateClause($this->database)
             );
             $q->execute(['shift_id'=>$shiftId,'team_id'=>$teamId,'employee_id'=>$employeeUserId]);
             $shift = $q->fetch(PDO::FETCH_ASSOC);
@@ -87,10 +89,10 @@ final class FreeRequestService
                     'end'=>substr((string)$shift['end_time'],0,5),'type_code'=>$shift['type_code'],
                 ],JSON_THROW_ON_ERROR),
             ]);
-            $this->database->commit();
+            Database::commit($this->database);
             return ['id'=>(string)$requestId,'shift_id'=>(string)$shiftId,'status'=>'offen'];
         } catch (\Throwable $e) {
-            if ($this->database->inTransaction()) $this->database->rollBack();
+            if (Database::inTransaction($this->database)) Database::rollBack($this->database);
             throw $e;
         }
     }
@@ -170,7 +172,7 @@ final class FreeRequestService
             throw new RuntimeException('Bitte eine gültige Entscheidung auswählen.');
         }
 
-        $this->database->beginTransaction();
+        Database::beginTransaction($this->database);
         try {
             // Der Antrag wird gesperrt, damit zwei Teamleitungen ihn nicht gleichzeitig entscheiden.
             $requestQuery = $this->database->prepare(
@@ -178,7 +180,7 @@ final class FreeRequestService
                         start_time, end_time, type_code, status
                  FROM free_requests
                  WHERE id = :request_id AND team_id = :team_id
-                 LIMIT 1 FOR UPDATE'
+                 LIMIT 1' . Database::forUpdateClause($this->database)
             );
             $requestQuery->execute(['request_id' => $requestId, 'team_id' => $teamId]);
             $request = $requestQuery->fetch(PDO::FETCH_ASSOC);
@@ -197,7 +199,7 @@ final class FreeRequestService
                 $shiftQuery = $this->database->prepare(
                     'SELECT id FROM shifts
                      WHERE id = :shift_id AND team_id = :team_id
-                     LIMIT 1 FOR UPDATE'
+                     LIMIT 1' . Database::forUpdateClause($this->database)
                 );
                 $shiftQuery->execute([
                     'shift_id' => (int) $request['shift_id'],
@@ -220,17 +222,21 @@ final class FreeRequestService
                 $monthStatusQuery = $this->database->prepare(
                     'SELECT status FROM monthly_plan_statuses
                      WHERE team_id = :team_id AND month_key = :month_key
-                     LIMIT 1 FOR UPDATE'
+                     LIMIT 1' . Database::forUpdateClause($this->database)
                 );
                 $monthStatusQuery->execute(['team_id' => $teamId, 'month_key' => $month]);
                 $previousMonthStatus = $monthStatusQuery->fetchColumn();
                 $previousMonthStatus = $previousMonthStatus === false ? 'entwurf' : (string) $previousMonthStatus;
 
-                $saveMonthStatus = $this->database->prepare(
-                    "INSERT INTO monthly_plan_statuses (team_id, month_key, status, updated_by)
-                     VALUES (:team_id, :month_key, 'bearbeitung', :actor_id)
-                     ON DUPLICATE KEY UPDATE status = 'bearbeitung', updated_by = VALUES(updated_by)"
-                );
+                $saveMonthStatusSql = $this->database->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite'
+                    ? "INSERT INTO monthly_plan_statuses (team_id, month_key, status, updated_by)
+                       VALUES (:team_id, :month_key, 'bearbeitung', :actor_id)
+                       ON CONFLICT(team_id, month_key) DO UPDATE SET
+                           status = 'bearbeitung', updated_by = excluded.updated_by"
+                    : "INSERT INTO monthly_plan_statuses (team_id, month_key, status, updated_by)
+                       VALUES (:team_id, :month_key, 'bearbeitung', :actor_id)
+                       ON DUPLICATE KEY UPDATE status = 'bearbeitung', updated_by = VALUES(updated_by)";
+                $saveMonthStatus = $this->database->prepare($saveMonthStatusSql);
                 $saveMonthStatus->execute([
                     'team_id' => $teamId,
                     'month_key' => $month,
@@ -316,7 +322,7 @@ final class FreeRequestService
                 ]);
             }
 
-            $this->database->commit();
+            Database::commit($this->database);
 
             // Pro Frei-Entscheidung wird genau eine Benachrichtigung erzeugt.
             $notificationQueued = (new NtfyNotificationService($this->database))->sendFreeDecision(
@@ -334,8 +340,8 @@ final class FreeRequestService
                 'notification_queued' => $notificationQueued,
             ];
         } catch (\Throwable $exception) {
-            if ($this->database->inTransaction()) {
-                $this->database->rollBack();
+            if (Database::inTransaction($this->database)) {
+                Database::rollBack($this->database);
             }
             throw $exception;
         }

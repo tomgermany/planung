@@ -1,8 +1,10 @@
 <?php
 declare(strict_types=1);
 
+require_once dirname(__DIR__) . '/src/Config/Database.php';
+
 /**
- * MySQL-Integrationstest der Jahresplanung mit Modellauswahl (Rotation, Block, Pool).
+ * Datenbank-Integrationstest der Jahresplanung mit Modellauswahl (Rotation, Block, Pool).
  *
  * Geprüft wird, dass jedes Modell unabhängig vom gespeicherten Teammodell berechnet werden kann,
  * dass die Vorschau schreibfrei bleibt und dass die Übernahme nur zum Teammodell passt.
@@ -46,6 +48,17 @@ $db = new PDO($dsn, getenv('PLANUNG_TEST_DB_USER') ?: '', getenv('PLANUNG_TEST_D
     PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
     PDO::ATTR_EMULATE_PREPARES => false,
 ]);
+
+// Derselbe Modelltest kann gegen MySQL und SQLite laufen. Für SQLite wird
+// das eigenständige Schema auf die frische In-Memory-Datenbank angewendet.
+if ($db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {
+    $db->exec('PRAGMA foreign_keys = ON');
+    $sqliteSchema = file_get_contents(dirname(__DIR__) . '/database/sqlite/schema.sql');
+    if (!is_string($sqliteSchema) || trim($sqliteSchema) === '') {
+        throw new RuntimeException('Das SQLite-Schema für den Modelltest fehlt.');
+    }
+    $db->exec($sqliteSchema);
+}
 
 // Team 801: Rotation (sechs Schichtkräfte, Teamleitung ist eine davon).
 // Team 802: Pool (sechs Mitarbeiter, davon vier in einer Woche abwesend).

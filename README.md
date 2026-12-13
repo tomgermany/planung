@@ -1,45 +1,103 @@
 # Dienstplanung
 
-Responsive Dienstplan-Webanwendung mit PHP-Backend, MySQL und JavaScript. Der Browser ist der vollständige, installationsfreie Zugang. Native Apps für Android und iOS sind als spätere Clients vorgesehen.
+Responsive, browserbasierte Dienstplan-Webanwendung für Teams mit Schicht- und Bereitschaftsdiensten. Das Repository enthält die PHP-Anwendung mit JavaScript als gemeinsamer Grundlage für Browser und mögliche spätere native Clients.
 
-**Entwicklungsbranch:** `feintuning`  
-**Produktivfreigabe:** nicht erteilt – bis zur formellen Freigabe ausschließlich synthetische Testdaten verwenden.
+Die Browseranwendung ist der vollständige Zugang auf Desktop, Tablet und Smartphone. Native Apps für Android und iOS sind als mögliche spätere Clients vorgesehen.
 
-## Plattform und Hosting
+**Projektstatus:** Entwicklungs- und Working-Modell. Bis zu einer ausdrücklichen Produktivfreigabe ausschließlich synthetische Testdaten verwenden.
 
-- Browser auf Windows, macOS, Linux und Smartphones: vollständiger Zugang ohne Installation.
-- Native Android- und iOS-Apps sind spätere Clients derselben Anwendung.
-- Alle Clients verwenden dieselbe PHP-API, Benutzerkonten, Rollen, Berechtigungen und MySQL-Datenbank.
-- Ende-zu-Ende-Verschlüsselung gegen den Hosting-Anbieter ist kein Projektziel. Fachliche Daten werden serverseitig verarbeitet; HTTPS, sicherer Speicherschutz, restriktive Berechtigungen und Protokollierung bleiben erforderlich.
+## Funktionen
+
+### Dienstplanung
+
+- Monatskalender mit Tages-, Spät- und Nachtdiensten sowie Diensten über Mitternacht
+- Vier auswählbare bzw. berechenbare Dienstplanvarianten: zwei Rotationsmodelle, ein Blockmodell und ein Poolmodell
+- Berechnung der Dienstplanmodelle mit Vorschau und Bewertung; jedes berechnete Modell kann ausgewählt und in den Dienstplan übernommen werden
+- Sechs Rotationsplätze und konfigurierbare Rotationszuordnung
+- Berücksichtigung von Beschäftigungsumfang, Vertragssollstunden und mehrtägigen Abwesenheiten in der Jahresplanung
+- Besetzungs- und Ruhezeitprüfung; erkannte Konflikte werden ausgewiesen und nicht stillschweigend übergangen
+- Offene Pooldienste, die Mitarbeitende selbst übernehmen können; Teamleitungen können Dienste zuweisen und Zuordnungen aufheben
+- Monatsstatus: Entwurf, Bearbeitung und Fertig
+- Druckansichten und iCalendar-Export
+
+### Mitarbeitende und Teamleitung
+
+- Benutzerkonten mit teambezogenen Rollen und Mitgliedschaften
+- Verwaltung mehrerer Teams und Auswahl des Dienstplanmodells je Team
+- Vertragliche Sollstunden mit Gültig-ab-Monat-Historie
+- Mehrtägige Abwesenheiten mit Kategorie und Status
+- Frei-Anträge mit Genehmigung oder Ablehnung durch die Teamleitung
+- Diensttausch zwischen Mitarbeitenden mit beidseitiger Zustimmung und anschließender Umsetzung durch die Teamleitung
+- Jahresmonitoring und Auswertung der Dienste
+- Audit-Protokollierung wesentlicher Änderungen und Teamleitungsaktionen
+
+### Benachrichtigungen
+
+Optionale Push-Benachrichtigungen werden über [ntfy](https://ntfy.sh) unterstützt. Die Konfiguration erfolgt serverseitig je Team mit eigenem Topic und optionalem Zugriffstoken. Zugangsdaten gehören ausschließlich in die lokale Serverkonfiguration und nicht ins Repository. ntfy kann deaktiviert bleiben; ohne aktivierte Konfiguration ist der Benachrichtigungsdienst nicht in Betrieb.
 
 ## Technische Grundlage
 
-- PHP 8.2 oder neuer, MySQL 8.0 oder kompatibles MariaDB
+- PHP 8.2 oder neuer
 - JavaScript als native ES-Module
 - REST-API mit JSON über HTTPS
+- PDO als Datenbankzugriff
+- MySQL 8.0 oder kompatibles MariaDB
+- SQLite über PDO_SQLite
 - Kein Node.js auf dem Webserver erforderlich
-- Zielhosting: Manitu Shared Hosting
+- Zielhosting für den MySQL-Betrieb: Manitu Shared Hosting
 
-## Aktueller Funktionsumfang
+MySQL/MariaDB und SQLite verwenden jeweils ein eigenes vollständiges Datenbankschema. Der verwendete Datenbanktreiber und die Verbindungsdaten werden lokal auf dem Server konfiguriert. SQL Server wird derzeit nicht unterstützt.
 
-- Persönliche Anmeldung, Kontoeinstellungen und teambezogene Rollen/Mitgliedschaften
-- Rotationsmodell mit Jahresplanung und Jahres-Poolplan
-- Sechs-Wochen-Rotation mit Werktagsblöcken Montag–Donnerstag und Wochenendblöcken Freitag–Sonntag
-- Vertragliche Sollstunden mit Gültig-ab-Monat-Historie
-- Mehrtägige Abwesenheiten
-- Besetzungsprüfung, Frei-Anträge und Diensttausch
-- Monatskalender, Druckansichten, iCalendar-Export und Jahresmonitoring
-- Teamverwaltung und Audit-Protokollierung
+## Datenbank und Konfiguration
+
+Die vollständigen Schemata und Wartungsskripte sind nach Datenbanktyp getrennt:
+
+| Datenbank | Schema | Reset-Skripte |
+|---|---|---|
+| MySQL / MariaDB | `database/mysql-mariadb/schema.sql` | `database/mysql-mariadb/reset-all.sql`, `reset-rosters.sql` |
+| SQLite | `database/sqlite/schema.sql` | `database/sqlite/reset-all.sql`, `reset-rosters.sql` |
+
+- `reset-all.sql` löscht sämtliche Datensätze, lässt die Tabellenstruktur aber bestehen.
+- `reset-rosters.sql` löscht Dienstplan- und Planungsdaten, Monatsstatus, Frei-Anträge, Tauschangebote, ntfy-Benachrichtigungen und Audit-Ereignisse. Benutzer, Teams, Rollen und Mitgliedschaften, Vertragssollstunden, Abwesenheiten, Rotationsplätze und Teameinstellungen bleiben erhalten.
+- Reset-Skripte sind destruktive Wartungswerkzeuge für ausdrücklich freigegebene Testdaten. Vor ihrer Ausführung ist eine Sicherung anzulegen und die ausgewählte Datenbank zu kontrollieren.
+- Die Anwendung führt Reset-Skripte nicht automatisch aus.
+
+Die lokale Datei `config.local.php` enthält Datenbankzugangsdaten, den Installationsschlüssel für die Ersteinrichtung und bei Bedarf die ntfy-Konfiguration. Sie muss außerhalb des öffentlichen Webroots liegen und darf nicht in Git eingecheckt oder veröffentlicht werden. Eine Vorlage ohne echte Zugangsdaten liegt in `config.local.example.php`.
+
+Für eine neue, leere Datenbank wird ausschließlich das vollständige Schema des gewählten Datenbanktyps importiert. Ein Schema-Import ist nicht dafür bestimmt, über eine bereits befüllte Datenbank ausgeführt zu werden.
+
+## Installation
+
+Eine ausführliche Anleitung für Einrichtung und Betrieb auf Manitu Shared Hosting steht in [docs/betrieb.md](docs/betrieb.md).
+
+Kurzüberblick:
+
+1. PHP-Webanwendung auf den Webspace übertragen.
+2. Den Webroot möglichst auf das Verzeichnis `public/` setzen.
+3. Eine leere MySQL-/MariaDB-Datenbank anlegen und `database/mysql-mariadb/schema.sql` importieren – oder SQLite mit PDO_SQLite und einem Datenbankpfad außerhalb von `public/` konfigurieren.
+4. `config.local.php` anhand von `config.local.example.php` lokal auf dem Server einrichten.
+5. Die geschützte Ersteinrichtung über `public/setup.php` aufrufen und das erste Teamleiterkonto anlegen.
+6. Den Installationsschlüssel nach erfolgreicher Einrichtung aus der lokalen Konfiguration entfernen.
+
+Die echte Konfigurationsdatei darf nicht überschrieben werden, wenn Anwendungscode aktualisiert wird.
 
 ## Sicherheit und Freigabestatus
 
-Vorhanden sind unter anderem Argon2id-Passwort-Hashing, serverseitige Sitzungen, CSRF-Schutz, Sicherheitsheader, Login-Rate-Limiting sowie teambezogene Berechtigungsprüfungen. Automatisierte CI-Prüfungen umfassen PHP-/JavaScript-Prüfungen, gezielte MySQL- und HTTP-Berechtigungstests sowie Parallelzugriffstests für Teamleitungsänderungen.
+Bereits umgesetzt sind unter anderem:
 
-Diese Tests sind keine vollständige Sicherheitsabnahme. Vor Produktivbetrieb bleiben insbesondere unabhängige Audit-Sicherung und Benachrichtigung, sicherer Passwort-Reset und Sitzungswiderruf, nachgewiesene Backup-Wiederherstellung, Datenschutz-/Hostingprüfung und unabhängiger Sicherheitsreview zu erledigen.
+- Argon2id-Passwort-Hashing
+- serverseitige Sitzungen und CSRF-Schutz
+- Sicherheitsheader
+- Login-Rate-Limiting
+- teambezogene Rollen- und Berechtigungsprüfungen
+- serverseitige Validierung und Datenbanktransaktionen
+- Audit-Ereignisse für wesentliche Änderungen
 
-## Datenhaltung
+Automatisierte Prüfungen decken unter anderem PHP- und JavaScript-Prüfungen sowie ausgewählte Datenbank-, API-Berechtigungs- und Parallelzugriffsszenarien ab. Solche Tests ersetzen keine vollständige Sicherheitsabnahme.
 
-MySQL speichert Benutzerkonten, Teammitgliedschaften, Rollen, Dienstzeiten, Poolstatus, Abwesenheiten, Anträge, Tausche, Monatsstatus, Vertragssollstunden und Audit-Ereignisse. Dienstart-Vorlagen werden derzeit lokal im Browser verwaltet und nicht automatisch zwischen Geräten synchronisiert.
+Vor einem Produktiveinsatz sind insbesondere ein unabhängiger Sicherheitsreview, die vollständige Prüfung aller Rollen- und Objektberechtigungen, ein sicherer Passwort-Wiederherstellungs- und Sitzungswiderrufsprozess, unabhängige Audit-Sicherung, nachgewiesene Backup-Wiederherstellung sowie die Prüfung von Datenschutz, AVV und Hostingbedingungen erforderlich.
+
+Die Anwendung verarbeitet fachliche Daten serverseitig. Eine Ende-zu-Ende-Verschlüsselung mit dem Ziel, den Hosting-Anbieter vom Klartext auszuschließen, ist nicht vorgesehen. HTTPS, sicherer Schutz gespeicherter Daten, restriktive Berechtigungen und ein angemessener Umgang mit Sicherungen bleiben erforderlich.
 
 ## Dokumentation
 
@@ -48,13 +106,18 @@ MySQL speichert Benutzerkonten, Teammitgliedschaften, Rollen, Dienstzeiten, Pool
 - [Teamleitungshandbuch](docs/teamleitung.md)
 - [Fachkonzept und Jahresrotation](docs/fachkonzept.md)
 - [Technik: Architektur, PHP-Backend und API](docs/technik.md)
-- [Betrieb: Administration, Manitu und Datenbank](docs/betrieb.md)
+- [Betrieb: Installation, Administration und Datenbank](docs/betrieb.md)
+- [SQLite-Hinweise](docs/sqlite.md)
 - [Sicherheitsarchitektur](docs/sicherheitsarchitektur.md)
 
-## Entwicklungsregeln
+## Lizenz
 
-- Neue Arbeiten erfolgen auf dem ausdrücklich benannten Branch `feintuning`; `main` bleibt bis zu einer ausdrücklichen Merge-Freigabe unverändert.
-- PHP- und JavaScript-Funktionen erhalten aussagekräftige deutsche Kommentare.
-- Serverseitige Berechtigungsprüfung ist verpflichtend; die Oberfläche ist keine Sicherheitsgrenze.
+Der eigene Quellcode dieses Projekts steht unter der Apache License 2.0 mit der Commons Clause License Condition v1.0. Nutzung, Veränderung und kostenlose Weitergabe sind im Rahmen dieser Bedingungen erlaubt; der Verkauf der Software sowie kostenpflichtige Angebote, deren Wert ganz oder wesentlich aus ihrer Funktionalität stammt, sind untersagt. Die vollständigen Lizenzhinweise stehen in [`LICENSE`](LICENSE). Drittanbieter-Komponenten und eingebundene Ressourcen können abweichenden eigenen Lizenzbedingungen unterliegen.
+
+## Entwicklungs- und Qualitätsregeln
+
+- PHP- und JavaScript-Funktionen erhalten aussagekräftige Kommentare.
+- Fachliche Regeln und Berechtigungen werden serverseitig durchgesetzt; die Oberfläche ist keine Sicherheitsgrenze.
 - Keine selbst entwickelten kryptografischen Verfahren.
 - Keine echten Mitarbeiter- oder Dienstplandaten vor einer formellen Produktivfreigabe.
+- Änderungen an Datenbankschemata müssen die MySQL-/MariaDB- und SQLite-Variante berücksichtigen.
