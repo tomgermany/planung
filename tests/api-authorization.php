@@ -221,7 +221,142 @@ try {
     }
     $db->exec('UPDATE users SET is_active = 1 WHERE id = 2');
 
-    echo "HTTP-API-Integrationstests erfolgreich: Anmeldung, CSRF, Teamgrenzen, Rollen und Sitzungsentzug.\n";
+    // Native Anmeldung läuft getrennt von Browser-Cookies und CSRF-Sitzungen.
+    $mobileHttp = static function (
+        string $method,
+        string $path,
+        ?array $body = null,
+        string $token = '',
+        string $origin = 'https://localhost'
+    ) use ($baseUrl): array {
+        $headers = ['Accept: application/json', 'Origin: ' . $origin];
+        if ($body !== null) {
+            $headers[] = 'Content-Type: application/json';
+        }
+        if ($token !== '') {
+            $headers[] = 'Authorization: Bearer ' . $token;
+        }
+        $context = stream_context_create(['http' => [
+            'method' => $method,
+            'header' => implode("\r\n", $headers),
+            'content' => $body === null ? '' : json_encode($body, JSON_THROW_ON_ERROR),
+            'ignore_errors' => true,
+            'timeout' => 8,
+        ]]);
+        $response = file_get_contents($baseUrl . $path, false, $context);
+        $responseHeaders = $http_response_header ?? [];
+        $status = 0;
+        foreach ($responseHeaders as $header) {
+            if (preg_match('/^HTTP\/\S+\s+(\d{3})/', $header, $match)) {
+                $status = (int) $match[1];
+            }
+        }
+        $decoded = is_string($response) ? json_decode($response, true) : null;
+        return [
+            'status' => $status,
+            'json' => is_array($decoded) ? $decoded : [],
+            'headers' => $responseHeaders,
+            'raw' => $response,
+        ];
+    };
+
+    $mobileLogin = $mobileHttp('POST', '/api/v1/mobile/auth/login', [
+        'email' => 'mitarbeiter1@example.test',
+        'password' => $password,
+        'installation_id' => 'f2f7b50a-8d8c-4d3e-9f4b-123456789abc',
+        'platform' => 'android',
+        'device_name' => 'CI Android',
+        'app_version' => '0.1.0',
+    ]);
+    if ($mobileLogin['status'] !== 201) {
+        throw new RuntimeException('Native Anmeldung fehlgeschlagen: ' . $mobileLogin['status'] . ' ' . (string) $mobileLogin['raw']);
+    }
+    $mobileAccess = (string) ($mobileLogin['json']['access_token'] ?? '');
+    $mobileRefresh = (string) ($mobileLogin['json']['refresh_token'] ?? '');
+    if (strlen($mobileAccess) !== 43 || strlen($mobileRefresh) !== 43) {
+        throw new RuntimeException('Native Anmeldung lieferte keine gültigen Token.');
+    }
+
+    $mobileMe = $mobileHttp('GET', '/api/v1/mobile/auth/me', null, $mobileAccess);
+    if ($mobileMe['status'] !== 200 || (int) ($mobileMe['json']['user']['id'] ?? 0) !== 2) {
+        throw new RuntimeException('Native /auth/me lieferte nicht den angemeldeten Benutzer.');
+    }
+
+    $mobileCalendar = $mobileHttp(
+        'GET',
+        '/api/v1/mobile/data/team/shifts?team_id=101&month=2027-01',
+        null,
+        $mobileAccess
+    );
+    if ($mobileCalendar['status'] !== 200) {
+        throw new RuntimeException('Native Kalenderabfrage fehlgeschlagen: ' . $mobileCalendar['status'] . ' ' . (string) $mobileCalendar['raw']);
+    }
+
+    $mobileForeignTeam = $mobileHttp(
+        'GET',
+        '/api/v1/mobile/data/team/shifts?team_id=202&month=2027-01',
+        null,
+        $mobileAccess
+    );
+    if ($mobileForeignTeam['status'] !== 403) {
+        throw new RuntimeException('Native Token konnte unerlaubt einen fremden Teamplan lesen.');
+    }
+
+    $mobileAdminRoute = $mobileHttp(
+        'GET',
+        '/api/v1/mobile/data/team/members?team_id=101',
+        null,
+        $mobileAccess
+    );
+    if ($mobileAdminRoute['status'] !== 404) {
+        throw new RuntimeException('Nicht freigegebene Teamverwaltungsroute war über Mobile erreichbar.');
+    }
+
+    $preflight = $mobileHttp('OPTIONS', '/api/v1/mobile/data/team/shifts');
+    if ($preflight['status'] !== 204) {
+        throw new RuntimeException('Capacitor-CORS-Preflight wurde nicht korrekt beantwortet.');
+    }
+    $corsHeaderFound = false;
+    foreach ($preflight['headers'] as $header) {
+        if (stripos($header, 'Access-Control-Allow-Origin: https://localhost') === 0) {
+            $corsHeaderFound = true;
+        }
+    }
+    if (!$corsHeaderFound) {
+        throw new RuntimeException('CORS-Antwort enthält nicht den erlaubten Capacitor-Ursprung.');
+    }
+
+    $blockedOrigin = $mobileHttp(
+        'GET',
+        '/api/v1/mobile/auth/me',
+        null,
+        $mobileAccess,
+        'https://evil.example'
+    );
+    if ($blockedOrigin['status'] !== 403) {
+        throw new RuntimeException('Nicht erlaubter CORS-Ursprung wurde nicht blockiert.');
+    }
+
+    $rotated = $mobileHttp('POST', '/api/v1/mobile/auth/refresh', [
+        'refresh_token' => $mobileRefresh,
+    ]);
+    if ($rotated['status'] !== 200) {
+        throw new RuntimeException('Native Refresh-Rotation fehlgeschlagen.');
+    }
+    $rotatedAccess = (string) ($rotated['json']['access_token'] ?? '');
+    $replay = $mobileHttp('POST', '/api/v1/mobile/auth/refresh', [
+        'refresh_token' => $mobileRefresh,
+    ]);
+    if ($replay['status'] !== 401
+        || ($replay['json']['error']['code'] ?? '') !== 'REFRESH_REPLAY_DETECTED') {
+        throw new RuntimeException('Native Refresh-Replay wurde nicht erkannt.');
+    }
+    $revokedAfterReplay = $mobileHttp('GET', '/api/v1/mobile/auth/me', null, $rotatedAccess);
+    if ($revokedAfterReplay['status'] !== 401) {
+        throw new RuntimeException('Replay-Erkennung hat das native Gerät nicht widerrufen.');
+    }
+
+    echo "HTTP-API-Integrationstests erfolgreich: Browser- und Native-Auth, CORS, Mobile-Route-Whitelist, Teamgrenzen und Token-Replay.\n";
 } finally {
     foreach ($pipes as $pipe) {
         if (is_resource($pipe)) {
