@@ -119,7 +119,10 @@ export function renderCalendar(root, { onLogout = null } = {}) {
       </div>
     `;
 
-    root.querySelector('[data-action="logout"]').addEventListener('click', async () => {\n      if (onLogout) await onLogout();\n    });\n    root.querySelector('[data-action="previous"]').addEventListener('click', () => {
+    root.querySelector('[data-action="logout"]').addEventListener('click', async () => {
+      if (onLogout) await onLogout();
+    });
+    root.querySelector('[data-action="previous"]').addEventListener('click', () => {
       visibleMonth = new Date(year, month - 1, 1);
       selectedDay = null;
       render();
