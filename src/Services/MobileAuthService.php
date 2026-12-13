@@ -231,6 +231,12 @@ final class MobileAuthService
                AND at.revoked_at IS NULL
                AND at.expires_at > :now_utc
                AND d.revoked_at IS NULL
+               AND EXISTS (
+                   SELECT 1 FROM mobile_refresh_tokens rt
+                   WHERE rt.device_id = at.device_id
+                     AND rt.token_family = at.token_family
+                     AND rt.family_expires_at > :now_utc
+               )
              LIMIT 1'
         );
         $statement->execute([
