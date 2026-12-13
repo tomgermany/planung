@@ -2543,7 +2543,7 @@ function renderAbsenceManagement() {
     const categoryLabels = {
         urlaub: 'Urlaub',
         fortbildung: 'Fortbildung',
-        elternzeit: 'Elternzeit',
+        freizeit: 'Freizeit',
         sonstiges: 'Sonstiges'
     };
     const statusLabels = { fest: 'Fest', vorlaeufig: 'Vorläufig' };
@@ -2553,8 +2553,6 @@ function renderAbsenceManagement() {
             <td>${escapeHtml(formatAbsenceDate(absence.startDate))}–${escapeHtml(formatAbsenceDate(absence.endDate))}</td>
             <td>${escapeHtml(categoryLabels[absence.absenceCategory] || 'Sonstiges')}</td>
             <td>${escapeHtml(statusLabels[absence.absenceStatus] || 'Fest')}</td>
-            <td>${escapeHtml(absence.absenceType)}</td>
-            <td>${escapeHtml(absence.internalNote || '—')}</td>
             <td class="member-actions">
                 <button class="button secondary small" type="button" data-absence-edit="${escapeHtml(absence.id)}">Ändern</button>
                 <button class="button danger small" type="button" data-absence-delete="${escapeHtml(absence.id)}">Löschen</button>
@@ -2581,10 +2579,8 @@ async function handleAbsenceSubmit(event) {
         employee_id: Number(data.get('employee_id')),
         start_date: String(data.get('start_date')),
         end_date: String(data.get('end_date')),
-        absence_type: String(data.get('absence_type')).trim(),
         absence_category: String(data.get('absence_category')),
-        absence_status: String(data.get('absence_status')),
-        internal_note: String(data.get('internal_note')).trim()
+        absence_status: String(data.get('absence_status'))
     };
     button.disabled = true;
     message.textContent = 'Abwesenheit wird gespeichert …';
@@ -2620,10 +2616,8 @@ async function handleAbsenceManagementClick(event) {
         document.querySelector('#absence-employee').value = absence.employeeId;
         document.querySelector('#absence-start').value = absence.startDate;
         document.querySelector('#absence-end').value = absence.endDate;
-        document.querySelector('#absence-type').value = absence.absenceType;
-        document.querySelector('#absence-category').value = absence.absenceCategory || 'sonstiges';
+        document.querySelector('#absence-category').value = ['urlaub', 'fortbildung', 'freizeit', 'sonstiges'].includes(absence.absenceCategory) ? absence.absenceCategory : 'sonstiges';
         document.querySelector('#absence-status').value = absence.absenceStatus || 'fest';
-        document.querySelector('#absence-note').value = absence.internalNote;
         document.querySelector('#absence-submit').textContent = 'Änderungen speichern';
         document.querySelector('#absence-cancel-edit').hidden = false;
         document.querySelector('#absence-message').textContent = 'Eintrag wird bearbeitet. Änderungen werden erst nach dem Speichern übernommen.';
