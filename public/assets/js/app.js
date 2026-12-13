@@ -2557,7 +2557,7 @@ function renderAbsenceManagement() {
                 <button class="button secondary small" type="button" data-absence-edit="${escapeHtml(absence.id)}">Ändern</button>
                 <button class="button danger small" type="button" data-absence-delete="${escapeHtml(absence.id)}">Löschen</button>
             </td>
-        </tr>`).join('') : '<tr><td colspan="7">Noch keine Abwesenheiten eingetragen.</td></tr>';
+        </tr>`).join('') : '<tr><td colspan="5">Noch keine Abwesenheiten eingetragen.</td></tr>';
 }
 
 /** Lädt Kalender- und Verwaltungsdaten neu. */
