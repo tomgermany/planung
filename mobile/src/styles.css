@@ -65,3 +65,11 @@ button:focus-visible { outline: 3px solid #78a9dc; outline-offset: 2px; }
   .calendar-section { padding: 22px; }
   .day-cell { min-height: 68px; }
 }
+
+.selected-day-card {
+  margin-top: 14px;
+  padding: 15px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+}
