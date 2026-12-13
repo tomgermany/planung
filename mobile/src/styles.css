@@ -73,3 +73,18 @@ button:focus-visible { outline: 3px solid #78a9dc; outline-offset: 2px; }
   border-radius: 16px;
   background: var(--surface);
 }
+
+/* Eigenständige Anmeldemaske */
+.login-shell { display: grid; min-height: 100vh; place-items: center; padding: 24px 18px calc(24px + env(safe-area-inset-bottom)); }
+.login-card { width: min(100%, 410px); padding: 30px 24px 24px; border: 1px solid var(--line); border-radius: 22px; background: white; box-shadow: 0 14px 44px rgba(28,43,64,.09); }
+.login-brand { display: grid; place-items: center; width: 52px; height: 52px; margin-bottom: 22px; border-radius: 16px; background: var(--ink); color: white; font-size: 25px; font-weight: 800; }
+.login-card h1 { margin: 5px 0 0; font-size: 28px; letter-spacing: -.04em; }
+.login-intro { margin: 9px 0 25px; color: var(--muted); font-size: 13px; line-height: 1.5; }
+.login-card form { display: flex; flex-direction: column; gap: 9px; }
+.login-card label { margin-top: 5px; color: #435168; font-size: 12px; font-weight: 700; }
+.login-card input { width: 100%; min-height: 47px; padding: 0 13px; border: 1px solid #dce3ec; border-radius: 11px; background: #fbfcfe; color: var(--ink); font: inherit; font-size: 14px; }
+.login-card input:focus { outline: 2px solid #8db4dc; border-color: #6e9bc8; }
+.login-submit { min-height: 48px; margin-top: 13px; border: 0; border-radius: 12px; background: var(--accent); color: white; font-size: 14px; font-weight: 750; cursor: pointer; }
+.login-submit:disabled { opacity: .65; cursor: wait; }
+.login-security { margin: 20px 0 0; color: #7a8798; text-align: center; font-size: 11px; line-height: 1.5; }
+.login-message { margin: 5px 0 0; padding: 10px 11px; border-radius: 9px; background: #fff1f0; color: #a52e28; font-size: 12px; line-height: 1.45; }
