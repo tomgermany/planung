@@ -246,7 +246,6 @@ function handleMobileDataRequest(string $method, string $path): string
         'GET /api/v1/team/shift-swaps',
         'POST /api/v1/team/shift-swaps',
         'POST /api/v1/team/shift-swaps/respond',
-        'GET /api/v1/team/pool-shifts',
         'POST /api/v1/team/pool-shifts/claim',
     ];
     if (!in_array($method . ' ' . $targetPath, $allowedRoutes, true)) {
@@ -809,7 +808,10 @@ function handleApiRequest(): never
         if (!is_int($teamId) || $teamId < 1) JsonResponse::error('INVALID_TEAM', 'Die Team-ID ist ungültig.', 400);
         $database = Database::connect();
         $roles = new TeamService($database);
-        $isLead = $roles->hasRole((int)$user['id'],$teamId,'team_lead');
+        // Die Mitarbeiter-App erhält ausschließlich die persönliche Mitarbeitersicht,
+        // selbst wenn das Konto zusätzlich eine Teamleiterrolle besitzt.
+        $isMobileRequest = is_array($GLOBALS['mobile_api_user'] ?? null);
+        $isLead = !$isMobileRequest && $roles->hasRole((int)$user['id'],$teamId,'team_lead');
         $isEmployee = $roles->hasRole((int)$user['id'],$teamId,'employee');
         if (!$isLead && !$isEmployee) JsonResponse::error('FORBIDDEN','Sie gehören nicht zu diesem Team.',403);
         $requests = new FreeRequestService($database);
@@ -876,7 +878,9 @@ function handleApiRequest(): never
         if (!is_int($teamId) || $teamId < 1) JsonResponse::error('INVALID_TEAM', 'Die Team-ID ist ungültig.', 400);
         $database = Database::connect();
         $roles = new TeamService($database);
-        $isLead = $roles->hasRole((int)$user['id'], $teamId, 'team_lead');
+        // Teamweite Leitungslisten bleiben im nativen Mitarbeiterbereich verborgen.
+        $isMobileRequest = is_array($GLOBALS['mobile_api_user'] ?? null);
+        $isLead = !$isMobileRequest && $roles->hasRole((int)$user['id'], $teamId, 'team_lead');
         $isEmployee = $roles->hasRole((int)$user['id'], $teamId, 'employee');
         if (!$isLead && !$isEmployee) JsonResponse::error('FORBIDDEN', 'Sie gehören nicht zu diesem Team.', 403);
         $service = new ShiftSwapService($database);
