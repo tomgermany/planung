@@ -28,6 +28,7 @@ CREATE TABLE mobile_refresh_tokens (
     token_family TEXT NOT NULL,
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     expires_at TEXT NOT NULL,
+    family_expires_at TEXT NOT NULL,
     used_at TEXT NULL,
     revoked_at TEXT NULL,
     CONSTRAINT uq_mobile_refresh_token_hash UNIQUE (token_hash),
