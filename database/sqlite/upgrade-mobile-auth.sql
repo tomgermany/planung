@@ -47,13 +47,13 @@ CREATE TABLE IF NOT EXISTS mobile_access_tokens (
     CONSTRAINT fk_mobile_access_device FOREIGN KEY (device_id) REFERENCES mobile_devices (id) ON DELETE CASCADE
 );
 
-CREATE INDEX idx_mobile_devices_user_status
+CREATE INDEX IF NOT EXISTS idx_mobile_devices_user_status
     ON mobile_devices (user_id, revoked_at, last_seen_at);
-CREATE INDEX idx_mobile_refresh_device_family
+CREATE INDEX IF NOT EXISTS idx_mobile_refresh_device_family
     ON mobile_refresh_tokens (device_id, token_family);
-CREATE INDEX idx_mobile_refresh_expiry
+CREATE INDEX IF NOT EXISTS idx_mobile_refresh_expiry
     ON mobile_refresh_tokens (expires_at);
-CREATE INDEX idx_mobile_access_device_family
+CREATE INDEX IF NOT EXISTS idx_mobile_access_device_family
     ON mobile_access_tokens (device_id, token_family);
-CREATE INDEX idx_mobile_access_expiry
+CREATE INDEX IF NOT EXISTS idx_mobile_access_expiry
     ON mobile_access_tokens (expires_at);
