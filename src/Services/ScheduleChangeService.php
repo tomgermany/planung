@@ -119,33 +119,33 @@ final class ScheduleChangeService
     }
 
     /** Liefert Änderungen an eigenen Diensten und abgeleitete Frei-/Tauschänderungen. */
-    public function listForEmployee(int $teamId, int $employeeUserId, int $limit = 100): array
+    public function listForEmployee(int $teamId, int $employeeUserId, int $limit = 100, ?string $month = null): array
     {
         $limit = max(1, min(200, $limit));
-        $changes = $this->queryShiftChanges($teamId, $employeeUserId, $limit);
+        $changes = $this->queryShiftChanges($teamId, $employeeUserId, $limit, $month);
         $changes = array_merge(
             $changes,
-            $this->queryApprovedFreeChanges($teamId, $employeeUserId, $limit),
-            $this->queryAppliedSwapChanges($teamId, $employeeUserId, $limit)
+            $this->queryApprovedFreeChanges($teamId, $employeeUserId, $limit, $month),
+            $this->queryAppliedSwapChanges($teamId, $employeeUserId, $limit, $month)
         );
         return $this->sortAndLimit($changes, $limit);
     }
 
     /** Liefert die getrennte, teamweite Historie ausschließlich an Teamleitungen. */
-    public function listForTeam(int $teamId, int $limit = 200): array
+    public function listForTeam(int $teamId, int $limit = 200, ?string $month = null): array
     {
         $limit = max(1, min(500, $limit));
-        $changes = $this->queryShiftChanges($teamId, null, $limit);
+        $changes = $this->queryShiftChanges($teamId, null, $limit, $month);
         $changes = array_merge(
             $changes,
-            $this->queryApprovedFreeChanges($teamId, null, $limit),
-            $this->queryAppliedSwapChanges($teamId, null, $limit)
+            $this->queryApprovedFreeChanges($teamId, null, $limit, $month),
+            $this->queryAppliedSwapChanges($teamId, null, $limit, $month)
         );
         return $this->sortAndLimit($changes, $limit);
     }
 
     /** Liest reguläre Dienständerungen und einzeln protokollierte Planänderungen. */
-    private function queryShiftChanges(int $teamId, ?int $employeeUserId, int $limit): array
+    private function queryShiftChanges(int $teamId, ?int $employeeUserId, int $limit, ?string $month): array
     {
         $isSqlite = $this->database->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite';
         $dateExpression = $isSqlite
@@ -162,6 +162,10 @@ final class ScheduleChangeService
                   AND m.status IN ('fertig', 'bearbeitung')
                   AND a.occurred_at >= m.published_at";
         $params = ['team_id' => $teamId];
+        if ($month !== null) {
+            $sql .= " AND m.month_key = :month_key";
+            $params['month_key'] = $month;
+        }
         if ($employeeUserId !== null) {
             $employeeExpression = $isSqlite
                 ? "CAST(json_extract(a.metadata_json, '$.employee_user_id') AS TEXT)"
@@ -180,7 +184,7 @@ final class ScheduleChangeService
      * free_request.approved-Auditzeile liefert alle Angaben; es wird kein zweites
      * Audit-Ereignis angelegt.
      */
-    private function queryApprovedFreeChanges(int $teamId, ?int $employeeUserId, int $limit): array
+    private function queryApprovedFreeChanges(int $teamId, ?int $employeeUserId, int $limit, ?string $month): array
     {
         $isSqlite = $this->database->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite';
         $cast = $isSqlite ? 'INTEGER' : 'UNSIGNED';
@@ -243,7 +247,7 @@ final class ScheduleChangeService
      * shift_swap_offers-Datensatz in die persönlichen Lösch-/Neuanlage-Ereignisse
      * aufgefächert. Es werden keine zusätzlichen Vorgangseinträge gespeichert.
      */
-    private function queryAppliedSwapChanges(int $teamId, ?int $employeeUserId, int $limit): array
+    private function queryAppliedSwapChanges(int $teamId, ?int $employeeUserId, int $limit, ?string $month): array
     {
         $isSqlite = $this->database->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite';
         $cast = $isSqlite ? 'INTEGER' : 'UNSIGNED';
@@ -258,10 +262,16 @@ final class ScheduleChangeService
              INNER JOIN shift_swap_offers s
                 ON s.id = CAST(a.object_id AS {$cast}) AND s.team_id = a.team_id
              WHERE a.team_id = :team_id AND a.event_type = 'shift_swap.applied'
+               AND (:month_filter IS NULL OR s.offered_date LIKE :offered_month OR s.recipient_date LIKE :recipient_month)
              ORDER BY a.occurred_at DESC, a.id DESC
              LIMIT {$limit}"
         );
-        $query->execute(['team_id' => $teamId]);
+        $query->execute([
+            'team_id' => $teamId,
+            'month_filter' => $month,
+            'offered_month' => $month !== null ? $month . '-%' : null,
+            'recipient_month' => $month !== null ? $month . '-%' : null,
+        ]);
 
         $changes = [];
         $monthCache = [];
@@ -291,12 +301,12 @@ final class ScheduleChangeService
 
             // Dienst des Anbieters: gelöscht beim Anbieter, neu beim Empfänger.
             $this->appendSwapShiftChanges(
-                $changes, $monthCache, $teamId, $employeeUserId, $row, $offered,
+                $changes, $monthCache, $teamId, $employeeUserId, $month, $row, $offered,
                 (int) $row['recipient_user_id'], (string) $row['recipient_employee_name'], 'offered'
             );
             // Gegendienst: gelöscht beim Empfänger, neu beim Anbieter.
             $this->appendSwapShiftChanges(
-                $changes, $monthCache, $teamId, $employeeUserId, $row, $recipient,
+                $changes, $monthCache, $teamId, $employeeUserId, $month, $row, $recipient,
                 (int) $row['offered_by_user_id'], (string) $row['offered_employee_name'], 'recipient'
             );
         }
@@ -309,6 +319,7 @@ final class ScheduleChangeService
         array &$monthCache,
         int $teamId,
         ?int $employeeUserId,
+        ?string $selectedMonth,
         array $auditRow,
         array $before,
         int $newEmployeeId,
@@ -316,6 +327,7 @@ final class ScheduleChangeService
         string $side
     ): void {
         $month = substr((string) $before['date'], 0, 7);
+        if ($selectedMonth !== null && $month !== $selectedMonth) return;
         if (!array_key_exists($month, $monthCache)) {
             $status = $this->database->prepare(
                 'SELECT status, published_at FROM monthly_plan_statuses
