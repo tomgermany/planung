@@ -183,12 +183,17 @@ final class ScheduleChangeService
     private function queryApprovedFreeChanges(int $teamId, ?int $employeeUserId, int $limit): array
     {
         $isSqlite = $this->database->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite';
+        $cast = $isSqlite ? 'INTEGER' : 'UNSIGNED';
         $dateExpression = $isSqlite
-            ? "substr(CAST(json_extract(a.metadata_json, '$.date') AS TEXT), 1, 7)"
-            : "SUBSTRING(CAST(JSON_UNQUOTE(JSON_EXTRACT(a.metadata_json, '$.date')) AS CHAR), 1, 7)";
+            ? "substr(CAST(f.shift_date AS TEXT), 1, 7)"
+            : "SUBSTRING(CAST(f.shift_date AS CHAR), 1, 7)";
         $sql = "SELECT a.id, a.metadata_json, a.occurred_at, a.actor_display_name,
-                       a.subject_display_name, m.month_key
+                       a.subject_display_name, m.month_key,
+                       f.employee_user_id, f.shift_date, f.start_time, f.end_time,
+                       f.type_code, f.type_name, f.employee_display_name
                 FROM audit_events a
+                INNER JOIN free_requests f
+                   ON f.id = CAST(a.object_id AS {$cast}) AND f.team_id = a.team_id
                 INNER JOIN monthly_plan_statuses m
                    ON m.team_id = a.team_id AND m.month_key = {$dateExpression}
                 WHERE a.team_id = :team_id
@@ -198,11 +203,8 @@ final class ScheduleChangeService
                   AND a.occurred_at >= m.published_at";
         $params = ['team_id' => $teamId];
         if ($employeeUserId !== null) {
-            $employeeExpression = $isSqlite
-                ? "CAST(json_extract(a.metadata_json, '$.employee_user_id') AS TEXT)"
-                : "JSON_UNQUOTE(JSON_EXTRACT(a.metadata_json, '$.employee_user_id'))";
-            $sql .= " AND {$employeeExpression} = :employee_id";
-            $params['employee_id'] = (string) $employeeUserId;
+            $sql .= " AND f.employee_user_id = :employee_id";
+            $params['employee_id'] = $employeeUserId;
         }
         $sql .= " ORDER BY a.occurred_at DESC, a.id DESC LIMIT {$limit}";
         $query = $this->database->prepare($sql);
@@ -212,25 +214,25 @@ final class ScheduleChangeService
         foreach ($query->fetchAll(PDO::FETCH_ASSOC) as $row) {
             $metadata = $this->decodeMetadata($row['metadata_json'] ?? null);
             if (empty($metadata['shift_deleted'])) continue;
-            $employeeId = isset($metadata['employee_user_id']) ? (int) $metadata['employee_user_id'] : null;
+            $employeeId = $row['employee_user_id'] !== null ? (int) $row['employee_user_id'] : null;
             $changes[] = [
                 'id' => 'free-' . (string) $row['id'],
                 'month' => (string) $row['month_key'],
                 'changeType' => 'deleted',
                 'old' => [
-                    'date' => (string) ($metadata['date'] ?? ''),
-                    'start' => (string) ($metadata['start'] ?? ''),
-                    'end' => (string) ($metadata['end'] ?? ''),
-                    'typeCode' => (string) ($metadata['type_code'] ?? ''),
-                    'typeName' => (string) ($metadata['type_name'] ?? ''),
+                    'date' => (string) $row['shift_date'],
+                    'start' => substr((string) $row['start_time'], 0, 5),
+                    'end' => substr((string) $row['end_time'], 0, 5),
+                    'typeCode' => (string) ($row['type_code'] ?? ''),
+                    'typeName' => (string) ($row['type_name'] ?? ''),
                     'employeeId' => $employeeId,
-                    'employeeName' => (string) ($row['subject_display_name'] ?? ''),
+                    'employeeName' => (string) ($row['employee_display_name'] ?? $row['subject_display_name'] ?? ''),
                     'isPoolOpen' => false,
                 ],
                 'new' => null,
                 'changedAt' => (string) $row['occurred_at'],
                 'changedBy' => (string) ($row['actor_display_name'] ?? 'Unbekannt'),
-                'affectedEmployees' => (string) ($row['subject_display_name'] ?? ''),
+                'affectedEmployees' => (string) ($row['employee_display_name'] ?? $row['subject_display_name'] ?? ''),
             ];
         }
         return $changes;
