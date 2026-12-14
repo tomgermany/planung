@@ -366,6 +366,15 @@ CREATE TABLE mobile_access_tokens (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 
+-- Intervallsteuerung für leichte, request-basierte Wartungsaufgaben.
+CREATE TABLE app_maintenance_state (
+    task_key VARCHAR(100) NOT NULL,
+    last_run_at DATETIME NULL,
+    PRIMARY KEY (task_key)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+INSERT INTO app_maintenance_state (task_key, last_run_at) VALUES ('mobile_token_cleanup', NULL);
+
+
 -- Teambezogene Sperren für registrierte App-Geräte.
 -- Ein Widerruf durch die Teamleitung gilt nur für dieses Team; die Audit-Historie
 -- wird unabhängig davon in audit_events dauerhaft nachvollziehbar gehalten.
