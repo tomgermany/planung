@@ -237,6 +237,7 @@ try {
     $familyExpired = $exception->getMessage() === 'REFRESH_TOKEN_EXPIRED';
 }
 mobileAuthAssert($familyExpired, 'Die absolute Laufzeit der Token-Familie wurde nicht erzwungen.');
+$expiredFamilyRefreshHash = hash('sha256', $expirySession['refresh_token']);
 
 // Bereinigung: Verbrauchte Refresh-Tokens bleiben bis zum Ende ihrer Familie erhalten.
 $cleanupSession = $service->createSession(
@@ -266,8 +267,14 @@ $database->prepare(
 
 $cleanupResult = $service->cleanupExpiredTokens(1);
 mobileAuthAssert(
-    $cleanupResult['refresh_tokens'] === 0,
-    'Ein verbrauchtes Refresh-Token wurde vor Ablauf seiner Token-Familie gelöscht.'
+    $cleanupResult['refresh_tokens'] === 1,
+    'Der Cleanup hat nicht ausschließlich den bereits abgelaufenen Token-Familien-Datensatz gelöscht.'
+);
+$expiredFamilyStillStored = $database->prepare('SELECT COUNT(*) FROM mobile_refresh_tokens WHERE token_hash = :hash');
+$expiredFamilyStillStored->execute(['hash' => $expiredFamilyRefreshHash]);
+mobileAuthAssert(
+    (int) $expiredFamilyStillStored->fetchColumn() === 0,
+    'Ein Refresh-Token einer bereits abgelaufenen Familie wurde nicht bereinigt.'
 );
 mobileAuthAssert(
     $cleanupResult['access_tokens'] === 1,
