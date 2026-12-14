@@ -1,5 +1,6 @@
 import { Capacitor } from '@capacitor/core';
 import { apiRequest } from '../services/api.js';
+import { buildIcalContent, buildShiftPdfContent } from '../services/share-formats.js';
 
 const WEEKDAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
 const MONTHS = [
@@ -458,37 +459,9 @@ export function renderCalendar(root, { user = null, onLogout = null, onSessionEx
 
 /** Formatiert den vom PHP-Backend gelieferten Monatsstatus als kleines Badge. */
 
-/** Erstellt einen RFC-5545-iCalendar-Monatsexport aus den bereits autorisiert geladenen Diensten. */
+/** Erstellt eine iCalendar-Datei aus den bereits autorisiert geladenen Diensten. */
 function downloadIcal(shifts, monthKey, calendarName) {
-  const escapeIcal = (value) => String(value ?? '')
-    .replace(/\\\\/g, '\\\\\\\\').replace(/\r?\n/g, '\\\\n')
-    .replace(/,/g, '\\\\,').replace(/;/g, '\\\\;');
-  const dateTime = (date, time) => {
-    const [year, month, day] = date.split('-');
-    const [hour, minute] = time.split(':');
-    return `${year}${month}${day}T${hour}${minute}00`;
-  };
-  const events = shifts.filter((shift) => /^\\d{4}-\\d{2}-\\d{2}$/.test(shift.date)
-    && /^\\d{2}:\\d{2}$/.test(shift.start) && /^\\d{2}:\\d{2}$/.test(shift.end))
-    .map((shift) => {
-      const start = dateTime(shift.date, shift.start);
-      const endDate = String(shift.end) <= String(shift.start) ? addDaysToDate(shift.date, 1) : shift.date;
-      const end = dateTime(endDate, shift.end);
-      const summary = shift.typeName || shift.typeCode || 'Dienst';
-      const description = [shift.employeeName, `${shift.start}–${shift.end} Uhr`].filter(Boolean).join(' · ');
-      return [
-        'BEGIN:VEVENT',
-        `UID:shift-${escapeIcal(shift.id)}-${escapeIcal(shift.teamId || 'team')}@planung`,
-        `DTSTAMP:${new Date().toISOString().replace(/[-:]/g, '').replace(/\\.\\d{3}Z$/, 'Z')}`,
-        `DTSTART:${start}`,
-        `DTEND:${end}`,
-        `SUMMARY:${escapeIcal(summary)}`,
-        `DESCRIPTION:${escapeIcal(description)}`,
-        'END:VEVENT',
-      ].join('\\r\\n');
-    });
-  const content = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Dienstplanung//Mobile//DE', 'CALSCALE:GREGORIAN',
-    `X-WR-CALNAME:${escapeIcal(calendarName)} ${monthKey}`, ...events, 'END:VCALENDAR'].join('\\r\\n');
+  const content = buildIcalContent(shifts, monthKey, calendarName);
   return new File([content], `${calendarName}-${monthKey}.ics`, { type: 'text/calendar;charset=utf-8' });
 }
 
@@ -635,36 +608,9 @@ async function createShiftImage(shift, dateLabel) {
   return new File([blob], `Dienst-${shift.date}.png`, { type: 'image/png' });
 }
 
-/** Erzeugt eine einseitige PDF-Dienstkarte mit eingebettetem Standardfont. */
+/** Erzeugt eine einseitige PDF-Dienstkarte mit korrekten Byte-Offsets. */
 function createShiftPdf(shift, dateLabel) {
-  const normalize = (value) => String(value ?? '').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '')
-    .replace(/[^\\x20-\\x7E]/g, ' ');
-  const lines = ['DIENSTPLANUNG', shift.typeName || shift.typeCode || 'Dienst', dateLabel,
-    `${shift.start} - ${shift.end} Uhr`, shift.employeeName || ''];
-  const commands = ['BT', '/F1 22 Tf', '72 760 Td'];
-  lines.forEach((line, index) => {
-    if (index > 0) commands.push('0 -42 Td', index === 1 ? '/F1 28 Tf' : '/F1 18 Tf');
-    commands.push(`(${normalize(line).replace(/([\\\\()])/g, '\\\\$1')}) Tj`);
-  });
-  commands.push('ET');
-  const stream = commands.join('\\n');
-  const objects = [
-    '<< /Type /Catalog /Pages 2 0 R >>',
-    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
-    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',
-    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
-    `<< /Length ${new TextEncoder().encode(stream).length} >>\\nstream\\n${stream}\\nendstream`,
-  ];
-  let pdf = '%PDF-1.4\\n';
-  const offsets = [0];
-  objects.forEach((object, index) => {
-    offsets.push(new TextEncoder().encode(pdf).length);
-    pdf += `${index + 1} 0 obj\\n${object}\\nendobj\\n`;
-  });
-  const xrefOffset = new TextEncoder().encode(pdf).length;
-  pdf += `xref\\n0 ${objects.length + 1}\\n0000000000 65535 f \\n`;
-  offsets.slice(1).forEach((offset) => { pdf += `${String(offset).padStart(10, '0')} 00000 n \\n`; });
-  pdf += `trailer\\n<< /Size ${objects.length + 1} /Root 1 0 R >>\\nstartxref\\n${xrefOffset}\\n%%EOF`;
+  const pdf = buildShiftPdfContent(shift, dateLabel);
   return new File([new Blob([pdf], { type: 'application/pdf' })], `Dienst-${shift.date}.pdf`, { type: 'application/pdf' });
 }
 
