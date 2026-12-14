@@ -20,8 +20,8 @@ use App\Config\Database;
 use App\Services\MobileAuthService;
 
 try {
-    $database = Database::connect();
-    $service = new MobileAuthService($database);
+    $database = \\App\\Config\\Database::connect();
+    $service = new \\App\\Services\\MobileAuthService($database);
     $deleted = $service->cleanupExpiredTokens(1000);
 
     // Nur Mengen protokollieren, niemals Token- oder Benutzerinformationen.
