@@ -5,11 +5,13 @@ use App\Config\Database;
 use App\Security\LoginRateLimiter;
 use App\Services\ContractHoursService;
 use App\Services\MonthPlanService;
+use App\Services\ScheduleChangeService;
 
 require_once dirname(__DIR__) . '/src/Config/Database.php';
 require_once dirname(__DIR__) . '/src/Security/LoginRateLimiter.php';
 require_once dirname(__DIR__) . '/src/Services/ContractHoursService.php';
 require_once dirname(__DIR__) . '/src/Services/MonthPlanService.php';
+require_once dirname(__DIR__) . '/src/Services/ScheduleChangeService.php';
 require_once dirname(__DIR__) . '/src/Services/NtfyNotificationService.php';
 
 /**
@@ -42,7 +44,7 @@ $requiredTables = [
     'monthly_plan_statuses', 'ntfy_notifications', 'free_requests',
     'shift_swap_offers', 'team_absences', 'rotation_slots', 'year_plan_runs',
     'mobile_devices', 'mobile_refresh_tokens', 'mobile_access_tokens', 'mobile_device_team_restrictions',
-    'app_maintenance_state',
+    'app_maintenance_state', 'schedule_changes', 'schedule_change_recipients',
 ];
 
 foreach ($requiredTables as $table) {
@@ -107,9 +109,40 @@ assertSqliteSchema(
 $monthPlan = new MonthPlanService($database);
 $monthPlan->setStatus($teamId, $userId, '2027-01', 'bearbeitung');
 $monthPlan->setStatus($teamId, $userId, '2027-01', 'fertig');
+$publishedAt = $monthPlan->getStatus($teamId, '2027-01')['published_at'];
 assertSqliteSchema(
-    $monthPlan->getStatus($teamId, '2027-01')['status'] === 'fertig',
-    'SQLite-Monatsstatus-Upsert hat den bestehenden Status nicht aktualisiert.'
+    $monthPlan->getStatus($teamId, '2027-01')['status'] === 'fertig'
+        && is_string($publishedAt) && $publishedAt !== '',
+    'SQLite-Monatsstatus hat den ersten Veröffentlichungszeitpunkt nicht gespeichert.'
+);
+$monthPlan->setStatus($teamId, $userId, '2027-01', 'bearbeitung');
+assertSqliteSchema(
+    $monthPlan->getStatus($teamId, '2027-01')['published_at'] === $publishedAt,
+    'SQLite hat den Veröffentlichungszeitpunkt beim Wiederöffnen des Monats verloren.'
+);
+
+// Nur Änderungen an bereits veröffentlichten Monaten werden in der persönlichen
+// und getrennten teamweiten Historie gespeichert.
+$changeService = new ScheduleChangeService($database);
+$changeService->record($teamId, $userId, '2027-01-12', 'created', null, [
+    'date' => '2027-01-12', 'start' => '06:00', 'end' => '14:00',
+    'typeCode' => 'FD', 'employeeId' => $userId, 'isPoolOpen' => false,
+], 123);
+$myChanges = $changeService->listForEmployee($teamId, $userId);
+$teamChanges = $changeService->listForTeam($teamId);
+assertSqliteSchema(
+    count($myChanges) === 1 && count($teamChanges) === 1
+        && $myChanges[0]['changeType'] === 'created',
+    'SQLite hat eine veröffentlichte Dienstplanänderung nicht beiden getrennten Ansichten bereitgestellt.'
+);
+$monthPlan->setStatus($teamId, $userId, '2027-02', 'bearbeitung');
+$changeService->record($teamId, $userId, '2027-02-12', 'created', null, [
+    'date' => '2027-02-12', 'start' => '06:00', 'end' => '14:00',
+    'typeCode' => 'FD', 'employeeId' => $userId,
+], 124);
+assertSqliteSchema(
+    count($changeService->listForTeam($teamId)) === 1,
+    'SQLite hat eine Änderung vor der ersten Veröffentlichung fälschlich protokolliert.'
 );
 
 $settingsUpsert = $database->prepare(
