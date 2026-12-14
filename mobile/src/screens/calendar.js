@@ -129,14 +129,14 @@ export function renderCalendar(root, { user = null, onLogout = null, onSessionEx
         const canStartSwap = isOwnShift && !carryover && !swapMode;
         const canChooseSwapTarget = swapMode && !isOwnShift && !carryover && !shift.isPoolOpen && Boolean(shift.employeeId);
         const isOfferedShift = swapMode && shiftId === String(offeredShiftId);
-        const actionLabel = rejectedRequest ? 'Erneut Antrag Frei' : 'Frei beantragen';
+        const actionLabel = 'Frei';
         const statusMarkup = isRequested
           ? '<span class="free-request-status is-pending">Frei beantragt</span>'
           : rejectedRequest
             ? '<span class="free-request-status is-rejected">Frei abgelehnt</span>'
             : '';
         const freeActionMarkup = canRequestFree
-          ? `<button class="free-request-button" type="button" data-free-shift="${escapeHtml(shiftId)}" ${requestBusyShiftId === shiftId ? 'disabled' : ''}>${requestBusyShiftId === shiftId ? 'Wird gesendet …' : actionLabel}</button>`
+          ? `<button class="shift-action-button free-request-button" type="button" data-free-shift="${escapeHtml(shiftId)}" ${requestBusyShiftId === shiftId ? 'disabled' : ''}>${requestBusyShiftId === shiftId ? 'Wird gesendet …' : actionLabel}</button>`
           : '';
         const swapActionMarkup = canStartSwap
           ? `<button class="shift-action-button swap-action-button" type="button" data-swap-source="${escapeHtml(shiftId)}">Tausch</button>`
