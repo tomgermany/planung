@@ -46,7 +46,14 @@ button:focus-visible { outline: 3px solid #78a9dc; outline-offset: 2px; }
 .day-cell--weekend { background: #f0f3f7; }
 .day-cell--today { border-color: #4a83bd; background: var(--accent-soft); }
 .day-number { font-size: 13px; font-weight: 650; }
-.calendar-footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 13px; }
+.calendar-footer {
+  display: grid; grid-template-columns: 1fr 1fr 1fr; align-items: center;
+  gap: 8px; padding-top: 13px;
+}
+.calendar-footer-today { justify-self: start; white-space: nowrap; }
+.calendar-footer-view { justify-self: center; text-align: center; white-space: nowrap; color: var(--muted); }
+.calendar-footer-export, .calendar-footer-export-placeholder { justify-self: end; text-align: right; white-space: nowrap; }
+.calendar-footer-export:disabled { opacity: .55; cursor: wait; }
 .text-button { padding: 5px 0; border: 0; background: transparent; color: var(--accent); font-size: 12px; font-weight: 700; cursor: pointer; }
 .view-label, .muted-label { color: var(--muted); font-size: 11px; }
 .notice-card { display: flex; gap: 12px; margin-top: 14px; padding: 15px; }
