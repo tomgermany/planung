@@ -272,8 +272,8 @@ final class AuthService
             }
 
             if ($newPassword !== null && $newPassword !== '') {
-                // Ein geändertes Passwort invalidiert alle Geräte, nicht nur das aktuelle.
-                $this->revokeMobileDevicesForUser($userId, 'password_changed');
+                // Ein geändertes Passwort invalidiert alle nativen Tokens, nicht nur die aktuelle Sitzung.
+                $this->revokeMobileTokensForUser($userId);
             }
 
             $identity = $this->database->prepare('SELECT display_name, email FROM users WHERE id = :id');
