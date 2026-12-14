@@ -63,12 +63,12 @@ CREATE TABLE IF NOT EXISTS mobile_access_tokens (
 -- Teambezogene Sperren für registrierte App-Geräte.
 -- Ein Widerruf durch die Teamleitung gilt nur für dieses Team; die Audit-Historie
 -- wird unabhängig davon in audit_events dauerhaft nachvollziehbar gehalten.
-CREATE TABLE mobile_device_team_restrictions (
+CREATE TABLE IF NOT EXISTS mobile_device_team_restrictions (
     team_id BIGINT UNSIGNED NOT NULL,
     device_id BIGINT UNSIGNED NOT NULL,
     status VARCHAR(12) NOT NULL,
-    created_by BIGINT UNSIGNED NOT NULL,
-    updated_by BIGINT UNSIGNED NOT NULL,
+    created_by BIGINT UNSIGNED NULL,
+    updated_by BIGINT UNSIGNED NULL,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (team_id, device_id),
@@ -76,6 +76,6 @@ CREATE TABLE mobile_device_team_restrictions (
     CONSTRAINT chk_mobile_device_team_status CHECK (status IN ('blocked','revoked')),
     CONSTRAINT fk_mobile_device_team_team FOREIGN KEY (team_id) REFERENCES teams(id) ON DELETE CASCADE,
     CONSTRAINT fk_mobile_device_team_device FOREIGN KEY (device_id) REFERENCES mobile_devices(id) ON DELETE CASCADE,
-    CONSTRAINT fk_mobile_device_team_created_by FOREIGN KEY (created_by) REFERENCES users(id),
-    CONSTRAINT fk_mobile_device_team_updated_by FOREIGN KEY (updated_by) REFERENCES users(id)
+    CONSTRAINT fk_mobile_device_team_created_by FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL,
+    CONSTRAINT fk_mobile_device_team_updated_by FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
