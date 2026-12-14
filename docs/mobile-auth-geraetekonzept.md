@@ -77,6 +77,21 @@ Die nativen Ursprünge `https://localhost` und `capacitor://localhost` sind für
 
 Für Mitarbeiterdaten wird ein separater Pfad verwendet: `/api/v1/mobile/data/…`. Er leitet nur eine feste Positivliste bestehender Mitarbeiter-Endpunkte an die vorhandene Fachlogik weiter. Dazu gehören Kalenderdienste, Monatsstatus, Abwesenheiten, persönliche Frei-Anträge, persönliche Tauschangebote und die Übernahme offener Pooldienste. Verwaltungsendpunkte sind nicht freigegeben; teamweite Leitungslisten werden auch bei Konten mit mehreren Rollen in der mobilen Mitarbeiteransicht ausgeblendet. Die vorhandenen Team- und Rollenprüfungen bleiben maßgeblich.
 
+## Login- und Refresh-Rate-Limits
+
+Alle Zähler liegen in `login_rate_limits`; gespeichert werden ausschließlich SHA-256-Hashes der Bucket-Kennungen. Die Zeitfenster betragen 15 Minuten und beginnen mit dem ersten Fehlversuch.
+
+- IP-Netz: maximal 30 fehlgeschlagene Anmeldungen. IPv4 wird als /32, IPv6 als /64 normalisiert.
+- Konto und IP-Netz: maximal 10 Fehlversuche.
+- Konto unabhängig von der IP-Adresse: maximal 20 Fehlversuche. Damit hilft ein Wechsel der IPv4-Adresse oder des IPv6-Präfixes nicht beim Umgehen des Kontolimits.
+- Mobile Refresh: maximal 60 fehlgeschlagene Versuche je IP-Netz und 10 je gehashtem Refresh-Token. Erfolgreiche Tokenrotationen werden nicht gezählt.
+
+Ein erfolgreicher Login löscht nur den Zähler für Konto+Netz; der kontoweite Zähler bleibt bestehen. Alte Zähler werden nach einem Tag gelegentlich bereinigt.
+
+**Proxy-/Manitu-Grenze:** Bis Manitu bestätigt hat, ob und wie ein Reverse Proxy eingesetzt wird, verwendet die Anwendung ausschließlich `REMOTE_ADDR`. `X-Forwarded-For`, `Forwarded` und ähnliche Header werden ausdrücklich nicht ausgewertet. Das verhindert Spoofing über frei gesetzte Header. Falls `REMOTE_ADDR` auf dem konkreten Hosting jedoch die gemeinsame Proxy-Adresse statt der Besucheradresse enthält, kann das IP-Netz-Limit mehrere Besucher gemeinsam betreffen. Diese Hosting-Eigenschaft ist noch zu klären; eine sichere Proxy-Auswertung setzt eine bestätigte Liste vertrauenswürdiger Proxy-Adressen voraus.
+
+Für bestehende Datenbanken sind die einmaligen Erweiterungen `database/mysql-mariadb/upgrade-login-rate-limits.sql` bzw. `database/sqlite/upgrade-login-rate-limits.sql` auszuführen. Bei einer frischen Datenbank ist die Erweiterung bereits im vollständigen Schema enthalten.
+
 ## Login und Passwortwechsel
 
 - Der bestehende Login-Rate-Limiter wird auch für native Passwortanmeldungen verwendet.
