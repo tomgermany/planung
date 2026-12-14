@@ -84,4 +84,31 @@ foreach ($rows as $row) {
     );
 }
 
+// Das SQLite-Upgrade erhält vorhandene Zähler und erlaubt anschließend neue Bucket-Typen.
+$legacyDatabase = new PDO('sqlite::memory:', null, null, [
+    PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+]);
+$legacyDatabase->exec("CREATE TABLE login_rate_limits (
+    bucket_type TEXT NOT NULL,
+    identifier_hash TEXT NOT NULL,
+    window_started_at TEXT NOT NULL,
+    attempt_count INTEGER NOT NULL DEFAULT 0,
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (bucket_type, identifier_hash),
+    CHECK (bucket_type IN ('ip', 'account_ip'))
+)");
+$legacyDatabase->exec("INSERT INTO login_rate_limits
+    (bucket_type, identifier_hash, window_started_at, attempt_count)
+    VALUES ('ip', '" . str_repeat('a', 64) . "', CURRENT_TIMESTAMP, 3)");
+$migration = file_get_contents(dirname(__DIR__) . '/database/sqlite/upgrade-login-rate-limits.sql');
+rateLimitAssert(is_string($migration) && $migration !== '', 'SQLite-Upgrade-Datei fehlt.');
+$legacyDatabase->exec($migration);
+$legacyDatabase->exec("INSERT INTO login_rate_limits
+    (bucket_type, identifier_hash, window_started_at, attempt_count)
+    VALUES ('account', '" . str_repeat('b', 64) . "', CURRENT_TIMESTAMP, 1)");
+rateLimitAssert(
+    (int) $legacyDatabase->query('SELECT attempt_count FROM login_rate_limits WHERE bucket_type = "ip"')->fetchColumn() === 3,
+    'SQLite-Upgrade hat bestehende Zähler nicht erhalten.'
+);
+
 echo "Login-Rate-Limiter erfolgreich: IPv6-/64, kontoübergreifende IP-Verteilung, Refresh-Limits und Hashing geprüft.\n";
