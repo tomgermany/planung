@@ -392,10 +392,25 @@ function handleMobileAuthRequest(string $method, string $path): never
         $input = readJsonBody(16_384);
         $refreshToken = isset($input['refresh_token']) && is_string($input['refresh_token'])
             ? $input['refresh_token'] : '';
+        $clientIp = is_string($_SERVER['REMOTE_ADDR'] ?? null) ? $_SERVER['REMOTE_ADDR'] : 'unknown';
+        $rateLimiter = new LoginRateLimiter($database);
+        $retryAfter = $rateLimiter->refreshRetryAfter($clientIp, $refreshToken);
+        if ($retryAfter > 0) {
+            header('Retry-After: ' . $retryAfter);
+            JsonResponse::error(
+                'REFRESH_RATE_LIMITED',
+                'Zu viele fehlgeschlagene Token-Erneuerungen. Bitte später erneut versuchen.',
+                429
+            );
+        }
+
         try {
             $tokens = $mobileAuth->refresh($refreshToken);
         } catch (RuntimeException $exception) {
             $code = $exception->getMessage();
+            if (in_array($code, ['REFRESH_TOKEN_EXPIRED', 'REFRESH_REPLAY_DETECTED', 'INVALID_REFRESH_TOKEN'], true)) {
+                $rateLimiter->recordRefreshFailure($clientIp, $refreshToken);
+            }
             if ($code === 'PASSWORD_CHANGE_REQUIRED') {
                 JsonResponse::error($code, 'Bitte ändere zuerst dein Passwort über die reguläre Webanmeldung.', 403);
             }
