@@ -490,7 +490,7 @@ function handleApiRequest(): never
         JsonResponse::send(['success' => true, 'csrf_token' => CsrfProtection::getToken()]);
     }
 
-    if ($method === 'POST' && !isset($GLOBALS['mobile_api_user'])) {
+    if (in_array($method, ['POST', 'PUT', 'PATCH', 'DELETE'], true) && !isset($GLOBALS['mobile_api_user'])) {
         CsrfProtection::verifyRequest();
     }
 
