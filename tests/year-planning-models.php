@@ -13,6 +13,7 @@ require_once dirname(__DIR__) . '/src/Config/Database.php';
 use App\Services\PoolService;
 use App\Services\YearPlanningService;
 
+require_once dirname(__DIR__) . '/src/Services/MonthPlanService.php';
 require_once dirname(__DIR__) . '/src/Services/TeamService.php';
 require_once dirname(__DIR__) . '/src/Services/PoolService.php';
 require_once dirname(__DIR__) . '/src/Services/YearPlanningRules.php';
