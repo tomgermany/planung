@@ -318,7 +318,8 @@ try {
     if ($mobileCalendar['status'] !== 200) {
         // Bei internen API-Fehlern die PHP-Serverdiagnose mit ausgeben, damit
         // Fehler in der nativen Routing-Schicht im CI eindeutig erkennbar sind.
-        $serverError = stream_get_contents($pipes[2]);
+        usleep(100000);
+        $serverError = (string) stream_get_contents($pipes[1]) . (string) stream_get_contents($pipes[2]);
         throw new RuntimeException(
             'Native Kalenderabfrage fehlgeschlagen: ' . $mobileCalendar['status'] . ' '
             . (string) $mobileCalendar['raw'] . ' Server: ' . (string) $serverError
