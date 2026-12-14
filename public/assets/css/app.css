@@ -796,3 +796,12 @@ body.dashboard-page .calendar-panel > .calendar-panel-heading {
 
 /* Kontoeinstellungen bilden eine eigene Ansicht; zurück geht es über den Kopfbutton. */
 #app-content.account-settings-only > :not(#password-panel) { display:none !important; }
+
+
+/* Tabellen für die Verwaltung registrierter App-Installationen. */
+.device-settings-section { margin-top: 24px; padding-top: 18px; border-top: 1px solid #e1e6ed; }
+.device-settings-section h3 { margin: 0 0 8px; }
+.device-admin-actions { display:flex; flex-wrap:wrap; gap:6px; margin-top:7px; }
+.device-admin-actions .button { white-space:nowrap; }
+#own-mobile-devices-body td, #team-mobile-devices-body td { vertical-align:middle; }
+@media(max-width:760px) { .device-admin-actions { flex-direction:column; align-items:flex-start; } }
