@@ -27,7 +27,7 @@ function renderPrototypePage(): void
 <meta name="description" content="Interaktiver Prototyp einer teamweiten Dienstplanung">
 <title>Dienstplanung – Arbeitsmodell</title>
 <link rel="stylesheet" href="/assets/css/app.css?v=20261214-02">
-<script type="module" src="/assets/js/app.js?v=20261214-02"></script>
+<script type="module" src="/assets/js/app.js?v=20261214-03"></script>
 </head>
 <body class="dashboard-page">
 <header class="topbar"><strong>Dienstplanung</strong><div class="topbar-account"><select id="team-selector" class="team-selector" aria-label="Aktives Team" hidden></select><span id="current-user"></span><button id="password-toggle" class="button secondary" type="button" hidden>Kontoeinstellungen</button><a id="management-link" class="button secondary" href="/verwaltung.php" hidden>Verwaltung</a><a id="monitoring-link" class="button secondary" href="/monitoring.php" hidden>Monitoring</a><a id="own-schedule-link" class="button secondary" href="/?view=own" hidden>Eigener Dienstplan</a><a id="team-lead-view-link" class="button secondary" href="/" hidden>Zur Teamleitungsansicht</a><button id="logout-button" class="button secondary" type="button" hidden>Abmelden</button></div></header>
@@ -75,6 +75,11 @@ function renderPrototypePage(): void
 <p id="free-requests-message" class="form-message" role="status" aria-live="polite"></p>
 </section>
 
+<section id="personal-schedule-changes-panel" class="panel schedule-changes-panel" hidden>
+<div class="panel-heading"><div><h2>Deine Dienstplanänderungen</h2><p class="muted">Hier siehst du ausschließlich Änderungen an Diensten, die dich betreffen – auch wenn ein Dienst später wieder geändert oder gelöscht wurde.</p></div></div>
+<div class="table-wrap"><table><thead><tr><th>Änderung</th><th>Dienst</th><th>Geändert von</th><th>Zeitpunkt</th></tr></thead><tbody id="personal-schedule-changes-body"><tr><td colspan="4">Änderungen werden geladen …</td></tr></tbody></table></div>
+<p id="personal-schedule-changes-message" class="form-message" role="status" aria-live="polite"></p>
+</section>
 <section id="rejected-free-requests-panel" class="panel rejected-free-requests-panel" hidden>
 <div class="panel-heading"><div><h2>Deine abgelehnten Frei-Anträge</h2><p class="muted">Abgelehnte Anträge bleiben hier nachvollziehbar. Der betreffende Dienst bleibt im Kalender; du kannst erneut einen Antrag stellen.</p></div></div>
 <div class="table-wrap"><table><thead><tr><th>Diensttag</th><th>Uhrzeit</th><th>Dienstart</th><th>Entscheidung</th><th>Entschieden am</th></tr></thead><tbody id="rejected-free-requests-body"></tbody></table></div>
