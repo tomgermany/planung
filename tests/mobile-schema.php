@@ -25,7 +25,8 @@ $database = new PDO('sqlite::memory:', null, null, [
 ]);
 $database->exec('PRAGMA foreign_keys = ON');
 
-// Simuliert eine bereits bestehende Anwendung mit Benutzerkonten.
+// Simuliert die für Geräte und Teams erforderlichen Kern-Tabellen einer bestehenden Anwendung.
+$database->exec('CREATE TABLE teams (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL)');
 $database->exec(
     'CREATE TABLE users (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -46,7 +47,7 @@ $tables = $database->query(
     "SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'mobile_%' ORDER BY name"
 )->fetchAll(PDO::FETCH_COLUMN);
 mobileSchemaAssert(
-    $tables === ['mobile_access_tokens', 'mobile_devices', 'mobile_refresh_tokens'],
+    $tables === ['mobile_access_tokens', 'mobile_device_team_restrictions', 'mobile_devices', 'mobile_refresh_tokens'],
     'Upgrade hat nicht genau die drei erwarteten Tabellen angelegt.'
 );
 
@@ -88,10 +89,18 @@ $access->execute([
     'expires_at' => '2030-01-01 00:15:00',
 ]);
 
+$database->exec("INSERT INTO teams (name) VALUES ('Upgrade-Testteam')");
+$teamId = (int) $database->lastInsertId();
+$restriction = $database->prepare(
+    "INSERT INTO mobile_device_team_restrictions (team_id, device_id, status) VALUES (:team_id, :device_id, 'blocked')"
+);
+$restriction->execute(['team_id' => $teamId, 'device_id' => $deviceId]);
+
 $database->prepare('DELETE FROM mobile_devices WHERE id = :id')->execute(['id' => $deviceId]);
 mobileSchemaAssert(
     (int) $database->query('SELECT COUNT(*) FROM mobile_refresh_tokens')->fetchColumn() === 0
-    && (int) $database->query('SELECT COUNT(*) FROM mobile_access_tokens')->fetchColumn() === 0,
+    && (int) $database->query('SELECT COUNT(*) FROM mobile_access_tokens')->fetchColumn() === 0
+    && (int) $database->query('SELECT COUNT(*) FROM mobile_device_team_restrictions')->fetchColumn() === 0,
     'Beim Löschen eines Geräts wurden zugehörige Tokens nicht kaskadierend gelöscht.'
 );
 
