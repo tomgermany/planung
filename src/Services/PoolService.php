@@ -458,7 +458,7 @@ final class PoolService
             // Der Datensatz wird gesperrt, damit eine gleichzeitige Änderung nicht verloren geht.
             $query = $this->database->prepare(
                 "SELECT s.id, s.date_value, s.start_time, s.end_time, s.type_code, s.type_name, s.employee_user_id,
-                        u.display_name AS employee_name"
+                        u.display_name AS employee_name
                  FROM shifts s
                  INNER JOIN teams t ON t.id = s.team_id
                  LEFT JOIN users u ON u.id = s.employee_user_id
