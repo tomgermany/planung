@@ -519,34 +519,13 @@ final class PoolService
      */
     private function resetFinishedMonthAfterChange(int $teamId, int $actorUserId, string $date): void
     {
-        $month = substr($date, 0, 7);
-        $update = $this->database->prepare(
-            "UPDATE monthly_plan_statuses
-             SET status = 'bearbeitung', updated_by = :actor_id
-             WHERE team_id = :team_id AND month_key = :month_key AND status = 'fertig'"
+        // Beide Dienstplanmodelle verwenden dieselbe Status- und Auditlogik.
+        (new MonthPlanService($this->database))->reopenAfterChange(
+            $teamId,
+            $actorUserId,
+            substr($date, 0, 7),
+            'pool_shift_changed'
         );
-        $update->execute(['actor_id' => $actorUserId, 'team_id' => $teamId, 'month_key' => $month]);
-        if ($update->rowCount() !== 1) return;
-
-        $identity = $this->database->prepare('SELECT display_name, email FROM users WHERE id = :id LIMIT 1');
-        $identity->execute(['id' => $actorUserId]);
-        $actor = $identity->fetch(PDO::FETCH_ASSOC) ?: ['display_name' => 'Unbekannt', 'email' => ''];
-        $audit = $this->database->prepare(
-            "INSERT INTO audit_events
-                (team_id, actor_user_id, actor_display_name, actor_email, event_type,
-                 object_type, object_id, metadata_json)
-             VALUES (:team_id, :actor_id, :actor_name, :actor_email, 'month_plan.status_changed',
-                     'month_plan', :month_key, :metadata)"
-        );
-        $audit->execute([
-            'team_id' => $teamId, 'actor_id' => $actorUserId,
-            'actor_name' => $actor['display_name'], 'actor_email' => $actor['email'],
-            'month_key' => $month,
-            'metadata' => json_encode([
-                'from' => 'fertig', 'to' => 'bearbeitung',
-                'reason' => 'pool_shift_changed',
-            ], JSON_THROW_ON_ERROR),
-        ]);
     }
 
     /** Schreibt den Poolvorgang in das teambezogene Audit-Protokoll. */
