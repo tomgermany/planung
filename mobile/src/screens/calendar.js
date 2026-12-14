@@ -28,6 +28,7 @@ export function renderCalendar(root, { user = null, onLogout = null, onSessionEx
   // Tauschauswahl: zuerst eigener Dienst, danach Zieldienst direkt im Teamkalender.
   let swapMode = false;
   let offeredShiftId = null;
+  let offeredShiftData = null;
   let swapBusy = false;
   let loading = false;
   let loadError = '';
@@ -175,7 +176,7 @@ export function renderCalendar(root, { user = null, onLogout = null, onSessionEx
 
             ${teamSelector}
             <div class="view-switch" role="group" aria-label="Kalenderansicht">
-              <button type="button" data-view="own" class="${viewMode === 'own' ? 'is-active' : ''}" aria-pressed="${viewMode === 'own'}">Meine Dienste</button>
+              <button type="button" data-view="own" class="${viewMode === 'own' ? 'is-active' : ''}" aria-pressed="${viewMode === 'own'}" ${swapMode ? 'disabled' : ''}>Meine Dienste</button>
               <button type="button" data-view="team" class="${viewMode === 'team' ? 'is-active' : ''}" aria-pressed="${viewMode === 'team'}">Team</button>
             </div>
 
@@ -195,7 +196,7 @@ export function renderCalendar(root, { user = null, onLogout = null, onSessionEx
               <h3>${selectedDay ? `${selectedDay}. ${MONTHS[month]} ${year}` : 'Tag auswählen'}</h3>
               <span class="muted-label">Tagesdetails</span>
             </div>
-            ${swapMode ? `<div class="swap-mode-panel"><strong>Tauschauswahl</strong><span>Wähle im Kalender einen Tag eines Kollegen und anschließend in den Tagesdetails genau den Dienst, den du übernehmen möchtest.</span><button class="text-button" type="button" data-action="cancel-swap">Abbrechen</button></div>` : ''}
+            ${swapMode ? `<div class="swap-mode-panel"><strong>Tauschauswahl</strong><span>Dein angebotener Dienst: ${escapeHtml(offeredShiftData?.typeName || offeredShiftData?.typeCode || 'Dienst')} am ${offeredShiftData ? new Date(`${offeredShiftData.date}T12:00:00`).toLocaleDateString('de-DE') : ''}, ${escapeHtml(offeredShiftData?.start || '')}–${escapeHtml(offeredShiftData?.end || '')} Uhr.</span><span>Tippe im Kalender auf einen Tag eines Kollegen und wähle anschließend in den Tagesdetails genau den Dienst aus, den du übernehmen möchtest.</span><button class="text-button" type="button" data-action="cancel-swap">Abbrechen</button></div>` : ''}
             ${selectedDay ? detailRows : '<p class="legend-placeholder">Tippe auf einen Kalendertag, um die zugehörigen Dienste und Uhrzeiten zu sehen.</p>'}
             ${requestMessage ? `<p class="free-request-message" role="status">${escapeHtml(requestMessage)}</p>` : ''}
           </section>
@@ -248,6 +249,7 @@ export function renderCalendar(root, { user = null, onLogout = null, onSessionEx
         const shift = shifts.find((item) => String(item.id) === shiftId);
         if (!shift || String(shift.employeeId) !== String(user?.id) || shift.isPoolOpen) return;
         offeredShiftId = shiftId;
+        offeredShiftData = shift;
         swapMode = true;
         swapBusy = false;
         viewMode = 'team';
@@ -259,7 +261,7 @@ export function renderCalendar(root, { user = null, onLogout = null, onSessionEx
       button.addEventListener('click', async () => {
         if (!swapMode || swapBusy || !offeredShiftId) return;
         const recipientShiftId = String(button.dataset.swapTarget || '');
-        const ownShift = shifts.find((item) => String(item.id) === String(offeredShiftId));
+        const ownShift = offeredShiftData;
         const targetShift = shifts.find((item) => String(item.id) === recipientShiftId);
         if (!ownShift || !targetShift || String(ownShift.employeeId) !== String(user?.id)
           || String(targetShift.employeeId) === String(user?.id) || targetShift.isPoolOpen) return;
@@ -335,6 +337,7 @@ export function renderCalendar(root, { user = null, onLogout = null, onSessionEx
   function cancelSwapSelection(clearMessage = true) {
     swapMode = false;
     offeredShiftId = null;
+    offeredShiftData = null;
     swapBusy = false;
     if (clearMessage) requestMessage = '';
   }
