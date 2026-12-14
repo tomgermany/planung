@@ -203,8 +203,15 @@ export async function initializeAuth(onAuthenticated) {
     });
 
     passwordToggle.addEventListener('click', () => {
-        passwordPanel.hidden = !passwordPanel.hidden;
-        if (!passwordPanel.hidden) {
+        const openSettings = passwordPanel.hidden;
+
+        // Kontoeinstellungen sind eine eigene Ansicht: andere Dashboard-Bereiche
+        // werden ausgeblendet und über den Kopfbutton kann zurückgewechselt werden.
+        passwordPanel.hidden = !openSettings;
+        document.querySelector('#app-content').classList.toggle('account-settings-only', openSettings);
+        passwordToggle.textContent = openSettings ? 'Dienstplan' : 'Kontoeinstellungen';
+
+        if (openSettings) {
             passwordForm.querySelector('#profile-name').value =
                 document.querySelector('#current-user').textContent;
             // Die aktuelle E-Mail-Adresse wird beim Öffnen aus der Sitzung geladen.
@@ -251,9 +258,10 @@ export async function initializeAuth(onAuthenticated) {
             message.textContent = 'Die Kontodaten wurden gespeichert.';
             message.classList.remove('error');
             passwordPanel.hidden = true;
-            document.querySelector('#app-content').classList.remove('password-reset-only');
-            form.querySelector('#new-password').required = false;
-            form.querySelector('#confirm-password').required = false;
+            document.querySelector('#app-content').classList.remove('password-reset-only', 'account-settings-only');
+            passwordToggle.textContent = 'Kontoeinstellungen';
+            passwordForm.querySelector('#new-password').required = false;
+            passwordForm.querySelector('#confirm-password').required = false;
             document.querySelector('#password-submit').textContent = 'Kontodaten speichern';
             if (authenticatedUser?.must_change_password) {
                 user.must_change_password = false;
