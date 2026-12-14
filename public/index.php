@@ -55,6 +55,12 @@ function renderPrototypePage(): void
 <button id="password-submit" class="button primary full" type="submit">Kontodaten speichern</button>
 <p id="password-message" class="form-message" role="status" aria-live="polite"></p>
 </form>
+<section class="device-settings-section">
+<h3>Registrierte Mobilgeräte</h3>
+<p class="muted">Hier siehst du die App-Installationen, die mit deinem Konto angemeldet wurden. Ein Widerruf meldet die betreffende Installation ab und verhindert eine erneute Anmeldung mit dieser Installationskennung.</p>
+<div class="table-wrap"><table><thead><tr><th>Gerät</th><th>Plattform</th><th>App-Version</th><th>Letzte Aktivität</th><th>Status / Aktion</th></tr></thead><tbody id="own-mobile-devices-body"><tr><td colspan="5">Geräteübersicht wird beim Öffnen geladen …</td></tr></tbody></table></div>
+<p id="own-mobile-devices-message" class="form-message" role="status" aria-live="polite"></p>
+</section>
 </section>
 
 
