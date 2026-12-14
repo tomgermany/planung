@@ -40,13 +40,17 @@ final class ScheduleChangeService
         }
 
         $published = $this->database->prepare(
-            'SELECT published_at FROM monthly_plan_statuses
+            'SELECT status, published_at FROM monthly_plan_statuses
              WHERE team_id = :team_id AND month_key = :month_key LIMIT 1'
         );
         $published->execute(['team_id' => $teamId, 'month_key' => $month]);
-        $publishedAt = $published->fetchColumn();
-        if ($publishedAt === false || $publishedAt === null) {
-            // Der Monat wurde noch nie als fertig veröffentlicht.
+        $monthStatus = $published->fetch(PDO::FETCH_ASSOC);
+        if (!$monthStatus
+            || $monthStatus['published_at'] === null
+            || !in_array((string) $monthStatus['status'], ['fertig', 'bearbeitung'], true)) {
+            // Erst nach der ersten Fertigstellung und nur im Status Fertig/Bearbeitung
+            // wird eine fachliche Änderungshistorie geführt. Frei und Tausch werden
+            // ausschließlich in ihren jeweiligen Vorgangstabellen dokumentiert.
             return;
         }
 
