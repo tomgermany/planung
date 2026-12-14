@@ -287,7 +287,7 @@ CREATE TABLE rotation_slots (
     CONSTRAINT chk_rotation_slot_no CHECK (slot_no BETWEEN 1 AND 6),
     CONSTRAINT fk_rotation_slot_team FOREIGN KEY (team_id) REFERENCES teams(id) ON DELETE CASCADE,
     CONSTRAINT fk_rotation_slot_employee FOREIGN KEY (employee_user_id) REFERENCES users(id) ON DELETE CASCADE,
-    CONSTRAINT fk_rotation_slot_actor FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL
+    CONSTRAINT fk_rotation_slot_actor FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Jahresplanungsvorschläge werden versioniert abgelegt, ohne sie mit dem aktiven Dienstplan zu vermischen.
@@ -295,7 +295,7 @@ CREATE TABLE year_plan_runs (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
     team_id BIGINT UNSIGNED NOT NULL,
     plan_year SMALLINT UNSIGNED NOT NULL,
-    created_by BIGINT UNSIGNED NOT NULL,
+    created_by BIGINT UNSIGNED NULL,
     status VARCHAR(20) NOT NULL DEFAULT 'vorschau',
     options_json JSON NULL,
     report_json JSON NULL,
@@ -372,8 +372,8 @@ CREATE TABLE mobile_device_team_restrictions (
     team_id BIGINT UNSIGNED NOT NULL,
     device_id BIGINT UNSIGNED NOT NULL,
     status VARCHAR(12) NOT NULL,
-    created_by BIGINT UNSIGNED NOT NULL,
-    updated_by BIGINT UNSIGNED NOT NULL,
+    created_by BIGINT UNSIGNED NULL,
+    updated_by BIGINT UNSIGNED NULL,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (team_id, device_id),
@@ -381,6 +381,6 @@ CREATE TABLE mobile_device_team_restrictions (
     CONSTRAINT chk_mobile_device_team_status CHECK (status IN ('blocked','revoked')),
     CONSTRAINT fk_mobile_device_team_team FOREIGN KEY (team_id) REFERENCES teams(id) ON DELETE CASCADE,
     CONSTRAINT fk_mobile_device_team_device FOREIGN KEY (device_id) REFERENCES mobile_devices(id) ON DELETE CASCADE,
-    CONSTRAINT fk_mobile_device_team_created_by FOREIGN KEY (created_by) REFERENCES users(id),
-    CONSTRAINT fk_mobile_device_team_updated_by FOREIGN KEY (updated_by) REFERENCES users(id)
+    CONSTRAINT fk_mobile_device_team_created_by FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL,
+    CONSTRAINT fk_mobile_device_team_updated_by FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
