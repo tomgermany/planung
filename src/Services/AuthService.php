@@ -169,7 +169,7 @@ final class AuthService
             }
 
             // Ein Passwortwechsel beendet auch alle nativen App-Anmeldungen.
-            $this->revokeMobileDevicesForUser($userId, 'password_changed');
+            $this->revokeMobileTokensForUser($userId);
             Database::commit($this->database);
             return true;
         } catch (\Throwable $exception) {
@@ -307,24 +307,14 @@ final class AuthService
     }
 
     /**
-     * Widerruft alle nativen Geräte und ihre Tokens nach einer Passwortänderung.
+     * Widerruft nach einer Passwortänderung alle nativen Tokens des Benutzerkontos.
+     * Die Geräteinstallationen bleiben registriert, damit sie sich nach dem
+     * erfolgreichen Passwortwechsel mit derselben Installations-ID neu anmelden können.
      * Muss innerhalb derselben Transaktion wie die Passwortänderung aufgerufen werden.
      */
-    private function revokeMobileDevicesForUser(int $userId, string $reason): void
+    private function revokeMobileTokensForUser(int $userId): void
     {
         $now = gmdate('Y-m-d H:i:s');
-        $devices = $this->database->prepare(
-            'UPDATE mobile_devices
-             SET revoked_at = COALESCE(revoked_at, :revoked_at),
-                 revoked_reason = COALESCE(revoked_reason, :reason)
-             WHERE user_id = :user_id'
-        );
-        $devices->execute([
-            'revoked_at' => $now,
-            'reason' => $reason,
-            'user_id' => $userId,
-        ]);
-
         foreach (['mobile_refresh_tokens', 'mobile_access_tokens'] as $table) {
             // Der Tabellenname stammt ausschließlich aus dieser festen internen Liste.
             $tokens = $this->database->prepare(
