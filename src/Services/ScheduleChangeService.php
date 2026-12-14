@@ -150,7 +150,7 @@ final class ScheduleChangeService
         $isSqlite = $this->database->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite';
         $dateExpression = $isSqlite
             ? "substr(CAST(json_extract(a.metadata_json, '$.date') AS TEXT), 1, 7)"
-            : "SUBSTRING(CAST(JSON_UNQUOTE(JSON_EXTRACT(a.metadata_json, '$.date')) AS CHAR), 1, 7)";
+            : "SUBSTRING(CAST(JSON_UNQUOTE(JSON_EXTRACT(a.metadata_json, '$.date')) AS CHAR), 1, 7) COLLATE utf8mb4_unicode_ci";
         $sql = "SELECT a.id, a.event_type, a.metadata_json, a.occurred_at,
                        a.actor_display_name, a.subject_display_name, m.month_key
                 FROM audit_events a
@@ -186,7 +186,7 @@ final class ScheduleChangeService
         $cast = $isSqlite ? 'INTEGER' : 'UNSIGNED';
         $dateExpression = $isSqlite
             ? "substr(CAST(f.shift_date AS TEXT), 1, 7)"
-            : "SUBSTRING(CAST(f.shift_date AS CHAR), 1, 7)";
+            : "SUBSTRING(CAST(f.shift_date AS CHAR), 1, 7) COLLATE utf8mb4_unicode_ci";
         $sql = "SELECT a.id, a.metadata_json, a.occurred_at, a.actor_display_name,
                        a.subject_display_name, m.month_key,
                        f.employee_user_id, f.shift_date, f.start_time, f.end_time,
