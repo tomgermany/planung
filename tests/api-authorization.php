@@ -155,6 +155,32 @@ try {
         throw new RuntimeException('Nach der Anmeldung fehlt das erneuerte CSRF-Token.');
     }
 
+    // Falsche aktuelle Passwörter werden endpointübergreifend begrenzt.
+    // Ein Wechsel zwischen change-password und update-profile darf das Limit nicht umgehen.
+    for ($attempt = 0; $attempt < 5; $attempt++) {
+        $wrongPassword = $http('POST', '/api/v1/auth/change-password', [
+            'current_password' => 'definitiv-falsch',
+            'new_password' => 'Neues-Integration-Passwort-2027!',
+        ]);
+        $assertStatus($wrongPassword, 400, 'Falsches aktuelles Passwort beim Passwortwechsel');
+    }
+    for ($attempt = 0; $attempt < 5; $attempt++) {
+        $wrongPassword = $http('POST', '/api/v1/auth/update-profile', [
+            'current_password' => 'definitiv-falsch',
+            'email' => 'leitung1@example.test',
+            'display_name' => 'Integration Teamleitung',
+        ]);
+        $assertStatus($wrongPassword, 422, 'Falsches aktuelles Passwort bei Profiländerung');
+    }
+    $passwordConfirmationLimited = $http('POST', '/api/v1/auth/change-password', [
+        'current_password' => 'definitiv-falsch',
+        'new_password' => 'Neues-Integration-Passwort-2027!',
+    ]);
+    if ($passwordConfirmationLimited['status'] !== 429
+        || ($passwordConfirmationLimited['json']['error']['code'] ?? '') !== 'PASSWORD_CONFIRMATION_RATE_LIMITED') {
+        throw new RuntimeException('Gemeinsames Rate-Limit für aktuelle Passwortbestätigungen greift nicht.');
+    }
+
     // Teamleitung aus Team 101 darf Team 202 weder lesen noch beschreiben.
     $assertStatus($http('GET', '/api/v1/team/shifts?team_id=101&month=2027-01'), 200, 'Eigener Dienstplan lesbar');
     $assertStatus($http('GET', '/api/v1/team/shifts?team_id=202&month=2027-01'), 403, 'Fremder Dienstplan gesperrt');
