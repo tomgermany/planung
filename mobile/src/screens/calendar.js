@@ -130,7 +130,7 @@ export function renderCalendar(root, { user = null, onLogout = null, onSessionEx
           ? `<button class="free-request-button" type="button" data-free-shift="${escapeHtml(shiftId)}" ${requestBusyShiftId === shiftId ? 'disabled' : ''}>${requestBusyShiftId === shiftId ? 'Wird gesendet …' : actionLabel}</button>`
           : '';
         const swapActionMarkup = canStartSwap
-          ? `<button class="swap-action-button" type="button" data-swap-source="${escapeHtml(shiftId)}">Diesen Dienst zum Tausch anbieten</button>`
+          ? `<button class="swap-action-button" type="button" data-swap-source="${escapeHtml(shiftId)}">Tausch</button>`
           : canChooseSwapTarget
             ? `<button class="swap-action-button swap-action-button--target" type="button" data-swap-target="${escapeHtml(shiftId)}" ${swapBusy ? 'disabled' : ''}>Diesen Dienst auswählen</button>`
             : isOfferedShift ? '<span class="swap-selection-status">Ausgewählter eigener Dienst</span>' : '';
