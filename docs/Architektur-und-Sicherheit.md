@@ -98,7 +98,7 @@ Zentral in MySQL (Tabellen aus `schema.sql`):
 | `audit_events` | Audit-Ereignisse mit Identitäts-Schnappschüssen; daraus werden Änderungen an bereits veröffentlichten Diensten abgeleitet |
 | `login_rate_limits` | pseudonymisierte Login-Zähler |
 
-Frei-Anträge und Tauschvorgänge bleiben ausschließlich in `free_requests` und `shift_swap_offers` maßgeblich. Eine genehmigte Frei-Anfrage wird zusätzlich als Dienstlöschung protokolliert; ein umgesetzter Tausch als Löschung und Neuanlage der betroffenen Dienste. Eine separate Tabelle für Dienstplanänderungen existiert nicht. Die Änderungsansichten filtern `shift.created`/`shift.deleted` aus `audit_events` anhand von `monthly_plan_statuses.published_at` und zeigen nur Monate im Status `fertig` oder `bearbeitung`.
+Frei-Anträge und Tauschvorgänge bleiben ausschließlich in `free_requests` und `shift_swap_offers` maßgeblich. Eine genehmigte Frei-Anfrage wird anhand des bestehenden Abschluss-Audits als Dienstlöschung abgebildet; ein umgesetzter Tausch wird anhand des Abschluss-Audits und des bestehenden Angebotsdatensatzes als Löschung und Neuanlage der betroffenen Dienste abgebildet. Eine separate Tabelle für Dienstplanänderungen existiert nicht. Die Änderungsansichten filtern `shift.created`/`shift.deleted` aus `audit_events` anhand von `monthly_plan_statuses.published_at` und zeigen nur Monate im Status `fertig` oder `bearbeitung`.
 
 Browserlokal (nicht synchronisiert) sind nur Dienstart-Vorlagen und deren individuelle Einstellungen. Wochenstunden werden erst bei der Berechnung mit 52/12 in Monatswerte umgerechnet, ohne vorzeitige Rundung.
 
