@@ -120,7 +120,7 @@ Alle Fremdschlüssel, eindeutigen Kennungen und Indizes werden so angelegt, dass
 - Access-Token-Datensätze dürfen nach `expires_at` oder nach einem Widerruf entfernt werden; sie werden nicht zur Refresh-Replay-Erkennung benötigt.
 - Geräte- und Audit-Datensätze werden von der Token-Bereinigung nicht verändert.
 - `MobileAuthService::cleanupExpiredTokens()` löscht je Aufruf höchstens 1.000 Datensätze pro Tabelle (konfigurierbar bis maximal 5.000) innerhalb einer Transaktion.
-- Der CLI-Cronjob `bin/cleanup-mobile-tokens.php` ist täglich auszuführen. Beispiel: `php /absoluter/pfad/zur/planung/bin/cleanup-mobile-tokens.php`. Er gibt nur Löschmengen aus und protokolliert keine Tokenwerte oder Benutzerinformationen. Der Job ist ausschließlich für PHP-CLI vorgesehen und darf nicht als HTTP-Endpunkt veröffentlicht werden.
+- Der CLI-Cronjob `bin/cleanup-mobile-tokens.php` ist täglich auszuführen. Beispiel: `php /absoluter/pfad/zur/planung/bin/cleanup-mobile-tokens.php`. Pro Lauf verarbeitet er höchstens zehn Pakete mit jeweils maximal 1.000 Datensätzen pro Tabelle. Größere Rückstände werden bei den folgenden Läufen abgearbeitet. Er gibt nur Löschmengen aus und protokolliert keine Tokenwerte oder Benutzerinformationen. Der Job ist ausschließlich für PHP-CLI vorgesehen und darf nicht als HTTP-Endpunkt veröffentlicht werden.
 - Bestehende MySQL-/MariaDB-Datenbanken erhalten den Familienablaufindex durch `database/mysql-mariadb/upgrade-mobile-auth.sql`; SQLite erhält ihn durch `database/sqlite/upgrade-mobile-auth.sql`. Die vollständigen Schemata enthalten ihn ebenfalls.
 
 ## Audit und Datenschutz
