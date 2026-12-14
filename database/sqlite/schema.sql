@@ -23,7 +23,7 @@ CREATE TABLE login_rate_limits (
     attempt_count INTEGER NOT NULL DEFAULT 0,
     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (bucket_type, identifier_hash),
-    CONSTRAINT chk_login_rate_limits_bucket CHECK (bucket_type IN ('ip', 'account_ip'))
+    CONSTRAINT chk_login_rate_limits_bucket CHECK (bucket_type IN ('ip', 'account_ip', 'account', 'refresh_ip', 'refresh_token'))
 
 );
 
