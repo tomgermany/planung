@@ -30,6 +30,7 @@ require_once dirname(__DIR__, 2) . '/src/Services/ShiftService.php';
 require_once dirname(__DIR__, 2) . '/src/Services/MonthPlanService.php';
 require_once dirname(__DIR__, 2) . '/src/Services/NtfyNotificationService.php';
 require_once dirname(__DIR__, 2) . '/src/Services/MobileAuthService.php';
+require_once dirname(__DIR__, 2) . '/src/Services/MobileDeviceManagementService.php';
 require_once dirname(__DIR__, 2) . '/src/Services/FreeRequestService.php';
 require_once dirname(__DIR__, 2) . '/src/Services/ShiftSwapService.php';
 require_once dirname(__DIR__, 2) . '/src/Services/PoolService.php';
@@ -60,6 +61,12 @@ header('Referrer-Policy: same-origin');
  */
 function readJsonBody(int $maxBytes = 1_048_576): array
 {
+    // Ein mobiler POST wird vor der eigentlichen Fachroute bereits auf eine
+    // teambezogene Gerätesperre geprüft. Der JSON-Body darf danach nicht verloren sein.
+    if (isset($GLOBALS['cached_json_request_body']) && is_array($GLOBALS['cached_json_request_body'])) {
+        return $GLOBALS['cached_json_request_body'];
+    }
+
     // Content-Length vorab prüfen, damit bekannte große Requests gar nicht erst
     // vollständig eingelesen werden. Der Stream wird zusätzlich hart begrenzt,
     // weil Content-Length fehlen oder unzuverlässig sein kann.
@@ -100,6 +107,7 @@ function readJsonBody(int $maxBytes = 1_048_576): array
         JsonResponse::error('INVALID_JSON', 'Die Anfrage enthält kein gültiges JSON-Objekt.', 400);
     }
 
+    $GLOBALS['cached_json_request_body'] = $decoded;
     return $decoded;
 }
 
@@ -264,6 +272,22 @@ function handleMobileDataRequest(string $method, string $path): string
     }
 
     $GLOBALS['mobile_api_user'] = $user;
+
+    // Teambezogene Gerätesperren wirken nur auf Daten dieses Teams. Die Anmeldung
+    // und andere Teammitgliedschaften des Mitarbeiters bleiben davon unberührt.
+    $teamId = $method === 'GET'
+        ? filter_input(INPUT_GET, 'team_id', FILTER_VALIDATE_INT)
+        : readPositiveInt(readJsonBody(), 'team_id');
+    if (is_int($teamId) && $teamId > 0
+        && !(new MobileDeviceManagementService(Database::connect()))
+            ->isDeviceAllowedInTeam((int) ($user['device_id'] ?? 0), $teamId)) {
+        JsonResponse::error(
+            'DEVICE_TEAM_BLOCKED',
+            'Dieses Gerät ist für den Zugriff auf dieses Team gesperrt. Bitte wende dich an die Teamleitung.',
+            403
+        );
+    }
+
     return $targetPath;
 }
 
@@ -663,6 +687,74 @@ function handleApiRequest(): never
         }
 
         JsonResponse::send(['success' => true] + $teamService->getScheduleModelStatus($teamId));
+    }
+
+    // Eigene registrierte Mobilgeräte: Mitarbeiter können ihre Installationen widerrufen.
+    if ($method === 'GET' && $path === '/api/v1/account/mobile-devices') {
+        $user = requireAuthenticatedUser();
+        JsonResponse::send([
+            'success' => true,
+            'devices' => (new MobileAuthService(Database::connect()))->listDevices((int) $user['id']),
+        ]);
+    }
+
+    if ($method === 'DELETE' && preg_match('#^/api/v1/account/mobile-devices/([1-9][0-9]*)$#D', $path, $matches) === 1) {
+        $user = requireAuthenticatedUser();
+        $deviceId = filter_var($matches[1], FILTER_VALIDATE_INT);
+        if (!is_int($deviceId) || $deviceId < 1) {
+            JsonResponse::error('INVALID_DEVICE', 'Die Gerätekennung ist ungültig.', 400);
+        }
+        if (!(new MobileAuthService(Database::connect()))->revokeOwnDevice((int) $user['id'], $deviceId)) {
+            JsonResponse::error('DEVICE_NOT_FOUND', 'Das Gerät wurde nicht gefunden.', 404);
+        }
+        JsonResponse::send(['success' => true]);
+    }
+
+    // Teamleitungsverwaltung: Die Rollenprüfung und die Gerätezuordnung werden serverseitig geprüft.
+    if ($method === 'GET' && $path === '/api/v1/team/mobile-devices') {
+        $user = requireAuthenticatedUser();
+        $teamId = filter_input(INPUT_GET, 'team_id', FILTER_VALIDATE_INT);
+        if (!is_int($teamId) || $teamId < 1) {
+            JsonResponse::error('INVALID_TEAM', 'Die Team-ID ist ungültig.', 400);
+        }
+        $database = Database::connect();
+        if (!(new TeamService($database))->hasRole((int) $user['id'], $teamId, 'team_lead')) {
+            JsonResponse::error('FORBIDDEN', 'Für diese Aktion ist eine Teamleiterrolle erforderlich.', 403);
+        }
+        JsonResponse::send([
+            'success' => true,
+            'devices' => (new MobileDeviceManagementService($database))->listTeamDevices($teamId),
+        ]);
+    }
+
+    if ($method === 'POST' && $path === '/api/v1/team/mobile-devices/manage') {
+        $user = requireAuthenticatedUser();
+        $input = readJsonBody();
+        $teamId = readPositiveInt($input, 'team_id');
+        $deviceId = readPositiveInt($input, 'device_id');
+        $action = isset($input['action']) && is_string($input['action']) ? $input['action'] : '';
+        if ($teamId < 1 || $deviceId < 1) {
+            JsonResponse::error('INVALID_DEVICE', 'Team- oder Gerätekennung ist ungültig.', 400);
+        }
+        $database = Database::connect();
+        if (!(new TeamService($database))->hasRole((int) $user['id'], $teamId, 'team_lead')) {
+            JsonResponse::error('FORBIDDEN', 'Für diese Aktion ist eine Teamleiterrolle erforderlich.', 403);
+        }
+        try {
+            $status = (new MobileDeviceManagementService($database))->manageTeamDevice(
+                $teamId, (int) $user['id'], $deviceId, $action
+            );
+        } catch (RuntimeException $exception) {
+            $code = $exception->getMessage();
+            $messages = [
+                'INVALID_DEVICE_ACTION' => 'Die Geräteaktion ist ungültig.',
+                'DEVICE_NOT_FOUND' => 'Das Gerät gehört keinem aktiven Mitglied dieses Teams.',
+                'DEVICE_ALREADY_REVOKED' => 'Die Gerätenutzung wurde für dieses Team bereits dauerhaft widerrufen.',
+                'DEVICE_NOT_BLOCKED' => 'Das Gerät ist derzeit nicht vorübergehend gesperrt.',
+            ];
+            JsonResponse::error('DEVICE_MANAGEMENT_FAILED', $messages[$code] ?? 'Die Geräteaktion konnte nicht ausgeführt werden.', 422);
+        }
+        JsonResponse::send(['success' => true, 'status' => $status]);
     }
 
     if ($method === 'GET' && $path === '/api/v1/team/members') {
