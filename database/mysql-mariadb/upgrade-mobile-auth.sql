@@ -43,6 +43,24 @@ CREATE TABLE IF NOT EXISTS mobile_refresh_tokens (
     CONSTRAINT fk_mobile_refresh_device FOREIGN KEY (device_id) REFERENCES mobile_devices (id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- Auch bei bereits vorhandener Token-Tabelle den Index ergänzen.
+-- Die Prüfung über information_schema hält das Upgrade wiederholt ausführbar.
+SET @mobile_refresh_family_index_exists = (
+    SELECT COUNT(*)
+    FROM information_schema.statistics
+    WHERE table_schema = DATABASE()
+      AND table_name = 'mobile_refresh_tokens'
+      AND index_name = 'idx_mobile_refresh_family_expiry'
+);
+SET @mobile_refresh_family_index_sql = IF(
+    @mobile_refresh_family_index_exists = 0,
+    'CREATE INDEX idx_mobile_refresh_family_expiry ON mobile_refresh_tokens (family_expires_at)',
+    'SELECT 1'
+);
+PREPARE mobile_refresh_family_index_stmt FROM @mobile_refresh_family_index_sql;
+EXECUTE mobile_refresh_family_index_stmt;
+DEALLOCATE PREPARE mobile_refresh_family_index_stmt;
+
 -- Kurzlebige Zugriffstokens werden ebenfalls nur gehasht gespeichert.
 -- Die Familienkennung erlaubt es, bei Refresh-Replay alle Tokens einer Anmeldung zu sperren.
 CREATE TABLE IF NOT EXISTS mobile_access_tokens (
