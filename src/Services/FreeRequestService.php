@@ -119,16 +119,22 @@ final class FreeRequestService
      *
      * @return list<array<string,mixed>>
      */
-    public function listForEmployee(int $teamId, int $employeeUserId): array
+    public function listForEmployee(int $teamId, int $employeeUserId, ?string $month = null): array
     {
-        $query = $this->database->prepare(
-            "SELECT id, shift_id, shift_date, start_time, end_time, type_code, type_name,
-                    status, created_at, updated_at
-             FROM free_requests
-             WHERE team_id = :team_id AND employee_user_id = :employee_id
-             ORDER BY created_at DESC, id DESC"
-        );
-        $query->execute(['team_id' => $teamId, 'employee_id' => $employeeUserId]);
+        // Optionaler Monatsfilter: Die App lädt nur den ausgewählten Monat.
+        $sql = "SELECT id, shift_id, shift_date, start_time, end_time, type_code, type_name,
+                       status, created_at, updated_at
+                FROM free_requests
+                WHERE team_id = :team_id AND employee_user_id = :employee_id";
+        $params = ['team_id' => $teamId, 'employee_id' => $employeeUserId];
+        if ($month !== null) {
+            $sql .= " AND shift_date >= :month_start AND shift_date < :month_end";
+            $params['month_start'] = $month . '-01';
+            $params['month_end'] = (new \\DateTimeImmutable($month . '-01'))->modify('+1 month')->format('Y-m-d');
+        }
+        $sql .= " ORDER BY created_at DESC, id DESC";
+        $query = $this->database->prepare($sql);
+        $query->execute($params);
         return array_map(static fn (array $row): array => [
             'id' => (string) $row['id'],
             'shiftId' => (string) $row['shift_id'],
