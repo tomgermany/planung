@@ -167,6 +167,7 @@ final class ScheduleChangeService
              WHERE a.team_id = :team_id
                AND a.event_type IN ('shift.created', 'shift.deleted')
                AND m.published_at IS NOT NULL
+               AND m.status IN ('fertig', 'bearbeitung')
                AND a.occurred_at >= m.published_at
              ORDER BY a.occurred_at DESC, a.id DESC
              LIMIT {$limit}"
