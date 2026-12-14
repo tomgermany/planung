@@ -201,55 +201,9 @@ final class ShiftSwapService
             $a->execute(['new_user'=>(int)$r['offered_by_user_id'],'new_employee'=>'user-'.(int)$r['offered_by_user_id'],'id'=>$second,'team_id'=>$teamId]);
             $months=array_unique([substr((string)$r['offered_date'],0,7),substr((string)$r['recipient_date'],0,7)]);
 
-            // Ein Tausch verändert die persönliche Zuordnung beider Dienste:
-            // je Dienst wird der bisherige Dienst gelöscht und beim anderen Konto neu eingetragen.
-            $changeService = new ScheduleChangeService($this->database);
-            $changeService->record(
-                $teamId, $actorUserId, (string) $firstBefore['date_value'], 'assignment_changed',
-                [
-                    'date' => (string) $firstBefore['date_value'],
-                    'start' => substr((string) $firstBefore['start_time'], 0, 5),
-                    'end' => substr((string) $firstBefore['end_time'], 0, 5),
-                    'typeCode' => (string) ($firstBefore['type_code'] ?? ''),
-                    'typeName' => (string) ($firstBefore['type_name'] ?? ''),
-                    'employeeId' => (int) $r['offered_by_user_id'],
-                    'isPoolOpen' => (bool) $firstBefore['is_pool_open'],
-                ],
-                [
-                    'date' => (string) $firstBefore['date_value'],
-                    'start' => substr((string) $firstBefore['start_time'], 0, 5),
-                    'end' => substr((string) $firstBefore['end_time'], 0, 5),
-                    'typeCode' => (string) ($firstBefore['type_code'] ?? ''),
-                    'typeName' => (string) ($firstBefore['type_name'] ?? ''),
-                    'employeeId' => (int) $r['recipient_user_id'],
-                    'isPoolOpen' => (bool) $firstBefore['is_pool_open'],
-                ],
-                $first,
-                ['source' => 'shift_swap', 'shift_swap_offer_id' => $offerId]
-            );
-            $changeService->record(
-                $teamId, $actorUserId, (string) $secondBefore['date_value'], 'assignment_changed',
-                [
-                    'date' => (string) $secondBefore['date_value'],
-                    'start' => substr((string) $secondBefore['start_time'], 0, 5),
-                    'end' => substr((string) $secondBefore['end_time'], 0, 5),
-                    'typeCode' => (string) ($secondBefore['type_code'] ?? ''),
-                    'typeName' => (string) ($secondBefore['type_name'] ?? ''),
-                    'employeeId' => (int) $r['recipient_user_id'],
-                    'isPoolOpen' => (bool) $secondBefore['is_pool_open'],
-                ],
-                [
-                    'date' => (string) $secondBefore['date_value'],
-                    'start' => substr((string) $secondBefore['start_time'], 0, 5),
-                    'end' => substr((string) $secondBefore['end_time'], 0, 5),
-                    'typeCode' => (string) ($secondBefore['type_code'] ?? ''),
-                    'typeName' => (string) ($secondBefore['type_name'] ?? ''),
-                    'employeeId' => (int) $r['offered_by_user_id'],
-                    'isPoolOpen' => (bool) $secondBefore['is_pool_open'],
-                ],
-                $second,
-                ['source' => 'shift_swap', 'shift_swap_offer_id' => $offerId]
-            );
+            // Die bereits vorhandene shift_swap.applied-Auditzeile verweist auf
+            // shift_swap_offers; die Änderungsansicht leitet daraus die betroffenen
+            // Dienstlöschungen und -neuanlagen ab, ohne weitere Ereignisse zu duplizieren.
             $monthPlan = new MonthPlanService($this->database);
             foreach($months as $month){
                 $monthPlan->reopenAfterChange($teamId, $actorUserId, $month, 'shift_swap_applied');
