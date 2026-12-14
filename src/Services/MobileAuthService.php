@@ -343,6 +343,99 @@ final class MobileAuthService
         }
     }
 
+    /**
+     * Entfernt abgelaufene Token-Datensätze in begrenzten Paketen.
+     *
+     * Refresh-Tokens bleiben bis zum Ende ihrer gesamten Token-Familie erhalten.
+     * Auch verbrauchte und widerrufene Tokens werden vorher nicht gelöscht, da
+     * sie bis dahin für die Replay-Erkennung benötigt werden können.
+     *
+     * Abgelaufene oder widerrufene Access-Tokens benötigen keine Replay-Historie
+     * und können unabhängig von der Refresh-Familie entfernt werden.
+     *
+     * @return array{refresh_tokens:int,access_tokens:int} Anzahl gelöschter Datensätze.
+     */
+    public function cleanupExpiredTokens(int $batchSize = 1000): array
+    {
+        // Begrenzung schützt den Cronjob vor versehentlich sehr großen Löschtransaktionen.
+        $batchSize = max(1, min($batchSize, 5000));
+        $now = self::utcNow();
+
+        Database::beginTransaction($this->database);
+        try {
+            $refreshIds = $this->selectExpiredTokenIds(
+                'mobile_refresh_tokens',
+                'family_expires_at <= :now',
+                $now,
+                $batchSize
+            );
+            $refreshDeleted = $this->deleteTokenIds('mobile_refresh_tokens', $refreshIds);
+
+            $accessIds = $this->selectExpiredTokenIds(
+                'mobile_access_tokens',
+                '(expires_at <= :now OR revoked_at IS NOT NULL)',
+                $now,
+                $batchSize
+            );
+            $accessDeleted = $this->deleteTokenIds('mobile_access_tokens', $accessIds);
+
+            Database::commit($this->database);
+            return [
+                'refresh_tokens' => $refreshDeleted,
+                'access_tokens' => $accessDeleted,
+            ];
+        } catch (Throwable $exception) {
+            if (Database::inTransaction($this->database)) {
+                Database::rollBack($this->database);
+            }
+            throw $exception;
+        }
+    }
+
+    /**
+     * Liest die IDs einer begrenzten Löschmenge.
+     * Tabellen- und Bedingungsnamen stammen ausschließlich aus internen Aufrufen.
+     *
+     * @return list<int>
+     */
+    private function selectExpiredTokenIds(
+        string $table,
+        string $condition,
+        string $now,
+        int $limit
+    ): array {
+        $statement = $this->database->prepare(
+            'SELECT id FROM ' . $table . '
+             WHERE ' . $condition . '
+             ORDER BY id ASC
+             LIMIT ' . $limit
+        );
+        $statement->execute(['now' => $now]);
+        return array_map('intval', $statement->fetchAll(PDO::FETCH_COLUMN));
+    }
+
+    /** Löscht ausschließlich zuvor ausgewählte IDs aus einer internen Token-Tabelle. */
+    private function deleteTokenIds(string $table, array $ids): int
+    {
+        if ($ids === []) {
+            return 0;
+        }
+
+        $placeholders = [];
+        $parameters = [];
+        foreach ($ids as $index => $id) {
+            $placeholder = ':token_id_' . $index;
+            $placeholders[] = $placeholder;
+            $parameters[$placeholder] = $id;
+        }
+
+        $statement = $this->database->prepare(
+            'DELETE FROM ' . $table . ' WHERE id IN (' . implode(', ', $placeholders) . ')'
+        );
+        $statement->execute($parameters);
+        return $statement->rowCount();
+    }
+
     /** Erzeugt ein neues Zugriff-/Refresh-Token-Paar innerhalb einer bestehenden Transaktion. */
     private function issueTokenPair(int $deviceId, string $family, int $familyExpiry): array
     {
