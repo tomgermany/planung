@@ -266,7 +266,10 @@ function handleMobileDataRequest(string $method, string $path): string
         JsonResponse::error('AUTH_REQUIRED', 'Bitte melde dich erneut an.', 401);
     }
 
-    $user = (new MobileAuthService(Database::connect()))->authenticateAccessToken($matches[1]);
+    // Authentifizierung und Teamgeräteprüfung verwenden dieselbe PDO-Verbindung.
+    $database = Database::connect();
+    $mobileAuth = new MobileAuthService($database);
+    $user = $mobileAuth->authenticateAccessToken($matches[1]);
     if ($user === null) {
         JsonResponse::error('AUTH_REQUIRED', 'Bitte melde dich erneut an.', 401);
     }
@@ -279,7 +282,7 @@ function handleMobileDataRequest(string $method, string $path): string
         ? filter_input(INPUT_GET, 'team_id', FILTER_VALIDATE_INT)
         : readPositiveInt(readJsonBody(), 'team_id');
     if (is_int($teamId) && $teamId > 0
-        && !(new MobileDeviceManagementService(Database::connect()))
+        && !(new MobileDeviceManagementService($database))
             ->isDeviceAllowedInTeam((int) ($user['device_id'] ?? 0), $teamId)) {
         JsonResponse::error(
             'DEVICE_TEAM_BLOCKED',
