@@ -176,6 +176,24 @@ final class PoolService
                         'type_name' => $name,
                         'created_by' => $actorUserId,
                     ]);
+                    $newShiftId = (int) $this->database->lastInsertId();
+                    (new ScheduleChangeService($this->database))->record(
+                        $teamId,
+                        $actorUserId,
+                        $day->format('Y-m-d'),
+                        'created',
+                        null,
+                        [
+                            'date' => $day->format('Y-m-d'),
+                            'start' => substr($start, 0, 5),
+                            'end' => substr($end, 0, 5),
+                            'typeCode' => $code,
+                            'typeName' => $name,
+                            'employeeId' => null,
+                            'isPoolOpen' => true,
+                        ],
+                        $newShiftId
+                    );
                     $created++;
                 }
             }
