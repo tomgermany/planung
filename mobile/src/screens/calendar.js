@@ -115,7 +115,7 @@ export function renderCalendar(root, { user = null, onLogout = null, onSessionEx
         const shiftId = String(shift.id);
         const isRequested = requestedShiftIds.has(shiftId);
         const rejectedRequest = rejectedRequests.find((request) => String(request.shiftId) === shiftId);
-        const canRequestFree = freeRequestsLoaded && isOwnShift && !carryover && !isRequested;
+        const canRequestFree = freeRequestsLoaded && isOwnShift && !carryover && !isRequested && !swapMode;
         const canStartSwap = isOwnShift && !carryover && !swapMode;
         const canChooseSwapTarget = swapMode && !isOwnShift && !carryover && !shift.isPoolOpen && Boolean(shift.employeeId);
         const isOfferedShift = swapMode && shiftId === String(offeredShiftId);
