@@ -22,13 +22,26 @@ use App\Services\MobileAuthService;
 try {
     $database = \\App\\Config\\Database::connect();
     $service = new \\App\\Services\\MobileAuthService($database);
-    $deleted = $service->cleanupExpiredTokens(1000);
+    $deleted = ['refresh_tokens' => 0, 'access_tokens' => 0];
+    $batches = 0;
+    // Höchstens zehn kleine Transaktionen je Lauf; größere Rückstände werden
+    // beim nächsten täglichen Lauf weiter abgearbeitet.
+    do {
+        $batch = $service->cleanupExpiredTokens(1000);
+        $deleted['refresh_tokens'] += $batch['refresh_tokens'];
+        $deleted['access_tokens'] += $batch['access_tokens'];
+        $batches++;
+    } while (
+        $batches < 10
+        && ($batch['refresh_tokens'] === 1000 || $batch['access_tokens'] === 1000)
+    );
 
     // Nur Mengen protokollieren, niemals Token- oder Benutzerinformationen.
     echo json_encode([
         'status' => 'ok',
         'deleted_refresh_tokens' => $deleted['refresh_tokens'],
         'deleted_access_tokens' => $deleted['access_tokens'],
+        'batches' => $batches,
         'batch_limit_per_table' => 1000,
         'executed_at_utc' => gmdate(DATE_ATOM),
     ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES) . PHP_EOL;
