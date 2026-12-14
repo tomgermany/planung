@@ -1,6 +1,5 @@
 <?php
 
-require_once dirname(__DIR__) . '/Services/ScheduleChangeService.php';
 declare(strict_types=1);
 
 namespace App\Services;
@@ -11,6 +10,8 @@ use DateTimeImmutable;
 use PDO;
 use RuntimeException;
 use Throwable;
+
+require_once dirname(__DIR__) . '/Services/ScheduleChangeService.php';
 
 /**
  * Berechnet einen vollständigen Jahresdienstplan als unverbindliche Vorschau.
