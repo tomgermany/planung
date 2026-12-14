@@ -357,39 +357,107 @@ final class MobileAuthService
      */
     public function cleanupExpiredTokens(int $batchSize = 1000): array
     {
-        // Begrenzung schützt den Cronjob vor versehentlich sehr großen Löschtransaktionen.
         $batchSize = max(1, min($batchSize, 5000));
-        $now = self::utcNow();
-
         Database::beginTransaction($this->database);
         try {
-            $refreshIds = $this->selectExpiredTokenIds(
-                'mobile_refresh_tokens',
-                'family_expires_at <= :now',
-                $now,
-                $batchSize
-            );
-            $refreshDeleted = $this->deleteTokenIds('mobile_refresh_tokens', $refreshIds);
-
-            $accessIds = $this->selectExpiredTokenIds(
-                'mobile_access_tokens',
-                '(expires_at <= :now OR revoked_at IS NOT NULL)',
-                $now,
-                $batchSize
-            );
-            $accessDeleted = $this->deleteTokenIds('mobile_access_tokens', $accessIds);
-
+            $deleted = $this->deleteExpiredTokenBatches($batchSize, 1);
             Database::commit($this->database);
-            return [
-                'refresh_tokens' => $refreshDeleted,
-                'access_tokens' => $accessDeleted,
-            ];
+            return $deleted;
         } catch (Throwable $exception) {
             if (Database::inTransaction($this->database)) {
                 Database::rollBack($this->database);
             }
             throw $exception;
         }
+    }
+
+    /**
+     * Führt die Token-Bereinigung höchstens einmal innerhalb des Intervalls aus.
+     *
+     * Die Datenbankzeile serialisiert parallele API-Aufrufe. Nur der Aufruf,
+     * der die fällige Wartungszeile sperrt, führt die Bereinigung aus.
+     * Die Markierung wird erst zusammen mit den Löschungen bestätigt.
+     *
+     * @return array{ran:bool,refresh_tokens:int,access_tokens:int}
+     */
+    public function runScheduledTokenCleanupIfDue(
+        int $intervalSeconds = 86400,
+        int $batchSize = 1000,
+        int $maxBatches = 10
+    ): array {
+        $intervalSeconds = max(60, $intervalSeconds);
+        $batchSize = max(1, min($batchSize, 1000));
+        $maxBatches = max(1, min($maxBatches, 10));
+        $now = self::utcNow();
+        $cutoff = gmdate('Y-m-d H:i:s', time() - $intervalSeconds);
+
+        Database::beginTransaction($this->database);
+        try {
+            $state = $this->database->query(
+                "SELECT last_run_at FROM app_maintenance_state
+                 WHERE task_key = 'mobile_token_cleanup'"
+                . Database::forUpdateClause($this->database)
+            )->fetchColumn();
+
+            if ($state !== false && $state !== null && $state > $cutoff) {
+                Database::commit($this->database);
+                return ['ran' => false, 'refresh_tokens' => 0, 'access_tokens' => 0];
+            }
+
+            // Bis zu zehn begrenzte Pakete pro fälligem API-Aufruf.
+            $deleted = $this->deleteExpiredTokenBatches($batchSize, $maxBatches);
+
+            $update = $this->database->prepare(
+                "UPDATE app_maintenance_state
+                 SET last_run_at = :last_run_at
+                 WHERE task_key = 'mobile_token_cleanup'"
+            );
+            $update->execute(['last_run_at' => $now]);
+
+            Database::commit($this->database);
+            return ['ran' => true] + $deleted;
+        } catch (Throwable $exception) {
+            if (Database::inTransaction($this->database)) {
+                Database::rollBack($this->database);
+            }
+            throw $exception;
+        }
+    }
+
+    /**
+     * Löscht innerhalb der bereits geöffneten Transaktion höchstens die
+     * angeforderte Anzahl von Paketen pro Token-Tabelle.
+     *
+     * @return array{refresh_tokens:int,access_tokens:int}
+     */
+    private function deleteExpiredTokenBatches(int $batchSize, int $maxBatches): array
+    {
+        $deleted = ['refresh_tokens' => 0, 'access_tokens' => 0];
+        $now = self::utcNow();
+
+        for ($batch = 0; $batch < $maxBatches; $batch++) {
+            $refreshIds = $this->selectExpiredTokenIds(
+                'mobile_refresh_tokens',
+                'family_expires_at <= :now',
+                $now,
+                $batchSize
+            );
+            $accessIds = $this->selectExpiredTokenIds(
+                'mobile_access_tokens',
+                '(expires_at <= :now OR revoked_at IS NOT NULL)',
+                $now,
+                $batchSize
+            );
+
+            if ($refreshIds === [] && $accessIds === []) {
+                break;
+            }
+
+            $deleted['refresh_tokens'] += $this->deleteTokenIds('mobile_refresh_tokens', $refreshIds);
+            $deleted['access_tokens'] += $this->deleteTokenIds('mobile_access_tokens', $accessIds);
+        }
+
+        return $deleted;
     }
 
     /**
