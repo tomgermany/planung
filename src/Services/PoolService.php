@@ -86,6 +86,12 @@ final class PoolService
         $id = (int) $this->database->lastInsertId();
 
         $this->writeAudit($teamId, $actorUserId, 'pool_shift.created', $id, ['date' => $date, 'type' => $code]);
+        (new ScheduleChangeService($this->database))->record(
+            $teamId, $actorUserId, $date, 'created', null,
+            ['date' => $date, 'start' => substr($start, 0, 5), 'end' => substr($end, 0, 5),
+             'typeCode' => $code, 'typeName' => $name, 'employeeId' => null, 'isPoolOpen' => true],
+            $id
+        );
         $this->resetFinishedMonthAfterChange($teamId, $actorUserId, $date);
         Database::commit($this->database);
         } catch (\Throwable $exception) {
@@ -305,6 +311,16 @@ final class PoolService
             $this->writeAudit($teamId, $employeeUserId, 'pool_shift.claimed', $shiftId, [
                 'date' => $shift['date_value'], 'type' => $shift['type_code'],
             ]);
+            (new ScheduleChangeService($this->database))->record(
+                $teamId, $employeeUserId, (string) $shift['date_value'], 'assignment_changed',
+                ['date' => $shift['date_value'], 'start' => substr((string) $shift['start_time'], 0, 5),
+                 'end' => substr((string) $shift['end_time'], 0, 5), 'typeCode' => (string) $shift['type_code'],
+                 'typeName' => (string) ($shift['type_name'] ?? ''), 'employeeId' => null, 'isPoolOpen' => true],
+                ['date' => $shift['date_value'], 'start' => substr((string) $shift['start_time'], 0, 5),
+                 'end' => substr((string) $shift['end_time'], 0, 5), 'typeCode' => (string) $shift['type_code'],
+                 'typeName' => (string) ($shift['type_name'] ?? ''), 'employeeId' => $employeeUserId, 'isPoolOpen' => false],
+                $shiftId
+            );
             $this->resetFinishedMonthAfterChange($teamId, $employeeUserId, $shift['date_value']);
             Database::commit($this->database);
             return ['shift_id' => $shiftId, 'employee_id' => $employeeUserId, 'is_pool_open' => false];
@@ -323,7 +339,7 @@ final class PoolService
         Database::beginTransaction($this->database);
         try {
             $query = $this->database->prepare(
-                'SELECT s.id, s.date_value, s.start_time, s.end_time, s.type_code
+                'SELECT s.id, s.date_value, s.start_time, s.end_time, s.type_code, s.type_name
                  FROM shifts s
                  INNER JOIN teams t ON t.id = s.team_id AND t.is_active = 1
                  WHERE s.id = :shift_id AND s.team_id = :team_id AND s.is_pool_open = 1
@@ -385,6 +401,16 @@ final class PoolService
                 'date' => $shift['date_value'], 'type' => $shift['type_code'],
                 'employee_user_id' => $memberUserId,
             ]);
+            (new ScheduleChangeService($this->database))->record(
+                $teamId, $actorUserId, (string) $shift['date_value'], 'assignment_changed',
+                ['date' => $shift['date_value'], 'start' => substr((string) $shift['start_time'], 0, 5),
+                 'end' => substr((string) $shift['end_time'], 0, 5), 'typeCode' => (string) $shift['type_code'],
+                 'typeName' => (string) ($shift['type_name'] ?? ''), 'employeeId' => null, 'isPoolOpen' => true],
+                ['date' => $shift['date_value'], 'start' => substr((string) $shift['start_time'], 0, 5),
+                 'end' => substr((string) $shift['end_time'], 0, 5), 'typeCode' => (string) $shift['type_code'],
+                 'typeName' => (string) ($shift['type_name'] ?? ''), 'employeeId' => $memberUserId, 'isPoolOpen' => false],
+                $shiftId
+            );
             $this->resetFinishedMonthAfterChange($teamId, $actorUserId, $shift['date_value']);
             Database::commit($this->database);
             return ['shift_id' => $shiftId, 'employee_id' => $memberUserId, 'is_pool_open' => false];
@@ -407,8 +433,8 @@ final class PoolService
         try {
             // Der Datensatz wird gesperrt, damit eine gleichzeitige Änderung nicht verloren geht.
             $query = $this->database->prepare(
-                "SELECT s.id, s.date_value, s.type_code, s.employee_user_id,
-                        u.display_name AS employee_name
+                "SELECT s.id, s.date_value, s.start_time, s.end_time, s.type_code, s.type_name, s.employee_user_id,
+                        u.display_name AS employee_name"
                  FROM shifts s
                  INNER JOIN teams t ON t.id = s.team_id
                  LEFT JOIN users u ON u.id = s.employee_user_id
@@ -444,6 +470,17 @@ final class PoolService
                 'previous_employee_user_id' => (int) $shift['employee_user_id'],
                 'previous_employee_name' => (string) ($shift['employee_name'] ?? ''),
             ]);
+            (new ScheduleChangeService($this->database))->record(
+                $teamId, $actorUserId, (string) $shift['date_value'], 'assignment_changed',
+                ['date' => $shift['date_value'], 'start' => substr((string) $shift['start_time'], 0, 5),
+                 'end' => substr((string) $shift['end_time'], 0, 5), 'typeCode' => (string) $shift['type_code'],
+                 'typeName' => (string) ($shift['type_name'] ?? ''), 'employeeId' => (int) $shift['employee_user_id'],
+                 'employeeName' => (string) ($shift['employee_name'] ?? ''), 'isPoolOpen' => false],
+                ['date' => $shift['date_value'], 'start' => substr((string) $shift['start_time'], 0, 5),
+                 'end' => substr((string) $shift['end_time'], 0, 5), 'typeCode' => (string) $shift['type_code'],
+                 'typeName' => (string) ($shift['type_name'] ?? ''), 'employeeId' => null, 'isPoolOpen' => true],
+                $shiftId
+            );
             $this->resetFinishedMonthAfterChange($teamId, $actorUserId, $shift['date_value']);
             Database::commit($this->database);
 
