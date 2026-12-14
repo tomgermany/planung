@@ -250,25 +250,7 @@ final class FreeRequestService
                 ]);
                 $shiftDeleted = $deleteShift->rowCount() === 1;
                 if ($shiftDeleted) {
-                    (new ScheduleChangeService($this->database))->record(
-                        $teamId,
-                        $actorUserId,
-                        (string) $shiftBefore['date_value'],
-                        'deleted',
-                        [
-                            'date' => (string) $shiftBefore['date_value'],
-                            'start' => substr((string) $shiftBefore['start_time'], 0, 5),
-                            'end' => substr((string) $shiftBefore['end_time'], 0, 5),
-                            'typeCode' => (string) ($shiftBefore['type_code'] ?? ''),
-                            'typeName' => (string) ($shiftBefore['type_name'] ?? ''),
-                            'employeeId' => $shiftBefore['employee_user_id'] !== null
-                                ? (int) $shiftBefore['employee_user_id'] : null,
-                            'isPoolOpen' => (bool) $shiftBefore['is_pool_open'],
-                        ],
-                        null,
-                        (int) $shiftBefore['id'],
-                        ['source' => 'free_request', 'free_request_id' => $requestId]
-                    );
+
                     (new MonthPlanService($this->database))->reopenAfterChange(
                         $teamId, $actorUserId, $month, 'free_request_approved'
                     );
@@ -318,7 +300,11 @@ final class FreeRequestService
                 'subject_email' => $request['employee_email'],
                 'metadata' => json_encode([
                     'shift_id' => (int) $request['shift_id'],
+                    'employee_user_id' => $shiftBefore['employee_user_id'] !== null
+                        ? (int) $shiftBefore['employee_user_id'] : null,
                     'date' => (string) $request['shift_date'],
+                    'type_code' => (string) ($shiftBefore['type_code'] ?? ''),
+                    'type_name' => (string) ($shiftBefore['type_name'] ?? ''),
                     'month' => $month,
                     'start' => substr((string) $request['start_time'], 0, 5),
                     'end' => substr((string) $request['end_time'], 0, 5),
