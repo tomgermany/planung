@@ -48,9 +48,8 @@ final class ScheduleChangeService
         if (!$monthStatus
             || $monthStatus['published_at'] === null
             || !in_array((string) $monthStatus['status'], ['fertig', 'bearbeitung'], true)) {
-            // Erst nach der ersten Fertigstellung und nur im Status Fertig/Bearbeitung
-            // wird eine fachliche Änderungshistorie geführt. Frei und Tausch werden
-            // ausschließlich in ihren jeweiligen Vorgangstabellen dokumentiert.
+            // Erst nach der ersten Fertigstellung wird eine fachliche Änderungshistorie
+            // geführt. Frei und Tausch bleiben ausschließlich in ihren Vorgangstabellen.
             return;
         }
 
@@ -94,6 +93,49 @@ final class ScheduleChangeService
             );
             foreach ($recipients as $recipientId) {
                 $recipientInsert->execute(['change_id' => $changeId, 'employee_user_id' => $recipientId]);
+            }
+        }
+
+        // Die erste tatsächliche Änderung nach Veröffentlichung öffnet den Monat.
+        // Da alle Aufrufer innerhalb ihrer Fachtransaktion arbeiten, werden Änderung,
+        // Statuswechsel und Audit-Eintrag gemeinsam bestätigt oder zurückgerollt.
+        if ((string) $monthStatus['status'] === 'fertig') {
+            $reopen = $this->database->prepare(
+                "UPDATE monthly_plan_statuses
+                 SET status = 'bearbeitung', updated_by = :actor_id
+                 WHERE team_id = :team_id AND month_key = :month_key AND status = 'fertig'"
+            );
+            $reopen->execute([
+                'actor_id' => $actorUserId,
+                'team_id' => $teamId,
+                'month_key' => $month,
+            ]);
+            if ($reopen->rowCount() === 1) {
+                $actorQuery = $this->database->prepare(
+                    'SELECT display_name, email FROM users WHERE id = :id LIMIT 1'
+                );
+                $actorQuery->execute(['id' => $actorUserId]);
+                $actor = $actorQuery->fetch(PDO::FETCH_ASSOC) ?: ['display_name' => 'Unbekannt', 'email' => ''];
+                $audit = $this->database->prepare(
+                    "INSERT INTO audit_events
+                        (team_id, actor_user_id, actor_display_name, actor_email, event_type,
+                         object_type, object_id, metadata_json)
+                     VALUES
+                        (:team_id, :actor_id, :actor_name, :actor_email, 'month_plan.status_changed',
+                         'month_plan', :month_key, :metadata)"
+                );
+                $audit->execute([
+                    'team_id' => $teamId,
+                    'actor_id' => $actorUserId,
+                    'actor_name' => $actor['display_name'],
+                    'actor_email' => $actor['email'],
+                    'month_key' => $month,
+                    'metadata' => json_encode([
+                        'from' => 'fertig',
+                        'to' => 'bearbeitung',
+                        'reason' => 'schedule_changed_after_completion',
+                    ], JSON_THROW_ON_ERROR),
+                ]);
             }
         }
     }
