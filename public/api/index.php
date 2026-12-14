@@ -17,6 +17,8 @@ use App\Services\ContractHoursService;
 use App\Services\AbsenceService;
 use App\Services\YearPlanningService;
 use App\Services\NtfyNotificationService;
+use App\Services\MobileAuthService;
+use App\Services\MobileDeviceManagementService;
 
 require_once dirname(__DIR__, 2) . '/src/Http/JsonResponse.php';
 require_once dirname(__DIR__, 2) . '/src/Config/Database.php';
@@ -28,6 +30,8 @@ require_once dirname(__DIR__, 2) . '/src/Services/TeamService.php';
 require_once dirname(__DIR__, 2) . '/src/Services/ShiftService.php';
 require_once dirname(__DIR__, 2) . '/src/Services/MonthPlanService.php';
 require_once dirname(__DIR__, 2) . '/src/Services/NtfyNotificationService.php';
+require_once dirname(__DIR__, 2) . '/src/Services/MobileAuthService.php';
+require_once dirname(__DIR__, 2) . '/src/Services/MobileDeviceManagementService.php';
 require_once dirname(__DIR__, 2) . '/src/Services/FreeRequestService.php';
 require_once dirname(__DIR__, 2) . '/src/Services/ShiftSwapService.php';
 require_once dirname(__DIR__, 2) . '/src/Services/PoolService.php';
@@ -38,7 +42,12 @@ require_once dirname(__DIR__, 2) . '/src/Services/BlockPlanningRules.php';
 require_once dirname(__DIR__, 2) . '/src/Services/BlockRosterGenerator.php';
 require_once dirname(__DIR__, 2) . '/src/Services/YearPlanningService.php';
 
-SessionManager::start();
+// Native Token-Endpunkte benötigen keine PHP-Browsersitzung.
+$requestPath = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
+$requestPath = is_string($requestPath) ? rtrim($requestPath, '/') : '';
+if (!str_starts_with($requestPath, '/api/v1/mobile/')) {
+    SessionManager::start();
+}
 
 header('Cache-Control: no-store, private');
 header('X-Content-Type-Options: nosniff');
@@ -53,6 +62,12 @@ header('Referrer-Policy: same-origin');
  */
 function readJsonBody(int $maxBytes = 1_048_576): array
 {
+    // Ein mobiler POST wird vor der eigentlichen Fachroute bereits auf eine
+    // teambezogene Gerätesperre geprüft. Der JSON-Body darf danach nicht verloren sein.
+    if (isset($GLOBALS['cached_json_request_body']) && is_array($GLOBALS['cached_json_request_body'])) {
+        return $GLOBALS['cached_json_request_body'];
+    }
+
     // Content-Length vorab prüfen, damit bekannte große Requests gar nicht erst
     // vollständig eingelesen werden. Der Stream wird zusätzlich hart begrenzt,
     // weil Content-Length fehlen oder unzuverlässig sein kann.
@@ -93,6 +108,7 @@ function readJsonBody(int $maxBytes = 1_048_576): array
         JsonResponse::error('INVALID_JSON', 'Die Anfrage enthält kein gültiges JSON-Objekt.', 400);
     }
 
+    $GLOBALS['cached_json_request_body'] = $decoded;
     return $decoded;
 }
 
@@ -140,7 +156,10 @@ function readPositiveInt(array $input, string $key): int
  */
 function requireAuthenticatedUser(bool $allowPasswordChange = false): array
 {
-    $user = $_SESSION['user'] ?? null;
+    // Native Mitarbeiter-Endpunkte setzen nach erfolgreicher Bearer-Prüfung
+    // einen request-lokalen Benutzer. Browser-Endpunkte verwenden unverändert die PHP-Sitzung.
+    $mobileUser = $GLOBALS['mobile_api_user'] ?? null;
+    $user = is_array($mobileUser) ? $mobileUser : ($_SESSION['user'] ?? null);
     if (!is_array($user) || !isset($user['id'])) {
         JsonResponse::error('AUTH_REQUIRED', 'Bitte melden Sie sich erneut an.', 401);
     }
@@ -152,7 +171,9 @@ function requireAuthenticatedUser(bool $allowPasswordChange = false): array
     $activeCheck->execute(['id' => (int) $user['id']]);
     $activeStatus = $activeCheck->fetchColumn();
     if ((int) $activeStatus !== 1) {
-        SessionManager::destroy();
+        if (!is_array($mobileUser)) {
+            SessionManager::destroy();
+        }
         JsonResponse::error('ACCOUNT_DISABLED', 'Dieses Benutzerkonto wurde deaktiviert.', 401);
     }
 
@@ -168,6 +189,287 @@ function requireAuthenticatedUser(bool $allowPasswordChange = false): array
 }
 
 /**
+ * Prüft den Ursprung und beantwortet CORS-Preflight für sämtliche nativen API-Routen.
+ */
+function applyMobileCorsHeaders(string $method): void
+{
+    // Capacitor lädt die Oberfläche lokal und ruft die PHP-API über HTTPS auf.
+    // Deshalb werden ausschließlich explizit erlaubte App-Ursprünge freigegeben.
+    // Same-Origin-PWA-Aufrufe benötigen keine zusätzliche CORS-Freigabe.
+    $origin = $_SERVER['HTTP_ORIGIN'] ?? '';
+    if (is_string($origin) && $origin !== '') {
+        $requestScheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
+        $requestHost = strtolower((string) ($_SERVER['HTTP_HOST'] ?? ''));
+        $sameOrigin = strtolower($origin) === $requestScheme . '://' . $requestHost;
+
+        $allowedOrigins = ['https://localhost', 'capacitor://localhost'];
+        $localConfigFile = dirname(__DIR__, 2) . '/config.local.php';
+        if (is_file($localConfigFile)) {
+            $localConfig = require $localConfigFile;
+            if (is_array($localConfig)
+                && isset($localConfig['mobile']['allowed_origins'])
+                && is_array($localConfig['mobile']['allowed_origins'])) {
+                $configuredOrigins = array_values(array_filter(
+                    $localConfig['mobile']['allowed_origins'],
+                    static fn (mixed $value): bool => is_string($value) && $value !== ''
+                ));
+                $allowedOrigins = array_values(array_unique(array_merge($allowedOrigins, $configuredOrigins)));
+            }
+        }
+
+        if (!$sameOrigin && !in_array($origin, $allowedOrigins, true)) {
+            JsonResponse::error('ORIGIN_NOT_ALLOWED', 'Dieser App-Ursprung ist nicht freigegeben.', 403);
+        }
+        if (!$sameOrigin) {
+            header('Access-Control-Allow-Origin: ' . $origin);
+            header('Vary: Origin');
+            header('Access-Control-Allow-Headers: Authorization, Content-Type');
+            header('Access-Control-Allow-Methods: GET, POST, DELETE, OPTIONS');
+            header('Access-Control-Max-Age: 600');
+            header('Access-Control-Expose-Headers: Retry-After');
+        }
+    }
+
+    // Browser-Preflight ohne Datenbankverbindung und ohne Authentifizierung beantworten.
+    if ($method === 'OPTIONS') {
+        http_response_code(204);
+        exit;
+    }
+}
+
+/**
+ * Authentifiziert eine eng begrenzte Auswahl vorhandener Mitarbeiter-Endpunkte
+ * über Bearer-Token und leitet sie anschließend an die unveränderte Fachlogik weiter.
+ *
+ * @return string Der interne bestehende API-Pfad.
+ */
+function handleMobileDataRequest(string $method, string $path): string
+{
+    $targetPath = '/api/v1' . substr($path, strlen('/api/v1/mobile/data'));
+    $allowedRoutes = [
+        'GET /api/v1/team/shifts',
+        'GET /api/v1/team/plan-status',
+        'GET /api/v1/team/absences',
+        'GET /api/v1/team/free-requests',
+        'POST /api/v1/team/free-requests',
+        'GET /api/v1/team/shift-swaps',
+        'POST /api/v1/team/shift-swaps',
+        'POST /api/v1/team/shift-swaps/respond',
+        'POST /api/v1/team/pool-shifts/claim',
+    ];
+    if (!in_array($method . ' ' . $targetPath, $allowedRoutes, true)) {
+        JsonResponse::error('MOBILE_ROUTE_NOT_ALLOWED', 'Dieser Endpunkt ist in der Mitarbeiter-App nicht freigegeben.', 404);
+    }
+
+    $authorization = $_SERVER['HTTP_AUTHORIZATION'] ?? '';
+    if (!is_string($authorization)
+        || preg_match('/^Bearer ([A-Za-z0-9_-]{43})$/D', trim($authorization), $matches) !== 1) {
+        JsonResponse::error('AUTH_REQUIRED', 'Bitte melde dich erneut an.', 401);
+    }
+
+    // Authentifizierung und Teamgeräteprüfung verwenden dieselbe PDO-Verbindung.
+    $database = Database::connect();
+    $mobileAuth = new MobileAuthService($database);
+    $user = $mobileAuth->authenticateAccessToken($matches[1]);
+    if ($user === null) {
+        JsonResponse::error('AUTH_REQUIRED', 'Bitte melde dich erneut an.', 401);
+    }
+
+    $GLOBALS['mobile_api_user'] = $user;
+
+    // Teambezogene Gerätesperren wirken nur auf Daten dieses Teams. Die Anmeldung
+    // und andere Teammitgliedschaften des Mitarbeiters bleiben davon unberührt.
+    $teamId = $method === 'GET'
+        ? filter_input(INPUT_GET, 'team_id', FILTER_VALIDATE_INT)
+        : readPositiveInt(readJsonBody(), 'team_id');
+    if (is_int($teamId) && $teamId > 0
+        && !(new MobileDeviceManagementService($database))
+            ->isDeviceAllowedInTeam((int) ($user['device_id'] ?? 0), $teamId)) {
+        JsonResponse::error(
+            'DEVICE_TEAM_BLOCKED',
+            'Dieses Gerät ist für den Zugriff auf dieses Team gesperrt. Bitte wende dich an die Teamleitung.',
+            403
+        );
+    }
+
+    return $targetPath;
+}
+
+/**
+ * Verarbeitet die eigenständige Token-API der nativen App.
+ *
+ * Diese Routen verwenden bewusst weder PHP-Session-Cookies noch CSRF-Tokens.
+ * Der Zugriff erfolgt ausschließlich über kurzlebige Bearer-Tokens bzw.
+ * den einmalig verwendbaren Refresh-Token. Die bestehenden Browser-Routen
+ * behalten ihren bisherigen Session-/CSRF-Schutz.
+ *
+ * @return never
+ */
+function handleMobileAuthRequest(string $method, string $path): never
+{
+    $database = Database::connect();
+    $mobileAuth = new MobileAuthService($database);
+
+    $authorization = $_SERVER['HTTP_AUTHORIZATION'] ?? '';
+    $accessToken = '';
+    if (is_string($authorization)
+        && preg_match('/^Bearer ([A-Za-z0-9_-]{43})$/D', trim($authorization), $matches) === 1) {
+        $accessToken = $matches[1];
+    }
+
+    if ($method === 'POST' && $path === '/api/v1/mobile/auth/login') {
+        $input = readJsonBody(16_384);
+        $email = isset($input['email']) && is_string($input['email']) ? trim($input['email']) : '';
+        $password = isset($input['password']) && is_string($input['password']) ? $input['password'] : '';
+        $installationId = isset($input['installation_id']) && is_string($input['installation_id'])
+            ? $input['installation_id'] : '';
+        $platform = isset($input['platform']) && is_string($input['platform']) ? strtolower($input['platform']) : '';
+        $deviceName = isset($input['device_name']) && is_string($input['device_name'])
+            ? $input['device_name'] : 'Unbekanntes Gerät';
+        $appVersion = isset($input['app_version']) && is_string($input['app_version'])
+            ? $input['app_version'] : null;
+
+        $clientIp = is_string($_SERVER['REMOTE_ADDR'] ?? null) ? $_SERVER['REMOTE_ADDR'] : 'unknown';
+        $rateLimiter = new LoginRateLimiter($database);
+        $retryAfter = $rateLimiter->retryAfter($email, $clientIp);
+        if ($retryAfter > 0) {
+            header('Retry-After: ' . $retryAfter);
+            JsonResponse::error(
+                'LOGIN_RATE_LIMITED',
+                'Zu viele fehlgeschlagene Anmeldeversuche. Bitte später erneut versuchen.',
+                429
+            );
+        }
+
+        if ($email === '' || $password === '' || strlen($email) > 254 || strlen($password) > 1024) {
+            $rateLimiter->recordFailure($email, $clientIp);
+            JsonResponse::error('LOGIN_FAILED', 'E-Mail-Adresse oder Passwort ist nicht korrekt.', 401);
+        }
+
+        $user = (new AuthService($database))->authenticate($email, $password);
+        if ($user === null) {
+            $rateLimiter->recordFailure($email, $clientIp);
+            JsonResponse::error('LOGIN_FAILED', 'E-Mail-Adresse oder Passwort ist nicht korrekt.', 401);
+        }
+        if (($user['must_change_password'] ?? false) === true) {
+            JsonResponse::error(
+                'PASSWORD_CHANGE_REQUIRED',
+                'Bitte ändere zuerst dein Passwort über die reguläre Webanmeldung.',
+                403
+            );
+        }
+
+        try {
+            $session = $mobileAuth->createSession(
+                $user,
+                $installationId,
+                $platform,
+                $deviceName,
+                $appVersion
+            );
+        } catch (RuntimeException $exception) {
+            if ($exception->getMessage() === 'DEVICE_REVOKED') {
+                JsonResponse::error(
+                    'DEVICE_REVOKED',
+                    'Dieses Gerät wurde gesperrt. Bitte wende dich an die zuständige Stelle.',
+                    403
+                );
+            }
+            if ($exception->getMessage() === 'INVALID_DEVICE') {
+                JsonResponse::error('INVALID_DEVICE', 'Die Geräteangaben sind ungültig.', 422);
+            }
+            if ($exception->getMessage() === 'PASSWORD_CHANGE_REQUIRED') {
+                JsonResponse::error('PASSWORD_CHANGE_REQUIRED', 'Bitte ändere zuerst dein Passwort.', 403);
+            }
+            throw $exception;
+        }
+
+        $rateLimiter->clearAccountIp($email, $clientIp);
+        JsonResponse::send(['success' => true, 'user' => $user] + $session, 201);
+    }
+
+    if ($method === 'POST' && $path === '/api/v1/mobile/auth/refresh') {
+        $input = readJsonBody(16_384);
+        $refreshToken = isset($input['refresh_token']) && is_string($input['refresh_token'])
+            ? $input['refresh_token'] : '';
+        try {
+            $tokens = $mobileAuth->refresh($refreshToken);
+        } catch (RuntimeException $exception) {
+            $code = $exception->getMessage();
+            if ($code === 'PASSWORD_CHANGE_REQUIRED') {
+                JsonResponse::error($code, 'Bitte ändere zuerst dein Passwort über die reguläre Webanmeldung.', 403);
+            }
+            if ($code === 'REFRESH_TOKEN_EXPIRED') {
+                JsonResponse::error($code, 'Die Anmeldung ist abgelaufen. Bitte melde dich erneut an.', 401);
+            }
+            if ($code === 'REFRESH_REPLAY_DETECTED') {
+                JsonResponse::error($code, 'Eine ungültige Wiederverwendung wurde erkannt. Dieses Gerät wurde gesperrt.', 401);
+            }
+            if ($code === 'INVALID_REFRESH_TOKEN') {
+                JsonResponse::error('INVALID_REFRESH_TOKEN', 'Die Anmeldung ist ungültig oder abgelaufen. Bitte melde dich erneut an.', 401);
+            }
+            // Unerwartete Runtime-/Datenbankfehler dürfen nicht als ungültige
+            // Zugangsdaten maskiert werden; sie werden zentral protokolliert.
+            throw $exception;
+        }
+        JsonResponse::send(['success' => true] + $tokens);
+    }
+
+    if ($method === 'POST' && $path === '/api/v1/mobile/auth/logout') {
+        if ($accessToken === '' || $mobileAuth->authenticateAccessToken($accessToken) === null) {
+            JsonResponse::error('AUTH_REQUIRED', 'Bitte melde dich erneut an.', 401);
+        }
+        $mobileAuth->logout($accessToken);
+        JsonResponse::send(['success' => true]);
+    }
+
+    if ($method === 'GET' && $path === '/api/v1/mobile/auth/me') {
+        if ($accessToken === '') {
+            JsonResponse::error('AUTH_REQUIRED', 'Bitte melde dich erneut an.', 401);
+        }
+        $user = $mobileAuth->authenticateAccessToken($accessToken);
+        if ($user === null) {
+            JsonResponse::error('AUTH_REQUIRED', 'Bitte melde dich erneut an.', 401);
+        }
+        JsonResponse::send(['success' => true, 'user' => $user]);
+    }
+
+    if ($method === 'GET' && $path === '/api/v1/mobile/devices') {
+        if ($accessToken === '') {
+            JsonResponse::error('AUTH_REQUIRED', 'Bitte melde dich erneut an.', 401);
+        }
+        $user = $mobileAuth->authenticateAccessToken($accessToken);
+        if ($user === null) {
+            JsonResponse::error('AUTH_REQUIRED', 'Bitte melde dich erneut an.', 401);
+        }
+        JsonResponse::send([
+            'success' => true,
+            'devices' => $mobileAuth->listDevices((int) $user['id']),
+        ]);
+    }
+
+    if ($method === 'DELETE' && preg_match('#^/api/v1/mobile/devices/([1-9][0-9]*)$#D', $path, $matches) === 1) {
+        if ($accessToken === '') {
+            JsonResponse::error('AUTH_REQUIRED', 'Bitte melde dich erneut an.', 401);
+        }
+        $user = $mobileAuth->authenticateAccessToken($accessToken);
+        if ($user === null) {
+            JsonResponse::error('AUTH_REQUIRED', 'Bitte melde dich erneut an.', 401);
+        }
+        $deviceId = filter_var($matches[1], FILTER_VALIDATE_INT);
+        if (!is_int($deviceId) || $deviceId < 1) {
+            JsonResponse::error('INVALID_DEVICE', 'Die Gerätekennung ist ungültig.', 400);
+        }
+        if (!$mobileAuth->revokeOwnDevice((int) $user['id'], $deviceId)) {
+            JsonResponse::error('DEVICE_NOT_FOUND', 'Das Gerät wurde nicht gefunden.', 404);
+        }
+        JsonResponse::send(['success' => true]);
+    }
+
+    JsonResponse::error('NOT_FOUND', 'Der mobile API-Endpunkt wurde nicht gefunden.', 404);
+}
+
+/**
  * Ermittelt Methode und API-Pfad und verarbeitet die unterstützten Auth-Endpunkte.
  *
  * @return never
@@ -178,11 +480,21 @@ function handleApiRequest(): never
     $path = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
     $path = is_string($path) ? rtrim($path, '/') : '';
 
+    // Native API-Routen sind vom Browser-Session-/CSRF-Flow getrennt.
+    if (str_starts_with($path, '/api/v1/mobile/')) {
+        applyMobileCorsHeaders($method);
+        if (str_starts_with($path, '/api/v1/mobile/data/')) {
+            $path = handleMobileDataRequest($method, $path);
+        } else {
+            handleMobileAuthRequest($method, $path);
+        }
+    }
+
     if ($method === 'GET' && $path === '/api/v1/auth/csrf') {
         JsonResponse::send(['success' => true, 'csrf_token' => CsrfProtection::getToken()]);
     }
 
-    if ($method === 'POST') {
+    if (in_array($method, ['POST', 'PUT', 'PATCH', 'DELETE'], true) && !isset($GLOBALS['mobile_api_user'])) {
         CsrfProtection::verifyRequest();
     }
 
@@ -381,6 +693,74 @@ function handleApiRequest(): never
         JsonResponse::send(['success' => true] + $teamService->getScheduleModelStatus($teamId));
     }
 
+    // Eigene registrierte Mobilgeräte: Mitarbeiter können ihre Installationen widerrufen.
+    if ($method === 'GET' && $path === '/api/v1/account/mobile-devices') {
+        $user = requireAuthenticatedUser();
+        JsonResponse::send([
+            'success' => true,
+            'devices' => (new MobileAuthService(Database::connect()))->listDevices((int) $user['id']),
+        ]);
+    }
+
+    if ($method === 'DELETE' && preg_match('#^/api/v1/account/mobile-devices/([1-9][0-9]*)$#D', $path, $matches) === 1) {
+        $user = requireAuthenticatedUser();
+        $deviceId = filter_var($matches[1], FILTER_VALIDATE_INT);
+        if (!is_int($deviceId) || $deviceId < 1) {
+            JsonResponse::error('INVALID_DEVICE', 'Die Gerätekennung ist ungültig.', 400);
+        }
+        if (!(new MobileAuthService(Database::connect()))->revokeOwnDevice((int) $user['id'], $deviceId)) {
+            JsonResponse::error('DEVICE_NOT_FOUND', 'Das Gerät wurde nicht gefunden.', 404);
+        }
+        JsonResponse::send(['success' => true]);
+    }
+
+    // Teamleitungsverwaltung: Die Rollenprüfung und die Gerätezuordnung werden serverseitig geprüft.
+    if ($method === 'GET' && $path === '/api/v1/team/mobile-devices') {
+        $user = requireAuthenticatedUser();
+        $teamId = filter_input(INPUT_GET, 'team_id', FILTER_VALIDATE_INT);
+        if (!is_int($teamId) || $teamId < 1) {
+            JsonResponse::error('INVALID_TEAM', 'Die Team-ID ist ungültig.', 400);
+        }
+        $database = Database::connect();
+        if (!(new TeamService($database))->hasRole((int) $user['id'], $teamId, 'team_lead')) {
+            JsonResponse::error('FORBIDDEN', 'Für diese Aktion ist eine Teamleiterrolle erforderlich.', 403);
+        }
+        JsonResponse::send([
+            'success' => true,
+            'devices' => (new MobileDeviceManagementService($database))->listTeamDevices($teamId),
+        ]);
+    }
+
+    if ($method === 'POST' && $path === '/api/v1/team/mobile-devices/manage') {
+        $user = requireAuthenticatedUser();
+        $input = readJsonBody();
+        $teamId = readPositiveInt($input, 'team_id');
+        $deviceId = readPositiveInt($input, 'device_id');
+        $action = isset($input['action']) && is_string($input['action']) ? $input['action'] : '';
+        if ($teamId < 1 || $deviceId < 1) {
+            JsonResponse::error('INVALID_DEVICE', 'Team- oder Gerätekennung ist ungültig.', 400);
+        }
+        $database = Database::connect();
+        if (!(new TeamService($database))->hasRole((int) $user['id'], $teamId, 'team_lead')) {
+            JsonResponse::error('FORBIDDEN', 'Für diese Aktion ist eine Teamleiterrolle erforderlich.', 403);
+        }
+        try {
+            $status = (new MobileDeviceManagementService($database))->manageTeamDevice(
+                $teamId, (int) $user['id'], $deviceId, $action
+            );
+        } catch (RuntimeException $exception) {
+            $code = $exception->getMessage();
+            $messages = [
+                'INVALID_DEVICE_ACTION' => 'Die Geräteaktion ist ungültig.',
+                'DEVICE_NOT_FOUND' => 'Das Gerät gehört keinem aktiven Mitglied dieses Teams.',
+                'DEVICE_ALREADY_REVOKED' => 'Die Gerätenutzung wurde für dieses Team bereits dauerhaft widerrufen.',
+                'DEVICE_NOT_BLOCKED' => 'Das Gerät ist derzeit nicht vorübergehend gesperrt.',
+            ];
+            JsonResponse::error('DEVICE_MANAGEMENT_FAILED', $messages[$code] ?? 'Die Geräteaktion konnte nicht ausgeführt werden.', 422);
+        }
+        JsonResponse::send(['success' => true, 'status' => $status]);
+    }
+
     if ($method === 'GET' && $path === '/api/v1/team/members') {
         $user = requireAuthenticatedUser();
         $teamId = filter_input(INPUT_GET, 'team_id', FILTER_VALIDATE_INT);
@@ -524,7 +904,10 @@ function handleApiRequest(): never
         if (!is_int($teamId) || $teamId < 1) JsonResponse::error('INVALID_TEAM', 'Die Team-ID ist ungültig.', 400);
         $database = Database::connect();
         $roles = new TeamService($database);
-        $isLead = $roles->hasRole((int)$user['id'],$teamId,'team_lead');
+        // Die Mitarbeiter-App erhält ausschließlich die persönliche Mitarbeitersicht,
+        // selbst wenn das Konto zusätzlich eine Teamleiterrolle besitzt.
+        $isMobileRequest = is_array($GLOBALS['mobile_api_user'] ?? null);
+        $isLead = !$isMobileRequest && $roles->hasRole((int)$user['id'],$teamId,'team_lead');
         $isEmployee = $roles->hasRole((int)$user['id'],$teamId,'employee');
         if (!$isLead && !$isEmployee) JsonResponse::error('FORBIDDEN','Sie gehören nicht zu diesem Team.',403);
         $requests = new FreeRequestService($database);
@@ -591,7 +974,9 @@ function handleApiRequest(): never
         if (!is_int($teamId) || $teamId < 1) JsonResponse::error('INVALID_TEAM', 'Die Team-ID ist ungültig.', 400);
         $database = Database::connect();
         $roles = new TeamService($database);
-        $isLead = $roles->hasRole((int)$user['id'], $teamId, 'team_lead');
+        // Teamweite Leitungslisten bleiben im nativen Mitarbeiterbereich verborgen.
+        $isMobileRequest = is_array($GLOBALS['mobile_api_user'] ?? null);
+        $isLead = !$isMobileRequest && $roles->hasRole((int)$user['id'], $teamId, 'team_lead');
         $isEmployee = $roles->hasRole((int)$user['id'], $teamId, 'employee');
         if (!$isLead && !$isEmployee) JsonResponse::error('FORBIDDEN', 'Sie gehören nicht zu diesem Team.', 403);
         $service = new ShiftSwapService($database);

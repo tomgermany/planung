@@ -84,6 +84,7 @@ form{display:flex;flex-direction:column}label{font-size:.84rem;font-weight:650;m
 
 /* Während eines erzwungenen Passwortwechsels bleibt nur das Passwortformular sichtbar. */
 #app-content.password-reset-only > :not(#password-panel) { display:none !important; }
+#app-content.password-reset-only .device-settings-section { display:none !important; }
 
 
 /* Monatsbezogener Status des Dienstplans */
@@ -792,3 +793,16 @@ body.dashboard-page .calendar-panel > .calendar-panel-heading {
 .employee-color-filter-item input{width:16px;height:16px;margin:0;accent-color:#3971B9}
 .employee-color-filter-all{padding-right:12px;border-right:1px solid #d9dee6}
 @media(max-width:600px){.employee-color-filter{gap:10px 14px}.employee-color-filter-all{border-right:0;padding-right:0}}
+
+
+/* Kontoeinstellungen bilden eine eigene Ansicht; zurück geht es über den Kopfbutton. */
+#app-content.account-settings-only > :not(#password-panel) { display:none !important; }
+
+
+/* Tabellen für die Verwaltung registrierter App-Installationen. */
+.device-settings-section { margin-top: 24px; padding-top: 18px; border-top: 1px solid #e1e6ed; }
+.device-settings-section h3 { margin: 0 0 8px; }
+.device-admin-actions { display:flex; flex-wrap:wrap; gap:6px; margin-top:7px; }
+.device-admin-actions .button { white-space:nowrap; }
+#own-mobile-devices-body td, #team-mobile-devices-body td { vertical-align:middle; }
+@media(max-width:760px) { .device-admin-actions { flex-direction:column; align-items:flex-start; } }

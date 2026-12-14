@@ -26,8 +26,8 @@ function renderPrototypePage(): void
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="Interaktiver Prototyp einer teamweiten Dienstplanung">
 <title>Dienstplanung – Arbeitsmodell</title>
-<link rel="stylesheet" href="/assets/css/app.css?v=20261209-03">
-<script type="module" src="/assets/js/app.js?v=20261210-11"></script>
+<link rel="stylesheet" href="/assets/css/app.css?v=20261214-02">
+<script type="module" src="/assets/js/app.js?v=20261214-02"></script>
 </head>
 <body class="dashboard-page">
 <header class="topbar"><strong>Dienstplanung</strong><div class="topbar-account"><select id="team-selector" class="team-selector" aria-label="Aktives Team" hidden></select><span id="current-user"></span><button id="password-toggle" class="button secondary" type="button" hidden>Kontoeinstellungen</button><a id="management-link" class="button secondary" href="/verwaltung.php" hidden>Verwaltung</a><a id="monitoring-link" class="button secondary" href="/monitoring.php" hidden>Monitoring</a><a id="own-schedule-link" class="button secondary" href="/?view=own" hidden>Eigener Dienstplan</a><a id="team-lead-view-link" class="button secondary" href="/" hidden>Zur Teamleitungsansicht</a><button id="logout-button" class="button secondary" type="button" hidden>Abmelden</button></div></header>
@@ -55,6 +55,12 @@ function renderPrototypePage(): void
 <button id="password-submit" class="button primary full" type="submit">Kontodaten speichern</button>
 <p id="password-message" class="form-message" role="status" aria-live="polite"></p>
 </form>
+<section class="device-settings-section">
+<h3>Registrierte Mobilgeräte</h3>
+<p class="muted">Hier siehst du die App-Installationen, die mit deinem Konto angemeldet wurden. Ein Widerruf meldet die betreffende Installation ab und verhindert eine erneute Anmeldung mit dieser Installationskennung.</p>
+<div class="table-wrap"><table><thead><tr><th>Gerät</th><th>Plattform</th><th>App-Version</th><th>Letzte Aktivität</th><th>Status / Aktion</th></tr></thead><tbody id="own-mobile-devices-body"><tr><td colspan="5">Geräteübersicht wird beim Öffnen geladen …</td></tr></tbody></table></div>
+<p id="own-mobile-devices-message" class="form-message" role="status" aria-live="polite"></p>
+</section>
 </section>
 
 
@@ -192,6 +198,11 @@ function renderPrototypePage(): void
 <section id="team-admin-panel" class="panel team-admin-panel" hidden>
 <div class="panel-heading"><div><h2>Teammitglieder verwalten</h2><p class="muted">Konten können aktiviert, deaktiviert, zurückgesetzt oder endgültig gelöscht werden. Kalenderfarben gelten teamweit.</p></div></div>
 <div class="table-wrap"><table><thead><tr><th>Name</th><th>E-Mail</th><th>Rollen</th><th>Status</th><th>Kalenderfarbe / Aktionen</th></tr></thead><tbody id="team-members-body"></tbody></table></div>
+<h3>Registrierte Mobilgeräte</h3>
+<p class="muted">Nur Geräte aktiver Mitglieder dieses Teams werden angezeigt. Eine vorübergehende Sperre und ein dauerhafter Widerruf gelten ausschließlich für dieses Team; andere Teamzugänge bleiben unberührt.</p>
+<div class="table-wrap"><table><thead><tr><th>Mitarbeiter</th><th>Gerät</th><th>Plattform</th><th>App-Version</th><th>Letzte Aktivität</th><th>Registrierungsstatus / Aktionen</th></tr></thead>
+<tbody id="team-mobile-devices-body"><tr><td colspan="6">Geräte werden geladen …</td></tr></tbody></table></div>
+<p id="team-mobile-devices-message" class="form-message" role="status" aria-live="polite"></p>
 <h3>Neues Konto anlegen</h3>
 <form id="team-member-form" class="member-form">
 <label for="member-name">Name</label><input id="member-name" name="display_name" maxlength="120" required>

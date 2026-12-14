@@ -28,4 +28,10 @@ Die Skripte löschen keine Tabellen und werden von der Anwendung niemals automat
 
 Auf Manitu existiert derzeit eine einzige Working-/Testdatenbank; es gibt keine getrennte Produktionsdatenbank. Diese Datenbank darf nicht durch einen erneuten Import des vollständigen Schemas ersetzt oder zurückgesetzt werden, nur weil Schema-Dateien im Repository aktualisiert wurden.
 
-Für normale Code-Updates bleiben Datenbank und lokale Konfiguration unverändert. Falls eine spätere Änderung tatsächlich eine Schemaanpassung erfordert, muss dafür eine eigene, ausdrücklich freigegebene Update-Anweisung erstellt werden. Vorher ist die bestehende Datenbank zu sichern. Reset-Skripte sind kein Ersatz für eine Migration.
+Für normale Code-Updates bleiben Datenbank und lokale Konfiguration unverändert. Für die native App-Anmeldung liegen die manuellen Ergänzungen unter:
+- MySQL/MariaDB: `database/mysql-mariadb/upgrade-mobile-auth.sql`
+- SQLite: `database/sqlite/upgrade-mobile-auth.sql`
+
+Diese Skripte ergänzen die drei Tabellen `mobile_devices`, `mobile_refresh_tokens` und `mobile_access_tokens`. Sie sind idempotent, ersetzen aber kein Backup. Auf Manitu ist ausschließlich das MySQL-/MariaDB-Upgrade-Skript für die bestehende Working-Datenbank vorgesehen. Es wird erst nach Sicherung und ausdrücklicher Freigabe manuell ausgeführt; die Anwendung führt keine Schemaänderung automatisch aus.
+
+Für spätere Schemaänderungen gilt weiterhin: eine eigene, ausdrücklich freigegebene Update-Anweisung erstellen. Reset-Skripte sind kein Ersatz für eine Migration.

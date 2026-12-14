@@ -14,6 +14,7 @@ on:
       - viererBlock
       - sqlite
       - security
+      - mobile
   pull_request:
 
 jobs:
@@ -38,9 +39,14 @@ jobs:
       - name: Node.js einrichten
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
       - name: JavaScript-Syntax aller Module prüfen
-        run: find public/assets/js tests -name '*.js' -print0 | xargs -0 -n1 node --check
+        run: find public/assets/js tests mobile/src -name '*.js' -print0 | xargs -0 -n1 node --check
+      - name: Mobile-Abhängigkeiten installieren und Webbundle bauen
+        run: |
+          npm --prefix mobile install --no-package-lock --no-audit --no-fund
+          npm --prefix mobile run build
+          npm --prefix mobile test
       - name: JavaScript-Tests ausführen
         run: npm test
       - name: PHP einrichten
@@ -55,6 +61,8 @@ jobs:
           php tests/year-planning-rules.php
           php tests/block-planning-rules.php
           APP_DB_DRIVER=sqlite APP_DB_PATH=:memory: php tests/sqlite-schema.php
+          php tests/mobile-schema.php
+          php tests/mobile-auth-service.php
           PLANUNG_TEST_DSN=sqlite::memory: php tests/year-planning-models.php
           php tests/sqlite-concurrency.php
           PLANUNG_TEST_DSN=sqlite::memory: php tests/authorization-mysql.php
@@ -64,8 +72,16 @@ jobs:
           rm -f /tmp/planung-api-integration.sqlite*
           php tests/block-roster-generator.php
           php tests/authorization.php
+      - name: MySQL-Mobile-Upgrade auf bestehender Datenbank prüfen
+        run: |
+          mysql --host=127.0.0.1 --port=3306 --user=root --password=root -e "CREATE DATABASE mobile_upgrade_test; CREATE TABLE mobile_upgrade_test.users (id BIGINT UNSIGNED NOT NULL PRIMARY KEY) ENGINE=InnoDB; CREATE TABLE mobile_upgrade_test.teams (id BIGINT UNSIGNED NOT NULL PRIMARY KEY) ENGINE=InnoDB;"
+          mysql --host=127.0.0.1 --port=3306 --user=root --password=root mobile_upgrade_test < database/mysql-mariadb/upgrade-mobile-auth.sql
+          mysql --host=127.0.0.1 --port=3306 --user=root --password=root mobile_upgrade_test < database/mysql-mariadb/upgrade-mobile-auth.sql
+          test "$(mysql --host=127.0.0.1 --port=3306 --user=root --password=root --batch --skip-column-names -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = 'mobile_upgrade_test' AND table_name IN ('mobile_devices','mobile_refresh_tokens','mobile_access_tokens','mobile_device_team_restrictions')")" = "4"
       - name: MySQL-Schema für Integrationstests bereitstellen
-        run: mysql --host=127.0.0.1 --port=3306 --user=root --password=root planung_test < database/schema.sql
+        run: |
+          mysql --host=127.0.0.1 --port=3306 --user=root --password=root planung_test < database/schema.sql
+          mysql --host=127.0.0.1 --port=3306 --user=root --password=root planung_test < database/mysql-mariadb/upgrade-mobile-auth.sql
       - name: MySQL-Integrationstests für Objektberechtigungen
         env:
           PLANUNG_TEST_DSN: mysql:host=127.0.0.1;port=3306;dbname=planung_test;charset=utf8mb4

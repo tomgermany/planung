@@ -28,6 +28,15 @@ return [
     // Diesen Schlüssel niemals in Git hochladen und nach erfolgreicher Einrichtung wieder entfernen.
     'installer_key' => 'HIER_EINEN_ZUFAELLIGEN_SCHLUESSEL_MIT_MINDESTENS_64_ZEICHEN_EINTRAGEN',
 
+    // Zulässige Browser-Ursprünge für Capacitor. Same-Origin-PWA-Aufrufe benötigen keinen Eintrag.
+    // Für lokale Vite-Entwicklung bei Bedarf z. B. 'http://localhost:5173' ergänzen.
+    'mobile' => [
+        'allowed_origins' => [
+            'https://localhost',
+            'capacitor://localhost',
+        ],
+    ],
+
     // Optionale ntfy-Benachrichtigungen. Zugangsdaten ausschließlich lokal auf dem Server hinterlegen.
     'ntfy' => [
         'enabled' => false,
