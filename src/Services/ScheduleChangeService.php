@@ -118,7 +118,11 @@ final class ScheduleChangeService
         $limit = max(1, min(500, $limit));
         $query = $this->database->prepare(
             'SELECT c.id, c.month_key, c.change_type, c.old_values_json, c.new_values_json,
-                    c.changed_at, u.display_name AS actor_name
+                    c.changed_at, u.display_name AS actor_name,
+                    (SELECT GROUP_CONCAT(u2.display_name)
+                     FROM schedule_change_recipients r2
+                     INNER JOIN users u2 ON u2.id = r2.employee_user_id
+                     WHERE r2.change_id = c.id) AS affected_names
              FROM schedule_changes c
              LEFT JOIN users u ON u.id = c.changed_by
              WHERE c.team_id = :team_id
@@ -145,6 +149,7 @@ final class ScheduleChangeService
                 'new' => is_array($new) ? $new : null,
                 'changedAt' => (string) $row['changed_at'],
                 'changedBy' => (string) ($row['actor_name'] ?? 'Unbekannt'),
+                'affectedEmployees' => (string) ($row['affected_names'] ?? ''),
             ];
         }, $rows);
     }
