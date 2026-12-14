@@ -704,7 +704,22 @@ function handleApiRequest(): never
         $newPassword = isset($input['new_password']) && is_string($input['new_password'])
             ? $input['new_password'] : null;
 
-        $auth = new AuthService(Database::connect());
+        // Beide Endpunkte teilen dieselben Zähler: ein Wechsel zwischen
+        // Profiländerung und Passwortänderung setzt den Schutz nicht zurück.
+        $database = Database::connect();
+        $rateLimiter = new LoginRateLimiter($database);
+        $clientIp = resolveClientIpAddress();
+        $retryAfter = $rateLimiter->passwordConfirmationRetryAfter((int) $user['id'], $clientIp);
+        if ($retryAfter > 0) {
+            header('Retry-After: ' . $retryAfter);
+            JsonResponse::error(
+                'PASSWORD_CONFIRMATION_RATE_LIMITED',
+                'Zu viele fehlgeschlagene Passwortbestätigungen. Bitte später erneut versuchen.',
+                429
+            );
+        }
+
+        $auth = new AuthService($database);
         try {
             $profile = $auth->updateProfile(
                 (int) $user['id'],
@@ -714,8 +729,13 @@ function handleApiRequest(): never
                 $newPassword
             );
         } catch (RuntimeException $exception) {
+            if ($exception->getMessage() === 'Das aktuelle Passwort ist nicht korrekt.') {
+                $rateLimiter->recordPasswordConfirmationFailure((int) $user['id'], $clientIp);
+            }
             JsonResponse::error('PROFILE_UPDATE_FAILED', $exception->getMessage(), 422);
         }
+
+        $rateLimiter->clearPasswordConfirmationFailures((int) $user['id'], $clientIp);
 
         // Die Sitzung erhält die neuen Kontodaten; ein Passwortwechsel erneuert zusätzlich die Sitzungskennung.
         $_SESSION['user']['email'] = $profile['email'];
@@ -736,7 +756,20 @@ function handleApiRequest(): never
         $newPassword = isset($input['new_password']) && is_string($input['new_password'])
             ? $input['new_password'] : '';
 
-        $auth = new AuthService(Database::connect());
+        $database = Database::connect();
+        $rateLimiter = new LoginRateLimiter($database);
+        $clientIp = resolveClientIpAddress();
+        $retryAfter = $rateLimiter->passwordConfirmationRetryAfter((int) $user['id'], $clientIp);
+        if ($retryAfter > 0) {
+            header('Retry-After: ' . $retryAfter);
+            JsonResponse::error(
+                'PASSWORD_CONFIRMATION_RATE_LIMITED',
+                'Zu viele fehlgeschlagene Passwortbestätigungen. Bitte später erneut versuchen.',
+                429
+            );
+        }
+
+        $auth = new AuthService($database);
         try {
             $changed = $auth->changePassword((int) $user['id'], $currentPassword, $newPassword);
         } catch (RuntimeException $exception) {
@@ -744,8 +777,11 @@ function handleApiRequest(): never
         }
 
         if (!$changed) {
+            $rateLimiter->recordPasswordConfirmationFailure((int) $user['id'], $clientIp);
             JsonResponse::error('PASSWORD_INVALID', 'Das bisherige Passwort ist nicht korrekt.', 400);
         }
+
+        $rateLimiter->clearPasswordConfirmationFailures((int) $user['id'], $clientIp);
 
         SessionManager::regenerate();
         $csrfToken = CsrfProtection::rotateToken();
