@@ -348,7 +348,6 @@ export function renderCalendar(root, { user = null, onLogout = null, onSessionEx
             <span class="eyebrow">Mitarbeiter-App</span>
             <h1>Dienstplanung</h1>
           </div>
-          <button class="logout-button" type="button" data-action="logout">Abmelden</button>
         </header>
 
         <main class="main-content">
@@ -441,9 +440,6 @@ export function renderCalendar(root, { user = null, onLogout = null, onSessionEx
         const shift = shifts.find((item) => String(item.id) === String(button.dataset.shareShift));
         if (shift) openShiftShareMenu(shift);
       });
-    });
-    root.querySelector('[data-action="logout"]').addEventListener('click', async () => {
-      if (onLogout) await onLogout();
     });
     root.querySelector('[data-action="previous"]').addEventListener('click', () => {
       visibleMonth = new Date(year, month - 1, 1);
