@@ -32,6 +32,10 @@ Für normale Code-Updates bleiben Datenbank und lokale Konfiguration unveränder
 - MySQL/MariaDB: `database/mysql-mariadb/upgrade-mobile-auth.sql`
 - SQLite: `database/sqlite/upgrade-mobile-auth.sql`
 
-Diese Skripte ergänzen die drei Tabellen `mobile_devices`, `mobile_refresh_tokens` und `mobile_access_tokens`. Sie sind idempotent, ersetzen aber kein Backup. Auf Manitu ist ausschließlich das MySQL-/MariaDB-Upgrade-Skript für die bestehende Working-Datenbank vorgesehen. Es wird erst nach Sicherung und ausdrücklicher Freigabe manuell ausgeführt; die Anwendung führt keine Schemaänderung automatisch aus.
+Diese Skripte ergänzen die drei Tabellen `mobile_devices`, `mobile_refresh_tokens` und `mobile_access_tokens` sowie den Index auf `mobile_refresh_tokens.family_expires_at`. Sie sind idempotent, ersetzen aber kein Backup. Auf Manitu ist ausschließlich das MySQL-/MariaDB-Upgrade-Skript für die bestehende Working-Datenbank vorgesehen. Es wird erst nach Sicherung und ausdrücklicher Freigabe manuell ausgeführt; die Anwendung führt keine Schemaänderung automatisch aus.
+
+## Native Token-Bereinigung
+
+Für die regelmäßige Bereinigung abgelaufener nativer Tokens ist ein CLI-Cronjob vorgesehen: `bin/cleanup-mobile-tokens.php`. Er sollte täglich über PHP-CLI ausgeführt werden. Refresh-Token-Datensätze bleiben bis `family_expires_at` erhalten, damit die Replay-Erkennung nicht durch vorzeitiges Löschen ausgehebelt wird. Access-Tokens werden nach ihrem eigenen Ablauf oder Widerruf entfernt. Geräte- und Audit-Daten bleiben unverändert. Der Job löscht pro Lauf höchstens 1.000 Datensätze je Token-Tabelle; weitere Datensätze werden bei den folgenden Läufen abgearbeitet.
 
 Für spätere Schemaänderungen gilt weiterhin: eine eigene, ausdrücklich freigegebene Update-Anweisung erstellen. Reset-Skripte sind kein Ersatz für eine Migration.
