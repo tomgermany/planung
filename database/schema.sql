@@ -328,8 +328,8 @@ CREATE TABLE mobile_devices (
     CONSTRAINT fk_mobile_devices_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Refresh-Tokens werden gehasht gespeichert. Verbrauchte Datensätze bleiben zunächst
--- erhalten, damit eine erneute Verwendung (Replay) erkannt und die Token-Familie gesperrt wird.
+-- Refresh-Tokens werden gehasht gespeichert. Verbrauchte Datensätze bleiben bis zum
+-- Ablauf der Token-Familie erhalten, damit Replay-Versuche erkannt werden können.
 CREATE TABLE mobile_refresh_tokens (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
     device_id BIGINT UNSIGNED NOT NULL,
