@@ -14,6 +14,7 @@ on:
       - viererBlock
       - sqlite
       - security
+      - finetunig3
       - mobile
   pull_request:
 
@@ -63,6 +64,7 @@ jobs:
           APP_DB_DRIVER=sqlite APP_DB_PATH=:memory: php tests/sqlite-schema.php
           php tests/mobile-schema.php
           php tests/mobile-auth-service.php
+          php tests/login-rate-limiter.php
           PLANUNG_TEST_DSN=sqlite::memory: php tests/year-planning-models.php
           php tests/sqlite-concurrency.php
           PLANUNG_TEST_DSN=sqlite::memory: php tests/authorization-mysql.php
