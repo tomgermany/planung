@@ -238,4 +238,85 @@ try {
 }
 mobileAuthAssert($familyExpired, 'Die absolute Laufzeit der Token-Familie wurde nicht erzwungen.');
 
+// Bereinigung: Verbrauchte Refresh-Tokens bleiben bis zum Ende ihrer Familie erhalten.
+$cleanupSession = $service->createSession(
+    $user,
+    'e5f7b50a-8d8c-4d3e-9f4b-123456789abc',
+    'android',
+    'Token-Cleanup-Test'
+);
+$cleanupRefreshHash = hash('sha256', $cleanupSession['refresh_token']);
+$cleanupAccessHash = hash('sha256', $cleanupSession['access_token']);
+$database->prepare(
+    'UPDATE mobile_refresh_tokens
+     SET expires_at = :token_expiry, family_expires_at = :family_expiry, used_at = :used_at
+     WHERE token_hash = :hash'
+)->execute([
+    'token_expiry' => '2000-01-01 00:00:00',
+    'family_expiry' => '2999-01-01 00:00:00',
+    'used_at' => '2000-01-01 00:00:00',
+    'hash' => $cleanupRefreshHash,
+]);
+$database->prepare(
+    'UPDATE mobile_access_tokens SET expires_at = :expiry WHERE token_hash = :hash'
+)->execute([
+    'expiry' => '2000-01-01 00:00:00',
+    'hash' => $cleanupAccessHash,
+]);
+
+$cleanupResult = $service->cleanupExpiredTokens(1);
+mobileAuthAssert(
+    $cleanupResult['refresh_tokens'] === 0,
+    'Ein verbrauchtes Refresh-Token wurde vor Ablauf seiner Token-Familie gelöscht.'
+);
+mobileAuthAssert(
+    $cleanupResult['access_tokens'] === 1,
+    'Ein abgelaufenes Access-Token wurde nicht bereinigt.'
+);
+$keptRefresh = $database->prepare('SELECT used_at FROM mobile_refresh_tokens WHERE token_hash = :hash');
+$keptRefresh->execute(['hash' => $cleanupRefreshHash]);
+mobileAuthAssert(
+    $keptRefresh->fetchColumn() !== false,
+    'Das Replay-relevante Refresh-Token ist vor Ablauf der Familie nicht mehr vorhanden.'
+);
+
+$cleanupReplayDetected = false;
+try {
+    $service->refresh($cleanupSession['refresh_token']);
+} catch (RuntimeException $exception) {
+    $cleanupReplayDetected = $exception->getMessage() === 'REFRESH_REPLAY_DETECTED';
+}
+mobileAuthAssert(
+    $cleanupReplayDetected,
+    'Ein vor Familienablauf erhaltenes verbrauchtes Token löste keine Replay-Erkennung aus.'
+);
+
+$cleanupDevice = $database->prepare(
+    'SELECT d.revoked_at FROM mobile_devices d
+     INNER JOIN mobile_refresh_tokens rt ON rt.device_id = d.id
+     WHERE rt.token_hash = :hash'
+);
+$cleanupDevice->execute(['hash' => $cleanupRefreshHash]);
+mobileAuthAssert(
+    $cleanupDevice->fetchColumn() === null,
+    'Der Cleanup-Test hat das Gerät durch Replay-Erkennung dauerhaft widerrufen.'
+);
+
+$database->prepare(
+    'UPDATE mobile_refresh_tokens SET family_expires_at = :expiry WHERE token_hash = :hash'
+)->execute([
+    'expiry' => '2000-01-01 00:00:00',
+    'hash' => $cleanupRefreshHash,
+]);
+$cleanupAfterFamilyExpiry = $service->cleanupExpiredTokens(1);
+mobileAuthAssert(
+    $cleanupAfterFamilyExpiry['refresh_tokens'] === 1,
+    'Ein Refresh-Token wurde nach Ablauf seiner Token-Familie nicht gelöscht.'
+);
+mobileAuthAssert(
+    (int) $database->query('SELECT COUNT(*) FROM mobile_refresh_tokens WHERE token_hash = '
+        . $database->quote($cleanupRefreshHash))->fetchColumn() === 0,
+    'Das Refresh-Token ist trotz abgelaufener Token-Familie weiterhin gespeichert.'
+);
+
 echo "Mobile-Auth-Service erfolgreich: Token-Hashing, Rotation, Replay-Tokenwiderruf mit erneuter Anmeldung, Logout, Geräteübersicht, Passwortwiderruf, Kontosperre und Familienablauf geprüft.\n";
