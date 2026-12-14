@@ -23,7 +23,7 @@ Die PHP-API bleibt die fachliche und sicherheitsbezogene Autorität. Benutzersta
 - Nur gehashter Wert serverseitig speichern.
 - Einmalige Verwendung mit Rotation bei jeder Erneuerung.
 - Das vorherige Refresh-Token wird atomar ungültig.
-- Wird ein bereits verbrauchtes Token erneut vorgelegt, wird das gesamte betroffene Gerät einschließlich aller Token-Familien widerrufen (Schutz vor Token-Replay).
+- Wird ein bereits verbrauchtes Token erneut vorgelegt, werden sämtliche Access- und Refresh-Tokens der betroffenen Installation ungültig (Schutz vor Token-Replay). Die Geräteinstallation selbst bleibt registriert, damit ein erneuter Login nach erfolgreicher Passwortprüfung möglich ist.
 - Logout und Gerätewiderruf machen die weitere Erneuerung unmöglich.
 
 Als Startwerte gelten 15 Minuten für Zugriffstokens, 30 Tage für ein einzelnes Refresh-Token und maximal 90 Tage absolute Laufzeit pro Token-Familie. Die Laufzeiten sind derzeit zentral als Konstanten im PHP-Token-Service definiert; eine Rotation verlängert die absolute 90-Tage-Grenze nicht.
@@ -42,7 +42,7 @@ Jede App-Installation erhält beim erfolgreichen nativen Login einen eigenen Ger
 
 Die Geräteverwaltung ist auf zwei Ebenen umgesetzt:
 
-- **Mitarbeiter – Kontoeinstellungen:** sieht ausschließlich die eigenen registrierten Geräte und kann eine Registrierung global widerrufen. Dabei werden alle Token-Familien dieser Installation ungültig; die widerrufene Installationskennung kann sich nicht erneut anmelden.
+- **Mitarbeiter – Kontoeinstellungen:** sieht ausschließlich die eigenen registrierten Geräte und kann eine Registrierung global widerrufen. Dabei werden alle Token-Familien dieser Installation ungültig; die ausdrücklich widerrufene Installationskennung kann sich nicht erneut anmelden.
 - **Teamleitung – Teammitglieder verwalten:** sieht ausschließlich Geräte aktiver Mitglieder des ausgewählten eigenen Teams. Eine vorübergehende Sperre kann aufgehoben werden. Ein dauerhafter Widerruf bleibt für dieses Team bestehen und kann nicht durch die Teamleitung aufgehoben werden.
 
 Teambezogene Sperren werden getrennt vom globalen Gerätewiderruf gespeichert. Sie verhindern mobile Datenzugriffe auf genau dieses Team, lassen die Anmeldung und den Zugriff auf andere Teammitgliedschaften aber bestehen. Die API prüft diese Einschränkung serverseitig bei jeder freigegebenen mobilen Teamdaten-Anfrage; eine reine UI-Sperre wäre nicht ausreichend.
@@ -83,7 +83,7 @@ Für Mitarbeiterdaten wird ein separater Pfad verwendet: `/api/v1/mobile/data/�
 - Fehlerantworten dürfen nicht verraten, ob ein Konto existiert oder deaktiviert ist.
 - Deaktivierte Konten erhalten keine nutzbare Geräteanmeldung.
 - Konten mit `must_change_password` erhalten zunächst nur einen eingeschränkten Authentifizierungszustand. Bis zum erfolgreichen Passwortwechsel dürfen keine Dienstplan- oder Teamdaten abgerufen werden.
-- Der Passwortwechsel muss serverseitig erfolgen. Ein Teamleitungs-Passwortreset sperrt sofort alle nativen Geräte des betroffenen Benutzerkontos. Auch ein selbst ausgeführter Passwortwechsel widerruft sämtliche Geräte; danach ist eine vollständige Neuanmeldung erforderlich.
+- Der Passwortwechsel muss serverseitig erfolgen. Ein Teamleitungs-Passwortreset und ein selbst ausgeführter Passwortwechsel widerrufen sofort sämtliche nativen Access- und Refresh-Tokens des Benutzerkontos. Die Geräteinstallationen bleiben dabei registriert. Nach dem erzwungenen bzw. selbst ausgeführten Passwortwechsel ist eine erneute Anmeldung mit dem aktuellen Passwort auf derselben Installation möglich.
 
 ## Datenbankentwurf
 
@@ -99,7 +99,7 @@ Alle Fremdschlüssel, eindeutigen Kennungen und Indizes werden so angelegt, dass
 
 ## Audit und Datenschutz
 
-- Registrierung, Refresh-Replay, Logout und Widerruf werden sicherheitsrelevant protokolliert.
+- Registrierung, Refresh-Replay, Logout und Widerruf werden sicherheitsrelevant protokolliert. Ein Replay widerruft alle Tokens der Installation, setzt aber nicht `mobile_devices.revoked_at`.
 - Audit-Einträge enthalten Benutzer-/Gerätebezug und Aktion, aber niemals Tokens, Passwörter oder vollständige Authorization-Header.
 - Geräteübersichten zeigen nur erforderliche Metadaten.
 - Ein globaler Gerätewiderruf durch den Benutzer betrifft nur dieses Gerät; ein Teamleiter darf nicht versehentlich alle Geräte eines teamübergreifend eingesetzten Benutzers widerrufen.
@@ -122,7 +122,7 @@ Die erste native Client-Stufe ist inzwischen integriert:
 - Access-Token ausschließlich im Arbeitsspeicher, mit 15 Minuten Laufzeit.
 - Refresh-Token ausschließlich im nativen Keychain/Keystore, geschützt mit `BIOMETRY_CURRENT_SET`.
 - Die Installationskennung wird ebenfalls nativ gespeichert, jedoch ohne biometrische Abfrage; sie ist kein Geheimnis und kein Authentifizierungsfaktor.
-- Der Client bündelt parallele Refresh-Aufrufe zu genau einem Request. Das ist zwingend, weil ein Replay serverseitig das ganze Gerät sperrt.
+- Der Client bündelt parallele Refresh-Aufrufe zu genau einem Request. Ein Replay widerruft serverseitig vorsorglich alle Tokens der Installation; die Gerätekennung bleibt für einen erneuten Passwort-Login erhalten.
 - Native Datenaufrufe werden auf den Pfad `/api/v1/mobile/data/…` umgeleitet und verwenden Bearer-Authentifizierung. Die PWA verwendet weiterhin die bestehenden API-Pfade und PHP-Cookies.
 - Abmeldung widerruft die aktuelle native Token-Familie und löscht den lokalen Refresh-Token.
 - Die Web/PWA-Laufzeit wird vor jedem Plugin-Aufruf abgewiesen. Es existiert kein localStorage-Fallback für Zugangsdaten oder Tokens.
