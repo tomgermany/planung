@@ -27,7 +27,7 @@ SET published_at = COALESCE(
        AND a.object_type = 'month_plan'
        AND a.object_id = m.month_key
        AND a.event_type = 'month_plan.status_changed'
-       AND CAST(a.metadata_json AS CHAR) LIKE '%"to":"fertig"%'),
+       AND CAST(a.metadata_json AS CHAR) LIKE '%"to"%fertig%'),
     m.updated_at
 )
 WHERE m.published_at IS NULL
@@ -37,7 +37,7 @@ WHERE m.published_at IS NULL
         AND a.object_type = 'month_plan'
         AND a.object_id = m.month_key
         AND a.event_type = 'month_plan.status_changed'
-        AND CAST(a.metadata_json AS CHAR) LIKE '%"to":"fertig"%'
+        AND CAST(a.metadata_json AS CHAR) LIKE '%"to"%fertig%'
   ));
 
 CREATE TABLE IF NOT EXISTS schedule_changes (
