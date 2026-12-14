@@ -67,7 +67,8 @@ async function loadCsrfToken() {
  * @returns {void}
  */
 function showLoginView(message = '') {
-    document.querySelector('#app-content').classList.remove('password-reset-only');
+    document.querySelector('#app-content').classList.remove('password-reset-only', 'account-settings-only');
+    document.querySelector('#password-toggle').textContent = 'Kontoeinstellungen';
     document.querySelector('#login-view').hidden = false;
     document.querySelector('#app-content').hidden = true;
     document.querySelector('#logout-button').hidden = true;
@@ -84,7 +85,8 @@ function showLoginView(message = '') {
  */
 function showApplicationView(user) {
     authenticatedUser = user;
-    document.querySelector('#app-content').classList.remove('password-reset-only');
+    document.querySelector('#app-content').classList.remove('password-reset-only', 'account-settings-only');
+    document.querySelector('#password-toggle').textContent = 'Kontoeinstellungen';
     document.querySelector('#login-view').hidden = true;
     document.querySelector('#app-content').hidden = false;
     document.querySelector('#logout-button').hidden = false;
