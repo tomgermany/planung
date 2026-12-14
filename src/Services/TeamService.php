@@ -431,6 +431,36 @@ final class TeamService
                 throw new RuntimeException('Die letzte aktive Teamleitung dieses Teams kann nicht entfernt werden.');
             }
 
+            // Vor dem Entfernen werden betroffene Dienste gesichert und – falls ihr Monat
+            // bereits veröffentlicht war – in der fachlichen Änderungshistorie festgehalten.
+            $memberShiftsQuery = $this->database->prepare(
+                'SELECT id, date_value, start_time, end_time, type_code, type_name, is_pool_open
+                 FROM shifts WHERE team_id = :team_id AND employee_user_id = :user_id
+                 ORDER BY date_value, start_time, id'
+            );
+            $memberShiftsQuery->execute(['team_id' => $teamId, 'user_id' => $memberId]);
+            $memberShifts = $memberShiftsQuery->fetchAll(PDO::FETCH_ASSOC);
+            foreach ($memberShifts as $memberShift) {
+                (new ScheduleChangeService($this->database))->record(
+                    $teamId,
+                    $actorUserId,
+                    (string) $memberShift['date_value'],
+                    'deleted',
+                    [
+                        'date' => (string) $memberShift['date_value'],
+                        'start' => substr((string) $memberShift['start_time'], 0, 5),
+                        'end' => substr((string) $memberShift['end_time'], 0, 5),
+                        'typeCode' => (string) ($memberShift['type_code'] ?? ''),
+                        'typeName' => (string) ($memberShift['type_name'] ?? ''),
+                        'employeeId' => $memberId,
+                        'employeeName' => (string) ($member['display_name'] ?? ''),
+                        'isPoolOpen' => (bool) $memberShift['is_pool_open'],
+                    ],
+                    null,
+                    (int) $memberShift['id']
+                );
+            }
+
             // Nur Dienste dieses Teams werden entfernt; Dienste anderer Teams bleiben erhalten.
             $removeShifts = $this->database->prepare(
                 'DELETE FROM shifts WHERE team_id = :team_id AND employee_user_id = :user_id'
