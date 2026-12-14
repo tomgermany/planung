@@ -84,6 +84,7 @@ form{display:flex;flex-direction:column}label{font-size:.84rem;font-weight:650;m
 
 /* Während eines erzwungenen Passwortwechsels bleibt nur das Passwortformular sichtbar. */
 #app-content.password-reset-only > :not(#password-panel) { display:none !important; }
+#app-content.password-reset-only .device-settings-section { display:none !important; }
 
 
 /* Monatsbezogener Status des Dienstplans */
