@@ -1,6 +1,5 @@
 <?php
 
-require_once dirname(__DIR__) . '/Services/ScheduleChangeService.php';
 declare(strict_types=1);
 
 namespace App\Services;
@@ -10,6 +9,8 @@ use App\Config\Database;
 use DateTimeImmutable;
 use PDO;
 use RuntimeException;
+
+require_once dirname(__DIR__) . '/Services/ScheduleChangeService.php';
 
 /**
  * Verwaltet den offenen Dienstpool eines Teams.
