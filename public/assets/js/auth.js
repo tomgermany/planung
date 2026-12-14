@@ -168,6 +168,42 @@ async function updateProfile(profile) {
 }
 
 /**
+ * Lädt und rendert ausschließlich die eigenen App-Installationen des angemeldeten Benutzers.
+ * Ein Fehler in der Geräteübersicht beeinträchtigt die übrigen Kontoeinstellungen nicht.
+ */
+async function loadOwnMobileDevices() {
+    const body = document.querySelector('#own-mobile-devices-body');
+    const message = document.querySelector('#own-mobile-devices-message');
+    if (!body || !message) return;
+    message.textContent = 'Geräte werden geladen …';
+    message.classList.remove('error');
+    try {
+        const devices = await fetchOwnMobileDevices();
+        if (!devices.length) {
+            body.innerHTML = '<tr><td colspan="5">Für dieses Konto sind derzeit keine Mobilgeräte registriert.</td></tr>';
+        } else {
+            body.innerHTML = devices.map((device) => {
+                const platform = device.platform === 'ios' ? 'iOS' : 'Android';
+                const status = device.revoked_at ? 'Widerrufen' : 'Aktiv';
+                const lastSeen = device.last_seen_at ? new Date(device.last_seen_at.replace(' ', 'T') + 'Z').toLocaleString('de-DE') : 'Noch keine Aktivität';
+                return `<tr>
+                    <td>${escapeHtml(device.device_name)}</td>
+                    <td>${platform}</td>
+                    <td>${escapeHtml(device.app_version || '—')}</td>
+                    <td>${escapeHtml(lastSeen)}</td>
+                    <td>${device.revoked_at ? status : `<button class="button danger small" type="button" data-own-device-revoke="${escapeHtml(device.id)}">Registrierung widerrufen</button>`}</td>
+                </tr>`;
+            }).join('');
+        }
+        message.textContent = `${devices.length} registrierte Geräte gefunden.`;
+    } catch (error) {
+        body.innerHTML = '<tr><td colspan="5">Die Geräteliste konnte nicht geladen werden.</td></tr>';
+        message.textContent = error.message;
+        message.classList.add('error');
+    }
+}
+
+/**
  * Verknüpft Anmelde- und Abmeldeformular und startet die Sitzungsprüfung.
  *
  * @param {Function} onAuthenticated Callback zum Start der geschützten Demooberfläche.
@@ -212,6 +248,9 @@ export async function initializeAuth(onAuthenticated) {
         passwordToggle.textContent = openSettings ? 'Dienstplan' : 'Kontoeinstellungen';
 
         if (openSettings) {
+            // Die Geräteübersicht wird erst beim Öffnen geladen, damit die
+            // Kontoeinstellungen auch bei nicht verfügbaren Gerätedaten nutzbar bleiben.
+            loadOwnMobileDevices();
             passwordForm.querySelector('#profile-name').value =
                 document.querySelector('#current-user').textContent;
             // Die aktuelle E-Mail-Adresse wird beim Öffnen aus der Sitzung geladen.
@@ -275,6 +314,27 @@ export async function initializeAuth(onAuthenticated) {
             button.disabled = false;
         }
     });
+
+    const ownDevicesBody = document.querySelector('#own-mobile-devices-body');
+    if (ownDevicesBody) {
+        ownDevicesBody.addEventListener('click', async (event) => {
+            const button = event.target.closest('[data-own-device-revoke]');
+            if (!button) return;
+            const deviceId = button.dataset.ownDeviceRevoke;
+            if (!window.confirm('Diese App-Installation wirklich widerrufen? Sie wird sofort abgemeldet und kann sich mit dieser Installationskennung nicht erneut anmelden.')) return;
+            button.disabled = true;
+            const message = document.querySelector('#own-mobile-devices-message');
+            try {
+                await revokeOwnMobileDevice(deviceId);
+                message.textContent = 'Die Geräte-Registrierung wurde widerrufen.';
+                await loadOwnMobileDevices();
+            } catch (error) {
+                message.textContent = error.message;
+                message.classList.add('error');
+                button.disabled = false;
+            }
+        });
+    }
 
     logoutButton.addEventListener('click', async () => {
         logoutButton.disabled = true;
@@ -346,6 +406,32 @@ export async function saveTeamScheduleModel(teamId, scheduleModel) {
  * @param {number} teamId ID des ausgewählten Teams.
  * @returns {Promise<Array<object>>} Mitglieder mit ihren teambezogenen Rollen.
  */
+/** Lädt die eigenen registrierten App-Installationen des angemeldeten Kontos. */
+export async function fetchOwnMobileDevices() {
+    const payload = await apiRequest('account/mobile-devices');
+    return payload.devices;
+}
+
+/** Widerruft die Registrierung einer eigenen App-Installation teamübergreifend. */
+export async function revokeOwnMobileDevice(deviceId) {
+    await apiRequest(`account/mobile-devices/${encodeURIComponent(deviceId)}`, { method: 'DELETE' });
+}
+
+/** Lädt alle registrierten Geräte aktiver Mitglieder eines Teams (nur Teamleitung). */
+export async function fetchTeamMobileDevices(teamId) {
+    const payload = await apiRequest(`team/mobile-devices?team_id=${encodeURIComponent(teamId)}`);
+    return payload.devices;
+}
+
+/** Ändert den teambezogenen Gerätestatus (sperren, entsperren oder dauerhaft widerrufen). */
+export async function manageTeamMobileDevice(teamId, deviceId, action) {
+    const payload = await apiRequest('team/mobile-devices/manage', {
+        method: 'POST',
+        body: { team_id: teamId, device_id: deviceId, action }
+    });
+    return payload.status;
+}
+
 export async function fetchTeamMembers(teamId) {
     const payload = await apiRequest(`team/members?team_id=${encodeURIComponent(teamId)}`);
     return payload.members;
