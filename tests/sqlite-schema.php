@@ -232,13 +232,14 @@ assertSqliteSchema(
         && count($teamChanges) === 6,
     'SQLite hat die Gegenseite des Tauschs oder die teamweite Änderungsansicht nicht korrekt abgebildet.'
 );
+$changesBeforeUnpublishedMonth = count($changeService->listForTeam($teamId));
 $monthPlan->setStatus($teamId, $userId, '2027-02', 'bearbeitung');
 $changeService->record($teamId, $userId, '2027-02-12', 'created', null, [
     'date' => '2027-02-12', 'start' => '06:00', 'end' => '14:00',
     'typeCode' => 'FD', 'employeeId' => $userId,
 ], 124);
 assertSqliteSchema(
-    count($changeService->listForTeam($teamId)) === 1,
+    count($changeService->listForTeam($teamId)) === $changesBeforeUnpublishedMonth,
     'SQLite hat eine Änderung vor der ersten Veröffentlichung fälschlich protokolliert.'
 );
 
