@@ -1346,8 +1346,9 @@ function handleApiRequest(): never
             }
             $changes = (new ScheduleChangeService($database))->listForTeam($teamId);
         } else {
-            if (!$roles->hasRole((int) $user['id'], $teamId, 'employee')) {
-                JsonResponse::error('FORBIDDEN', 'Die persönliche Änderungsübersicht ist für Mitarbeiter dieses Teams bestimmt.', 403);
+            if (!$roles->hasRole((int) $user['id'], $teamId, 'employee')
+                && !$roles->hasRole((int) $user['id'], $teamId, 'team_lead')) {
+                JsonResponse::error('FORBIDDEN', 'Die persönliche Änderungsübersicht ist nur für Mitglieder dieses Teams bestimmt.', 403);
             }
             $changes = (new ScheduleChangeService($database))->listForEmployee($teamId, (int) $user['id']);
         }
