@@ -114,14 +114,21 @@ final class ShiftSwapService
     }
 
     /** Liefert für Mitarbeiter eingehende Angebote, eigene Vorgänge und Verlauf. */
-    public function listForEmployee(int $teamId,int $userId): array
+    public function listForEmployee(int $teamId,int $userId,?string $month=null): array
     {
-        $q=$this->database->prepare(
-            "SELECT * FROM shift_swap_offers
-             WHERE team_id=:team_id AND (offered_by_user_id=:sender OR recipient_user_id=:recipient)
-             ORDER BY created_at DESC,id DESC"
-        );
-        $q->execute(['team_id'=>$teamId,'sender'=>$userId,'recipient'=>$userId]);
+        $sql = "SELECT * FROM shift_swap_offers
+                WHERE team_id=:team_id AND (offered_by_user_id=:sender OR recipient_user_id=:recipient)";
+        $params = ['team_id'=>$teamId,'sender'=>$userId,'recipient'=>$userId];
+        if ($month !== null) {
+            // Ein Tausch gehört für die Monatsansicht zu jedem Monat, in dem einer
+            // der beiden betroffenen Dienste liegt.
+            $sql .= " AND (offered_date LIKE :offered_month OR recipient_date LIKE :recipient_month)";
+            $params['offered_month'] = $month . '-%';
+            $params['recipient_month'] = $month . '-%';
+        }
+        $sql .= " ORDER BY created_at DESC,id DESC";
+        $q=$this->database->prepare($sql);
+        $q->execute($params);
         return array_map(static function(array $r) use($userId):array {
             $incoming=(int)$r['recipient_user_id']===$userId;
             return [
