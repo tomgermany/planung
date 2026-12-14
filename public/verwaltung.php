@@ -254,6 +254,11 @@ function renderPrototypePage(): void
 <section id="team-admin-panel" class="panel team-admin-panel" hidden>
 <div class="panel-heading"><div><h2>Teammitglieder verwalten</h2><p class="muted">Konten können aktiviert, deaktiviert, zurückgesetzt oder endgültig gelöscht werden. Kalenderfarben gelten teamweit.</p></div></div>
 <div class="table-wrap"><table><thead><tr><th>Name</th><th>E-Mail</th><th>Rollen</th><th>Status</th><th>Kalenderfarbe / Aktionen</th></tr></thead><tbody id="team-members-body"></tbody></table></div>
+<h3>Registrierte Mobilgeräte</h3>
+<p class="muted">Nur Geräte aktiver Mitglieder dieses Teams werden angezeigt. Eine vorübergehende Sperre und ein dauerhafter Widerruf gelten ausschließlich für dieses Team; andere Teamzugänge bleiben unberührt.</p>
+<div class="table-wrap"><table><thead><tr><th>Mitarbeiter</th><th>Gerät</th><th>Plattform</th><th>App-Version</th><th>Letzte Aktivität</th><th>Registrierungsstatus / Aktionen</th></tr></thead>
+<tbody id="team-mobile-devices-body"><tr><td colspan="6">Geräte werden geladen …</td></tr></tbody></table></div>
+<p id="team-mobile-devices-message" class="form-message" role="status" aria-live="polite"></p>
 <h3>Neues Konto anlegen</h3>
 <form id="team-member-form" class="member-form">
 <label for="member-name">Name</label><input id="member-name" name="display_name" maxlength="120" required>
