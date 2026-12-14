@@ -2,7 +2,7 @@
 
 Responsive Dienstplan-Webanwendung mit PHP-Backend, MySQL und JavaScript. Der Browser ist der vollständige, installationsfreie Zugang. Native Apps für Android und iOS sind als spätere Clients vorgesehen.
 
-**Entwicklungsbranch:** `beide`  
+**Entwicklungsstand:** Weiterentwicklung erfolgt auf dem jeweils ausdrücklich benannten Feature-Branch; `main` wird nur nach ausdrücklicher Merge-Freigabe geändert.  
 **Produktivfreigabe:** nicht erteilt – bis zur formellen Freigabe ausschließlich synthetische Testdaten verwenden.
 
 ## Plattform und Hosting
