@@ -35,6 +35,9 @@ return [
             'https://localhost',
             'capacitor://localhost',
         ],
+        // Nur nach bestätigter Proxy-Konfiguration eintragen.
+        // Unterstützt einzelne IPs und CIDR-Netze; niemals pauschal 0.0.0.0/0 oder ::/0.
+        // 'trusted_proxies' => ['203.0.113.10', '2001:db8:abcd::/64'],
     ],
 
     // Optionale ntfy-Benachrichtigungen. Zugangsdaten ausschließlich lokal auf dem Server hinterlegen.
