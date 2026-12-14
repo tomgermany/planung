@@ -134,6 +134,16 @@ mobileAuthAssert($management->manageTeamDevice($teamA, $userId, $deviceId, 'bloc
 mobileAuthAssert(!$management->isDeviceAllowedInTeam($deviceId, $teamA) && $management->isDeviceAllowedInTeam($deviceId, $teamB), 'Teamsperre wirkt nicht ausschließlich im ausgewählten Team.');
 mobileAuthAssert($management->manageTeamDevice($teamA, $userId, $deviceId, 'unblock') === 'active', 'Teamsperre konnte nicht aufgehoben werden.');
 mobileAuthAssert($management->manageTeamDevice($teamA, $userId, $deviceId, 'revoke') === 'revoked', 'Dauerhafter Teamwiderruf schlug fehl.');
+$loginAfterTeamRevoke = $service->createSession(
+    $user,
+    'a1f7b50a-8d8c-4d3e-9f4b-123456789abc',
+    'ios',
+    'iPhone-Testgerät nach Teamwiderruf'
+);
+mobileAuthAssert(
+    $service->authenticateAccessToken($loginAfterTeamRevoke['access_token']) !== null,
+    'Ein teambezogener Widerruf hat die globale Geräteanmeldung gesperrt.'
+);
 
 
 // Ein Passwortwechsel widerruft alle nativen Geräte des Benutzerkontos.
@@ -167,6 +177,21 @@ $reloginAfterPasswordChange = $service->createSession(
 mobileAuthAssert(
     $service->authenticateAccessToken($reloginAfterPasswordChange['access_token']) !== null,
     'Dieselbe Installation konnte sich nach dem Passwortwechsel nicht erneut anmelden.'
+);
+$revokedInstallationId = 'b2f7b50a-8d8c-4d3e-9f4b-123456789abc';
+$revokedDevice = $database->prepare('SELECT id FROM mobile_devices WHERE installation_id = :installation_id');
+$revokedDevice->execute(['installation_id' => $revokedInstallationId]);
+$revokedDeviceId = (int) $revokedDevice->fetchColumn();
+mobileAuthAssert($service->revokeOwnDevice($userId, $revokedDeviceId), 'Eigener globaler Gerätewiderruf schlug fehl.');
+$ownerRevocationBlocked = false;
+try {
+    $service->createSession($user, $revokedInstallationId, 'android', 'Widerrufenes Testgerät');
+} catch (RuntimeException $exception) {
+    $ownerRevocationBlocked = $exception->getMessage() === 'DEVICE_REVOKED';
+}
+mobileAuthAssert(
+    $ownerRevocationBlocked,
+    'Ein ausdrücklich vom Benutzer widerrufenes Gerät konnte sich erneut anmelden.'
 );
 
 // Ein deaktiviertes Konto muss trotz noch nicht abgelaufenem Token sofort abgewiesen werden.
