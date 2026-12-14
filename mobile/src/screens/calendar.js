@@ -25,6 +25,10 @@ export function renderCalendar(root, { user = null, onLogout = null, onSessionEx
   let freeRequestsLoaded = false;
   let requestMessage = '';
   let requestBusyShiftId = null;
+  // Tauschauswahl: zuerst eigener Dienst, danach Zieldienst direkt im Teamkalender.
+  let swapMode = false;
+  let offeredShiftId = null;
+  let swapBusy = false;
   let loading = false;
   let loadError = '';
   let loadSequence = 0;
@@ -79,8 +83,9 @@ export function renderCalendar(root, { user = null, onLogout = null, onSessionEx
         ? `<span class="shift-overflow">+${dayShifts.length - 2}</span>`
         : '';
 
+      const hasSwapTarget = swapMode && dayShifts.some((shift) => String(shift.employeeId) !== String(user?.id) && !shift.isPoolOpen && shift.date === dateKey);
       cells.push(`
-        <button class="day-cell ${isToday ? 'day-cell--today' : ''} ${isWeekend ? 'day-cell--weekend' : ''} ${selectedDay === day ? 'day-cell--selected' : ''}"
+        <button class="day-cell ${isToday ? 'day-cell--today' : ''} ${isWeekend ? 'day-cell--weekend' : ''} ${selectedDay === day ? 'day-cell--selected' : ''} ${hasSwapTarget ? 'day-cell--swap-target' : ''}"
           type="button" aria-label="${day}. ${MONTHS[month]} ${year}, ${dayShifts.length} Dienste" data-day="${day}">
           <span class="day-number">${day}</span>
           <span class="day-markers">${chips}${overflow}</span>
@@ -111,15 +116,24 @@ export function renderCalendar(root, { user = null, onLogout = null, onSessionEx
         const isRequested = requestedShiftIds.has(shiftId);
         const rejectedRequest = rejectedRequests.find((request) => String(request.shiftId) === shiftId);
         const canRequestFree = freeRequestsLoaded && isOwnShift && !carryover && !isRequested;
+        const canStartSwap = isOwnShift && !carryover && !swapMode;
+        const canChooseSwapTarget = swapMode && !isOwnShift && !carryover && !shift.isPoolOpen && Boolean(shift.employeeId);
+        const isOfferedShift = swapMode && shiftId === String(offeredShiftId);
         const actionLabel = rejectedRequest ? 'Erneut Antrag Frei' : 'Frei beantragen';
         const statusMarkup = isRequested
           ? '<span class="free-request-status is-pending">Frei beantragt</span>'
           : rejectedRequest
             ? '<span class="free-request-status is-rejected">Frei abgelehnt</span>'
             : '';
-        const actionMarkup = canRequestFree
+        const freeActionMarkup = canRequestFree
           ? `<button class="free-request-button" type="button" data-free-shift="${escapeHtml(shiftId)}" ${requestBusyShiftId === shiftId ? 'disabled' : ''}>${requestBusyShiftId === shiftId ? 'Wird gesendet …' : actionLabel}</button>`
           : '';
+        const swapActionMarkup = canStartSwap
+          ? `<button class="swap-action-button" type="button" data-swap-source="${escapeHtml(shiftId)}">Diesen Dienst zum Tausch anbieten</button>`
+          : canChooseSwapTarget
+            ? `<button class="swap-action-button swap-action-button--target" type="button" data-swap-target="${escapeHtml(shiftId)}" ${swapBusy ? 'disabled' : ''}>Diesen Dienst auswählen</button>`
+            : isOfferedShift ? '<span class="swap-selection-status">Ausgewählter eigener Dienst</span>' : '';
+        const actionMarkup = `${freeActionMarkup}${swapActionMarkup}`;
         return `
           <div class="shift-detail shift-detail--with-action">
             <span class="employee-swatch" style="--employee-color:${color}"></span>
@@ -181,6 +195,7 @@ export function renderCalendar(root, { user = null, onLogout = null, onSessionEx
               <h3>${selectedDay ? `${selectedDay}. ${MONTHS[month]} ${year}` : 'Tag auswählen'}</h3>
               <span class="muted-label">Tagesdetails</span>
             </div>
+            ${swapMode ? `<div class="swap-mode-panel"><strong>Tauschauswahl</strong><span>Wähle im Kalender einen Tag eines Kollegen und anschließend in den Tagesdetails genau den Dienst, den du übernehmen möchtest.</span><button class="text-button" type="button" data-action="cancel-swap">Abbrechen</button></div>` : ''}
             ${selectedDay ? detailRows : '<p class="legend-placeholder">Tippe auf einen Kalendertag, um die zugehörigen Dienste und Uhrzeiten zu sehen.</p>'}
             ${requestMessage ? `<p class="free-request-message" role="status">${escapeHtml(requestMessage)}</p>` : ''}
           </section>
@@ -225,6 +240,50 @@ export function renderCalendar(root, { user = null, onLogout = null, onSessionEx
         render();
       });
     });
+    const cancelSwapButton = root.querySelector('[data-action="cancel-swap"]');
+    if (cancelSwapButton) cancelSwapButton.addEventListener('click', cancelSwapSelection);
+    root.querySelectorAll('[data-swap-source]').forEach((button) => {
+      button.addEventListener('click', () => {
+        const shiftId = String(button.dataset.swapSource || '');
+        const shift = shifts.find((item) => String(item.id) === shiftId);
+        if (!shift || String(shift.employeeId) !== String(user?.id) || shift.isPoolOpen) return;
+        offeredShiftId = shiftId;
+        swapMode = true;
+        swapBusy = false;
+        viewMode = 'team';
+        requestMessage = '';
+        render();
+      });
+    });
+    root.querySelectorAll('[data-swap-target]').forEach((button) => {
+      button.addEventListener('click', async () => {
+        if (!swapMode || swapBusy || !offeredShiftId) return;
+        const recipientShiftId = String(button.dataset.swapTarget || '');
+        const ownShift = shifts.find((item) => String(item.id) === String(offeredShiftId));
+        const targetShift = shifts.find((item) => String(item.id) === recipientShiftId);
+        if (!ownShift || !targetShift || String(ownShift.employeeId) !== String(user?.id)
+          || String(targetShift.employeeId) === String(user?.id) || targetShift.isPoolOpen) return;
+        const ownDate = new Date(`${ownShift.date}T12:00:00`).toLocaleDateString('de-DE');
+        const targetDate = new Date(`${targetShift.date}T12:00:00`).toLocaleDateString('de-DE');
+        const confirmed = window.confirm(`Möchtest du deinen Dienst ${ownShift.typeName || ownShift.typeCode} am ${ownDate} (${ownShift.start}–${ownShift.end}) gegen den Dienst ${targetShift.typeName || targetShift.typeCode} von ${targetShift.employeeName || 'dem Kollegen'} am ${targetDate} (${targetShift.start}–${targetShift.end}) tauschen?`);
+        if (!confirmed) return;
+        swapBusy = true;
+        requestMessage = '';
+        render();
+        try {
+          await apiRequest('/api/v1/team/shift-swaps', {
+            method: 'POST',
+            body: { team_id: Number(selectedTeamId), offered_shift_id: Number(offeredShiftId), recipient_shift_id: Number(recipientShiftId) },
+          });
+          requestMessage = `Dein Tauschangebot an ${targetShift.employeeName || 'den Kollegen'} wurde übermittelt. Der Dienstplan ändert sich erst nach Zustimmung und Umsetzung durch die Teamleitung.`;
+          cancelSwapSelection(false);
+        } catch (error) {
+          requestMessage = error.message || 'Das Tauschangebot konnte nicht übermittelt werden.';
+          swapBusy = false;
+        }
+        render();
+      });
+    });
     root.querySelectorAll('[data-free-shift]').forEach((button) => {
       button.addEventListener('click', async () => {
         const shiftId = String(button.dataset.freeShift || '');
@@ -255,6 +314,7 @@ export function renderCalendar(root, { user = null, onLogout = null, onSessionEx
     });
     root.querySelectorAll('[data-view]').forEach((button) => {
       button.addEventListener('click', () => {
+        if (swapMode && button.dataset.view !== 'team') return;
         viewMode = button.dataset.view;
         selectedDay = null;
         render();
@@ -264,10 +324,19 @@ export function renderCalendar(root, { user = null, onLogout = null, onSessionEx
     if (teamSelect) {
       teamSelect.addEventListener('change', () => {
         selectedTeamId = Number(teamSelect.value);
+        cancelSwapSelection(false);
         selectedDay = null;
         loadMonth();
       });
     }
+  }
+
+  /** Beendet die Auswahl, ohne einen bereits gesendeten Hinweis zu überschreiben. */
+  function cancelSwapSelection(clearMessage = true) {
+    swapMode = false;
+    offeredShiftId = null;
+    swapBusy = false;
+    if (clearMessage) requestMessage = '';
   }
 
   /** Lädt einen Monatsplan; eine ältere Antwort darf neuere Ansichten nicht überschreiben. */
