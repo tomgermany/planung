@@ -6,6 +6,13 @@
 let csrfToken = '';
 let authenticatedUser = null;
 
+/** Escaped server values before insertion into the account-settings table. */
+function escapeHtml(value) {
+    return String(value ?? '').replace(/[&<>"']/g, (character) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;'
+    })[character]);
+}
+
 /**
  * Sendet eine JSON-Anfrage an die PHP-API und verarbeitet einheitliche Fehler.
  *
