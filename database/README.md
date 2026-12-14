@@ -28,11 +28,11 @@ Die Skripte löschen keine Tabellen und werden von der Anwendung niemals automat
 
 Auf Manitu existiert derzeit eine einzige Working-/Testdatenbank; es gibt keine getrennte Produktionsdatenbank. Diese Datenbank darf nicht durch einen erneuten Import des vollständigen Schemas ersetzt oder zurückgesetzt werden, nur weil Schema-Dateien im Repository aktualisiert wurden.
 
-Für normale Code-Updates bleiben Datenbank und lokale Konfiguration unverändert. Für die native App-Anmeldung liegen die manuellen Ergänzungen unter:
-- MySQL/MariaDB: `database/mysql-mariadb/upgrade-mobile-auth.sql`
-- SQLite: `database/sqlite/upgrade-mobile-auth.sql`
+Für normale Code-Updates bleiben Datenbank und lokale Konfiguration unverändert. Für die native App-Anmeldung und die ergänzenden Sicherheitsfunktionen liegen die manuellen Erweiterungen unter:
+- MySQL/MariaDB: `database/mysql-mariadb/upgrade-mobile-auth.sql` und `database/mysql-mariadb/upgrade-login-rate-limits.sql`
+- SQLite: `database/sqlite/upgrade-mobile-auth.sql` und `database/sqlite/upgrade-login-rate-limits.sql`
 
-Diese Skripte ergänzen die drei Tabellen `mobile_devices`, `mobile_refresh_tokens` und `mobile_access_tokens` sowie den Index auf `mobile_refresh_tokens.family_expires_at`. Sie sind idempotent, ersetzen aber kein Backup. Auf Manitu ist ausschließlich das MySQL-/MariaDB-Upgrade-Skript für die bestehende Working-Datenbank vorgesehen. Es wird erst nach Sicherung und ausdrücklicher Freigabe manuell ausgeführt; die Anwendung führt keine Schemaänderung automatisch aus.
+Das Mobile-Auth-Upgrade ergänzt die Geräte-, Access- und Refresh-Token-Tabellen, teambezogene Geräteeinschränkungen, die Wartungssteuerung `app_maintenance_state` sowie den Index auf `mobile_refresh_tokens.family_expires_at`. Das Rate-Limit-Upgrade erweitert die zulässigen Zählertypen für den Schutz der aktuellen Passwortbestätigung. Beide Upgrade-Pfade müssen passend zum verwendeten Datenbanktyp ausgeführt werden. Sie ersetzen kein Backup. Auf Manitu ist ausschließlich die MySQL-/MariaDB-Variante für die bestehende Working-Datenbank vorgesehen. Vor Ausführung Backup erstellen und die Änderungen manuell und ausdrücklich freigeben; die Anwendung führt keine Schemaänderung automatisch aus.
 
 ## Native Token-Bereinigung
 
