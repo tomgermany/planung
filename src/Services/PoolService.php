@@ -194,6 +194,12 @@ final class PoolService
                         ],
                         $newShiftId
                     );
+                    (new MonthPlanService($this->database))->reopenAfterChange(
+                        $teamId,
+                        $actorUserId,
+                        $day->format('Y-m'),
+                        'pool_plan_changed_after_completion'
+                    );
                     $created++;
                 }
             }
