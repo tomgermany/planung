@@ -1643,5 +1643,10 @@ try {
 } catch (Throwable $exception) {
     // Interne Details bleiben im Serverlog und werden niemals an den Browser ausgegeben.
     error_log('API-Fehler: ' . $exception->getMessage());
-    JsonResponse::error('INTERNAL_ERROR', 'Die Anfrage konnte derzeit nicht verarbeitet werden.', 500);
+    // Nur in der ausdrücklich gesetzten CI-Testumgebung wird die konkrete
+    // Exception-Aussage an den Integrationstest zurückgegeben.
+    $errorMessage = getenv('PLANUNG_TEST_DSN') !== false
+        ? $exception->getMessage()
+        : 'Die Anfrage konnte derzeit nicht verarbeitet werden.';
+    JsonResponse::error('INTERNAL_ERROR', $errorMessage, 500);
 }
