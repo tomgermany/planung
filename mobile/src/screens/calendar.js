@@ -37,6 +37,13 @@ export function renderCalendar(root, { user = null, onLogout = null, onSessionEx
   let loadSequence = 0;
   let planStatus = null;
   let shareBusy = false;
+  let activeTab = 'calendar';
+  let transactionData = { freeRequests: [], swaps: [], absences: [] };
+  let transactionLoading = false;
+  let transactionLoaded = false;
+  let transactionError = '';
+  let transactionSequence = 0;
+  let transactionActionBusy = null;
 
   /** Rollen werden je Team ausgewertet; ein Teamleiterrecht gilt nicht automatisch teamübergreifend. */
   function isTeamLead() {
@@ -63,7 +70,174 @@ export function renderCalendar(root, { user = null, onLogout = null, onSessionEx
     return visible.filter((shift) => shift.date === dateKey || getShiftEndDate(shift) === dateKey);
   }
 
+  /** Rendert Vorgänge/Mehr und hält die Navigation in allen Bereichen sichtbar. */
+  function renderSecondaryPage(tab) {
+    const title = tab === 'transactions' ? 'Vorgänge' : 'Mehr';
+    const teamName = employeeTeams.find((team) => Number(team.id) === Number(selectedTeamId))?.name ?? 'Kein Team';
+    const nav = `
+      <nav class="bottom-nav" aria-label="Hauptnavigation">
+        <button class="bottom-nav-item" type="button" data-tab="calendar"><span>▦</span>Kalender</button>
+        <button class="bottom-nav-item ${tab === 'transactions' ? 'is-current' : ''}" type="button" data-tab="transactions" ${tab === 'transactions' ? 'aria-current="page"' : ''}><span>▤</span>Vorgänge</button>
+        <button class="bottom-nav-item ${tab === 'more' ? 'is-current' : ''}" type="button" data-tab="more" ${tab === 'more' ? 'aria-current="page"' : ''}><span>☰</span>Mehr</button>
+      </nav>`;
+    let body = '';
+    if (tab === 'transactions') {
+      if (transactionLoading) {
+        body = '<section class="transaction-card"><p class="legend-placeholder">Vorgänge werden geladen …</p></section>';
+      } else if (transactionError) {
+        body = `<section class="transaction-card"><p class="transaction-error" role="alert">${escapeHtml(transactionError)}</p><button class="export-button" type="button" data-action="reload-transactions">Erneut versuchen</button></section>`;
+      } else {
+        const freeRows = transactionData.freeRequests.map((item) => `
+          <article class="transaction-item">
+            <div class="transaction-item-heading"><strong>Frei · ${escapeHtml(item.typeName || item.typeCode || 'Dienst')}</strong>${statusBadge(item.status)}</div>
+            <p>${formatDateRange(item.date, item.date)} · ${escapeHtml(item.start)}–${escapeHtml(item.end)} Uhr</p>
+            <small>Beantragt: ${formatDateTime(item.requestedAt)}</small>
+          </article>`).join('') || '<p class="legend-placeholder">Keine Frei-Anträge vorhanden.</p>';
+        const swapRows = transactionData.swaps.map((item) => {
+          const outgoing = item.offered || {};
+          const target = item.requested || {};
+          const actions = item.incoming && item.status === 'offen'
+            ? `<div class="transaction-actions"><button class="transaction-button transaction-button--accept" type="button" data-swap-response="${escapeHtml(item.id)}" data-decision="angenommen" ${transactionActionBusy === item.id ? 'disabled' : ''}>Annehmen</button><button class="transaction-button transaction-button--reject" type="button" data-swap-response="${escapeHtml(item.id)}" data-decision="abgelehnt" ${transactionActionBusy === item.id ? 'disabled' : ''}>Ablehnen</button></div>`
+            : '';
+          return `<article class="transaction-item">
+            <div class="transaction-item-heading"><strong>Tausch · ${item.incoming ? 'Eingehend' : 'Ausgehend'}</strong>${statusBadge(item.status)}</div>
+            <p>${escapeHtml(item.senderName)}: ${escapeHtml(outgoing.typeCode || 'Dienst')} am ${formatDateRange(outgoing.date, outgoing.date)} (${escapeHtml(outgoing.start || '')}–${escapeHtml(outgoing.end || '')})</p>
+            <p>Gegendienst: ${escapeHtml(target.typeCode || 'Dienst')} am ${formatDateRange(target.date, target.date)} (${escapeHtml(target.start || '')}–${escapeHtml(target.end || '')}) · ${escapeHtml(item.recipientName || '')}</p>
+            <small>Erstellt: ${formatDateTime(item.createdAt)}</small>${actions}
+          </article>`;
+        }).join('') || '<p class="legend-placeholder">Keine Tauschangebote vorhanden.</p>';
+        const absenceRows = transactionData.absences.map((item) => `
+          <article class="transaction-item">
+            <div class="transaction-item-heading"><strong>${absenceCategoryLabel(item.absenceCategory)}</strong><span class="transaction-status ${item.absenceStatus === 'fest' ? 'is-approved' : 'is-pending'}">${item.absenceStatus === 'fest' ? 'Fest' : 'Vorläufig'}</span></div>
+            <p>${formatDateRange(item.startDate, item.endDate)}</p>
+          </article>`).join('') || '<p class="legend-placeholder">Keine fest eingetragenen Abwesenheiten vorhanden.</p>';
+        body = `
+          <section class="transaction-card"><div class="section-heading"><h3>Frei-Anträge</h3><span class="muted-label">${transactionData.freeRequests.length}</span></div>${freeRows}</section>
+          <section class="transaction-card"><div class="section-heading"><h3>Tauschangebote</h3><span class="muted-label">${transactionData.swaps.length}</span></div>${swapRows}</section>
+          <section class="transaction-card"><div class="section-heading"><h3>Abwesenheiten</h3><span class="muted-label">${transactionData.absences.length}</span></div>${absenceRows}<p class="transaction-footnote">Angezeigt werden ausschließlich deine eigenen Einträge. „Sonstiges“ enthält keine nähere Begründung.</p></section>`;
+      }
+      body = `<div class="transaction-toolbar"><span class="eyebrow">${escapeHtml(teamName)}</span><button class="text-button" type="button" data-action="reload-transactions" ${transactionLoading ? 'disabled' : ''}>Aktualisieren</button></div>${body}`;
+    } else {
+      const displayName = user?.display_name || user?.name || user?.email || 'Angemeldetes Konto';
+      body = `
+        <section class="transaction-card">
+          <div class="section-heading"><h3>Konto</h3></div>
+          <p class="more-user-name">${escapeHtml(displayName)}</p>
+          <p>${escapeHtml(user?.email || '')}</p>
+          <p class="transaction-footnote">Aktives Team: ${escapeHtml(teamName)}</p>
+        </section>
+        <section class="transaction-card">
+          <div class="section-heading"><h3>Kontoeinstellungen</h3></div>
+          <p>Passwortänderung und Geräteverwaltung stehen derzeit weiterhin in der PHP-Webanwendung unter den Kontoeinstellungen zur Verfügung.</p>
+        </section>
+        <section class="transaction-card">
+          <button class="export-button export-button--secondary" type="button" data-action="logout">Abmelden</button>
+        </section>`;
+    }
+    root.innerHTML = `
+      <div class="app-shell">
+        <header class="app-header"><div class="brand-mark" aria-hidden="true">D</div><div class="brand-copy"><span class="eyebrow">Mitarbeiter-App</span><h1>Dienstplanung</h1></div></header>
+        <main class="main-content"><div class="secondary-page-heading"><h2>${title}</h2></div>${body}</main>
+        ${nav}
+      </div>`;
+    root.querySelectorAll('[data-tab]').forEach((button) => button.addEventListener('click', () => {
+      activeTab = button.dataset.tab;
+      if (activeTab === 'transactions') loadTransactions();
+      else render();
+    }));
+    const logoutButton = root.querySelector('[data-action="logout"]');
+    if (logoutButton) logoutButton.addEventListener('click', async () => { if (onLogout) await onLogout(); });
+    const reloadButton = root.querySelector('[data-action="reload-transactions"]');
+    if (reloadButton) reloadButton.addEventListener('click', loadTransactions);
+    root.querySelectorAll('[data-swap-response]').forEach((button) => button.addEventListener('click', async () => {
+      const offerId = String(button.dataset.swapResponse || '');
+      const decision = button.dataset.decision;
+      if (!offerId || !['angenommen', 'abgelehnt'].includes(decision) || transactionActionBusy) return;
+      transactionActionBusy = offerId;
+      renderSecondaryPage('transactions');
+      try {
+        await apiRequest('/api/v1/team/shift-swaps/respond', {
+          method: 'POST',
+          body: { team_id: Number(selectedTeamId), offer_id: Number(offerId), decision },
+        });
+        await loadTransactions();
+      } catch (error) {
+        transactionActionBusy = null;
+        transactionError = error.message || 'Die Tauschentscheidung konnte nicht gespeichert werden.';
+        renderSecondaryPage('transactions');
+      }
+    }));
+  }
+
+  /** Lädt ausschließlich persönliche Vorgänge über die dafür vorgesehenen API-Antworten. */
+  async function loadTransactions() {
+    if (!selectedTeamId) {
+      transactionError = 'Deinem Konto ist derzeit kein Team zugeordnet.';
+      transactionLoading = false;
+      renderSecondaryPage('transactions');
+      return;
+    }
+    const sequence = ++transactionSequence;
+    transactionLoading = true;
+    transactionError = '';
+    renderSecondaryPage('transactions');
+    const team = encodeURIComponent(selectedTeamId);
+    const results = await Promise.allSettled([
+      apiRequest(`/api/v1/team/free-requests?team_id=${team}`),
+      apiRequest(`/api/v1/team/shift-swaps?team_id=${team}`),
+      apiRequest(`/api/v1/team/absences/mine?team_id=${team}`),
+    ]);
+    if (sequence !== transactionSequence) return;
+    const failure = results.find((result) => result.status === 'rejected');
+    if (failure) {
+      const error = failure.reason;
+      if (['AUTH_REQUIRED', 'INVALID_REFRESH_TOKEN', 'REFRESH_TOKEN_EXPIRED', 'DEVICE_REVOKED'].includes(error?.code)
+        || error?.message === 'LOGIN_REQUIRED') {
+        if (onSessionExpired) await onSessionExpired();
+        return;
+      }
+      transactionError = error?.message || 'Die Vorgänge konnten nicht vollständig geladen werden.';
+    } else {
+      transactionData = {
+        freeRequests: Array.isArray(results[0].value.my_requests) ? results[0].value.my_requests : [],
+        swaps: Array.isArray(results[1].value.offers) ? results[1].value.offers : [],
+        absences: Array.isArray(results[2].value.absences) ? results[2].value.absences : [],
+      };
+      transactionLoaded = true;
+    }
+    transactionLoading = false;
+    transactionActionBusy = null;
+    renderSecondaryPage('transactions');
+  }
+
+  function statusBadge(status) {
+    const labels = { offen: ['Offen', 'is-pending'], genehmigt: ['Genehmigt', 'is-approved'],
+      angenommen: ['Angenommen', 'is-pending'], abgelehnt: ['Abgelehnt', 'is-rejected'],
+      umgesetzt: ['Umgesetzt', 'is-approved'], abgeschlossen: ['Abgeschlossen', 'is-approved'] };
+    const [label, css] = labels[status] || [status || 'Unbekannt', 'is-neutral'];
+    return `<span class="transaction-status ${css}">${escapeHtml(label)}</span>`;
+  }
+
+  function absenceCategoryLabel(category) {
+    return ({ urlaub: 'Urlaub', fortbildung: 'Fortbildung', freizeit: 'Freizeit', sonstiges: 'Sonstiges' })[category] || 'Abwesenheit';
+  }
+
+  function formatDateRange(start, end) {
+    const format = (value) => {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(String(value || ''))) return 'Datum unbekannt';
+      return new Date(`${value}T12:00:00`).toLocaleDateString('de-DE');
+    };
+    return start === end ? format(start) : `${format(start)}–${format(end)}`;
+  }
+
+  function formatDateTime(value) {
+    if (!value) return '—';
+    const date = new Date(String(value).replace(' ', 'T'));
+    return Number.isNaN(date.getTime()) ? '—' : date.toLocaleString('de-DE');
+  }
+
   function render() {
+    if (activeTab !== 'calendar') { renderSecondaryPage(activeTab); return; }
     const year = visibleMonth.getFullYear();
     const month = visibleMonth.getMonth();
     const monthKey = `${year}-${String(month + 1).padStart(2, '0')}`;
@@ -229,14 +403,18 @@ export function renderCalendar(root, { user = null, onLogout = null, onSessionEx
         </main>
 
         <nav class="bottom-nav" aria-label="Hauptnavigation">
-          <button class="bottom-nav-item is-current" type="button" aria-current="page"><span>▦</span>Kalender</button>
-          <button class="bottom-nav-item" type="button" disabled><span>♡</span>Frei</button>
-          <button class="bottom-nav-item" type="button" disabled><span>⇄</span>Tausch</button>
-          <button class="bottom-nav-item" type="button" disabled><span>☰</span>Mehr</button>
+          <button class="bottom-nav-item is-current" type="button" aria-current="page" data-tab="calendar"><span>▦</span>Kalender</button>
+          <button class="bottom-nav-item" type="button" data-tab="transactions"><span>▤</span>Vorgänge</button>
+          <button class="bottom-nav-item" type="button" data-tab="more"><span>☰</span>Mehr</button>
         </nav>
       </div>
     `;
 
+    root.querySelectorAll('[data-tab]').forEach((button) => button.addEventListener('click', () => {
+      activeTab = button.dataset.tab;
+      if (activeTab === 'transactions') loadTransactions();
+      else render();
+    }));
     root.querySelectorAll('[data-export]').forEach((button) => {
       button.addEventListener('click', async () => {
         const kind = button.dataset.export;
