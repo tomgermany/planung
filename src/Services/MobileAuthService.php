@@ -120,7 +120,8 @@ final class MobileAuthService
      * Tauscht ein Refresh-Token atomar gegen ein neues Token-Paar.
      *
      * Ein bereits verbrauchtes Token ist ein Replay-Indikator. In diesem Fall
-     * wird das gesamte Gerät widerrufen, einschließlich aller Token-Familien.
+     * werden alle Tokens der Installation ungültig; die Gerätekennung bleibt
+     * aktiv, damit ein erneuter Login nach einer erneuten Passwortprüfung möglich ist.
      *
      * @return array<string,mixed> Neue einmalige Token-Antwort.
      */
@@ -157,7 +158,7 @@ final class MobileAuthService
 
             if ($row['used_at'] !== null) {
                 // Commit vor dem Fehler: Die Sicherheitsmaßnahme muss bestehen bleiben.
-                $this->revokeDevice($deviceId, 'refresh_replay');
+                $this->revokeDeviceTokens($deviceId, $now);
                 $this->writeAudit($userId, 'mobile.refresh_replay_detected', 'mobile_device', (string) $deviceId, []);
                 Database::commit($this->database);
                 throw new RuntimeException('REFRESH_REPLAY_DETECTED');
@@ -184,7 +185,7 @@ final class MobileAuthService
             $consume->execute(['used_at' => $now, 'id' => (int) $row['id']]);
             if ($consume->rowCount() !== 1) {
                 // Sollte bei korrekter Zeilensperre nicht eintreten; fail closed.
-                $this->revokeDevice($deviceId, 'refresh_race');
+                $this->revokeDeviceTokens($deviceId, $now);
                 $this->writeAudit($userId, 'mobile.refresh_race_detected', 'mobile_device', (string) $deviceId, []);
                 Database::commit($this->database);
                 throw new RuntimeException('REFRESH_REPLAY_DETECTED');
