@@ -34,6 +34,13 @@ export function renderCalendar(root, { user = null, onLogout = null, onSessionEx
   let loadError = '';
   let loadSequence = 0;
   let planStatus = null;
+  let shareBusy = false;
+
+  /** Rollen werden je Team ausgewertet; ein Teamleiterrecht gilt nicht automatisch teamübergreifend. */
+  function isTeamLead() {
+    const team = employeeTeams.find((item) => Number(item.id) === Number(selectedTeamId));
+    return Array.isArray(team?.roles) && team.roles.includes('team_lead');
+  }
 
   function getVisibleShifts() {
     if (viewMode === 'team') return shifts;
@@ -134,7 +141,10 @@ export function renderCalendar(root, { user = null, onLogout = null, onSessionEx
           : canChooseSwapTarget
             ? `<button class="swap-action-button swap-action-button--target" type="button" data-swap-target="${escapeHtml(shiftId)}" ${swapBusy ? 'disabled' : ''}>Diesen Dienst auswählen</button>`
             : isOfferedShift ? '<span class="swap-selection-status">Ausgewählter eigener Dienst</span>' : '';
-        const actionMarkup = `${freeActionMarkup}${swapActionMarkup}`;
+        const shareActionMarkup = !swapMode
+          ? `<button class="share-shift-button" type="button" data-share-shift="${escapeHtml(shiftId)}" ${shareBusy ? 'disabled' : ''}>Teilen</button>`
+          : '';
+        const actionMarkup = `${freeActionMarkup}${swapActionMarkup}${shareActionMarkup}`;
         return `
           <div class="shift-detail shift-detail--with-action">
             <span class="employee-swatch" style="--employee-color:${color}"></span>
@@ -189,6 +199,10 @@ export function renderCalendar(root, { user = null, onLogout = null, onSessionEx
               <button class="text-button" type="button" data-action="today">Heute anzeigen</button>
               <span class="view-label">${loading ? 'Aktualisierung …' : `${visibleShifts.length} Dienste · ${viewMode === 'own' ? 'Persönliche Ansicht' : 'Teamübersicht'}`}</span>
             </div>
+            <div class="calendar-export-actions">
+              <button class="export-button" type="button" data-export="personal-ical" ${loading ? 'disabled' : ''}>Meinen Monatsdienstplan als iCal exportieren</button>
+              ${isTeamLead() ? `<button class="export-button export-button--secondary" type="button" data-export="team-ical" ${loading ? 'disabled' : ''}>Gesamten Team-Monatsdienstplan als iCal exportieren</button>` : ''}
+            </div>
           </section>
 
           <section class="selected-day-card" aria-live="polite">
@@ -215,6 +229,26 @@ export function renderCalendar(root, { user = null, onLogout = null, onSessionEx
       </div>
     `;
 
+    root.querySelectorAll('[data-export]').forEach((button) => {
+      button.addEventListener('click', () => {
+        const kind = button.dataset.export;
+        if (kind === 'team-ical' && !isTeamLead()) return;
+        const exportShifts = kind === 'team-ical'
+          ? shifts
+          : shifts.filter((shift) => String(shift.employeeId) === String(user?.id));
+        downloadIcal(exportShifts, monthKey, kind === 'team-ical' ? 'Teamdienstplan' : 'Mein-Dienstplan');
+        requestMessage = kind === 'team-ical'
+          ? 'Der iCal-Export des gesamten Team-Monatsdienstplans wurde erstellt.'
+          : 'Der iCal-Export deines persönlichen Monatsdienstplans wurde erstellt.';
+        render();
+      });
+    });
+    root.querySelectorAll('[data-share-shift]').forEach((button) => {
+      button.addEventListener('click', () => {
+        const shift = shifts.find((item) => String(item.id) === String(button.dataset.shareShift));
+        if (shift) openShiftShareMenu(shift);
+      });
+    });
     root.querySelector('[data-action="logout"]').addEventListener('click', async () => {
       if (onLogout) await onLogout();
     });
@@ -414,6 +448,156 @@ export function renderCalendar(root, { user = null, onLogout = null, onSessionEx
 }
 
 /** Formatiert den vom PHP-Backend gelieferten Monatsstatus als kleines Badge. */
+
+/** Erstellt einen RFC-5545-iCalendar-Monatsexport aus den bereits autorisiert geladenen Diensten. */
+function downloadIcal(shifts, monthKey, calendarName) {
+  const escapeIcal = (value) => String(value ?? '')
+    .replace(/\\\\/g, '\\\\\\\\').replace(/\r?\n/g, '\\\\n')
+    .replace(/,/g, '\\\\,').replace(/;/g, '\\\\;');
+  const dateTime = (date, time) => {
+    const [year, month, day] = date.split('-');
+    const [hour, minute] = time.split(':');
+    return `${year}${month}${day}T${hour}${minute}00`;
+  };
+  const events = shifts.filter((shift) => /^\\d{4}-\\d{2}-\\d{2}$/.test(shift.date)
+    && /^\\d{2}:\\d{2}$/.test(shift.start) && /^\\d{2}:\\d{2}$/.test(shift.end))
+    .map((shift) => {
+      const start = dateTime(shift.date, shift.start);
+      const endDate = String(shift.end) <= String(shift.start) ? addDaysToDate(shift.date, 1) : shift.date;
+      const end = dateTime(endDate, shift.end);
+      const summary = shift.typeName || shift.typeCode || 'Dienst';
+      const description = [shift.employeeName, `${shift.start}–${shift.end} Uhr`].filter(Boolean).join(' · ');
+      return [
+        'BEGIN:VEVENT',
+        `UID:shift-${escapeIcal(shift.id)}-${escapeIcal(shift.teamId || 'team')}@planung`,
+        `DTSTAMP:${new Date().toISOString().replace(/[-:]/g, '').replace(/\\.\\d{3}Z$/, 'Z')}`,
+        `DTSTART:${start}`,
+        `DTEND:${end}`,
+        `SUMMARY:${escapeIcal(summary)}`,
+        `DESCRIPTION:${escapeIcal(description)}`,
+        'END:VEVENT',
+      ].join('\\r\\n');
+    });
+  const content = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Dienstplanung//Mobile//DE', 'CALSCALE:GREGORIAN',
+    `X-WR-CALNAME:${escapeIcal(calendarName)} ${monthKey}`, ...events, 'END:VCALENDAR'].join('\\r\\n');
+  downloadBlob(new Blob([content], { type: 'text/calendar;charset=utf-8' }), `${calendarName}-${monthKey}.ics`);
+}
+
+/** Addiert einen Kalendertag ohne UTC-/Zeitzonenverschiebung. */
+function addDaysToDate(dateKey, days) {
+  const date = new Date(`${dateKey}T12:00:00`);
+  date.setDate(date.getDate() + days);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
+/** Öffnet das native Teilen-Menü, sofern die Plattform Dateifreigabe unterstützt. */
+async function shareFileOrDownload(file, title, text) {
+  if (typeof navigator.share === 'function') {
+    try {
+      if (!file || typeof navigator.canShare !== 'function' || navigator.canShare({ files: [file] })) {
+        await navigator.share({ title, text, files: file ? [file] : undefined });
+        return;
+      }
+    } catch (error) {
+      if (error?.name === 'AbortError') return;
+      throw error;
+    }
+  }
+  if (file) downloadBlob(file, file.name);
+  else if (typeof navigator.clipboard?.writeText === 'function') await navigator.clipboard.writeText(text);
+  else throw new Error('Das Teilen-Menü ist auf diesem Gerät nicht verfügbar.');
+}
+
+/** Bietet für einen Dienst Text, Bild und PDF an; die Auswahl bleibt beim Anwender. */
+async function openShiftShareMenu(shift) {
+  const dateLabel = new Date(`${shift.date}T12:00:00`).toLocaleDateString('de-DE', {
+    weekday: 'long', year: 'numeric', month: 'long', day: 'numeric',
+  });
+  const description = [
+    'Mein Dienst',
+    dateLabel,
+    shift.typeName || shift.typeCode || 'Dienst',
+    `${shift.start}–${shift.end} Uhr`,
+    shift.employeeName || '',
+  ].filter(Boolean).join('\\n');
+  const choice = window.prompt('Wie möchtest du diesen Dienst teilen?\\n1 = Text\\n2 = Bild\\n3 = PDF', '1');
+  if (choice === null) return;
+  try {
+    let file = null;
+    if (choice === '1') {
+      await shareFileOrDownload(null, 'Dienst teilen', description);
+      return;
+    }
+    if (choice === '2') file = await createShiftImage(shift, dateLabel);
+    else if (choice === '3') file = createShiftPdf(shift, dateLabel);
+    else return;
+    await shareFileOrDownload(file, 'Dienst teilen', description);
+  } catch (error) {
+    window.alert(error?.message || 'Der Dienst konnte nicht geteilt werden.');
+  }
+}
+
+/** Erzeugt eine kompakte PNG-Dienstkarte ohne Screenshot der übrigen App. */
+async function createShiftImage(shift, dateLabel) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1200;
+  canvas.height = 630;
+  const context = canvas.getContext('2d');
+  if (!context) throw new Error('Die Bildkarte konnte nicht erstellt werden.');
+  context.fillStyle = '#f3f6fa'; context.fillRect(0, 0, canvas.width, canvas.height);
+  context.fillStyle = '#ffffff'; context.beginPath(); context.roundRect(55, 55, 1090, 520, 34); context.fill();
+  context.fillStyle = '#315d86'; context.font = 'bold 34px Arial'; context.fillText('DIENSTPLANUNG', 105, 145);
+  context.fillStyle = '#1f2937'; context.font = 'bold 56px Arial'; context.fillText(shift.typeName || shift.typeCode || 'Dienst', 105, 260);
+  context.fillStyle = '#425166'; context.font = '36px Arial'; context.fillText(dateLabel, 105, 345);
+  context.font = 'bold 48px Arial'; context.fillText(`${shift.start}–${shift.end} Uhr`, 105, 430);
+  context.font = '30px Arial'; context.fillText(shift.employeeName || '', 105, 500);
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+  if (!blob) throw new Error('Die PNG-Datei konnte nicht erzeugt werden.');
+  return new File([blob], `Dienst-${shift.date}.png`, { type: 'image/png' });
+}
+
+/** Erzeugt eine einseitige PDF-Dienstkarte mit eingebettetem Standardfont. */
+function createShiftPdf(shift, dateLabel) {
+  const normalize = (value) => String(value ?? '').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '')
+    .replace(/[^\\x20-\\x7E]/g, ' ');
+  const lines = ['DIENSTPLANUNG', shift.typeName || shift.typeCode || 'Dienst', dateLabel,
+    `${shift.start} - ${shift.end} Uhr`, shift.employeeName || ''];
+  const commands = ['BT', '/F1 22 Tf', '72 760 Td'];
+  lines.forEach((line, index) => {
+    if (index > 0) commands.push('0 -42 Td', index === 1 ? '/F1 28 Tf' : '/F1 18 Tf');
+    commands.push(`(${normalize(line).replace(/([\\\\()])/g, '\\\\$1')}) Tj`);
+  });
+  commands.push('ET');
+  const stream = commands.join('\\n');
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+    `<< /Length ${new TextEncoder().encode(stream).length} >>\\nstream\\n${stream}\\nendstream`,
+  ];
+  let pdf = '%PDF-1.4\\n';
+  const offsets = [0];
+  objects.forEach((object, index) => {
+    offsets.push(new TextEncoder().encode(pdf).length);
+    pdf += `${index + 1} 0 obj\\n${object}\\nendobj\\n`;
+  });
+  const xrefOffset = new TextEncoder().encode(pdf).length;
+  pdf += `xref\\n0 ${objects.length + 1}\\n0000000000 65535 f \\n`;
+  offsets.slice(1).forEach((offset) => { pdf += `${String(offset).padStart(10, '0')} 00000 n \\n`; });
+  pdf += `trailer\\n<< /Size ${objects.length + 1} /Root 1 0 R >>\\nstartxref\\n${xrefOffset}\\n%%EOF`;
+  return new File([new Blob([pdf], { type: 'application/pdf' })], `Dienst-${shift.date}.pdf`, { type: 'application/pdf' });
+}
+
+/** Lädt eine erzeugte Exportdatei herunter, wenn kein natives Teilen verfügbar ist. */
+function downloadBlob(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url; link.download = filename; link.style.display = 'none';
+  document.body.append(link); link.click(); link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
+}
+
 function renderPlanStatusBadge(status) {
   const labels = {
     entwurf: ['Entwurf', 'is-draft'],
