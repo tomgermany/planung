@@ -130,7 +130,7 @@ final class FreeRequestService
         if ($month !== null) {
             $sql .= " AND shift_date >= :month_start AND shift_date < :month_end";
             $params['month_start'] = $month . '-01';
-            $params['month_end'] = (new \\DateTimeImmutable($month . '-01'))->modify('+1 month')->format('Y-m-d');
+            $params['month_end'] = (new \DateTimeImmutable($month . '-01'))->modify('+1 month')->format('Y-m-d');
         }
         $sql .= " ORDER BY created_at DESC, id DESC";
         $query = $this->database->prepare($sql);
