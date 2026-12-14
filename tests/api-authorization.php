@@ -227,9 +227,13 @@ try {
         string $path,
         ?array $body = null,
         string $token = '',
-        string $origin = 'https://localhost'
+        string $origin = 'https://localhost',
+        string $forwardedFor = ''
     ) use ($baseUrl): array {
         $headers = ['Accept: application/json', 'Origin: ' . $origin];
+        if ($forwardedFor !== '') {
+            $headers[] = 'X-Forwarded-For: ' . $forwardedFor;
+        }
         if ($body !== null) {
             $headers[] = 'Content-Type: application/json';
         }
@@ -413,6 +417,29 @@ try {
     if ($refreshLimited['status'] !== 429
         || ($refreshLimited['json']['error']['code'] ?? '') !== 'REFRESH_RATE_LIMITED') {
         throw new RuntimeException('Refresh-Rate-Limit hat wiederholte Token-Fehlversuche nicht begrenzt.');
+    }
+
+    // Ohne ausdrücklich vertrauenswürdigen Proxy darf X-Forwarded-For
+    // den IP-Bucket nicht verändern oder durch Spoofing umgehen.
+    for ($attempt = 0; $attempt < 30; $attempt++) {
+        $spoofedIpLogin = $mobileHttp('POST', '/api/v1/mobile/auth/login', [
+            'email' => 'unknown-' . $attempt . '@example.invalid',
+            'password' => 'wrong-password',
+            'installation_id' => 'f2f7b50a-8d8c-4d3e-9f4b-123456789abc',
+            'platform' => 'android',
+        ], '', 'https://localhost', '198.51.100.' . ($attempt + 1));
+        if ($spoofedIpLogin['status'] !== 401) {
+            throw new RuntimeException('Untrusted Forwarded-Header wurde unerwartet als Client-IP akzeptiert.');
+        }
+    }
+    $spoofedIpBlocked = $mobileHttp('POST', '/api/v1/mobile/auth/login', [
+        'email' => 'another-unknown@example.invalid',
+        'password' => 'wrong-password',
+        'installation_id' => 'f2f7b50a-8d8c-4d3e-9f4b-123456789abc',
+        'platform' => 'android',
+    ], '', 'https://localhost', '203.0.113.99');
+    if ($spoofedIpBlocked['status'] !== 429) {
+        throw new RuntimeException('X-Forwarded-For konnte das IP-Netz-Limit umgehen.');
     }
 
     echo "HTTP-API-Integrationstests erfolgreich: Browser- und Native-Auth, CORS, Mobile-Route-Whitelist, Teamgrenzen, Token-Replay und Refresh-Rate-Limit.\n";
