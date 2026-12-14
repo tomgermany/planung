@@ -12,6 +12,8 @@ use RuntimeException;
 
 require_once dirname(__DIR__) . '/Services/ScheduleChangeService.php';
 
+require_once dirname(__DIR__) . '/Services/MonthPlanService.php';
+
 /**
  * Verwaltet den offenen Dienstpool eines Teams.
  *
