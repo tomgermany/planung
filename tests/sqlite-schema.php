@@ -12,6 +12,8 @@ require_once dirname(__DIR__) . '/src/Security/LoginRateLimiter.php';
 require_once dirname(__DIR__) . '/src/Services/ContractHoursService.php';
 require_once dirname(__DIR__) . '/src/Services/MonthPlanService.php';
 require_once dirname(__DIR__) . '/src/Services/ScheduleChangeService.php';
+require_once dirname(__DIR__) . '/src/Services/FreeRequestService.php';
+require_once dirname(__DIR__) . '/src/Services/ShiftSwapService.php';
 require_once dirname(__DIR__) . '/src/Services/NtfyNotificationService.php';
 
 /**
@@ -231,6 +233,21 @@ assertSqliteSchema(
     count($otherChanges) === 2
         && count($teamChanges) === 6,
     'SQLite hat die Gegenseite des Tauschs oder die teamweite Änderungsansicht nicht korrekt abgebildet.'
+);
+$janTeamChanges = $changeService->listForTeam($teamId, 200, '2027-01');
+$febTeamChanges = $changeService->listForTeam($teamId, 200, '2027-02');
+assertSqliteSchema(
+    count($janTeamChanges) === 6 && count($febTeamChanges) === 0,
+    'SQLite hat die Dienstplanänderungen nicht auf den ausgewählten Monat begrenzt.'
+);
+$freeService = new FreeRequestService($database);
+$swapService = new ShiftSwapService($database);
+assertSqliteSchema(
+    count($freeService->listForEmployee($teamId, $userId, '2027-01')) === 1
+        && count($freeService->listForEmployee($teamId, $userId, '2027-02')) === 0
+        && count($swapService->listForEmployee($teamId, $userId, '2027-01')) === 1
+        && count($swapService->listForEmployee($teamId, $userId, '2027-02')) === 0,
+    'SQLite hat Frei-Anträge oder Tauschangebote nicht auf den ausgewählten Monat begrenzt.'
 );
 $changesBeforeUnpublishedMonth = count($changeService->listForTeam($teamId));
 $monthPlan->setStatus($teamId, $userId, '2027-02', 'bearbeitung');
