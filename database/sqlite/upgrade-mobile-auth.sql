@@ -61,6 +61,15 @@ CREATE INDEX IF NOT EXISTS idx_mobile_access_expiry
     ON mobile_access_tokens (expires_at);
 
 
+-- Intervallsteuerung für request-basierte Wartungsaufgaben.
+CREATE TABLE IF NOT EXISTS app_maintenance_state (
+    task_key TEXT PRIMARY KEY,
+    last_run_at TEXT NULL
+);
+INSERT OR IGNORE INTO app_maintenance_state (task_key, last_run_at)
+VALUES ('mobile_token_cleanup', NULL);
+
+
 -- Teambezogene Gerätesperren; Audit-Historie wird in audit_events gespeichert.
 CREATE TABLE IF NOT EXISTS mobile_device_team_restrictions (
     team_id INTEGER NOT NULL,
