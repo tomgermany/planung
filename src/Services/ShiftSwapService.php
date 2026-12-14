@@ -199,55 +199,6 @@ final class ShiftSwapService
             $a=$this->database->prepare("UPDATE shifts SET employee_user_id=:new_user,employee_id=:new_employee,updated_at=CURRENT_TIMESTAMP WHERE id=:id AND team_id=:team_id");
             $a->execute(['new_user'=>(int)$r['recipient_user_id'],'new_employee'=>'user-'.(int)$r['recipient_user_id'],'id'=>$first,'team_id'=>$teamId]);
             $a->execute(['new_user'=>(int)$r['offered_by_user_id'],'new_employee'=>'user-'.(int)$r['offered_by_user_id'],'id'=>$second,'team_id'=>$teamId]);
-            $changeService = new ScheduleChangeService($this->database);
-            $changeService->record(
-                $teamId, $actorUserId, (string) $firstBefore['date_value'], 'assignment_changed',
-                [
-                    'date' => (string) $firstBefore['date_value'],
-                    'start' => substr((string) $firstBefore['start_time'], 0, 5),
-                    'end' => substr((string) $firstBefore['end_time'], 0, 5),
-                    'typeCode' => (string) ($firstBefore['type_code'] ?? ''),
-                    'typeName' => (string) ($firstBefore['type_name'] ?? ''),
-                    'employeeId' => (int) $r['offered_by_user_id'],
-                    'employeeName' => (string) $r['offered_employee_name'],
-                    'isPoolOpen' => false,
-                ],
-                [
-                    'date' => (string) $firstBefore['date_value'],
-                    'start' => substr((string) $firstBefore['start_time'], 0, 5),
-                    'end' => substr((string) $firstBefore['end_time'], 0, 5),
-                    'typeCode' => (string) ($firstBefore['type_code'] ?? ''),
-                    'typeName' => (string) ($firstBefore['type_name'] ?? ''),
-                    'employeeId' => (int) $r['recipient_user_id'],
-                    'employeeName' => (string) $r['recipient_employee_name'],
-                    'isPoolOpen' => false,
-                ],
-                $first
-            );
-            $changeService->record(
-                $teamId, $actorUserId, (string) $secondBefore['date_value'], 'assignment_changed',
-                [
-                    'date' => (string) $secondBefore['date_value'],
-                    'start' => substr((string) $secondBefore['start_time'], 0, 5),
-                    'end' => substr((string) $secondBefore['end_time'], 0, 5),
-                    'typeCode' => (string) ($secondBefore['type_code'] ?? ''),
-                    'typeName' => (string) ($secondBefore['type_name'] ?? ''),
-                    'employeeId' => (int) $r['recipient_user_id'],
-                    'employeeName' => (string) $r['recipient_employee_name'],
-                    'isPoolOpen' => false,
-                ],
-                [
-                    'date' => (string) $secondBefore['date_value'],
-                    'start' => substr((string) $secondBefore['start_time'], 0, 5),
-                    'end' => substr((string) $secondBefore['end_time'], 0, 5),
-                    'typeCode' => (string) ($secondBefore['type_code'] ?? ''),
-                    'typeName' => (string) ($secondBefore['type_name'] ?? ''),
-                    'employeeId' => (int) $r['offered_by_user_id'],
-                    'employeeName' => (string) $r['offered_employee_name'],
-                    'isPoolOpen' => false,
-                ],
-                $second
-            );
             $months=array_unique([substr((string)$r['offered_date'],0,7),substr((string)$r['recipient_date'],0,7)]);
             foreach($months as $month){
                 $monthStatusSql = $this->database->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite'
