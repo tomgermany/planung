@@ -189,12 +189,10 @@ Die native App und die PWA verwenden getrennte Authentifizierungswege. Die PHP-A
 
 ## Noch offen
 
-- Echte Kalenderdaten und Mitarbeiterfarben in der mobilen Oberfläche anzeigen.
-- Vollständige persönliche Frei-Antrags- und Tauschoberfläche.
-- Vollständige eigene Geräteverwaltung in der App; Teamleitungs-Geräteverwaltung bleibt gesondert zu entwerfen.
-- Native Plattformprojekte erzeugen und Android-/iOS-Builds auf echten Geräten testen.
-- iOS-Face-ID-Konfiguration und Android-Berechtigungen prüfen.
-- Refresh-Verhalten, Biometrieabbruch, Tokenablauf, Gerätewiderruf und Neu-Registrierung auf echten Geräten testen.
-- Manitu-CORS und Weitergabe des Authorization-Headers nach Deployment nochmals praktisch prüfen.
+- iOS-Plattformprojekt erzeugen, bauen und auf einem echten iOS-Gerät abnehmen; die bisher dokumentierten manuellen Ende-zu-Ende-Tests beziehen sich auf Android.
+- iOS-Face-ID-Nutzungsbeschreibung in der `Info.plist` ergänzen und native Berechtigungen/Capabilities für beide Plattformen abschließend prüfen.
+- Sicherheitsrandfälle wie Refresh-Replay, Tokenablauf, Gerätewiderruf, Biometrieabbruch und Neu-Registrierung zusätzlich auf realen Geräten durchtesten.
+- Nach Deployment auf Manitu CORS, Weitergabe des Authorization-Headers und die tatsächliche IP-Adresse in `REMOTE_ADDR` prüfen. Erst nach bestätigter Proxy-Konfiguration dürfen vertrauenswürdige Proxy-Netze eingetragen werden.
+- Native Push-Integration ist noch nicht umgesetzt.
 
 Vor einem produktiven Einsatz sind vollständige Tests, ein Sicherheitsreview und eine Prüfung der Plugin-Lizenz-/Releasebedingungen erforderlich.
