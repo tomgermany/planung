@@ -20,6 +20,8 @@ final class LoginRateLimiter
     private const ACCOUNT_LIMIT = 20;
     private const REFRESH_IP_LIMIT = 60;
     private const REFRESH_TOKEN_LIMIT = 10;
+    private const PASSWORD_ACCOUNT_LIMIT = 10;
+    private const PASSWORD_NETWORK_LIMIT = 20;
 
     public function __construct(private readonly PDO $database)
     {
@@ -61,6 +63,51 @@ final class LoginRateLimiter
              WHERE bucket_type = 'account_ip' AND identifier_hash = :identifier_hash"
         );
         $delete->execute(['identifier_hash' => $keys['account_ip']]);
+    }
+
+    /**
+     * Prüft Passwortbestätigungen gemeinsam für change-password und update-profile.
+     * Das Konto-Limit gilt unabhängig vom Netz; zusätzlich wird das Quellnetz begrenzt.
+     */
+    public function passwordConfirmationRetryAfter(int $userId, string $ip): int
+    {
+        $keys = $this->passwordConfirmationKeys($userId, $ip);
+        return $this->retryAfterBuckets([
+            'password_account' => [$keys['account'], self::PASSWORD_ACCOUNT_LIMIT],
+            'password_ip' => [$keys['ip'], self::PASSWORD_NETWORK_LIMIT],
+        ]);
+    }
+
+    /** Zählt eine fehlgeschlagene aktuelle-Passwort-Prüfung. */
+    public function recordPasswordConfirmationFailure(int $userId, string $ip): void
+    {
+        $keys = $this->passwordConfirmationKeys($userId, $ip);
+        $this->incrementBuckets([
+            'password_account' => $keys['account'],
+            'password_ip' => $keys['ip'],
+        ]);
+    }
+
+    /** Setzt beide Passwortbestätigungs-Zähler nach erfolgreicher Prüfung zurück. */
+    public function clearPasswordConfirmationFailures(int $userId, string $ip): void
+    {
+        $keys = $this->passwordConfirmationKeys($userId, $ip);
+        $delete = $this->database->prepare(
+            "DELETE FROM login_rate_limits
+             WHERE (bucket_type = 'password_account' AND identifier_hash = :account_hash)
+                OR (bucket_type = 'password_ip' AND identifier_hash = :ip_hash)"
+        );
+        $delete->execute(['account_hash' => $keys['account'], 'ip_hash' => $keys['ip']]);
+    }
+
+    /** @return array{account:string,ip:string} */
+    private function passwordConfirmationKeys(int $userId, string $ip): array
+    {
+        $network = $this->normalizeIpNetwork($ip);
+        return [
+            'account' => $this->hashKey('password-account', (string) $userId),
+            'ip' => $this->hashKey('password-ip', $network),
+        ];
     }
 
     /**
