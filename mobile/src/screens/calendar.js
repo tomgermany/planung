@@ -38,7 +38,8 @@ export function renderCalendar(root, { user = null, onLogout = null, onSessionEx
   let planStatus = null;
   let shareBusy = false;
   let activeTab = 'calendar';
-  let transactionData = { freeRequests: [], swaps: [], absences: [] };
+  let transactionData = { freeRequests: [], swaps: [], absences: [], myChanges: [], teamChanges: [] };
+  let changeView = 'mine';
   let transactionLoading = false;
   let transactionLoaded = false;
   let transactionError = '';
@@ -111,10 +112,36 @@ export function renderCalendar(root, { user = null, onLogout = null, onSessionEx
             <div class="transaction-item-heading"><strong>${absenceCategoryLabel(item.absenceCategory)}</strong><span class="transaction-status ${item.absenceStatus === 'fest' ? 'is-approved' : 'is-pending'}">${item.absenceStatus === 'fest' ? 'Fest' : 'Vorläufig'}</span></div>
             <p>${formatDateRange(item.startDate, item.endDate)}</p>
           </article>`).join('') || '<p class="legend-placeholder">Keine fest eingetragenen Abwesenheiten vorhanden.</p>';
+        const visibleChanges = changeView === 'team' ? transactionData.teamChanges : transactionData.myChanges;
+        const changeRows = visibleChanges.map((item) => {
+          const oldShift = item.old || {};
+          const newShift = item.new || {};
+          const shown = item.changeType === 'deleted' ? oldShift : newShift;
+          const typeLabels = { created: 'Neuer Dienst', deleted: 'Dienst gelöscht', assignment_changed: 'Dienstzuordnung geändert' };
+          const shiftLine = (value) => {
+            if (!value || !value.date) return '—';
+            return `${formatDateRange(value.date, value.date)} · ${escapeHtml(value.typeCode || value.typeName || 'Dienst')} · ${escapeHtml(value.start || '')}–${escapeHtml(value.end || '')} Uhr`;
+          };
+          const comparison = item.changeType === 'assignment_changed'
+            ? `<p>Vorher: ${shiftLine(oldShift)}</p><p>Nachher: ${shiftLine(newShift)}</p>`
+            : `<p>${shiftLine(shown)}</p>`;
+          return `<article class="transaction-item">
+            <div class="transaction-item-heading"><strong>${typeLabels[item.changeType] || 'Dienstplanänderung'}</strong><span class="muted-label">${escapeHtml(item.month || '')}</span></div>
+            ${comparison}
+            <small>Geändert von ${escapeHtml(item.changedBy || 'Unbekannt')} · ${formatDateTime(item.changedAt)}</small>
+          </article>`;
+        }).join('') || '<p class="legend-placeholder">Keine Dienstplanänderungen vorhanden.</p>';
+        const changeViewControls = isTeamLead()
+          ? `<div class="transaction-view-switch" role="group" aria-label="Änderungsansicht">
+              <button type="button" class="transaction-view-button ${changeView === 'mine' ? 'is-active' : ''}" data-change-view="mine">Meine Änderungen</button>
+              <button type="button" class="transaction-view-button ${changeView === 'team' ? 'is-active' : ''}" data-change-view="team">Teamänderungen</button>
+            </div>`
+          : '';
         body = `
           <section class="transaction-card"><div class="section-heading"><h3>Frei-Anträge</h3><span class="muted-label">${transactionData.freeRequests.length}</span></div>${freeRows}</section>
           <section class="transaction-card"><div class="section-heading"><h3>Tauschangebote</h3><span class="muted-label">${transactionData.swaps.length}</span></div>${swapRows}</section>
-          <section class="transaction-card"><div class="section-heading"><h3>Abwesenheiten</h3><span class="muted-label">${transactionData.absences.length}</span></div>${absenceRows}<p class="transaction-footnote">Angezeigt werden ausschließlich deine eigenen Einträge. „Sonstiges“ enthält keine nähere Begründung.</p></section>`;
+          <section class="transaction-card"><div class="section-heading"><h3>Abwesenheiten</h3><span class="muted-label">${transactionData.absences.length}</span></div>${absenceRows}<p class="transaction-footnote">Angezeigt werden ausschließlich deine eigenen Einträge. „Sonstiges“ enthält keine nähere Begründung.</p></section>
+          <section class="transaction-card"><div class="section-heading"><h3>Dienstplanänderungen</h3><span class="muted-label">${visibleChanges.length}</span></div>${changeViewControls}${changeRows}</section>`;
       }
       body = `<div class="transaction-toolbar"><span class="eyebrow">${escapeHtml(teamName)}</span><button class="text-button" type="button" data-action="reload-transactions" ${transactionLoading ? 'disabled' : ''}>Aktualisieren</button></div>${body}`;
     } else {
@@ -149,6 +176,10 @@ export function renderCalendar(root, { user = null, onLogout = null, onSessionEx
     if (logoutButton) logoutButton.addEventListener('click', async () => { if (onLogout) await onLogout(); });
     const reloadButton = root.querySelector('[data-action="reload-transactions"]');
     if (reloadButton) reloadButton.addEventListener('click', loadTransactions);
+    root.querySelectorAll('[data-change-view]').forEach((button) => button.addEventListener('click', () => {
+      changeView = button.dataset.changeView === 'team' && isTeamLead() ? 'team' : 'mine';
+      renderSecondaryPage('transactions');
+    }));
     root.querySelectorAll('[data-swap-response]').forEach((button) => button.addEventListener('click', async () => {
       const offerId = String(button.dataset.swapResponse || '');
       const decision = button.dataset.decision;
@@ -186,6 +217,10 @@ export function renderCalendar(root, { user = null, onLogout = null, onSessionEx
       apiRequest(`/api/v1/team/free-requests?team_id=${team}`),
       apiRequest(`/api/v1/team/shift-swaps?team_id=${team}`),
       apiRequest(`/api/v1/team/absences/mine?team_id=${team}`),
+      apiRequest(`/api/v1/team/schedule-changes?team_id=${team}&view=mine`),
+      isTeamLead()
+        ? apiRequest(`/api/v1/team/schedule-changes?team_id=${team}&view=team`)
+        : Promise.resolve({ changes: [] }),
     ]);
     if (sequence !== transactionSequence) return;
     const failure = results.find((result) => result.status === 'rejected');
@@ -202,6 +237,8 @@ export function renderCalendar(root, { user = null, onLogout = null, onSessionEx
         freeRequests: Array.isArray(results[0].value.my_requests) ? results[0].value.my_requests : [],
         swaps: Array.isArray(results[1].value.offers) ? results[1].value.offers : [],
         absences: Array.isArray(results[2].value.absences) ? results[2].value.absences : [],
+        myChanges: Array.isArray(results[3].value.changes) ? results[3].value.changes : [],
+        teamChanges: Array.isArray(results[4].value.changes) ? results[4].value.changes : [],
       };
       transactionLoaded = true;
     }
