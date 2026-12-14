@@ -18,6 +18,7 @@ use App\Services\AbsenceService;
 use App\Services\YearPlanningService;
 use App\Services\NtfyNotificationService;
 use App\Services\MobileAuthService;
+use App\\Services\\MobileDeviceManagementService;
 
 require_once dirname(__DIR__, 2) . '/src/Http/JsonResponse.php';
 require_once dirname(__DIR__, 2) . '/src/Config/Database.php';
@@ -1643,10 +1644,5 @@ try {
 } catch (Throwable $exception) {
     // Interne Details bleiben im Serverlog und werden niemals an den Browser ausgegeben.
     error_log('API-Fehler: ' . $exception->getMessage());
-    // Nur in der ausdrücklich gesetzten CI-Testumgebung wird die konkrete
-    // Exception-Aussage an den Integrationstest zurückgegeben.
-    $errorMessage = getenv('PLANUNG_TEST_DSN') !== false
-        ? $exception->getMessage()
-        : 'Die Anfrage konnte derzeit nicht verarbeitet werden.';
-    JsonResponse::error('INTERNAL_ERROR', $errorMessage, 500);
+    JsonResponse::error('INTERNAL_ERROR', 'Die Anfrage konnte derzeit nicht verarbeitet werden.', 500);
 }
