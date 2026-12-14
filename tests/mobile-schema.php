@@ -41,6 +41,8 @@ if (!is_string($upgrade) || trim($upgrade) === '') {
 
 // Ein zweiter Durchlauf muss gefahrlos sein.
 $database->exec($upgrade);
+// Simuliert eine ältere Installation ohne Familienablaufindex.
+$database->exec('DROP INDEX idx_mobile_refresh_family_expiry');
 $database->exec($upgrade);
 
 $tables = $database->query(
