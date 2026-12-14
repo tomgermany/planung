@@ -16,12 +16,10 @@ if (PHP_SAPI !== 'cli') {
 require_once dirname(__DIR__) . '/src/Config/Database.php';
 require_once dirname(__DIR__) . '/src/Services/MobileAuthService.php';
 
-use App\Config\Database;
-use App\Services\MobileAuthService;
 
 try {
-    $database = \\App\\Config\\Database::connect();
-    $service = new \\App\\Services\\MobileAuthService($database);
+    $database = \App\Config\Database::connect();
+    $service = new \App\Services\MobileAuthService($database);
     $deleted = ['refresh_tokens' => 0, 'access_tokens' => 0];
     $batches = 0;
     // Höchstens zehn kleine Transaktionen je Lauf; größere Rückstände werden
