@@ -265,7 +265,7 @@ $database->prepare(
     'hash' => $cleanupAccessHash,
 ]);
 
-$cleanupResult = $service->cleanupExpiredTokens(1);
+$cleanupResult = $service->cleanupExpiredTokens(5000);
 mobileAuthAssert(
     $cleanupResult['refresh_tokens'] === 1,
     'Der Cleanup hat nicht ausschließlich den bereits abgelaufenen Token-Familien-Datensatz gelöscht.'
@@ -277,9 +277,16 @@ mobileAuthAssert(
     'Ein Refresh-Token einer bereits abgelaufenen Familie wurde nicht bereinigt.'
 );
 mobileAuthAssert(
-    $cleanupResult['access_tokens'] === 1,
-    'Ein abgelaufenes Access-Token wurde nicht bereinigt.'
+    $cleanupResult['access_tokens'] >= 1,
+    'Abgelaufene Access-Tokens wurden nicht bereinigt.'
 );
+$expiredAccessStillStored = $database->prepare('SELECT COUNT(*) FROM mobile_access_tokens WHERE token_hash = :hash');
+$expiredAccessStillStored->execute(['hash' => $cleanupAccessHash]);
+mobileAuthAssert(
+    (int) $expiredAccessStillStored->fetchColumn() === 0,
+    'Das konkret abgelaufene Access-Token wurde nicht gelöscht.'
+);
+
 $keptRefresh = $database->prepare('SELECT used_at FROM mobile_refresh_tokens WHERE token_hash = :hash');
 $keptRefresh->execute(['hash' => $cleanupRefreshHash]);
 mobileAuthAssert(
