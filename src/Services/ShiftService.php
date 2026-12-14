@@ -253,27 +253,19 @@ final class ShiftService
             ]);
             $shiftId = (int) $this->database->lastInsertId();
 
+            // Das Audit-Ereignis ist zugleich die Quelle für die Änderungsübersicht.
+            // Es wird auch vor der ersten Veröffentlichung für das allgemeine Audit geführt;
+            // die Anzeige filtert anhand published_at auf Änderungen danach.
             $this->writeShiftAudit($teamId, $actorUserId, 'shift.created', $shiftId, [
                 'date' => $date,
+                'start' => $start,
+                'end' => $end,
+                'typeCode' => $typeCode,
+                'typeName' => $typeName,
                 'employee_id' => $employeeId,
+                'employee_user_id' => $employeeUserId,
+                'isPoolOpen' => false,
             ], $employeeUserId);
-            (new ScheduleChangeService($this->database))->record(
-                $teamId,
-                $actorUserId,
-                $date,
-                'created',
-                null,
-                [
-                    'date' => $date,
-                    'start' => $start,
-                    'end' => $end,
-                    'typeCode' => $typeCode,
-                    'typeName' => $typeName,
-                    'employeeId' => $employeeUserId,
-                    'isPoolOpen' => false,
-                ],
-                $shiftId
-            );
             $this->resetFinishedMonthAfterChange($teamId, $actorUserId, $date);
             Database::commit($this->database);
         } catch (\Throwable $exception) {
@@ -395,25 +387,18 @@ final class ShiftService
                 return false;
             }
 
-            $this->writeShiftAudit($teamId, $actorUserId, 'shift.deleted', $shiftId);
             if (is_array($shiftBefore) && is_string($shiftDate)) {
-                (new ScheduleChangeService($this->database))->record(
-                    $teamId,
-                    $actorUserId,
-                    $shiftDate,
-                    'deleted',
-                    [
-                        'date' => $shiftDate,
-                        'start' => substr((string) $shiftBefore['start_time'], 0, 5),
-                        'end' => substr((string) $shiftBefore['end_time'], 0, 5),
-                        'typeCode' => (string) ($shiftBefore['type_code'] ?? ''),
-                        'typeName' => (string) ($shiftBefore['type_name'] ?? ''),
-                        'employeeId' => $shiftBefore['employee_user_id'] !== null ? (int) $shiftBefore['employee_user_id'] : null,
-                        'isPoolOpen' => (bool) $shiftBefore['is_pool_open'],
-                    ],
-                    null,
-                    $shiftId
-                );
+                $subjectUserId = $shiftBefore['employee_user_id'] !== null
+                    ? (int) $shiftBefore['employee_user_id'] : null;
+                $this->writeShiftAudit($teamId, $actorUserId, 'shift.deleted', $shiftId, [
+                    'date' => $shiftDate,
+                    'start' => substr((string) $shiftBefore['start_time'], 0, 5),
+                    'end' => substr((string) $shiftBefore['end_time'], 0, 5),
+                    'typeCode' => (string) ($shiftBefore['type_code'] ?? ''),
+                    'typeName' => (string) ($shiftBefore['type_name'] ?? ''),
+                    'employee_user_id' => $subjectUserId,
+                    'isPoolOpen' => (bool) $shiftBefore['is_pool_open'],
+                ], $subjectUserId);
                 $this->resetFinishedMonthAfterChange($teamId, $actorUserId, $shiftDate);
             }
             Database::commit($this->database);
