@@ -1,4 +1,4 @@
--- Upgrade für bestehende MySQL-/MariaDB-Datenbanken.
+-- Ergänzt published_at und rekonstruiert den ersten Veröffentlichungszeitpunkt in bestehenden MySQL-/MariaDB-Datenbanken.
 -- Vorher ein vollständiges Backup erstellen. Einmalig auf der Working-Model-Datenbank ausführen.
 -- published_at bleibt beim Zurücksetzen auf Bearbeitung erhalten.
 
@@ -39,30 +39,3 @@ WHERE m.published_at IS NULL
         AND a.event_type = 'month_plan.status_changed'
         AND CAST(a.metadata_json AS CHAR) LIKE '%"to"%fertig%'
   ));
-
-CREATE TABLE IF NOT EXISTS schedule_changes (
-    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-    team_id BIGINT UNSIGNED NOT NULL,
-    month_key CHAR(7) NOT NULL,
-    shift_id BIGINT UNSIGNED NULL,
-    change_type VARCHAR(30) NOT NULL,
-    old_values_json JSON NULL,
-    new_values_json JSON NULL,
-    changed_by BIGINT UNSIGNED NULL,
-    changed_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    PRIMARY KEY (id),
-    KEY idx_schedule_changes_team_time (team_id, changed_at),
-    KEY idx_schedule_changes_team_month (team_id, month_key),
-    CONSTRAINT chk_schedule_change_type CHECK (change_type IN ('created', 'deleted', 'assignment_changed')),
-    CONSTRAINT fk_schedule_changes_team FOREIGN KEY (team_id) REFERENCES teams (id) ON DELETE CASCADE,
-    CONSTRAINT fk_schedule_changes_actor FOREIGN KEY (changed_by) REFERENCES users (id) ON DELETE SET NULL
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-CREATE TABLE IF NOT EXISTS schedule_change_recipients (
-    change_id BIGINT UNSIGNED NOT NULL,
-    employee_user_id BIGINT UNSIGNED NOT NULL,
-    PRIMARY KEY (change_id, employee_user_id),
-    KEY idx_schedule_change_recipients_employee (employee_user_id, change_id),
-    CONSTRAINT fk_schedule_change_recipient_change FOREIGN KEY (change_id) REFERENCES schedule_changes (id) ON DELETE CASCADE,
-    CONSTRAINT fk_schedule_change_recipient_employee FOREIGN KEY (employee_user_id) REFERENCES users (id) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
