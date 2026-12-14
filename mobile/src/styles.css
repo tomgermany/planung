@@ -165,3 +165,45 @@ button:focus-visible { outline: 3px solid #78a9dc; outline-offset: 2px; }
   display: inline-flex; width: fit-content; margin-top: 7px; padding: 4px 8px;
   border-radius: 7px; background: #eaf2fb; color: #315d86; font-size: 10px; font-weight: 750;
 }
+
+
+/* Kalenderexport und Teilen einzelner Dienste */
+.calendar-export-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+}
+.export-button {
+  width: 100%;
+  min-height: 42px;
+  padding: 9px 12px;
+  border: 1px solid #b9cde2;
+  border-radius: 10px;
+  background: #edf5fd;
+  color: #285f96;
+  font-size: 12px;
+  font-weight: 750;
+  text-align: left;
+  cursor: pointer;
+}
+.export-button--secondary {
+  border-color: var(--line);
+  background: #fff;
+  color: #435168;
+}
+.export-button:disabled { opacity: .55; cursor: wait; }
+.share-shift-button {
+  width: fit-content;
+  min-height: 34px;
+  margin-top: 7px;
+  padding: 0 11px;
+  border: 1px solid #cbd5e1;
+  border-radius: 9px;
+  background: #fff;
+  color: #435168;
+  font-size: 11px;
+  font-weight: 750;
+  cursor: pointer;
+}
+.share-shift-button:disabled { opacity: .55; cursor: wait; }
