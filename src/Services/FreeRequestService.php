@@ -249,30 +249,30 @@ final class FreeRequestService
                     'team_id' => $teamId,
                 ]);
                 $shiftDeleted = $deleteShift->rowCount() === 1;
-                // Der Monat wird auch dann auf Bearbeitung gesetzt, wenn er zuvor Entwurf war.
-                $monthStatusQuery = $this->database->prepare(
-                    'SELECT status FROM monthly_plan_statuses
-                     WHERE team_id = :team_id AND month_key = :month_key
-                     LIMIT 1' . Database::forUpdateClause($this->database)
-                );
-                $monthStatusQuery->execute(['team_id' => $teamId, 'month_key' => $month]);
-                $previousMonthStatus = $monthStatusQuery->fetchColumn();
-                $previousMonthStatus = $previousMonthStatus === false ? 'entwurf' : (string) $previousMonthStatus;
-
-                $saveMonthStatusSql = $this->database->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite'
-                    ? "INSERT INTO monthly_plan_statuses (team_id, month_key, status, updated_by)
-                       VALUES (:team_id, :month_key, 'bearbeitung', :actor_id)
-                       ON CONFLICT(team_id, month_key) DO UPDATE SET
-                           status = 'bearbeitung', updated_by = excluded.updated_by"
-                    : "INSERT INTO monthly_plan_statuses (team_id, month_key, status, updated_by)
-                       VALUES (:team_id, :month_key, 'bearbeitung', :actor_id)
-                       ON DUPLICATE KEY UPDATE status = 'bearbeitung', updated_by = VALUES(updated_by)";
-                $saveMonthStatus = $this->database->prepare($saveMonthStatusSql);
-                $saveMonthStatus->execute([
-                    'team_id' => $teamId,
-                    'month_key' => $month,
-                    'actor_id' => $actorUserId,
-                ]);
+                if ($shiftDeleted) {
+                    (new ScheduleChangeService($this->database))->record(
+                        $teamId,
+                        $actorUserId,
+                        (string) $shiftBefore['date_value'],
+                        'deleted',
+                        [
+                            'date' => (string) $shiftBefore['date_value'],
+                            'start' => substr((string) $shiftBefore['start_time'], 0, 5),
+                            'end' => substr((string) $shiftBefore['end_time'], 0, 5),
+                            'typeCode' => (string) ($shiftBefore['type_code'] ?? ''),
+                            'typeName' => (string) ($shiftBefore['type_name'] ?? ''),
+                            'employeeId' => $shiftBefore['employee_user_id'] !== null
+                                ? (int) $shiftBefore['employee_user_id'] : null,
+                            'isPoolOpen' => (bool) $shiftBefore['is_pool_open'],
+                        ],
+                        null,
+                        (int) $shiftBefore['id'],
+                        ['source' => 'free_request', 'free_request_id' => $requestId]
+                    );
+                    (new MonthPlanService($this->database))->reopenAfterChange(
+                        $teamId, $actorUserId, $month, 'free_request_approved'
+                    );
+                }
             } else {
                 $previousMonthStatus = null;
             }
@@ -329,29 +329,7 @@ final class FreeRequestService
                 ], JSON_THROW_ON_ERROR),
             ]);
 
-            if ($decision === 'genehmigt' && $previousMonthStatus !== 'bearbeitung') {
-                $monthAudit = $this->database->prepare(
-                    "INSERT INTO audit_events
-                        (team_id, actor_user_id, actor_display_name, actor_email, event_type,
-                         object_type, object_id, metadata_json)
-                     VALUES
-                        (:team_id, :actor_id, :actor_name, :actor_email, 'month_plan.status_changed',
-                         'month_plan', :month_key, :metadata)"
-                );
-                $monthAudit->execute([
-                    'team_id' => $teamId,
-                    'actor_id' => $actorUserId,
-                    'actor_name' => $actor['display_name'],
-                    'actor_email' => $actor['email'],
-                    'month_key' => $month,
-                    'metadata' => json_encode([
-                        'from' => $previousMonthStatus,
-                        'to' => 'bearbeitung',
-                        'reason' => 'free_request_approved',
-                        'free_request_id' => $requestId,
-                    ], JSON_THROW_ON_ERROR),
-                ]);
-            }
+
 
             Database::commit($this->database);
 
