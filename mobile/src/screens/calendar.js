@@ -215,20 +215,24 @@ export function renderCalendar(root, { user = null, onLogout = null, onSessionEx
     transactionLoadWarning = '';
     renderSecondaryPage('transactions');
     const team = encodeURIComponent(selectedTeamId);
+    // Frei, Tausch und Dienstplanänderungen folgen dem im Kalender gewählten Monat.
+    // Abwesenheiten bleiben bewusst eine persönliche Jahresübersicht.
+    const selectedMonth = `${visibleMonth.getFullYear()}-${String(visibleMonth.getMonth() + 1).padStart(2, '0')}`;
+    const monthParam = `&month=${encodeURIComponent(selectedMonth)}`;
     const endpointLabels = [
-      'Frei-Anträge (/api/v1/team/free-requests)',
-      'Tauschangebote (/api/v1/team/shift-swaps)',
-      'Abwesenheiten (/api/v1/team/absences/mine)',
-      'Meine Dienstplanänderungen (/api/v1/team/schedule-changes?view=mine)',
-      'Teamänderungen (/api/v1/team/schedule-changes?view=team)',
+      `Frei-Anträge (${selectedMonth})`,
+      `Tauschangebote (${selectedMonth})`,
+      'Abwesenheiten (gesamtes Jahr)',
+      `Meine Dienstplanänderungen (${selectedMonth})`,
+      `Teamänderungen (${selectedMonth})`,
     ];
     const results = await Promise.allSettled([
-      apiRequest(`/api/v1/team/free-requests?team_id=${team}`),
-      apiRequest(`/api/v1/team/shift-swaps?team_id=${team}`),
+      apiRequest(`/api/v1/team/free-requests?team_id=${team}${monthParam}`),
+      apiRequest(`/api/v1/team/shift-swaps?team_id=${team}${monthParam}`),
       apiRequest(`/api/v1/team/absences/mine?team_id=${team}`),
-      apiRequest(`/api/v1/team/schedule-changes?team_id=${team}&view=mine`),
+      apiRequest(`/api/v1/team/schedule-changes?team_id=${team}&view=mine${monthParam}`),
       isTeamLead()
-        ? apiRequest(`/api/v1/team/schedule-changes?team_id=${team}&view=team`)
+        ? apiRequest(`/api/v1/team/schedule-changes?team_id=${team}&view=team${monthParam}`)
         : Promise.resolve({ changes: [] }),
     ]);
     if (sequence !== transactionSequence) return;
