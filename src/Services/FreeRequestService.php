@@ -226,7 +226,9 @@ final class FreeRequestService
             if ($decision === 'genehmigt') {
                 // Nur wenn der ursprüngliche Dienst noch existiert, darf der Antrag genehmigt werden.
                 $shiftQuery = $this->database->prepare(
-                    'SELECT id FROM shifts
+                    'SELECT id, date_value, employee_user_id, start_time, end_time,
+                            type_code, type_name, is_pool_open
+                     FROM shifts
                      WHERE id = :shift_id AND team_id = :team_id
                      LIMIT 1' . Database::forUpdateClause($this->database)
                 );
@@ -234,7 +236,8 @@ final class FreeRequestService
                     'shift_id' => (int) $request['shift_id'],
                     'team_id' => $teamId,
                 ]);
-                if ($shiftQuery->fetchColumn() === false) {
+                $shiftBefore = $shiftQuery->fetch(PDO::FETCH_ASSOC);
+                if (!$shiftBefore) {
                     throw new RuntimeException('Der zugehörige Dienst ist nicht mehr im Dienstplan vorhanden. Der Antrag kann daher nicht genehmigt werden.');
                 }
 
@@ -246,6 +249,25 @@ final class FreeRequestService
                     'team_id' => $teamId,
                 ]);
                 $shiftDeleted = $deleteShift->rowCount() === 1;
+                if ($shiftDeleted) {
+                    (new ScheduleChangeService($this->database))->record(
+                        $teamId,
+                        $actorUserId,
+                        (string) $shiftBefore['date_value'],
+                        'deleted',
+                        [
+                            'date' => (string) $shiftBefore['date_value'],
+                            'start' => substr((string) $shiftBefore['start_time'], 0, 5),
+                            'end' => substr((string) $shiftBefore['end_time'], 0, 5),
+                            'typeCode' => (string) ($shiftBefore['type_code'] ?? ''),
+                            'typeName' => (string) ($shiftBefore['type_name'] ?? ''),
+                            'employeeId' => $shiftBefore['employee_user_id'] !== null ? (int) $shiftBefore['employee_user_id'] : null,
+                            'isPoolOpen' => (bool) $shiftBefore['is_pool_open'],
+                        ],
+                        null,
+                        (int) $request['shift_id']
+                    );
+                }
 
                 // Der Monat wird auch dann auf Bearbeitung gesetzt, wenn er zuvor Entwurf war.
                 $monthStatusQuery = $this->database->prepare(
