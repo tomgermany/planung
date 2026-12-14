@@ -316,7 +316,13 @@ try {
         $mobileAccess
     );
     if ($mobileCalendar['status'] !== 200) {
-        throw new RuntimeException('Native Kalenderabfrage fehlgeschlagen: ' . $mobileCalendar['status'] . ' ' . (string) $mobileCalendar['raw']);
+        // Bei internen API-Fehlern die PHP-Serverdiagnose mit ausgeben, damit
+        // Fehler in der nativen Routing-Schicht im CI eindeutig erkennbar sind.
+        $serverError = stream_get_contents($pipes[2]);
+        throw new RuntimeException(
+            'Native Kalenderabfrage fehlgeschlagen: ' . $mobileCalendar['status'] . ' '
+            . (string) $mobileCalendar['raw'] . ' Server: ' . (string) $serverError
+        );
     }
 
     // Ein Mitarbeiter kann seinen eigenen Dienst ohne Browser-CSRF-Token freigeben lassen.
