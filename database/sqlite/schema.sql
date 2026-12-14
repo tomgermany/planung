@@ -449,6 +449,15 @@ CREATE INDEX idx_mobile_access_expiry
     ON mobile_access_tokens (expires_at);
 
 
+-- Intervallsteuerung für leichte, request-basierte Wartungsaufgaben.
+CREATE TABLE app_maintenance_state (
+    task_key TEXT PRIMARY KEY,
+    last_run_at TEXT NULL
+);
+INSERT INTO app_maintenance_state (task_key, last_run_at)
+VALUES ('mobile_token_cleanup', NULL);
+
+
 -- Teambezogene Sperren für registrierte App-Geräte; Audit-Historie liegt in audit_events.
 CREATE TABLE mobile_device_team_restrictions (
     team_id INTEGER NOT NULL,
