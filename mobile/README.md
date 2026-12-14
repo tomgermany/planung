@@ -76,11 +76,13 @@ Verwendet wird `@capgo/capacitor-native-biometric` in der zu Capacitor 9 passend
 - Monatliche Kalendernavigation
 - Umschaltung zwischen „Meine Dienste“ und „Team“
 - Login-Oberfläche für native App und PWA
-- native Tokenverwaltung mit biometrisch geschütztem Refresh-Token
+- native Tokenverwaltung mit optionaler biometrischer Speicherung, optionalem „Angemeldet bleiben“ oder rein sitzungsgebundener Anmeldung
 - explizite Abmeldung
 - zentraler API-Client mit getrennten nativen/PWA-Authentifizierungswegen
 - echte Monatsdienste aus der PHP-API
 - Umschaltung zwischen persönlichen Diensten und Teamübersicht
+- Frei-Anträge aus den Tagesdetails über die vorhandenen PHP-API-Endpunkte
+- kalenderbasierte Diensttausch-Auswahl: eigenen Dienst aus den Tagesdetails wählen und den Zieldienst direkt im Kalender antippen
 - Persönlicher Monatsdienstplan als iCal-Datei für Mitarbeiter und Teamleitung
 - Gesamter Team-Monatsdienstplan als iCal-Datei ausschließlich für Teamleitungen
 - Einzelne Dienste aus den Tagesdetails als Text, PNG-Bild oder PDF teilen
