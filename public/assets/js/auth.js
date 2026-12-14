@@ -478,6 +478,17 @@ export async function fetchTeamAbsences(teamId, month) {
 }
 
 /**
+ * Lädt die persönliche oder teamweite Dienstplanänderungshistorie.
+ * Die Berechtigung und Datentrennung werden zusätzlich serverseitig geprüft.
+ */
+export async function fetchScheduleChanges(teamId, view = 'mine') {
+    const payload = await apiRequest(
+        `team/schedule-changes?team_id=${encodeURIComponent(teamId)}&view=${encodeURIComponent(view)}`
+    );
+    return payload.changes;
+}
+
+/**
  * Lädt die vollständigen Angaben für die Teamleitungsverwaltung.
  *
  * @param {number} teamId Team-ID.
