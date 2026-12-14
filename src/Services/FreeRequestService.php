@@ -189,8 +189,8 @@ final class FreeRequestService
     /**
      * Entscheidet einen offenen Frei-Antrag atomar.
      *
-     * Bei Genehmigung wird der konkrete Dienst entfernt und der betroffene
-     * Monatsplan auf "bearbeitung" gesetzt. Bei Ablehnung bleibt der Dienst bestehen.
+     * Bei Genehmigung wird der konkrete Dienst entfernt. Ein bereits fertiger Monatsplan
+     * wird wieder auf "bearbeitung" gesetzt; bei Entwürfen bleibt der Status unverändert.
      * Entscheidung, Dienständerung und Statuswechsel werden gemeinsam protokolliert.
      *
      * @return array{id:string,status:string,month:string,shift_deleted:bool,notification_queued:bool}
