@@ -44,6 +44,20 @@ Der Tausch wurde praktisch mit mehreren Rollen getestet:
 
 **Ergebnis:** Der vollständige Ablauf vom mobilen Tauschangebot über die Rückmeldung des Mitarbeiters bis zur Umsetzung durch die Teamleitung und Aktualisierung des mobilen Dienstplans wurde erfolgreich bestätigt.
 
+
+### Kalenderexport und Teilen einzelner Dienste
+
+Die Export- und Teilen-Funktionen wurden nach dem Einbau auf einem Android-Gerät praktisch getestet:
+
+- Jeder Anwender kann den persönlichen Monatsdienstplan als iCal-Datei exportieren.
+- Zusätzlich kann ausschließlich die Teamleitung den gesamten Team-Monatsdienstplan als iCal-Datei exportieren.
+- In den Tagesdetails kann jeder Anwender einen einzelnen Dienst teilen.
+- Für einen einzelnen Dienst stehen drei Formate zur Auswahl: Text, Bild und PDF.
+- Die Formatauswahl erfolgt über ein eigenes Auswahlfenster mit direkt antippbaren Schaltflächen; eine Texteingabe oder zusätzliche OK-Bestätigung ist nicht erforderlich.
+- Die Dateien bzw. der Text werden über die native Android-Teilen-Funktion an die verfügbaren Apps übergeben.
+
+**Ergebnis:** Der Anwender hat die Export- und Teilen-Funktionen einschließlich der überarbeiteten direkten Formatauswahl erfolgreich getestet und bestätigt.
+
 ## Architekturhinweis
 
 Die mobile App verwendet für Frei-Anträge und Diensttausche die vorhandenen PHP-API-Endpunkte. Die PHP-Anwendung bleibt maßgeblich für Berechtigungen, Prüfungen und Geschäftsregeln. Die mobile App bildet diese Regeln nicht eigenständig nach.
