@@ -6,6 +6,8 @@ use App\Security\LoginRateLimiter;
 use App\Services\ContractHoursService;
 use App\Services\MonthPlanService;
 use App\Services\ScheduleChangeService;
+use App\Services\FreeRequestService;
+use App\Services\ShiftSwapService;
 
 require_once dirname(__DIR__) . '/src/Config/Database.php';
 require_once dirname(__DIR__) . '/src/Security/LoginRateLimiter.php';
