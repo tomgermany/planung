@@ -300,10 +300,10 @@ final class FreeRequestService
                 'subject_email' => $request['employee_email'],
                 'metadata' => json_encode([
                     'shift_id' => (int) $request['shift_id'],
-                    'employee_user_id' => $shiftBefore['employee_user_id'] !== null
+                    'employee_user_id' => isset($shiftBefore['employee_user_id'])
                         ? (int) $shiftBefore['employee_user_id'] : null,
                     'date' => (string) $request['shift_date'],
-                    'type_code' => (string) ($shiftBefore['type_code'] ?? ''),
+                    'type_code' => (string) ($request['type_code'] ?? ''),
                     'type_name' => (string) ($shiftBefore['type_name'] ?? ''),
                     'month' => $month,
                     'start' => substr((string) $request['start_time'], 0, 5),
