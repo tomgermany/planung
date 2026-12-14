@@ -552,7 +552,7 @@ async function fileToBase64(file) {
   return btoa(binary);
 }
 
-/** Bietet für einen Dienst Text, Bild und PDF an; die Auswahl bleibt beim Anwender. */
+/** Bietet die drei Teilformate als direkt antippbare Auswahl an. */
 async function openShiftShareMenu(shift) {
   const dateLabel = new Date(`${shift.date}T12:00:00`).toLocaleDateString('de-DE', {
     weekday: 'long', year: 'numeric', month: 'long', day: 'numeric',
@@ -564,21 +564,40 @@ async function openShiftShareMenu(shift) {
     `${shift.start}–${shift.end} Uhr`,
     shift.employeeName || '',
   ].filter(Boolean).join('\\n');
-  const choice = window.prompt('Wie möchtest du diesen Dienst teilen?\\n1 = Text\\n2 = Bild\\n3 = PDF', '1');
-  if (choice === null) return;
-  try {
-    let file = null;
-    if (choice === '1') {
-      await shareFileOrDownload(null, 'Dienst teilen', description);
+
+  // Eigenes Auswahlfenster statt window.prompt: Android zeigt damit echte Schaltflächen.
+  const overlay = document.createElement('div');
+  overlay.className = 'share-choice-overlay';
+  overlay.innerHTML = `
+    <section class="share-choice-dialog" role="dialog" aria-modal="true" aria-labelledby="share-choice-title">
+      <h3 id="share-choice-title">Dienst teilen</h3>
+      <p>In welchem Format möchtest du den Dienst teilen?</p>
+      <button type="button" class="share-choice-option" data-share-format="text">Text teilen</button>
+      <button type="button" class="share-choice-option" data-share-format="image">Als Bild teilen</button>
+      <button type="button" class="share-choice-option" data-share-format="pdf">Als PDF teilen</button>
+      <button type="button" class="share-choice-cancel" data-share-cancel>Abbrechen</button>
+    </section>`;
+  document.body.append(overlay);
+
+  const close = () => overlay.remove();
+  overlay.addEventListener('click', async (event) => {
+    if (event.target === overlay || event.target.closest('[data-share-cancel]')) {
+      close();
       return;
     }
-    if (choice === '2') file = await createShiftImage(shift, dateLabel);
-    else if (choice === '3') file = createShiftPdf(shift, dateLabel);
-    else return;
-    await shareFileOrDownload(file, 'Dienst teilen', description);
-  } catch (error) {
-    window.alert(error?.message || 'Der Dienst konnte nicht geteilt werden.');
-  }
+    const option = event.target.closest('[data-share-format]');
+    if (!option) return;
+    const format = option.dataset.shareFormat;
+    close();
+    try {
+      let file = null;
+      if (format === 'image') file = await createShiftImage(shift, dateLabel);
+      if (format === 'pdf') file = createShiftPdf(shift, dateLabel);
+      await shareFileOrDownload(file, 'Dienst teilen', description);
+    } catch (error) {
+      window.alert(error?.message || 'Der Dienst konnte nicht geteilt werden.');
+    }
+  });
 }
 
 /** Erzeugt eine kompakte PNG-Dienstkarte ohne Screenshot der übrigen App. */
