@@ -792,3 +792,7 @@ body.dashboard-page .calendar-panel > .calendar-panel-heading {
 .employee-color-filter-item input{width:16px;height:16px;margin:0;accent-color:#3971B9}
 .employee-color-filter-all{padding-right:12px;border-right:1px solid #d9dee6}
 @media(max-width:600px){.employee-color-filter{gap:10px 14px}.employee-color-filter-all{border-right:0;padding-right:0}}
+
+
+/* Kontoeinstellungen bilden eine eigene Ansicht; zurück geht es über den Kopfbutton. */
+#app-content.account-settings-only > :not(#password-panel) { display:none !important; }
