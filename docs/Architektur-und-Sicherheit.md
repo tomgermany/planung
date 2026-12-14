@@ -404,7 +404,7 @@ Die Tests sind gezielte Szenarien. Sie ersetzen weder eine vollständige Prüfun
 
 1. vollständige Rollen- und Objektberechtigungsprüfung aller API-Aktionen mit Negativtests;
 2. Rate-Limit-Regressionstests sind vorhanden; Grenz-/Lasttests und Prüfung auf der konkreten Hosting-/MariaDB-Version bleiben erforderlich;
-3. sicherer Passwort-Reset und Sitzungswiderruf;
+3. Passwort-Reset und nativen Tokenwiderruf auf dem konkreten Hosting testen und in den vollständigen Sicherheitsreview einbeziehen;
 4. unabhängige Audit-Sicherung und vorgesehene Benachrichtigungen;
 5. nachgewiesene Backup- und Wiederherstellungsfähigkeit;
 6. Prüfung von AVV, TOM und Hostingbedingungen;
