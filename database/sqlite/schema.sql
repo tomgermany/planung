@@ -441,6 +441,8 @@ CREATE INDEX idx_mobile_refresh_device_family
     ON mobile_refresh_tokens (device_id, token_family);
 CREATE INDEX idx_mobile_refresh_expiry
     ON mobile_refresh_tokens (expires_at);
+CREATE INDEX idx_mobile_refresh_family_expiry
+    ON mobile_refresh_tokens (family_expires_at);
 CREATE INDEX idx_mobile_access_device_family
     ON mobile_access_tokens (device_id, token_family);
 CREATE INDEX idx_mobile_access_expiry
