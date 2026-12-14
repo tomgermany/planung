@@ -120,7 +120,8 @@ final class MobileAuthService
      * Tauscht ein Refresh-Token atomar gegen ein neues Token-Paar.
      *
      * Ein bereits verbrauchtes Token ist ein Replay-Indikator. In diesem Fall
-     * wird das gesamte Gerät widerrufen, einschließlich aller Token-Familien.
+     * werden alle Tokens der Installation ungültig; die Gerätekennung bleibt
+     * aktiv, damit ein erneuter Login nach einer erneuten Passwortprüfung möglich ist.
      *
      * @return array<string,mixed> Neue einmalige Token-Antwort.
      */
@@ -157,7 +158,7 @@ final class MobileAuthService
 
             if ($row['used_at'] !== null) {
                 // Commit vor dem Fehler: Die Sicherheitsmaßnahme muss bestehen bleiben.
-                $this->revokeDevice($deviceId, 'refresh_replay');
+                $this->revokeDeviceTokens($deviceId, $now);
                 $this->writeAudit($userId, 'mobile.refresh_replay_detected', 'mobile_device', (string) $deviceId, []);
                 Database::commit($this->database);
                 throw new RuntimeException('REFRESH_REPLAY_DETECTED');
@@ -184,7 +185,7 @@ final class MobileAuthService
             $consume->execute(['used_at' => $now, 'id' => (int) $row['id']]);
             if ($consume->rowCount() !== 1) {
                 // Sollte bei korrekter Zeilensperre nicht eintreten; fail closed.
-                $this->revokeDevice($deviceId, 'refresh_race');
+                $this->revokeDeviceTokens($deviceId, $now);
                 $this->writeAudit($userId, 'mobile.refresh_race_detected', 'mobile_device', (string) $deviceId, []);
                 Database::commit($this->database);
                 throw new RuntimeException('REFRESH_REPLAY_DETECTED');
@@ -340,6 +341,167 @@ final class MobileAuthService
             }
             throw $exception;
         }
+    }
+
+    /**
+     * Entfernt abgelaufene Token-Datensätze in begrenzten Paketen.
+     *
+     * Refresh-Tokens bleiben bis zum Ende ihrer gesamten Token-Familie erhalten.
+     * Auch verbrauchte und widerrufene Tokens werden vorher nicht gelöscht, da
+     * sie bis dahin für die Replay-Erkennung benötigt werden können.
+     *
+     * Abgelaufene oder widerrufene Access-Tokens benötigen keine Replay-Historie
+     * und können unabhängig von der Refresh-Familie entfernt werden.
+     *
+     * @return array{refresh_tokens:int,access_tokens:int} Anzahl gelöschter Datensätze.
+     */
+    public function cleanupExpiredTokens(int $batchSize = 1000): array
+    {
+        $batchSize = max(1, min($batchSize, 5000));
+        Database::beginTransaction($this->database);
+        try {
+            $deleted = $this->deleteExpiredTokenBatches($batchSize, 1);
+            Database::commit($this->database);
+            return $deleted;
+        } catch (Throwable $exception) {
+            if (Database::inTransaction($this->database)) {
+                Database::rollBack($this->database);
+            }
+            throw $exception;
+        }
+    }
+
+    /**
+     * Führt die Token-Bereinigung höchstens einmal innerhalb des Intervalls aus.
+     *
+     * Die Datenbankzeile serialisiert parallele API-Aufrufe. Nur der Aufruf,
+     * der die fällige Wartungszeile sperrt, führt die Bereinigung aus.
+     * Die Markierung wird erst zusammen mit den Löschungen bestätigt.
+     *
+     * @return array{ran:bool,refresh_tokens:int,access_tokens:int}
+     */
+    public function runScheduledTokenCleanupIfDue(
+        int $intervalSeconds = 86400,
+        int $batchSize = 1000,
+        int $maxBatches = 10
+    ): array {
+        $intervalSeconds = max(60, $intervalSeconds);
+        $batchSize = max(1, min($batchSize, 1000));
+        $maxBatches = max(1, min($maxBatches, 10));
+        $now = self::utcNow();
+        $cutoff = gmdate('Y-m-d H:i:s', time() - $intervalSeconds);
+
+        Database::beginTransaction($this->database);
+        try {
+            $state = $this->database->query(
+                "SELECT last_run_at FROM app_maintenance_state
+                 WHERE task_key = 'mobile_token_cleanup'"
+                . Database::forUpdateClause($this->database)
+            )->fetchColumn();
+
+            if ($state !== false && $state !== null && $state > $cutoff) {
+                Database::commit($this->database);
+                return ['ran' => false, 'refresh_tokens' => 0, 'access_tokens' => 0];
+            }
+
+            // Bis zu zehn begrenzte Pakete pro fälligem API-Aufruf.
+            $deleted = $this->deleteExpiredTokenBatches($batchSize, $maxBatches);
+
+            $update = $this->database->prepare(
+                "UPDATE app_maintenance_state
+                 SET last_run_at = :last_run_at
+                 WHERE task_key = 'mobile_token_cleanup'"
+            );
+            $update->execute(['last_run_at' => $now]);
+
+            Database::commit($this->database);
+            return ['ran' => true] + $deleted;
+        } catch (Throwable $exception) {
+            if (Database::inTransaction($this->database)) {
+                Database::rollBack($this->database);
+            }
+            throw $exception;
+        }
+    }
+
+    /**
+     * Löscht innerhalb der bereits geöffneten Transaktion höchstens die
+     * angeforderte Anzahl von Paketen pro Token-Tabelle.
+     *
+     * @return array{refresh_tokens:int,access_tokens:int}
+     */
+    private function deleteExpiredTokenBatches(int $batchSize, int $maxBatches): array
+    {
+        $deleted = ['refresh_tokens' => 0, 'access_tokens' => 0];
+        $now = self::utcNow();
+
+        for ($batch = 0; $batch < $maxBatches; $batch++) {
+            $refreshIds = $this->selectExpiredTokenIds(
+                'mobile_refresh_tokens',
+                'family_expires_at <= :now',
+                $now,
+                $batchSize
+            );
+            $accessIds = $this->selectExpiredTokenIds(
+                'mobile_access_tokens',
+                '(expires_at <= :now OR revoked_at IS NOT NULL)',
+                $now,
+                $batchSize
+            );
+
+            if ($refreshIds === [] && $accessIds === []) {
+                break;
+            }
+
+            $deleted['refresh_tokens'] += $this->deleteTokenIds('mobile_refresh_tokens', $refreshIds);
+            $deleted['access_tokens'] += $this->deleteTokenIds('mobile_access_tokens', $accessIds);
+        }
+
+        return $deleted;
+    }
+
+    /**
+     * Liest die IDs einer begrenzten Löschmenge.
+     * Tabellen- und Bedingungsnamen stammen ausschließlich aus internen Aufrufen.
+     *
+     * @return list<int>
+     */
+    private function selectExpiredTokenIds(
+        string $table,
+        string $condition,
+        string $now,
+        int $limit
+    ): array {
+        $statement = $this->database->prepare(
+            'SELECT id FROM ' . $table . '
+             WHERE ' . $condition . '
+             ORDER BY id ASC
+             LIMIT ' . $limit
+        );
+        $statement->execute(['now' => $now]);
+        return array_map('intval', $statement->fetchAll(PDO::FETCH_COLUMN));
+    }
+
+    /** Löscht ausschließlich zuvor ausgewählte IDs aus einer internen Token-Tabelle. */
+    private function deleteTokenIds(string $table, array $ids): int
+    {
+        if ($ids === []) {
+            return 0;
+        }
+
+        $placeholders = [];
+        $parameters = [];
+        foreach ($ids as $index => $id) {
+            $placeholder = ':token_id_' . $index;
+            $placeholders[] = $placeholder;
+            $parameters[$placeholder] = $id;
+        }
+
+        $statement = $this->database->prepare(
+            'DELETE FROM ' . $table . ' WHERE id IN (' . implode(', ', $placeholders) . ')'
+        );
+        $statement->execute($parameters);
+        return $statement->rowCount();
     }
 
     /** Erzeugt ein neues Zugriff-/Refresh-Token-Paar innerhalb einer bestehenden Transaktion. */

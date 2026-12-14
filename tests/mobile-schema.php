@@ -41,6 +41,8 @@ if (!is_string($upgrade) || trim($upgrade) === '') {
 
 // Ein zweiter Durchlauf muss gefahrlos sein.
 $database->exec($upgrade);
+// Simuliert eine ältere Installation ohne Familienablaufindex.
+$database->exec('DROP INDEX idx_mobile_refresh_family_expiry');
 $database->exec($upgrade);
 
 $tables = $database->query(
@@ -50,6 +52,15 @@ mobileSchemaAssert(
     $tables === ['mobile_access_tokens', 'mobile_device_team_restrictions', 'mobile_devices', 'mobile_refresh_tokens'],
     'Upgrade hat nicht genau die drei erwarteten Tabellen angelegt.'
 );
+$maintenanceState = $database->query(
+    "SELECT last_run_at FROM app_maintenance_state WHERE task_key = 'mobile_token_cleanup'"
+)->fetchColumn();
+mobileSchemaAssert($maintenanceState === null, 'Wartungsstatus für die automatische Token-Bereinigung fehlt.');
+
+$familyExpiryIndex = $database->query(
+    "SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name = 'idx_mobile_refresh_family_expiry'"
+)->fetchColumn();
+mobileSchemaAssert((int) $familyExpiryIndex === 1, 'Index für family_expires_at fehlt.');
 
 $database->exec("INSERT INTO users (email) VALUES ('mobile-test@example.invalid')");
 $userId = (int) $database->lastInsertId();

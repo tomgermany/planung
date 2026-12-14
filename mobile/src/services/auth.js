@@ -19,6 +19,24 @@ let memoryRefreshToken = null;
 
 function isNative() { return isNativeApp(); }
 
+/**
+ * Entfernt beim nativen Logout ausschließlich temporäre Dateien der Teilen-Funktion.
+ * Fehler beim Aufräumen dürfen die Abmeldung und das Löschen der Sitzung nicht verhindern.
+ */
+async function clearShareCache() {
+  if (!isNative()) return;
+  try {
+    const { Filesystem, Directory } = await import('@capacitor/filesystem');
+    await Filesystem.rmdir({
+      path: 'planung-share',
+      directory: Directory.Cache,
+      recursive: true,
+    });
+  } catch {
+    // Das Verzeichnis kann bereits fehlen oder vom Betriebssystem bereinigt worden sein.
+  }
+}
+
 /** Liest die nicht geheime Nutzerentscheidung für die nächste App-Sitzung. */
 function getLoginPreference() {
   try {
@@ -191,6 +209,7 @@ export async function logout() {
       await requestJson('/api/v1/mobile/auth/logout', { method: 'POST', token, native: true });
     } finally {
       await clearRefreshToken().catch(() => {});
+      await clearShareCache();
       setLoginPreference('none');
       memoryRefreshToken = null;
       accessToken = null;

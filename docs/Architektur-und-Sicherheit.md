@@ -41,7 +41,8 @@ Bedienung, Installation und Betrieb stehen im [Handbuch](Handbuch.md). Dieses Do
 | Client | Status |
 |---|---|
 | Browser (Desktop, Laptop, Windows, Smartphone) | vollständiger Zugang, Hauptzugang |
-| Native Android-App, native iOS-App | später, gleiche API und Rechte |
+| Native Android-App | implementiert; Android-Funktionsabläufe teilweise manuell getestet |
+| Native iOS-App | Capacitor-Client vorbereitet; Plattformprojekt und Geräteabnahme noch offen |
 | Windows-Desktopprogramm | nicht vorgesehen |
 
 ### 2.2 Technische Schichten
@@ -320,19 +321,22 @@ Zu schützen sind Kontodaten, Namen und Kontaktdaten, Dienstpläne, Abwesenheite
 
 Umgesetzt: Argon2id, serverseitige Sitzungen, Sitzungsregeneration nach Anmeldung, CSRF-Token für alle schreibenden Aufrufe, generische Anmeldefehler, Sicherheitsheader, Mindestlänge 14 Zeichen, erzwungener Passwortwechsel bei Initial-/temporären Passwörtern. Für die Ersteinrichtung gelten zusätzlich HTTPS-Pflicht, Installationsschlüssel (Vergleich mit konstanter Laufzeit, mindestens 64 Zeichen, nach Einrichtung zu entfernen), CSRF und ein MySQL-Advisory-Lock.
 
-Erforderlich bleiben: begrenzte Sitzungsgültigkeit, Widerrufsmöglichkeit, erneute Authentifizierung für sensible Aktionen, ein sicherer Passwort-Reset und Sitzungswiderruf bei Geräteverlust. Für native Apps ist vor der Implementierung ein geeignetes Authentifizierungs- und Token-Widerrufsverfahren festzulegen; Langzeitgeheimnisse dürfen nicht ungeschützt gespeichert werden.
+Für Browser-Sitzungen gelten weiterhin die serverseitigen Sitzungs- und CSRF-Regeln. Die native App verwendet einen getrennten Tokenfluss: kurzlebige Access-Tokens (15 Minuten) nur im Arbeitsspeicher, gehashte Refresh-Tokens in der Datenbank, Rotation bei jeder Verwendung und eine absolute Token-Familiengrenze von 90 Tagen. Refresh-Tokens können optional biometrisch geschützt oder ohne Biometrie im Betriebssystem-Schlüsselspeicher gespeichert werden; ohne diese Auswahl bleibt der Refresh-Token nur im Arbeitsspeicher. Passwortänderung und Teamleitungs-Passwortreset widerrufen alle bestehenden nativen Tokens des Kontos. Die Geräteinstallation bleibt dabei registriert; ein erneuter Login nach Passwortprüfung ist möglich. Ein ausdrücklicher Gerätewiderruf bleibt dagegen dauerhaft wirksam.
 
 ### 6.4 Login-Rate-Limiting
 
-Datenbankgestützt, ohne Redis:
+Datenbankgestützt, ohne Redis. Alle Zähler verwenden ein 15-Minuten-Fenster und speichern ausschließlich gehashte Bucket-Kennungen:
 
-- höchstens 10 fehlgeschlagene Versuche je Konto-/IP-Kombination und höchstens 30 je IP-Adresse innerhalb von 15 Minuten;
-- bei Überschreitung HTTP 429 mit `Retry-After`; keine dauerhafte Kontosperre;
-- Kennungen sind SHA-256-pseudonymisiert; keine rohen E-Mail- oder IP-Adressen in der Tabelle;
-- ein erfolgreicher Login löscht nur den Konto-/IP-Zähler;
-- ausgewertet wird `REMOTE_ADDR`; `X-Forwarded-For` wird ohne ausdrücklich konfigurierte vertrauenswürdige Proxy-Kette nicht verwendet.
+- Login: höchstens 30 Fehlversuche je Quellnetz, 10 je Konto+Quellnetz und 20 je Konto unabhängig vom Quellnetz.
+- IPv4 wird als /32, IPv6 als /64 zusammengefasst. Ein Wechsel der IPv6-Interface-ID innerhalb desselben /64 umgeht das Netzlimit daher nicht.
+- Mobile Refresh-Aufrufe: höchstens 60 Fehlversuche je Quellnetz und 10 je gehashtem Refresh-Token.
+- Aktuelle-Passwort-Bestätigung in `change-password` und `update-profile`: höchstens 10 je Benutzerkonto und zusätzlich 20 je Benutzerkonto+Quellnetz. Beide Endpunkte teilen die Zähler.
+- Bei Überschreitung HTTP 429 mit `Retry-After`; erfolgreiche Passwortbestätigung löscht die beiden zugehörigen Passwortzähler. Ein erfolgreicher Login löscht nur den Konto+Netz-Zähler, nicht den kontoweiten Zähler.
+- IP-Adressen und Kontokennungen werden nicht im Klartext in der Rate-Limit-Tabelle gespeichert.
 
-**Teststand:** Im Branch `beide` gibt es keinen eigenen automatisierten Test für das Rate-Limiting. Er ist Freigabekriterium (Abschnitt 8).
+Für die Quell-IP wird standardmäßig `REMOTE_ADDR` verwendet. `X-Forwarded-For` wird nur ausgewertet, wenn die direkte Gegenstelle in `mobile.trusted_proxies` ausdrücklich als vertrauenswürdiger Proxy konfiguriert ist. Diese Liste bleibt bis zur Bestätigung der tatsächlichen Manitu-Proxy-Konfiguration leer. Wenn Manitu eine gemeinsame Proxy-IP als `REMOTE_ADDR` liefert, kann das IP-Netzlimit mehrere Besucher gemeinsam betreffen; das muss auf dem konkreten Hosting geprüft werden.
+
+Automatisierte Regressionstests decken IPv6-/64-Normalisierung, Kontotrennung, Refresh-Limits sowie die gemeinsamen Passwortbestätigungszähler beider Endpunkte ab. Die Prüfung auf der konkreten Hosting-/MariaDB-Version bleibt zusätzlich erforderlich.
 
 ### 6.5 Rollen-, Team- und Objektberechtigungen
 
@@ -363,7 +367,11 @@ Audit-Ereignisse liegen in der Anwendungsdatenbank und sind deshalb nicht manipu
 
 ### 6.8 Native Smartphone-Apps
 
-Gleiche API und gleiche serverseitige Berechtigungen wie im Browser. Zusätzlich: Sitzungstokens im Betriebssystem-Schlüsselspeicher, TLS-Zertifikatsprüfung, kontrollierte Updates, unterstützte Mindestversionen, serverseitiger Sitzungswiderruf bei Geräteverlust. Berechtigungslogik darf nicht ausschließlich in der App liegen.
+Die Android-App nutzt dieselbe PHP-API und dieselben serverseitigen Berechtigungen wie der Browser; die iOS-Plattform ist vorbereitet, aber noch nicht auf einem Gerät abgenommen. Die native Anmeldung ist vom Browser-Cookie-/CSRF-Flow getrennt. Access-Tokens bleiben im Arbeitsspeicher, Refresh-Tokens werden gehasht gespeichert und bei jeder Verwendung rotiert. Ein Refresh-Replay widerruft alle Tokens der betroffenen Installation und wird auditiert, sperrt aber nicht dauerhaft die Installationskennung. Nur ein ausdrücklicher Gerätewiderruf setzt den globalen Gerätestatus dauerhaft. Teamleitungen können Geräte zusätzlich nur für das eigene Team sperren oder widerrufen; diese Prüfung erfolgt serverseitig.
+
+Die Geräteverwaltung erfolgt über die Web-Kontoeinstellungen bzw. die Team-Verwaltungsseite. Die native App unterstützt persönliche und Teamkalender, Frei-Anträge, kalenderbasierte Diensttausche, persönlichen iCal-Export, Team-iCal-Export ausschließlich für Teamleitungen sowie das Teilen einzelner Dienste als Text, Bild oder PDF. Temporäre Teilen-Dateien werden nach dem Teilen und beim Logout aus dem Cache entfernt.
+
+Die Token-Tabellen werden ohne Cronjob durch reguläre API-Aufrufe höchstens einmal täglich in begrenzten Paketen bereinigt. Refresh-Token-Zeilen bleiben bis zum Ablauf ihrer Token-Familie erhalten, damit die Replay-Erkennung nicht verloren geht. Die mobile HTML-Einstiegsseite besitzt eine CSP; Inline-Skripte bleiben gesperrt, Inline-Style-Attribute sind für dynamische Kalenderfarben freigegeben.
 
 ### 6.9 Datenschutz
 
@@ -395,8 +403,8 @@ Die Tests sind gezielte Szenarien. Sie ersetzen weder eine vollständige Prüfun
 **Vor produktiver Nutzung echter Beschäftigtendaten mindestens erforderlich:**
 
 1. vollständige Rollen- und Objektberechtigungsprüfung aller API-Aktionen mit Negativtests;
-2. automatisierte Tests für das Login-Rate-Limiting (Grenz- und Lastfälle, derzeit nicht vorhanden) und Prüfung auf der konkreten Hosting-/MariaDB-Version;
-3. sicherer Passwort-Reset und Sitzungswiderruf;
+2. Rate-Limit-Regressionstests sind vorhanden; Grenz-/Lasttests und Prüfung auf der konkreten Hosting-/MariaDB-Version bleiben erforderlich;
+3. Passwort-Reset und nativen Tokenwiderruf auf dem konkreten Hosting testen und in den vollständigen Sicherheitsreview einbeziehen;
 4. unabhängige Audit-Sicherung und vorgesehene Benachrichtigungen;
 5. nachgewiesene Backup- und Wiederherstellungsfähigkeit;
 6. Prüfung von AVV, TOM und Hostingbedingungen;
@@ -414,7 +422,7 @@ Die Tests sind gezielte Szenarien. Sie ersetzen weder eine vollständige Prüfun
 6. externes Arbeitszeitkonto und Erfassung tatsächlicher Nachtbereitschaftseinsätze;
 7. Backup-, Wiederherstellungs- und Speicherschutzkonzept;
 8. Aufbewahrungsfristen und Löschung;
-9. Authentifizierung und Token-Widerruf für native Apps;
+9. iOS-Plattformprojekt, Geräteabnahme und Prüfung der nativen Sicherheitsrandfälle;
 10. Behandlung der Teamleitung im Monitoring-Diagramm „Dienststunden pro Woche“ bei Blockplanung.
 
 ---

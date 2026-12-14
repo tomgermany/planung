@@ -345,17 +345,11 @@ final class TeamService
                 throw new RuntimeException('Das globale Benutzerkonto konnte nicht aktualisiert werden.');
             }
 
-            // Ein Passwort-Reset ist global für das Benutzerkonto. Alle App-Geräte
-            // werden sofort gesperrt; nach dem erzwungenen Passwortwechsel ist ein
-            // vollständiger Login mit einem neuen Geräte-Token erforderlich.
+            // Der Passwort-Reset ist global für das Benutzerkonto: Alle vorhandenen
+            // App-Tokens werden ungültig. Die Installationen bleiben registriert,
+            // damit der Benutzer sich nach dem erzwungenen Passwortwechsel mit
+            // derselben Installation erneut anmelden kann.
             $revokedAt = gmdate('Y-m-d H:i:s');
-            $devices = $this->database->prepare(
-                "UPDATE mobile_devices
-                 SET revoked_at = COALESCE(revoked_at, :revoked_at),
-                     revoked_reason = COALESCE(revoked_reason, 'password_reset')
-                 WHERE user_id = :user_id"
-            );
-            $devices->execute(['revoked_at' => $revokedAt, 'user_id' => $memberId]);
             foreach (['mobile_refresh_tokens', 'mobile_access_tokens'] as $table) {
                 $tokens = $this->database->prepare(
                     'UPDATE ' . $table . '

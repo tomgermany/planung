@@ -57,28 +57,32 @@ Die Adresse ist derzeit noch nicht automatisch fernkonfigurierbar. Ein späterer
 
 Das Projekt enthält ein Web-App-Manifest und einen Service Worker. Der Service Worker cached ausschließlich die statische App-Shell; API-Aufrufe und personenbezogene Dienstplandaten werden ausdrücklich nicht offline gespeichert. Für Installation und Service Worker ist HTTPS erforderlich (außer localhost).
 
-## Native Anmeldung und Biometrie
+## Native Anmeldung und Sitzungsoptionen
 
 - Native Anmeldung über `/api/v1/mobile/auth/login`; die PWA nutzt weiterhin PHP-Sitzung und CSRF.
 - Access-Token bleibt ausschließlich im Arbeitsspeicher und läuft nach 15 Minuten ab.
-- Nur der Refresh-Token wird im iOS-Keychain bzw. Android-Keystore abgelegt.
-- Das Lesen des Refresh-Tokens verlangt `BIOMETRY_CURRENT_SET` (Face ID/Touch ID/Fingerabdruck). Nach Änderung der registrierten biometrischen Merkmale ist eine erneute Passwortanmeldung nötig.
+- Der Refresh-Token wird nur bei ausdrücklicher Auswahl dauerhaft im iOS-Keychain bzw. Android-Keystore abgelegt.
+- Zur Auswahl stehen biometrisches Entsperren (`BIOMETRY_CURRENT_SET`), „Angemeldet bleiben“ ohne Biometrie oder keine dauerhafte Anmeldung.
+- Ohne dauerhafte Anmeldung bleibt der Refresh-Token nur im Arbeitsspeicher; nach einem vollständigen App-Neustart ist eine neue Passwortanmeldung erforderlich.
 - Refresh-Tokens werden bei jeder Verwendung rotiert. Der Client bündelt parallele Refresh-Aufrufe, damit kein Token versehentlich doppelt verwendet wird.
-- PWA/Web wird vor jedem Plugin-Aufruf abgewiesen; es gibt keinen localStorage-Fallback.
-- Wenn ein Gerät keine nutzbare Biometrie besitzt oder der Secure Storage nicht verfügbar ist, wird der Login nicht unsicher herabgestuft: Der Benutzer bleibt nur bis zum Ablauf des 15-Minuten-Access-Tokens angemeldet und muss sich danach erneut mit Passwort anmelden.
+- PWA/Web wird vor jedem Plugin-Aufruf abgewiesen. Es gibt keinen localStorage-Fallback für Zugangsdaten oder Tokens; dort wird nur die nicht geheime Auswahl zur Sitzungswiederherstellung gespeichert.
+- Bei fehlender Biometrie oder einem Fehler des sicheren Speichers wird nicht auf ungeschützte Token-Speicherung ausgewichen.
+- Logout entfernt den Refresh-Token, setzt die Wiederanmeldeoption zurück und bereinigt den temporären nativen Teilen-Cache.
 
-Verwendet wird `@capgo/capacitor-native-biometric` in der zu Capacitor 9 passenden Hauptversion 9 (MPL-2.0). Die native Plugin-Integration muss nach Erzeugung der Android-/iOS-Projekte noch auf echten Geräten geprüft werden. Insbesondere die iOS-Face-ID-Nutzungsbeschreibung in `Info.plist` ist vor einem iOS-Gerätebuild zu ergänzen.
+Verwendet wird `@capgo/capacitor-native-biometric` in der zu Capacitor 9 passenden Hauptversion 9 (MPL-2.0). Die native Plugin-Integration muss auf echten Android- und iOS-Geräten geprüft werden. Insbesondere die iOS-Face-ID-Nutzungsbeschreibung in `Info.plist` ist vor einem iOS-Gerätebuild zu ergänzen.
 
 ## Aktueller Funktionsumfang
 
 - Monatliche Kalendernavigation
 - Umschaltung zwischen „Meine Dienste“ und „Team“
 - Login-Oberfläche für native App und PWA
-- native Tokenverwaltung mit biometrisch geschütztem Refresh-Token
+- native Tokenverwaltung mit optionaler biometrischer Speicherung, optionalem „Angemeldet bleiben“ oder rein sitzungsgebundener Anmeldung
 - explizite Abmeldung
 - zentraler API-Client mit getrennten nativen/PWA-Authentifizierungswegen
 - echte Monatsdienste aus der PHP-API
 - Umschaltung zwischen persönlichen Diensten und Teamübersicht
+- Frei-Anträge aus den Tagesdetails über die vorhandenen PHP-API-Endpunkte
+- kalenderbasierte Diensttausch-Auswahl: eigenen Dienst aus den Tagesdetails wählen und den Zieldienst direkt im Kalender antippen
 - Persönlicher Monatsdienstplan als iCal-Datei für Mitarbeiter und Teamleitung
 - Gesamter Team-Monatsdienstplan als iCal-Datei ausschließlich für Teamleitungen
 - Einzelne Dienste aus den Tagesdetails als Text, PNG-Bild oder PDF teilen
@@ -86,11 +90,17 @@ Verwendet wird `@capgo/capacitor-native-biometric` in der zu Capacitor 9 passend
 - Anzeige der Dienstzeiten und Fortsetzung über Mitternacht
 - CI-Prüfung des Webbundles und der PWA-Speicherschutz-Grenze
 
-Noch nicht in der mobilen Oberfläche integriert sind Frei-Anträge, Diensttausch, vollständige Geräteverwaltung und native Push-Integration. Die mobile Kalenderoberfläche ist jetzt an die echte API angebunden; sie verwendet keine erfundenen Beispieldienste.
+Nicht in der mobilen Oberfläche integriert sind die vollständige Geräteverwaltung und native Push-Integration. Die Geräteverwaltung erfolgt derzeit über die Kontoeinstellungen bzw. die Team-Verwaltungsseite der Webanwendung. Die mobile Kalenderoberfläche verwendet echte API-Daten und keine erfundenen Beispieldienste.
 
 ## Kalenderexport und Teilen
 
-Die native Teilen-Funktion verwendet `@capacitor/share` und `@capacitor/filesystem`, damit Android und iOS ihre systemeigenen Teilen-Menüs einschließlich Dateifreigabe öffnen. Die mobilen Exportfunktionen verwenden ausschließlich die bereits für den angemeldeten Benutzer und das ausgewählte Team geladenen Monatsdienste. Persönliche iCal-Dateien enthalten nur Dienste des angemeldeten Kontos. Der Team-iCal-Export wird in der Oberfläche nur für Teamleitungen des aktuell ausgewählten Teams angeboten. Einzelne Dienste können aus den Tagesdetails als Text, PNG oder PDF geteilt werden. Das Betriebssystem stellt kompatible Teilen-Ziele bereit; falls die Dateifreigabe nicht unterstützt wird, wird die Datei stattdessen zum Download angeboten.
+Die native Teilen-Funktion verwendet `@capacitor/share` und `@capacitor/filesystem`, damit Android und iOS ihre systemeigenen Teilen-Menüs einschließlich Dateifreigabe öffnen. Temporäre PNG-/PDF-Dateien werden nach Abschluss des Teilen-Aufrufs aus `Directory.Cache` gelöscht; beim Logout wird zusätzlich das Verzeichnis `planung-share` entfernt. Die mobilen Exportfunktionen verwenden ausschließlich die bereits für den angemeldeten Benutzer und das ausgewählte Team geladenen Monatsdienste. Persönliche iCal-Dateien enthalten nur Dienste des angemeldeten Kontos. Der Team-iCal-Export wird in der Oberfläche nur für Teamleitungen des aktuell ausgewählten Teams angeboten. Einzelne Dienste können aus den Tagesdetails als Text, PNG oder PDF geteilt werden. Das Betriebssystem stellt kompatible Teilen-Ziele bereit; falls die Dateifreigabe nicht unterstützt wird, wird die Datei stattdessen zum Download angeboten.
+
+## Content Security Policy und native Projektdateien
+
+`index.html` setzt eine CSP mit `default-src 'self'`, begrenztem `connect-src` zur API, `script-src 'self'`, `style-src 'self'`, `object-src 'none'` und `base-uri 'none'`. Inline-Style-Attribute sind ausschließlich für dynamische Kalenderfarben zugelassen (`style-src-attr 'unsafe-inline'`); Inline-Skripte bleiben gesperrt.
+
+`mobile/.gitignore` schließt unter anderem Android-Keystores, `keystore.properties`, `local.properties`, `google-services.json`, `GoogleService-Info.plist`, `Pods/` und `xcuserdata/` aus. Das verhindert neue versehentliche Commits dieser lokalen bzw. vertraulichen Dateien; bereits getrackte Dateien müssen separat aus Git entfernt werden.
 
 ## Sicherheitshinweis
 

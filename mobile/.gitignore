@@ -5,3 +5,14 @@ dist/
 .env.*.local
 .DS_Store
 Thumbs.db
+
+# Android signing credentials and machine-local configuration
+*.jks
+keystore.properties
+local.properties
+google-services.json
+
+# iOS signing / Firebase configuration and user-specific Xcode data
+GoogleService-Info.plist
+Pods/
+xcuserdata/

@@ -23,8 +23,8 @@ CREATE TABLE IF NOT EXISTS mobile_devices (
     CONSTRAINT fk_mobile_devices_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Refresh-Tokens werden gehasht gespeichert. Verbrauchte Datensätze bleiben zunächst
--- erhalten, damit eine erneute Verwendung (Replay) erkannt und die Token-Familie gesperrt wird.
+-- Refresh-Tokens werden gehasht gespeichert. Verbrauchte Datensätze bleiben bis zum
+-- Ablauf der Token-Familie erhalten, damit Replay-Versuche erkannt werden können.
 CREATE TABLE IF NOT EXISTS mobile_refresh_tokens (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
     device_id BIGINT UNSIGNED NOT NULL,
@@ -39,8 +39,27 @@ CREATE TABLE IF NOT EXISTS mobile_refresh_tokens (
     UNIQUE KEY uq_mobile_refresh_token_hash (token_hash),
     KEY idx_mobile_refresh_device_family (device_id, token_family),
     KEY idx_mobile_refresh_expiry (expires_at),
+    KEY idx_mobile_refresh_family_expiry (family_expires_at),
     CONSTRAINT fk_mobile_refresh_device FOREIGN KEY (device_id) REFERENCES mobile_devices (id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Auch bei bereits vorhandener Token-Tabelle den Index ergänzen.
+-- Die Prüfung über information_schema hält das Upgrade wiederholt ausführbar.
+SET @mobile_refresh_family_index_exists = (
+    SELECT COUNT(*)
+    FROM information_schema.statistics
+    WHERE table_schema = DATABASE()
+      AND table_name = 'mobile_refresh_tokens'
+      AND index_name = 'idx_mobile_refresh_family_expiry'
+);
+SET @mobile_refresh_family_index_sql = IF(
+    @mobile_refresh_family_index_exists = 0,
+    'CREATE INDEX idx_mobile_refresh_family_expiry ON mobile_refresh_tokens (family_expires_at)',
+    'SELECT 1'
+);
+PREPARE mobile_refresh_family_index_stmt FROM @mobile_refresh_family_index_sql;
+EXECUTE mobile_refresh_family_index_stmt;
+DEALLOCATE PREPARE mobile_refresh_family_index_stmt;
 
 -- Kurzlebige Zugriffstokens werden ebenfalls nur gehasht gespeichert.
 -- Die Familienkennung erlaubt es, bei Refresh-Replay alle Tokens einer Anmeldung zu sperren.
@@ -58,6 +77,16 @@ CREATE TABLE IF NOT EXISTS mobile_access_tokens (
     KEY idx_mobile_access_expiry (expires_at),
     CONSTRAINT fk_mobile_access_device FOREIGN KEY (device_id) REFERENCES mobile_devices (id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+
+-- Intervallsteuerung für request-basierte Wartungsaufgaben.
+CREATE TABLE IF NOT EXISTS app_maintenance_state (
+    task_key VARCHAR(100) NOT NULL,
+    last_run_at DATETIME NULL,
+    PRIMARY KEY (task_key)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+INSERT IGNORE INTO app_maintenance_state (task_key, last_run_at)
+VALUES ('mobile_token_cleanup', NULL);
 
 
 -- Teambezogene Sperren für registrierte App-Geräte.

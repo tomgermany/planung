@@ -367,10 +367,10 @@ Der DocumentRoot der Domain soll auf `planung/public` zeigen. Dann sind Konfigur
 
 ## C4. Erstinstallation
 
-1. Den freigegebenen Stand des Branches `beide` als ZIP herunterladen (`https://github.com/tomgermany/planung/archive/refs/heads/beide.zip`), entpacken und die Verzeichnisstruktur erhalten.
+1. Den ausdrücklich freigegebenen Branch und Commit als ZIP herunterladen, entpacken und die Verzeichnisstruktur erhalten. Entwicklungsbranches sind nicht automatisch für den produktiven Einsatz freigegeben.
 2. Dateien per SFTP/FTP hochladen und den DocumentRoot auf `public/` setzen.
 3. Eigene MySQL-Datenbank und eigenen Datenbankbenutzer anlegen. Zugangsdaten notieren, aber nirgends in Git oder SQL-Dateien eintragen.
-4. `database/schema.sql` einmalig in die leere Datenbank importieren (zum Beispiel über phpMyAdmin → Importieren).
+4. `database/mysql-mariadb/schema.sql` einmalig in eine leere MySQL-/MariaDB-Datenbank importieren (zum Beispiel über phpMyAdmin → Importieren). Für SQLite gilt `database/sqlite/schema.sql`.
 5. `config.local.example.php` nach `config.local.php` kopieren (außerhalb von `public/`) und Datenbankwerte eintragen. Zusätzlich einen zufälligen `installer_key` mit mindestens 64 Zeichen setzen (Passwortmanager verwenden, nicht selbst ausdenken).
 6. `https://DEINE-DOMAIN/setup.php` aufrufen. Die Seite prüft Datenbankverbindung und Argon2id, verlangt den Installationsschlüssel und legt Team, erstes Teamleiterkonto, Mitgliedschaft und die Rollen `employee` und `team_lead` in einer Transaktion an. Das Passwort braucht mindestens 14 Zeichen.
 7. Danach den Eintrag `installer_key` vollständig aus `config.local.php` entfernen.
@@ -392,6 +392,13 @@ return [
     ],
     // Nur bis zum Abschluss der Ersteinrichtung vorhanden:
     'installer_key' => 'ZUFALLSWERT_MIT_MINDESTENS_64_ZEICHEN',
+
+    // Optional: nur nach bestätigter Proxy-Konfiguration eintragen.
+    // Unterstützt einzelne IPs und CIDR-Netze; keine pauschalen Netze freigeben.
+    'mobile' => [
+        'allowed_origins' => ['https://localhost', 'capacitor://localhost'],
+        // 'trusted_proxies' => ['203.0.113.10'],
+    ],
 
     // Optionale ntfy-Benachrichtigungen (siehe unten):
     'ntfy' => [
@@ -425,22 +432,23 @@ Versendet wird per cURL (Zertifikatsprüfung aktiv), ersatzweise über PHP-Strea
 2. Dateien und Datenbank sichern.
 3. Änderungen und Migrationshinweise lesen.
 4. Geänderte PHP-, JS- und CSS-Dateien hochladen, **ohne `config.local.php` zu überschreiben**. Die Einstiegsseiten enthalten Versionsparameter für den Browser-Cache; sie müssen mitkommen, sonst laden Browser alte Skripte.
-5. Nur die noch nicht ausgeführten Migrationen ausführen, jede genau einmal.
+5. Nur die noch nicht ausgeführten Migrationen ausführen. Die neueren Upgrade-Skripte sind für ihren vorgesehenen Schema-Stand wiederholt ausführbar; trotzdem vor jeder Ausführung Backup erstellen und den tatsächlichen Datenbankstand prüfen.
 6. Anmeldung, Mitarbeiteransicht, Teamleitungsansicht und die geänderte Funktion testen.
 
 Für eine **neue, leere** Datenbank wird nur `schema.sql` importiert. `schema.sql` niemals über eine bestehende Datenbank importieren.
 
-**Migrationen für bestehende Datenbanken** (Reihenfolge, jeweils nur falls noch nicht angewendet, jeweils nach Sicherung):
+**Sicherheits- und Mobile-Upgrades für bestehende Datenbanken**
 
-| Reihenfolge | Datei | Zweck |
+Die vollständigen Upgrade-Dateien und der jeweilige Datenbankstand sind in `database/README.md` dokumentiert. Für die in diesem Entwicklungszweig ergänzten Funktionen sind relevant:
+
+| Datenbank | Datei | Zweck |
 |---|---|---|
-| 1 | `database/update-pool-model.sql` | Dienstplanmodell je Team, offene Pooldienste |
-| 2 | `database/update-contract-hours.sql` | Historie der vertraglichen Sollstunden |
-| 3 | `database/update-team-model-selection.sql` | Modellstatus `pending` für neue Teams |
-| 4 | `database/update-team-absences.sql` | Tabelle für mehrtägige Abwesenheiten |
-| 5 | `database/add-login-rate-limits.sql` | Login-Rate-Limiting |
-| 6 | `database/upgrade-jahresplanung.sql` | Abwesenheitskategorie und -status, Tabellen `rotation_slots` und `year_plan_runs` (setzt Schritt 4 voraus; vorhandene Abwesenheiten gelten danach als „fest/Sonstiges“) |
-| 7 | `database/ntfy_notifications_upgrade.sql` | ntfy-Versandwarteschlange |
+| MySQL/MariaDB | `database/mysql-mariadb/upgrade-mobile-auth.sql` | Native Geräte- und Token-Tabellen, teambezogene Gerätesperren, Wartungsstatus für die tägliche Token-Bereinigung und Index für den Ablauf der Token-Familie |
+| MySQL/MariaDB | `database/mysql-mariadb/upgrade-login-rate-limits.sql` | Erweiterung der Rate-Limit-Zählertypen für zusätzliche Login-, Refresh- und Passwortbestätigungs-Limits |
+| SQLite | `database/sqlite/upgrade-mobile-auth.sql` | Entsprechende Erweiterungen für SQLite |
+| SQLite | `database/sqlite/upgrade-login-rate-limits.sql` | Entsprechende Rate-Limit-Erweiterung für SQLite |
+
+Auf Manitu ist für die bestehende MySQL-/MariaDB-Working-Datenbank ausschließlich die MySQL-/MariaDB-Variante vorgesehen. Vor jedem Upgrade ein vollständiges Backup erstellen, prüfen, welche Erweiterungen bereits ausgeführt wurden, und nur fehlende Schritte anwenden. Niemals das vollständige Schema über eine bestehende Datenbank importieren.
 
 Die Modellauswahl in der Jahresplanung benötigt **keine** zusätzliche Migration. Ältere Einzelmigrationen (001–006) gibt es nicht mehr.
 

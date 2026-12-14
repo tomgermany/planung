@@ -53,10 +53,21 @@ CREATE INDEX IF NOT EXISTS idx_mobile_refresh_device_family
     ON mobile_refresh_tokens (device_id, token_family);
 CREATE INDEX IF NOT EXISTS idx_mobile_refresh_expiry
     ON mobile_refresh_tokens (expires_at);
+CREATE INDEX IF NOT EXISTS idx_mobile_refresh_family_expiry
+    ON mobile_refresh_tokens (family_expires_at);
 CREATE INDEX IF NOT EXISTS idx_mobile_access_device_family
     ON mobile_access_tokens (device_id, token_family);
 CREATE INDEX IF NOT EXISTS idx_mobile_access_expiry
     ON mobile_access_tokens (expires_at);
+
+
+-- Intervallsteuerung für request-basierte Wartungsaufgaben.
+CREATE TABLE IF NOT EXISTS app_maintenance_state (
+    task_key TEXT PRIMARY KEY,
+    last_run_at TEXT NULL
+);
+INSERT OR IGNORE INTO app_maintenance_state (task_key, last_run_at)
+VALUES ('mobile_token_cleanup', NULL);
 
 
 -- Teambezogene Gerätesperren; Audit-Historie wird in audit_events gespeichert.

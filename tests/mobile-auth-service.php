@@ -87,11 +87,23 @@ mobileAuthAssert(
     $service->authenticateAccessToken($second['access_token']) === null,
     'Nach Replay-Erkennung ist ein Access-Token des Geräts weiterhin gültig.'
 );
-$deviceState = $database->query('SELECT revoked_at, revoked_reason FROM mobile_devices')->fetch();
+$deviceState = $database->query('SELECT revoked_at, revoked_reason FROM mobile_devices ORDER BY id LIMIT 1')->fetch();
 mobileAuthAssert(
-    is_array($deviceState) && $deviceState['revoked_at'] !== null
-        && $deviceState['revoked_reason'] === 'refresh_replay',
-    'Replay-Erkennung hat das betroffene Gerät nicht gesperrt.'
+    is_array($deviceState) && $deviceState['revoked_at'] === null,
+    'Replay-Erkennung hat die Geräteinstallation fälschlich dauerhaft gesperrt.'
+);
+
+// Nach einem Replay bleiben alle alten Tokens ungültig, aber dieselbe Installation
+// darf sich nach erneuter Passwortprüfung wieder anmelden.
+$reloginAfterReplay = $service->createSession(
+    $user,
+    'f2f7b50a-8d8c-4d3e-9f4b-123456789abc',
+    'android',
+    'Android-Testgerät erneut'
+);
+mobileAuthAssert(
+    $service->authenticateAccessToken($reloginAfterReplay['access_token']) !== null,
+    'Dieselbe Installation konnte sich nach einem Refresh-Replay nicht erneut anmelden.'
 );
 
 // Ein zweites Gerät prüft Abmeldung und benutzerspezifische Geräteverwaltung.
@@ -122,6 +134,16 @@ mobileAuthAssert($management->manageTeamDevice($teamA, $userId, $deviceId, 'bloc
 mobileAuthAssert(!$management->isDeviceAllowedInTeam($deviceId, $teamA) && $management->isDeviceAllowedInTeam($deviceId, $teamB), 'Teamsperre wirkt nicht ausschließlich im ausgewählten Team.');
 mobileAuthAssert($management->manageTeamDevice($teamA, $userId, $deviceId, 'unblock') === 'active', 'Teamsperre konnte nicht aufgehoben werden.');
 mobileAuthAssert($management->manageTeamDevice($teamA, $userId, $deviceId, 'revoke') === 'revoked', 'Dauerhafter Teamwiderruf schlug fehl.');
+$loginAfterTeamRevoke = $service->createSession(
+    $user,
+    'a1f7b50a-8d8c-4d3e-9f4b-123456789abc',
+    'ios',
+    'iPhone-Testgerät nach Teamwiderruf'
+);
+mobileAuthAssert(
+    $service->authenticateAccessToken($loginAfterTeamRevoke['access_token']) !== null,
+    'Ein teambezogener Widerruf hat die globale Geräteanmeldung gesperrt.'
+);
 
 
 // Ein Passwortwechsel widerruft alle nativen Geräte des Benutzerkontos.
@@ -139,6 +161,37 @@ mobileAuthAssert(
 mobileAuthAssert(
     $service->authenticateAccessToken($fourth['access_token']) === null,
     'Ein Passwortwechsel hat ein bestehendes App-Token nicht widerrufen.'
+);
+$passwordDevice = $database->prepare('SELECT revoked_at FROM mobile_devices WHERE installation_id = :installation_id');
+$passwordDevice->execute(['installation_id' => 'b2f7b50a-8d8c-4d3e-9f4b-123456789abc']);
+mobileAuthAssert(
+    $passwordDevice->fetchColumn() === null,
+    'Ein Passwortwechsel hat die Geräteinstallation dauerhaft gesperrt.'
+);
+$reloginAfterPasswordChange = $service->createSession(
+    $user,
+    'b2f7b50a-8d8c-4d3e-9f4b-123456789abc',
+    'android',
+    'Weiteres Testgerät erneut'
+);
+mobileAuthAssert(
+    $service->authenticateAccessToken($reloginAfterPasswordChange['access_token']) !== null,
+    'Dieselbe Installation konnte sich nach dem Passwortwechsel nicht erneut anmelden.'
+);
+$revokedInstallationId = 'b2f7b50a-8d8c-4d3e-9f4b-123456789abc';
+$revokedDevice = $database->prepare('SELECT id FROM mobile_devices WHERE installation_id = :installation_id');
+$revokedDevice->execute(['installation_id' => $revokedInstallationId]);
+$revokedDeviceId = (int) $revokedDevice->fetchColumn();
+mobileAuthAssert($service->revokeOwnDevice($userId, $revokedDeviceId), 'Eigener globaler Gerätewiderruf schlug fehl.');
+$ownerRevocationBlocked = false;
+try {
+    $service->createSession($user, $revokedInstallationId, 'android', 'Widerrufenes Testgerät');
+} catch (RuntimeException $exception) {
+    $ownerRevocationBlocked = $exception->getMessage() === 'DEVICE_REVOKED';
+}
+mobileAuthAssert(
+    $ownerRevocationBlocked,
+    'Ein ausdrücklich vom Benutzer widerrufenes Gerät konnte sich erneut anmelden.'
 );
 
 // Ein deaktiviertes Konto muss trotz noch nicht abgelaufenem Token sofort abgewiesen werden.
@@ -184,5 +237,117 @@ try {
     $familyExpired = $exception->getMessage() === 'REFRESH_TOKEN_EXPIRED';
 }
 mobileAuthAssert($familyExpired, 'Die absolute Laufzeit der Token-Familie wurde nicht erzwungen.');
+$expiredFamilyRefreshHash = hash('sha256', $expirySession['refresh_token']);
 
-echo "Mobile-Auth-Service erfolgreich: Token-Hashing, Rotation, Replay-Widerruf, Logout, Geräteübersicht, Passwortwiderruf, Kontosperre und Familienablauf geprüft.\n";
+// Bereinigung: Verbrauchte Refresh-Tokens bleiben bis zum Ende ihrer Familie erhalten.
+$cleanupSession = $service->createSession(
+    $user,
+    'e5f7b50a-8d8c-4d3e-9f4b-123456789abc',
+    'android',
+    'Token-Cleanup-Test'
+);
+$cleanupRefreshHash = hash('sha256', $cleanupSession['refresh_token']);
+$cleanupAccessHash = hash('sha256', $cleanupSession['access_token']);
+$database->prepare(
+    'UPDATE mobile_refresh_tokens
+     SET expires_at = :token_expiry, family_expires_at = :family_expiry, used_at = :used_at
+     WHERE token_hash = :hash'
+)->execute([
+    'token_expiry' => '2000-01-01 00:00:00',
+    'family_expiry' => '2999-01-01 00:00:00',
+    'used_at' => '2000-01-01 00:00:00',
+    'hash' => $cleanupRefreshHash,
+]);
+$database->prepare(
+    'UPDATE mobile_access_tokens SET expires_at = :expiry WHERE token_hash = :hash'
+)->execute([
+    'expiry' => '2000-01-01 00:00:00',
+    'hash' => $cleanupAccessHash,
+]);
+
+$cleanupResult = $service->cleanupExpiredTokens(5000);
+mobileAuthAssert(
+    $cleanupResult['refresh_tokens'] === 1,
+    'Der Cleanup hat nicht ausschließlich den bereits abgelaufenen Token-Familien-Datensatz gelöscht.'
+);
+$expiredFamilyStillStored = $database->prepare('SELECT COUNT(*) FROM mobile_refresh_tokens WHERE token_hash = :hash');
+$expiredFamilyStillStored->execute(['hash' => $expiredFamilyRefreshHash]);
+mobileAuthAssert(
+    (int) $expiredFamilyStillStored->fetchColumn() === 0,
+    'Ein Refresh-Token einer bereits abgelaufenen Familie wurde nicht bereinigt.'
+);
+mobileAuthAssert(
+    $cleanupResult['access_tokens'] >= 1,
+    'Abgelaufene Access-Tokens wurden nicht bereinigt.'
+);
+$expiredAccessStillStored = $database->prepare('SELECT COUNT(*) FROM mobile_access_tokens WHERE token_hash = :hash');
+$expiredAccessStillStored->execute(['hash' => $cleanupAccessHash]);
+mobileAuthAssert(
+    (int) $expiredAccessStillStored->fetchColumn() === 0,
+    'Das konkret abgelaufene Access-Token wurde nicht gelöscht.'
+);
+
+$keptRefresh = $database->prepare('SELECT used_at FROM mobile_refresh_tokens WHERE token_hash = :hash');
+$keptRefresh->execute(['hash' => $cleanupRefreshHash]);
+mobileAuthAssert(
+    $keptRefresh->fetchColumn() !== false,
+    'Das Replay-relevante Refresh-Token ist vor Ablauf der Familie nicht mehr vorhanden.'
+);
+
+$cleanupReplayDetected = false;
+try {
+    $service->refresh($cleanupSession['refresh_token']);
+} catch (RuntimeException $exception) {
+    $cleanupReplayDetected = $exception->getMessage() === 'REFRESH_REPLAY_DETECTED';
+}
+mobileAuthAssert(
+    $cleanupReplayDetected,
+    'Ein vor Familienablauf erhaltenes verbrauchtes Token löste keine Replay-Erkennung aus.'
+);
+
+$cleanupDevice = $database->prepare(
+    'SELECT d.revoked_at FROM mobile_devices d
+     INNER JOIN mobile_refresh_tokens rt ON rt.device_id = d.id
+     WHERE rt.token_hash = :hash'
+);
+$cleanupDevice->execute(['hash' => $cleanupRefreshHash]);
+mobileAuthAssert(
+    $cleanupDevice->fetchColumn() === null,
+    'Der Cleanup-Test hat das Gerät durch Replay-Erkennung dauerhaft widerrufen.'
+);
+
+$database->prepare(
+    'UPDATE mobile_refresh_tokens SET family_expires_at = :expiry WHERE token_hash = :hash'
+)->execute([
+    'expiry' => '2000-01-01 00:00:00',
+    'hash' => $cleanupRefreshHash,
+]);
+$cleanupAfterFamilyExpiry = $service->cleanupExpiredTokens(1);
+mobileAuthAssert(
+    $cleanupAfterFamilyExpiry['refresh_tokens'] === 1,
+    'Ein Refresh-Token wurde nach Ablauf seiner Token-Familie nicht gelöscht.'
+);
+mobileAuthAssert(
+    (int) $database->query('SELECT COUNT(*) FROM mobile_refresh_tokens WHERE token_hash = '
+        . $database->quote($cleanupRefreshHash))->fetchColumn() === 0,
+    'Das Refresh-Token ist trotz abgelaufener Token-Familie weiterhin gespeichert.'
+);
+
+// Die API-Wartung läuft höchstens einmal je Intervall, auch bei parallelen/folgenden Requests.
+$scheduledCleanup = $service->runScheduledTokenCleanupIfDue();
+mobileAuthAssert($scheduledCleanup['ran'] === true, 'Die erste fällige automatische Bereinigung wurde nicht ausgeführt.');
+$scheduledCleanupAgain = $service->runScheduledTokenCleanupIfDue();
+mobileAuthAssert($scheduledCleanupAgain['ran'] === false, 'Die automatische Bereinigung lief mehrfach innerhalb des Intervalls.');
+
+$database->exec(
+    "UPDATE app_maintenance_state
+     SET last_run_at = '2000-01-01 00:00:00'
+     WHERE task_key = 'mobile_token_cleanup'"
+);
+$scheduledCleanupAfterInterval = $service->runScheduledTokenCleanupIfDue();
+mobileAuthAssert(
+    $scheduledCleanupAfterInterval['ran'] === true,
+    'Die automatische Bereinigung wurde nach Ablauf des Intervalls nicht erneut ausgeführt.'
+);
+
+echo "Mobile-Auth-Service erfolgreich: Token-Hashing, Rotation, Replay-Erkennung, sichere Token-Aufbewahrung und -Bereinigung, Logout, Geräteübersicht, Passwortwiderruf, Kontosperre und Familienablauf geprüft.\n";
