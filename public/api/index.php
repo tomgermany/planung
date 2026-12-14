@@ -18,7 +18,7 @@ use App\Services\AbsenceService;
 use App\Services\YearPlanningService;
 use App\Services\NtfyNotificationService;
 use App\Services\MobileAuthService;
-use App\\Services\\MobileDeviceManagementService;
+use App\Services\MobileDeviceManagementService;
 
 require_once dirname(__DIR__, 2) . '/src/Http/JsonResponse.php';
 require_once dirname(__DIR__, 2) . '/src/Config/Database.php';
