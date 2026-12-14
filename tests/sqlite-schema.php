@@ -44,12 +44,17 @@ $requiredTables = [
     'monthly_plan_statuses', 'ntfy_notifications', 'free_requests',
     'shift_swap_offers', 'team_absences', 'rotation_slots', 'year_plan_runs',
     'mobile_devices', 'mobile_refresh_tokens', 'mobile_access_tokens', 'mobile_device_team_restrictions',
-    'app_maintenance_state', 'schedule_changes', 'schedule_change_recipients',
+    'app_maintenance_state',
 ];
 
 foreach ($requiredTables as $table) {
     assertSqliteSchema(in_array($table, $tables, true), 'SQLite-Tabelle fehlt: ' . $table);
 }
+assertSqliteSchema(
+    !in_array('schedule_changes', $tables, true)
+        && !in_array('schedule_change_recipients', $tables, true),
+    'Die redundanten Dienstplanänderungstabellen dürfen nicht mehr angelegt werden.'
+);
 
 $foreignKeysEnabled = (int) $database->query('PRAGMA foreign_keys')->fetchColumn();
 assertSqliteSchema($foreignKeysEnabled === 1, 'SQLite-Fremdschlüssel sind nicht aktiviert.');
@@ -121,8 +126,8 @@ assertSqliteSchema(
     'SQLite hat den Veröffentlichungszeitpunkt beim Wiederöffnen des Monats verloren.'
 );
 
-// Nur Änderungen an bereits veröffentlichten Monaten werden in der persönlichen
-// und getrennten teamweiten Historie gespeichert.
+// Nur Änderungen an bereits veröffentlichten Monaten werden im vorhandenen Audit-Protokoll
+// geführt und daraus für die persönliche sowie teamweite Ansicht abgeleitet.
 $changeService = new ScheduleChangeService($database);
 $changeService->record($teamId, $userId, '2027-01-12', 'created', null, [
     'date' => '2027-01-12', 'start' => '06:00', 'end' => '14:00',
