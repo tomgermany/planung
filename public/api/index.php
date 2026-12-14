@@ -331,6 +331,24 @@ function applyMobileCorsHeaders(string $method): void
 }
 
 /**
+ * Startet die tägliche Token-Bereinigung bei normalen API-Aufrufen.
+ *
+ * Wartungsfehler dürfen reguläre Benutzeranfragen nicht blockieren. Die
+ * Datenbankzeile in app_maintenance_state sorgt dafür, dass parallele
+ * PHP-FPM-Worker die Bereinigung nicht mehrfach gleichzeitig ausführen.
+ */
+function runDueMobileTokenCleanup(): void
+{
+    try {
+        $database = Database::connect();
+        (new MobileAuthService($database))->runScheduledTokenCleanupIfDue();
+    } catch (Throwable $exception) {
+        // Fail-open: Authentifizierung und Fachfunktionen bleiben verfügbar.
+        error_log('Mobile-Token-Bereinigung fehlgeschlagen: ' . $exception->getMessage());
+    }
+}
+
+/**
  * Authentifiziert eine eng begrenzte Auswahl vorhandener Mitarbeiter-Endpunkte
  * über Bearer-Token und leitet sie anschließend an die unveränderte Fachlogik weiter.
  *
@@ -591,11 +609,16 @@ function handleApiRequest(): never
     // Native API-Routen sind vom Browser-Session-/CSRF-Flow getrennt.
     if (str_starts_with($path, '/api/v1/mobile/')) {
         applyMobileCorsHeaders($method);
+        runDueMobileTokenCleanup();
         if (str_starts_with($path, '/api/v1/mobile/data/')) {
             $path = handleMobileDataRequest($method, $path);
         } else {
             handleMobileAuthRequest($method, $path);
         }
+    } else {
+        // Auch reguläre Browser-API-Aufrufe übernehmen die Wartung; OPTIONS-
+        // Preflights der nativen App verlassen applyMobileCorsHeaders() vorher.
+        runDueMobileTokenCleanup();
     }
 
     if ($method === 'GET' && $path === '/api/v1/auth/csrf') {
