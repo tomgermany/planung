@@ -51,6 +51,11 @@ mobileSchemaAssert(
     'Upgrade hat nicht genau die drei erwarteten Tabellen angelegt.'
 );
 
+$familyExpiryIndex = $database->query(
+    "SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name = 'idx_mobile_refresh_family_expiry'"
+)->fetchColumn();
+mobileSchemaAssert((int) $familyExpiryIndex === 1, 'Index für family_expires_at fehlt.');
+
 $database->exec("INSERT INTO users (email) VALUES ('mobile-test@example.invalid')");
 $userId = (int) $database->lastInsertId();
 
