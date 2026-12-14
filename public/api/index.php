@@ -150,6 +150,99 @@ function readPositiveInt(array $input, string $key): int
 }
 
 /**
+ * Prüft, ob eine IP-Adresse zu einem konfigurierten vertrauenswürdigen Proxy-Netz gehört.
+ * Unterstützt einzelne IPv4-/IPv6-Adressen sowie CIDR-Netze.
+ */
+function isTrustedProxyAddress(string $address, array $trustedProxies): bool
+{
+    $packedAddress = @inet_pton($address);
+    if ($packedAddress === false) {
+        return false;
+    }
+
+    foreach ($trustedProxies as $trustedProxy) {
+        if (!is_string($trustedProxy) || trim($trustedProxy) === '') {
+            continue;
+        }
+        $parts = explode('/', trim($trustedProxy), 2);
+        $packedNetwork = @inet_pton($parts[0]);
+        if ($packedNetwork === false || strlen($packedNetwork) !== strlen($packedAddress)) {
+            continue;
+        }
+
+        $maxBits = strlen($packedAddress) * 8;
+        $prefix = isset($parts[1]) && ctype_digit($parts[1]) ? (int) $parts[1] : $maxBits;
+        if ($prefix < 0 || $prefix > $maxBits) {
+            continue;
+        }
+
+        $wholeBytes = intdiv($prefix, 8);
+        $remainingBits = $prefix % 8;
+        if (substr($packedAddress, 0, $wholeBytes) !== substr($packedNetwork, 0, $wholeBytes)) {
+            continue;
+        }
+        if ($remainingBits > 0) {
+            $mask = (0xff << (8 - $remainingBits)) & 0xff;
+            if ((ord($packedAddress[$wholeBytes]) & $mask) !== (ord($packedNetwork[$wholeBytes]) & $mask)) {
+                continue;
+            }
+        }
+        return true;
+    }
+
+    return false;
+}
+
+/**
+ * Ermittelt die Client-IP. Forwarded-Header werden ausschließlich akzeptiert,
+ * wenn REMOTE_ADDR zu einem ausdrücklich konfigurierten vertrauenswürdigen
+ * Proxy gehört. Ohne diese Konfiguration bleibt REMOTE_ADDR maßgeblich.
+ */
+function resolveClientIpAddress(): string
+{
+    $remoteAddress = $_SERVER['REMOTE_ADDR'] ?? '';
+    if (!is_string($remoteAddress) || filter_var($remoteAddress, FILTER_VALIDATE_IP) === false) {
+        return 'unknown';
+    }
+
+    $trustedProxies = [];
+    $localConfigFile = dirname(__DIR__, 2) . '/config.local.php';
+    if (is_file($localConfigFile)) {
+        $localConfig = require $localConfigFile;
+        if (is_array($localConfig)
+            && isset($localConfig['mobile']['trusted_proxies'])
+            && is_array($localConfig['mobile']['trusted_proxies'])) {
+            $trustedProxies = $localConfig['mobile']['trusted_proxies'];
+        }
+    }
+
+    if (!isTrustedProxyAddress($remoteAddress, $trustedProxies)) {
+        return $remoteAddress;
+    }
+
+    $forwardedFor = $_SERVER['HTTP_X_FORWARDED_FOR'] ?? '';
+    if (!is_string($forwardedFor) || trim($forwardedFor) === '') {
+        return $remoteAddress;
+    }
+
+    // Von rechts nach links laufen: Ein vertrauenswürdiger Proxy darf die
+    // Kette ergänzen. Der erste nicht vertrauenswürdige Hop ist der Client.
+    $chain = array_merge(explode(',', $forwardedFor), [$remoteAddress]);
+    foreach (array_reverse($chain) as $candidate) {
+        $candidate = trim($candidate);
+        if (filter_var($candidate, FILTER_VALIDATE_IP) === false) {
+            continue;
+        }
+        if (isTrustedProxyAddress($candidate, $trustedProxies)) {
+            continue;
+        }
+        return $candidate;
+    }
+
+    return $remoteAddress;
+}
+
+/**
  * Prüft, ob eine gültige Benutzeridentität in der Sitzung hinterlegt ist.
  *
  * @return array<string, mixed> Angemeldete Benutzerinformationen.
@@ -329,7 +422,7 @@ function handleMobileAuthRequest(string $method, string $path): never
         $appVersion = isset($input['app_version']) && is_string($input['app_version'])
             ? $input['app_version'] : null;
 
-        $clientIp = is_string($_SERVER['REMOTE_ADDR'] ?? null) ? $_SERVER['REMOTE_ADDR'] : 'unknown';
+        $clientIp = resolveClientIpAddress();
         $rateLimiter = new LoginRateLimiter($database);
         $retryAfter = $rateLimiter->retryAfter($email, $clientIp);
         if ($retryAfter > 0) {
@@ -392,7 +485,7 @@ function handleMobileAuthRequest(string $method, string $path): never
         $input = readJsonBody(16_384);
         $refreshToken = isset($input['refresh_token']) && is_string($input['refresh_token'])
             ? $input['refresh_token'] : '';
-        $clientIp = is_string($_SERVER['REMOTE_ADDR'] ?? null) ? $_SERVER['REMOTE_ADDR'] : 'unknown';
+        $clientIp = resolveClientIpAddress();
         $rateLimiter = new LoginRateLimiter($database);
         $retryAfter = $rateLimiter->refreshRetryAfter($clientIp, $refreshToken);
         if ($retryAfter > 0) {
@@ -522,7 +615,7 @@ function handleApiRequest(): never
         $rateLimiter = new LoginRateLimiter($database);
         // Ausschließlich REMOTE_ADDR verwenden: nicht vertrauenswürdige Forwarded-Header
         // könnten von einem Angreifer frei gesetzt werden.
-        $clientIp = is_string($_SERVER['REMOTE_ADDR'] ?? null) ? $_SERVER['REMOTE_ADDR'] : 'unknown';
+        $clientIp = resolveClientIpAddress();
         $retryAfter = $rateLimiter->retryAfter($email, $clientIp);
         if ($retryAfter > 0) {
             header('Retry-After: ' . $retryAfter);
