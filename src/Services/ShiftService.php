@@ -447,7 +447,7 @@ final class ShiftService
         if (!$members) throw new RuntimeException('Es gibt keine aktiven Mitarbeiter für die Zuordnung.');
 
         $legacyQuery = $this->database->prepare(
-            'SELECT id, date_value, start_time, end_time
+            'SELECT id, date_value, start_time, end_time, type_code, type_name
              FROM shifts
              WHERE team_id = :team_id AND employee_user_id IS NULL
              ORDER BY date_value, start_time, id'
@@ -512,6 +512,31 @@ final class ShiftService
                     'team_id' => $teamId,
                 ]);
                 if ($update->rowCount() === 1) {
+                    (new ScheduleChangeService($this->database))->record(
+                        $teamId,
+                        $actorUserId,
+                        $date,
+                        'assignment_changed',
+                        [
+                            'date' => $date,
+                            'start' => substr((string) $shift['start_time'], 0, 5),
+                            'end' => substr((string) $shift['end_time'], 0, 5),
+                            'typeCode' => (string) ($shift['type_code'] ?? ''),
+                            'typeName' => (string) ($shift['type_name'] ?? ''),
+                            'employeeId' => null,
+                            'isPoolOpen' => false,
+                        ],
+                        [
+                            'date' => $date,
+                            'start' => substr((string) $shift['start_time'], 0, 5),
+                            'end' => substr((string) $shift['end_time'], 0, 5),
+                            'typeCode' => (string) ($shift['type_code'] ?? ''),
+                            'typeName' => (string) ($shift['type_name'] ?? ''),
+                            'employeeId' => $chosen,
+                            'isPoolOpen' => false,
+                        ],
+                        (int) $shift['id']
+                    );
                     $assigned++;
                     $load[$chosen]++;
                 } else {
