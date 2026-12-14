@@ -1,4 +1,4 @@
-import { createTeamMember, fetchTeamMembers, fetchTeamShifts, createTeamShift, deleteTeamShift, manageTeamMember, generateTeamPoolYear, fetchMonthPlanStatus, updateMonthPlanStatus, fetchFreeRequests, createFreeRequest, decideFreeRequest, fetchShiftSwaps, createShiftSwap, respondShiftSwap, applyShiftSwap, initializeAuth, fetchTeamSettings, saveTeamSettings, createTeam, fetchTeamScheduleModelStatus, saveTeamScheduleModel, createPoolShift, claimPoolShift, assignPoolShift, releasePoolShift, fetchTeamContractHours, saveTeamContractHours, fetchTeamAbsences, fetchManagedTeamAbsences, createTeamAbsence, updateTeamAbsence, deleteTeamAbsence, fetchNtfyNotifications, retryNtfyNotification } from './auth.js?v=20261214-01';
+import { createTeamMember, fetchTeamMembers, fetchTeamShifts, createTeamShift, deleteTeamShift, manageTeamMember, generateTeamPoolYear, fetchMonthPlanStatus, updateMonthPlanStatus, fetchFreeRequests, createFreeRequest, decideFreeRequest, fetchShiftSwaps, createShiftSwap, respondShiftSwap, applyShiftSwap, initializeAuth, fetchTeamSettings, saveTeamSettings, createTeam, fetchTeamScheduleModelStatus, saveTeamScheduleModel, createPoolShift, claimPoolShift, assignPoolShift, releasePoolShift, fetchTeamContractHours, saveTeamContractHours, fetchTeamAbsences, fetchManagedTeamAbsences, createTeamAbsence, updateTeamAbsence, deleteTeamAbsence, fetchNtfyNotifications, retryNtfyNotification, fetchTeamMobileDevices, manageTeamMobileDevice } from './auth.js?v=20261214-02';
 import { calculateDayCoverage, calculateShiftDuration, compareShifts, isValidDateKey, shiftsOverlap, toDateKey, createShiftInterval } from './domain.js?v=20261205-8';
 
 const STORAGE_KEY = 'dienstplanung-prototyp-v1';
@@ -2662,11 +2662,93 @@ async function loadTeamMembers(teamId) {
                 .join('');
         }
         renderTeamMembers(members);
+        await loadTeamMobileDevices(teamId);
         message.textContent = `${members.length} Teammitglied(er) geladen.`;
         message.classList.remove('error');
     } catch (error) {
         message.textContent = error.message;
         message.classList.add('error');
+    }
+}
+
+/**
+ * Lädt und rendert die im ausgewählten Team registrierten App-Installationen.
+ * Der Server begrenzt die Liste zusätzlich auf aktive Mitglieder des Teams.
+ */
+async function loadTeamMobileDevices(teamId) {
+    const body = document.querySelector('#team-mobile-devices-body');
+    const message = document.querySelector('#team-mobile-devices-message');
+    if (!body || !message) return;
+
+    message.textContent = 'Registrierte Geräte werden geladen …';
+    message.classList.remove('error');
+    try {
+        const devices = await fetchTeamMobileDevices(teamId);
+        if (!devices.length) {
+            body.innerHTML = '<tr><td colspan="6">Für Mitglieder dieses Teams sind derzeit keine Mobilgeräte registriert.</td></tr>';
+        } else {
+            body.innerHTML = devices.map((device) => {
+                const platform = device.platform === 'ios' ? 'iOS' : 'Android';
+                const lastSeen = device.last_seen_at
+                    ? new Date(device.last_seen_at.replace(' ', 'T') + 'Z').toLocaleString('de-DE')
+                    : 'Noch keine Aktivität';
+                let status = 'Aktiv';
+                if (device.revoked_at) status = 'Vom Mitarbeiter global widerrufen';
+                else if (device.team_status === 'blocked') status = 'Vorübergehend gesperrt';
+                else if (device.team_status === 'revoked') status = 'Für dieses Team dauerhaft widerrufen';
+
+                let actions = '—';
+                if (!device.revoked_at && device.team_status !== 'revoked') {
+                    actions = device.team_status === 'blocked'
+                        ? `<button class="button secondary small" type="button" data-team-device-action="unblock" data-team-device-id="${escapeHtml(device.id)}">Sperre aufheben</button>
+                           <button class="button danger small" type="button" data-team-device-action="revoke" data-team-device-id="${escapeHtml(device.id)}">Dauerhaft widerrufen</button>`
+                        : `<button class="button secondary small" type="button" data-team-device-action="block" data-team-device-id="${escapeHtml(device.id)}">Vorübergehend sperren</button>
+                           <button class="button danger small" type="button" data-team-device-action="revoke" data-team-device-id="${escapeHtml(device.id)}">Dauerhaft widerrufen</button>`;
+                }
+                return `<tr>
+                    <td>${escapeHtml(device.display_name)}</td>
+                    <td>${escapeHtml(device.device_name)}</td>
+                    <td>${platform}</td>
+                    <td>${escapeHtml(device.app_version || '—')}</td>
+                    <td>${escapeHtml(lastSeen)}</td>
+                    <td><span>${escapeHtml(status)}</span><div class="device-admin-actions">${actions}</div></td>
+                </tr>`;
+            }).join('');
+        }
+        message.textContent = `${devices.length} registrierte Geräte im Team.`;
+    } catch (error) {
+        body.innerHTML = '<tr><td colspan="6">Die Geräteliste konnte nicht geladen werden.</td></tr>';
+        message.textContent = error.message;
+        message.classList.add('error');
+    }
+}
+
+/** Führt eine bestätigte teambezogene Geräteaktion aus und aktualisiert die Liste. */
+async function handleTeamMobileDeviceAction(event, teamId) {
+    const button = event.target.closest('[data-team-device-action]');
+    if (!button) return;
+    const action = button.dataset.teamDeviceAction;
+    const deviceId = button.dataset.teamDeviceId;
+    if (action === 'revoke' && !window.confirm(
+        'Die Nutzung dieser App-Installation für dieses Team dauerhaft widerrufen? ' +
+        'Diese Maßnahme kann nicht durch die Teamleitung aufgehoben werden. Andere Teams bleiben unberührt.'
+    )) return;
+    if (action === 'block' && !window.confirm(
+        'Dieses Gerät vorübergehend für das ausgewählte Team sperren? Der Zugang zu anderen Teams bleibt bestehen.'
+    )) return;
+
+    button.disabled = true;
+    const message = document.querySelector('#team-mobile-devices-message');
+    try {
+        await manageTeamMobileDevice(teamId, deviceId, action);
+        await loadTeamMobileDevices(teamId);
+        message.textContent = action === 'block' ? 'Gerät für dieses Team vorübergehend gesperrt.'
+            : action === 'unblock' ? 'Die Sperre für dieses Team wurde aufgehoben.'
+            : 'Die Nutzung für dieses Team wurde dauerhaft widerrufen.';
+    } catch (error) {
+        message.textContent = error.message;
+        message.classList.add('error');
+        button.disabled = false;
     }
 }
 
@@ -3068,6 +3150,10 @@ async function initializeApplication(user) {
         const nightCreditPanel = document.querySelector('#night-shift-credit-panel');
         if (nightCreditPanel) nightCreditPanel.hidden = isOwnScheduleView;
         document.querySelector('#team-members-body').addEventListener('click', handleTeamMemberAdminClick);
+        const teamMobileDevicesBody = document.querySelector('#team-mobile-devices-body');
+        if (teamMobileDevicesBody) {
+            teamMobileDevicesBody.addEventListener('click', (event) => handleTeamMobileDeviceAction(event, leadTeam.id));
+        }
         document.querySelector('#team-members-body').addEventListener('change', handleMemberColorChange);
         document.querySelector('#team-member-form').addEventListener('submit', (event) => {
             handleTeamMemberSubmit(event, leadTeam.id);
