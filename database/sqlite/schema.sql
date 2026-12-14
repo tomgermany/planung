@@ -262,7 +262,7 @@ CREATE TABLE rotation_slots (
     CONSTRAINT chk_rotation_slot_no CHECK (slot_no BETWEEN 1 AND 6),
     CONSTRAINT fk_rotation_slot_team FOREIGN KEY (team_id) REFERENCES teams(id) ON DELETE CASCADE,
     CONSTRAINT fk_rotation_slot_employee FOREIGN KEY (employee_user_id) REFERENCES users(id) ON DELETE CASCADE,
-    CONSTRAINT fk_rotation_slot_actor FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL
+    CONSTRAINT fk_rotation_slot_actor FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL ON DELETE SET NULL
 
 );
 
@@ -271,7 +271,7 @@ CREATE TABLE year_plan_runs (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     team_id INTEGER NOT NULL,
     plan_year INTEGER NOT NULL,
-    created_by INTEGER NOT NULL,
+    created_by INTEGER NULL,
     status TEXT NOT NULL DEFAULT 'vorschau',
     options_json TEXT NULL,
     report_json TEXT NULL,
@@ -452,14 +452,14 @@ CREATE TABLE mobile_device_team_restrictions (
     team_id INTEGER NOT NULL,
     device_id INTEGER NOT NULL,
     status TEXT NOT NULL CHECK (status IN ('blocked','revoked')),
-    created_by INTEGER NOT NULL,
-    updated_by INTEGER NOT NULL,
+    created_by INTEGER NULL,
+    updated_by INTEGER NULL,
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (team_id, device_id),
     FOREIGN KEY (team_id) REFERENCES teams(id) ON DELETE CASCADE,
     FOREIGN KEY (device_id) REFERENCES mobile_devices(id) ON DELETE CASCADE,
-    FOREIGN KEY (created_by) REFERENCES users(id),
-    FOREIGN KEY (updated_by) REFERENCES users(id)
+    FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL,
+    FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL
 );
 CREATE INDEX idx_mobile_device_team_status ON mobile_device_team_restrictions(team_id, status);
