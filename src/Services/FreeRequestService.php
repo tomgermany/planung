@@ -273,8 +273,6 @@ final class FreeRequestService
                         $teamId, $actorUserId, $month, 'free_request_approved'
                     );
                 }
-            } else {
-                $previousMonthStatus = null;
             }
 
             // Der Antrag erhält den endgültigen Status.
