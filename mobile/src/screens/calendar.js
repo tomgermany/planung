@@ -28,6 +28,7 @@ export function renderCalendar(root, { user = null, onLogout = null, onSessionEx
   let loading = false;
   let loadError = '';
   let loadSequence = 0;
+  let planStatus = null;
 
   function getVisibleShifts() {
     if (viewMode === 'team') return shifts;
@@ -150,6 +151,7 @@ export function renderCalendar(root, { user = null, onLogout = null, onSessionEx
               <div>
                 <span class="eyebrow">${escapeHtml(teamName || 'Dienstplan')}</span>
                 <h2>${MONTHS[month]} ${year}</h2>
+                ${renderPlanStatusBadge(planStatus)}
               </div>
               <div class="month-controls">
                 <button class="icon-button" type="button" data-action="previous" aria-label="Vorheriger Monat">‹</button>
@@ -288,14 +290,20 @@ export function renderCalendar(root, { user = null, onLogout = null, onSessionEx
     try {
       // Der Kalender bleibt auch dann nutzbar, wenn die separate Statusabfrage
       // für Frei-Anträge vorübergehend fehlschlägt.
-      const [shiftResult, freeRequestResult] = await Promise.allSettled([
-        apiRequest(`/api/v1/team/shifts?team_id=${encodeURIComponent(selectedTeamId)}&month=${year}-${month}`),
+      const monthKey = `${year}-${month}`;
+      const [shiftResult, freeRequestResult, planStatusResult] = await Promise.allSettled([
+        apiRequest(`/api/v1/team/shifts?team_id=${encodeURIComponent(selectedTeamId)}&month=${monthKey}`),
         apiRequest(`/api/v1/team/free-requests?team_id=${encodeURIComponent(selectedTeamId)}`),
+        apiRequest(`/api/v1/team/plan-status?team_id=${encodeURIComponent(selectedTeamId)}&month=${monthKey}`),
       ]);
       if (requestId !== loadSequence) return;
       if (shiftResult.status === 'rejected') throw shiftResult.reason;
       const result = shiftResult.value;
       shifts = Array.isArray(result.shifts) ? result.shifts : [];
+      planStatus = planStatusResult.status === 'fulfilled'
+        && typeof planStatusResult.value?.plan_status?.status === 'string'
+        ? planStatusResult.value.plan_status.status
+        : 'nicht_verfuegbar';
       if (freeRequestResult.status === 'fulfilled') {
         const freeResult = freeRequestResult.value;
         requestedShiftIds = new Set(Array.isArray(freeResult.requested_shift_ids)
@@ -322,12 +330,25 @@ export function renderCalendar(root, { user = null, onLogout = null, onSessionEx
       loading = false;
       loadError = error.message || 'Der Dienstplan konnte nicht geladen werden.';
       shifts = [];
+      planStatus = null;
       render();
     }
   }
 
   render();
   loadMonth();
+}
+
+/** Formatiert den vom PHP-Backend gelieferten Monatsstatus als kleines Badge. */
+function renderPlanStatusBadge(status) {
+  const labels = {
+    entwurf: ['Entwurf', 'is-draft'],
+    bearbeitung: ['Bearbeitung', 'is-editing'],
+    fertig: ['Fertig', 'is-finished'],
+    nicht_verfuegbar: ['Status nicht verfügbar', 'is-unavailable'],
+  };
+  const [label, className] = labels[status] || ['Status wird geladen …', 'is-unavailable'];
+  return `<span class="plan-status-badge ${className}" aria-label="Dienstplanstatus: ${label}">${label}</span>`;
 }
 
 /** Erstellt die Mitarbeiterlegende aus denselben Farbdaten wie die Dienstchips. */
