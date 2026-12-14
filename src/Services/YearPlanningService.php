@@ -2571,6 +2571,12 @@ final class YearPlanningService
                     ],
                     $newShiftId
                 );
+                (new MonthPlanService($this->db))->reopenAfterChange(
+                    $teamId,
+                    $actorId,
+                    substr((string) $shift['date'], 0, 7),
+                    'year_plan_changed_after_completion'
+                );
             }
 
             $run = $this->db->prepare(
