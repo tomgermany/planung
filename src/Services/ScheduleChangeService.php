@@ -125,16 +125,19 @@ final class ScheduleChangeService
     public function listForEmployee(int $teamId, int $employeeUserId, int $limit = 100): array
     {
         $limit = max(1, min(200, $limit));
-        $employeeExpression = $this->database->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite'
+        $isSqlite = $this->database->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite';
+        $employeeExpression = $isSqlite
             ? "CAST(json_extract(a.metadata_json, '$.employee_user_id') AS TEXT)"
             : "JSON_UNQUOTE(JSON_EXTRACT(a.metadata_json, '$.employee_user_id'))";
+        $dateExpression = $isSqlite
+            ? "substr(CAST(json_extract(a.metadata_json, '$.date') AS TEXT), 1, 7)"
+            : "SUBSTRING(CAST(JSON_UNQUOTE(JSON_EXTRACT(a.metadata_json, '$.date')) AS CHAR), 1, 7)";
         $query = $this->database->prepare(
             "SELECT a.id, a.event_type, a.metadata_json, a.occurred_at,
                     a.actor_display_name, a.subject_display_name, m.month_key
              FROM audit_events a
              INNER JOIN monthly_plan_statuses m
-                ON m.team_id = a.team_id
-               AND m.month_key = SUBSTRING(CAST(JSON_UNQUOTE(JSON_EXTRACT(a.metadata_json, '$.date')) AS CHAR), 1, 7)
+                ON m.team_id = a.team_id AND m.month_key = {$dateExpression}
              WHERE a.team_id = :team_id
                AND a.event_type IN ('shift.created', 'shift.deleted')
                AND m.published_at IS NOT NULL
@@ -143,14 +146,6 @@ final class ScheduleChangeService
              ORDER BY a.occurred_at DESC, a.id DESC
              LIMIT {$limit}"
         );
-        if ($this->database->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {
-            $sql = str_replace(
-                "SUBSTRING(CAST(JSON_UNQUOTE(JSON_EXTRACT(a.metadata_json, '$.date')) AS CHAR), 1, 7)",
-                "substr(CAST(json_extract(a.metadata_json, '$.date') AS TEXT), 1, 7)",
-                $query->queryString
-            );
-            $query = $this->database->prepare($sql);
-        }
         $query->execute(['team_id' => $teamId, 'employee_id' => (string) $employeeUserId]);
         return $this->mapRows($query->fetchAll(PDO::FETCH_ASSOC));
     }
