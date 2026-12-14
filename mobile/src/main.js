@@ -13,10 +13,9 @@ const root = document.querySelector('#app');
 if (!root) throw new Error('App-Container #app wurde nicht gefunden.');
 
 /** Rendert die Kalenderansicht mit Benutzerkontext und expliziter Abmeldung. */
-function showCalendar(user, biometricReady = false) {
+function showCalendar(user) {
   renderCalendar(root, {
     user,
-    biometricReady,
     onLogout: async () => { await logout(); showLogin(); },
     onSessionExpired: async () => { await logout().catch(() => {}); showLogin(); },
   });
@@ -29,7 +28,7 @@ async function showLogin() {
     biometricAvailable,
     onLogin: async (email, password, options) => {
       const result = await login(email, password, options);
-      showCalendar(result.user, result.biometricReady);
+      showCalendar(result.user);
     },
   });
 }
@@ -37,7 +36,7 @@ async function showLogin() {
 /** Prüft beim Start eine vorhandene native oder PWA-Sitzung. */
 async function startApp() {
   const user = await restoreSession();
-  if (user) showCalendar(user, true);
+  if (user) showCalendar(user);
   else await showLogin();
 }
 

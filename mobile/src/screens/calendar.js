@@ -10,7 +10,7 @@ const MONTHS = [
  * Rendert den mobilen Kalender mit echten Diensten aus der PHP-API.
  * Die API bleibt die fachliche Quelle; die App filtert nur die Darstellung.
  */
-export function renderCalendar(root, { user = null, biometricReady = true, onLogout = null, onSessionExpired = null } = {}) {
+export function renderCalendar(root, { user = null, onLogout = null, onSessionExpired = null } = {}) {
   const teams = Array.isArray(user?.teams) ? user.teams : [];
   const employeeTeams = teams.filter((team) => Array.isArray(team.roles)
     && (team.roles.includes('employee') || team.roles.includes('team_lead')));
@@ -133,14 +133,6 @@ export function renderCalendar(root, { user = null, biometricReady = true, onLog
       : '<p class="legend-placeholder">Für diesen Tag sind keine Dienste eingetragen.</p>';
 
     const employeeLegend = viewMode === 'team' ? buildEmployeeLegend(visibleShifts) : '';
-    const noticeText = loadError
-      ? escapeHtml(loadError)
-      : loading
-        ? 'Der Dienstplan wird geladen …'
-        : biometricReady
-          ? 'Die Daten werden direkt aus dem Dienstplan geladen. Die Mitarbeiterfarben entsprechen der bestehenden Webanwendung.'
-          : 'Biometrischer Gerätespeicher ist nicht verfügbar. Nach Ablauf des kurzen Zugriffstokens ist eine erneute Passwortanmeldung nötig.';
-
     root.innerHTML = `
       <div class="app-shell">
         <header class="app-header">
@@ -191,13 +183,7 @@ export function renderCalendar(root, { user = null, biometricReady = true, onLog
             ${requestMessage ? `<p class="free-request-message" role="status">${escapeHtml(requestMessage)}</p>` : ''}
           </section>
 
-          <section class="notice-card" aria-live="polite">
-            <div class="notice-icon" aria-hidden="true">i</div>
-            <div>
-              <h3>${loadError ? 'Kalender nicht verfügbar' : 'Dienstplanverbindung'}</h3>
-              <p>${noticeText}</p>
-            </div>
-          </section>
+          ${loadError ? `<p class="free-request-message" role="alert">${escapeHtml(loadError)}</p>` : ''}
 
           ${employeeLegend}
         </main>
