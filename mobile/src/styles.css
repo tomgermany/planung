@@ -109,7 +109,7 @@ button:focus-visible { outline: 3px solid #78a9dc; outline-offset: 2px; }
 .shift-detail { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid #edf0f4; }
 .shift-detail:last-child { border-bottom: 0; }
 .employee-swatch { display: inline-block; flex: 0 0 10px; width: 10px; height: 30px; border-radius: 5px; background: var(--employee-color); }
-.shift-detail-copy { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.shift-detail-copy { display: flex; flex: 1; flex-direction: column; gap: 3px; min-width: 0; width: 100%; }
 .shift-detail-copy strong { color: var(--ink); font-size: 12px; }
 .shift-detail-copy span { color: var(--muted); font-size: 11px; }
 .employee-legend { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; margin-top: 13px; }
