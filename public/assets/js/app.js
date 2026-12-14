@@ -1,4 +1,4 @@
-import { createTeamMember, fetchTeamMembers, fetchTeamShifts, createTeamShift, deleteTeamShift, manageTeamMember, generateTeamPoolYear, fetchMonthPlanStatus, updateMonthPlanStatus, fetchFreeRequests, createFreeRequest, decideFreeRequest, fetchShiftSwaps, createShiftSwap, respondShiftSwap, applyShiftSwap, initializeAuth, fetchTeamSettings, saveTeamSettings, createTeam, fetchTeamScheduleModelStatus, saveTeamScheduleModel, createPoolShift, claimPoolShift, assignPoolShift, releasePoolShift, fetchTeamContractHours, saveTeamContractHours, fetchTeamAbsences, fetchManagedTeamAbsences, createTeamAbsence, updateTeamAbsence, deleteTeamAbsence, fetchNtfyNotifications, retryNtfyNotification, fetchTeamMobileDevices, manageTeamMobileDevice } from './auth.js?v=20261214-02';
+import { createTeamMember, fetchTeamMembers, fetchTeamShifts, createTeamShift, deleteTeamShift, manageTeamMember, generateTeamPoolYear, fetchMonthPlanStatus, updateMonthPlanStatus, fetchFreeRequests, createFreeRequest, decideFreeRequest, fetchShiftSwaps, createShiftSwap, respondShiftSwap, applyShiftSwap, initializeAuth, fetchTeamSettings, saveTeamSettings, createTeam, fetchTeamScheduleModelStatus, saveTeamScheduleModel, createPoolShift, claimPoolShift, assignPoolShift, releasePoolShift, fetchTeamContractHours, saveTeamContractHours, fetchTeamAbsences, fetchManagedTeamAbsences, createTeamAbsence, updateTeamAbsence, deleteTeamAbsence, fetchNtfyNotifications, retryNtfyNotification, fetchTeamMobileDevices, manageTeamMobileDevice, fetchScheduleChanges } from './auth.js?v=20261214-03';
 import { calculateDayCoverage, calculateShiftDuration, compareShifts, isValidDateKey, shiftsOverlap, toDateKey, createShiftInterval } from './domain.js?v=20261205-8';
 
 const STORAGE_KEY = 'dienstplanung-prototyp-v1';
@@ -1872,6 +1872,76 @@ async function loadFreeRequests(teamId) {
     renderRejectedFreeRequestHistory();
     renderShiftCalendar();
     await loadShiftSwaps(teamId);
+    await loadScheduleChanges(teamId);
+}
+
+/**
+ * Lädt je nach aktueller Webansicht entweder eigene oder teamweite Dienstplanänderungen.
+ * Die API erzwingt dieselbe Trennung nochmals serverseitig.
+ */
+async function loadScheduleChanges(teamId) {
+    const teamView = canManageShifts && !isOwnScheduleView;
+    const section = document.querySelector(teamView
+        ? '#team-schedule-changes-panel'
+        : '#personal-schedule-changes-panel');
+    const body = document.querySelector(teamView
+        ? '#team-schedule-changes-body'
+        : '#personal-schedule-changes-body');
+    const message = document.querySelector(teamView
+        ? '#team-schedule-changes-message'
+        : '#personal-schedule-changes-message');
+    if (!section || !body) return;
+
+    section.hidden = false;
+    if (message) {
+        message.textContent = 'Änderungen werden geladen …';
+        message.classList.remove('error');
+    }
+    try {
+        const changes = await fetchScheduleChanges(teamId, teamView ? 'team' : 'mine');
+        const dateLabel = (value) => {
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(String(value || ''))) return 'Datum unbekannt';
+            const [year, month, day] = value.split('-').map(Number);
+            return new Intl.DateTimeFormat('de-DE', { dateStyle: 'medium' })
+                .format(new Date(year, month - 1, day));
+        };
+        const shiftLabel = (shift) => {
+            if (!shift || !shift.date) return '—';
+            return `${dateLabel(shift.date)} · ${escapeHtml(shift.typeCode || shift.typeName || 'Dienst')} · ${escapeHtml(shift.start || '')}–${escapeHtml(shift.end || '')}`;
+        };
+        const labels = {
+            created: 'Neuer Dienst',
+            deleted: 'Dienst gelöscht',
+            assignment_changed: 'Zuordnung geändert'
+        };
+        body.innerHTML = changes.length ? changes.map((item) => {
+            const oldShift = item.old || null;
+            const newShift = item.new || null;
+            const service = item.changeType === 'deleted'
+                ? shiftLabel(oldShift)
+                : item.changeType === 'assignment_changed'
+                    ? `${shiftLabel(oldShift)} → ${shiftLabel(newShift)}`
+                    : shiftLabel(newShift);
+            const affected = teamView ? (item.affectedEmployees || 'Keine persönliche Zuordnung') : '';
+            const changedAt = item.changedAt
+                ? new Date(String(item.changedAt).replace(' ', 'T')).toLocaleString('de-DE')
+                : '—';
+            return `<tr>
+                <td>${escapeHtml(labels[item.changeType] || 'Dienstplanänderung')}</td>
+                <td>${service}</td>
+                ${teamView ? `<td>${escapeHtml(affected)}</td>` : ''}
+                <td>${escapeHtml(item.changedBy || 'Unbekannt')}</td>
+                <td>${escapeHtml(changedAt)}</td>
+            </tr>`;
+        }).join('') : `<tr><td colspan="${teamView ? 5 : 4}">Keine Dienstplanänderungen vorhanden.</td></tr>`;
+        if (message) message.textContent = '';
+    } catch (error) {
+        body.innerHTML = `<tr><td colspan="${teamView ? 5 : 4}">Änderungen konnten nicht geladen werden.</td></tr>`;
+        if (message) {
+            message.textContent = error.message || 'Die Dienstplanänderungen konnten nicht geladen werden.';
+            message.classList.add('error');
+        }
+    }
 }
 
 /** Lädt fehlgeschlagene ntfy-Nachrichten ausschließlich für die Teamleitungsansicht. */
