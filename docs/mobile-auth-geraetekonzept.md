@@ -119,8 +119,10 @@ Alle Fremdschlüssel, eindeutigen Kennungen und Indizes werden so angelegt, dass
 - Refresh-Token-Datensätze werden erst gelöscht, wenn `family_expires_at` erreicht oder überschritten ist. Das gilt ausdrücklich auch für verbrauchte und widerrufene Tokens: Bis zu diesem Zeitpunkt müssen sie für die Replay-Erkennung auffindbar bleiben.
 - Access-Token-Datensätze dürfen nach `expires_at` oder nach einem Widerruf entfernt werden; sie werden nicht zur Refresh-Replay-Erkennung benötigt.
 - Geräte- und Audit-Datensätze werden von der Token-Bereinigung nicht verändert.
-- `MobileAuthService::cleanupExpiredTokens()` löscht je Aufruf höchstens 1.000 Datensätze pro Tabelle (konfigurierbar bis maximal 5.000) innerhalb einer Transaktion.
-- Der CLI-Cronjob `bin/cleanup-mobile-tokens.php` ist täglich auszuführen. Beispiel: `php /absoluter/pfad/zur/planung/bin/cleanup-mobile-tokens.php`. Pro Lauf verarbeitet er höchstens zehn Pakete mit jeweils maximal 1.000 Datensätzen pro Tabelle. Größere Rückstände werden bei den folgenden Läufen abgearbeitet. Er gibt nur Löschmengen aus und protokolliert keine Tokenwerte oder Benutzerinformationen. Der Job ist ausschließlich für PHP-CLI vorgesehen und darf nicht als HTTP-Endpunkt veröffentlicht werden.
+- `MobileAuthService::runScheduledTokenCleanupIfDue()` prüft bei regulären API-Aufrufen, ob die letzte Bereinigung mindestens 24 Stunden zurückliegt. Nur dann werden bis zu zehn Pakete mit jeweils maximal 1.000 Datensätzen pro Token-Tabelle innerhalb einer Transaktion gelöscht.
+- `app_maintenance_state` speichert den letzten erfolgreichen Lauf. Eine Zeilensperre serialisiert parallele PHP-FPM-Aufrufe; dadurch startet nicht jeder Request eine eigene Bereinigung.
+- Die Wartung läuft sowohl bei Browser- als auch bei nativen API-Aufrufen. Fehler werden serverseitig protokolliert, blockieren aber nicht die eigentliche Benutzeranfrage.
+- Es ist kein Cronjob und keine zusätzliche Serverkonfiguration erforderlich. Die vollständigen Schemata und Upgrade-Skripte legen die Steuerungstabelle samt Startdatensatz an.
 - Bestehende MySQL-/MariaDB-Datenbanken erhalten den Familienablaufindex durch `database/mysql-mariadb/upgrade-mobile-auth.sql`; SQLite erhält ihn durch `database/sqlite/upgrade-mobile-auth.sql`. Die vollständigen Schemata enthalten ihn ebenfalls.
 
 ## Audit und Datenschutz
