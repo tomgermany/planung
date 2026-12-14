@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 use App\Services\MobileAuthService;
+use App\Services\MobileDeviceManagementService;
 
 require_once dirname(__DIR__) . '/src/Config/Database.php';
 require_once dirname(__DIR__) . '/src/Services/AuthService.php';
