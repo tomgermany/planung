@@ -1087,7 +1087,11 @@ function handleApiRequest(): never
     if ($method === 'GET' && $path === '/api/v1/team/free-requests') {
         $user = requireAuthenticatedUser();
         $teamId = filter_input(INPUT_GET, 'team_id', FILTER_VALIDATE_INT);
+        $month = isset($_GET['month']) && is_string($_GET['month']) ? $_GET['month'] : null;
         if (!is_int($teamId) || $teamId < 1) JsonResponse::error('INVALID_TEAM', 'Die Team-ID ist ungültig.', 400);
+        if ($month !== null && !preg_match('/^\\d{4}-(0[1-9]|1[0-2])$/D', $month)) {
+            JsonResponse::error('INVALID_MONTH', 'Der ausgewählte Monat ist ungültig.', 400);
+        }
         $database = Database::connect();
         $roles = new TeamService($database);
         // Die Mitarbeiter-App erhält ausschließlich die persönliche Mitarbeitersicht,
@@ -1102,7 +1106,7 @@ function handleApiRequest(): never
             'requests'=>$isLead ? $requests->listOpenForTeam($teamId) : [],
             'requested_shift_ids'=>$isLead ? [] : $requests->listOpenShiftIdsForEmployee($teamId,(int)$user['id']),
             'rejected_requests'=>$isLead ? [] : $requests->listRejectedForEmployee($teamId,(int)$user['id']),
-            'my_requests'=>$isLead ? [] : $requests->listForEmployee($teamId,(int)$user['id']),
+            'my_requests'=>$isLead ? [] : $requests->listForEmployee($teamId,(int)$user['id'],$month),
         ]);
     }
 
@@ -1158,7 +1162,11 @@ function handleApiRequest(): never
     if ($method === 'GET' && $path === '/api/v1/team/shift-swaps') {
         $user = requireAuthenticatedUser();
         $teamId = filter_input(INPUT_GET, 'team_id', FILTER_VALIDATE_INT);
+        $month = isset($_GET['month']) && is_string($_GET['month']) ? $_GET['month'] : null;
         if (!is_int($teamId) || $teamId < 1) JsonResponse::error('INVALID_TEAM', 'Die Team-ID ist ungültig.', 400);
+        if ($month !== null && !preg_match('/^\\d{4}-(0[1-9]|1[0-2])$/D', $month)) {
+            JsonResponse::error('INVALID_MONTH', 'Der ausgewählte Monat ist ungültig.', 400);
+        }
         $database = Database::connect();
         $roles = new TeamService($database);
         // Teamweite Leitungslisten bleiben im nativen Mitarbeiterbereich verborgen.
@@ -1242,7 +1250,7 @@ function handleApiRequest(): never
         if (!(new TeamService($database))->hasRole((int) $user['id'], $teamId, 'team_lead')) {
             JsonResponse::error('FORBIDDEN', 'Nur die Teamleitung darf die Vertragssollstunden verwalten.', 403);
         }
-        $entries = (new ContractHoursService($database))->listForTeam($teamId);
+        $entries = (new ContractHoursService($database))->listForTeam($teamId, 200, $month);
         JsonResponse::send(['success' => true, 'entries' => $entries]);
     }
 
@@ -1336,7 +1344,9 @@ function handleApiRequest(): never
         $user = requireAuthenticatedUser();
         $teamId = filter_input(INPUT_GET, 'team_id', FILTER_VALIDATE_INT);
         $view = isset($_GET['view']) && is_string($_GET['view']) ? $_GET['view'] : 'mine';
-        if (!is_int($teamId) || $teamId < 1 || !in_array($view, ['mine', 'team'], true)) {
+        $month = isset($_GET['month']) && is_string($_GET['month']) ? $_GET['month'] : null;
+        if (!is_int($teamId) || $teamId < 1 || !in_array($view, ['mine', 'team'], true)
+            || ($month !== null && !preg_match('/^\\d{4}-(0[1-9]|1[0-2])$/D', $month))) {
             JsonResponse::error('INVALID_REQUEST', 'Team oder Änderungsansicht ist ungültig.', 400);
         }
 
@@ -1352,7 +1362,7 @@ function handleApiRequest(): never
                 && !$roles->hasRole((int) $user['id'], $teamId, 'team_lead')) {
                 JsonResponse::error('FORBIDDEN', 'Die persönliche Änderungsübersicht ist nur für Mitglieder dieses Teams bestimmt.', 403);
             }
-            $changes = (new ScheduleChangeService($database))->listForEmployee($teamId, (int) $user['id']);
+            $changes = (new ScheduleChangeService($database))->listForEmployee($teamId, (int) $user['id'], 100, $month);
         }
         JsonResponse::send(['success' => true, 'view' => $view, 'changes' => $changes]);
     }
