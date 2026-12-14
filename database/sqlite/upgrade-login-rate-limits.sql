@@ -12,7 +12,7 @@ CREATE TABLE login_rate_limits_new (
     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (bucket_type, identifier_hash),
     CONSTRAINT chk_login_rate_limits_bucket CHECK (
-        bucket_type IN ('ip', 'account_ip', 'account', 'refresh_ip', 'refresh_token')
+        bucket_type IN ('ip', 'account_ip', 'account', 'refresh_ip', 'refresh_token', 'password_account', 'password_ip')
     )
 );
 
