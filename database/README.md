@@ -28,7 +28,7 @@ Die Skripte löschen keine Tabellen und werden von der Anwendung niemals automat
 
 Auf Manitu existiert derzeit eine einzige Working-/Testdatenbank; es gibt keine getrennte Produktionsdatenbank. Diese Datenbank darf nicht durch einen erneuten Import des vollständigen Schemas ersetzt oder zurückgesetzt werden, nur weil Schema-Dateien im Repository aktualisiert wurden.
 
-Für normale Code-Updates bleiben Datenbank und lokale Konfiguration unverändert. Für die native App-Anmeldung und die ergänzenden Sicherheitsfunktionen liegen die manuellen Erweiterungen unter:
+Für normale Code-Updates bleiben Datenbank und lokale Konfiguration unverändert. Die Erstveröffentlichung eines Monats wird über `monthly_plan_statuses.published_at` festgehalten. Für bestehende Datenbanken gibt es dafür die einmaligen Upgrade-Skripte `mysql-mariadb/upgrade-month-plan-published-at.sql` bzw. `sqlite/upgrade-month-plan-published-at.sql`. Sie ergänzen ausschließlich diese Spalte und rekonstruieren den Veröffentlichungszeitpunkt aus dem vorhandenen Audit-Protokoll. Es werden keine Tabellen für eine separate Dienstplanänderungshistorie angelegt: Die Änderungsübersicht wird aus `audit_events` abgeleitet; Frei-Anträge und Tauschvorgänge bleiben in `free_requests` bzw. `shift_swap_offers`. Für die native App-Anmeldung und die ergänzenden Sicherheitsfunktionen liegen die manuellen Erweiterungen unter:
 - MySQL/MariaDB: `database/mysql-mariadb/upgrade-mobile-auth.sql` und `database/mysql-mariadb/upgrade-login-rate-limits.sql`
 - SQLite: `database/sqlite/upgrade-mobile-auth.sql` und `database/sqlite/upgrade-login-rate-limits.sql`
 
