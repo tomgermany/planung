@@ -85,8 +85,9 @@ Alle Zähler liegen in `login_rate_limits`; gespeichert werden ausschließlich S
 - Konto und IP-Netz: maximal 10 Fehlversuche.
 - Konto unabhängig von der IP-Adresse: maximal 20 Fehlversuche. Damit hilft ein Wechsel der IPv4-Adresse oder des IPv6-Präfixes nicht beim Umgehen des Kontolimits.
 - Mobile Refresh: maximal 60 fehlgeschlagene Versuche je IP-Netz und 10 je gehashtem Refresh-Token. Erfolgreiche Tokenrotationen werden nicht gezählt.
+- Aktuelle Passwortbestätigung in `/api/v1/auth/change-password` und `/api/v1/auth/update-profile`: maximal 10 Fehlversuche je Benutzerkonto und zusätzlich 20 je Kombination aus Benutzerkonto und IP-Netz. Beide Endpunkte verwenden dieselben Zähler; ein Wechsel zwischen ihnen umgeht das Limit nicht. IPv6 wird auch hier auf /64 normalisiert. Bei Erreichen des Limits antwortet die API mit HTTP 429 und `Retry-After`.
 
-Ein erfolgreicher Login löscht nur den Zähler für Konto+Netz; der kontoweite Zähler bleibt bestehen. Alte Zähler werden nach einem Tag gelegentlich bereinigt.
+Ein erfolgreicher Login löscht nur den Zähler für Konto+Netz; der kontoweite Zähler bleibt bestehen. Eine erfolgreiche aktuelle-Passwort-Prüfung löscht die beiden Passwortbestätigungs-Zähler des betreffenden Kontos und Netzes. Alte Zähler werden nach einem Tag gelegentlich bereinigt.
 
 **Proxy-/Manitu-Grenze:** Bis Manitu bestätigt hat, ob und wie ein Reverse Proxy eingesetzt wird, verwendet die Anwendung ausschließlich `REMOTE_ADDR`. `X-Forwarded-For`, `Forwarded` und ähnliche Header werden ohne ausdrückliche Proxy-Konfiguration nicht ausgewertet. Das verhindert Spoofing über frei gesetzte Header. Falls `REMOTE_ADDR` auf dem konkreten Hosting jedoch die gemeinsame Proxy-Adresse statt der Besucheradresse enthält, kann das IP-Netz-Limit mehrere Besucher gemeinsam betreffen. Diese Hosting-Eigenschaft ist noch zu klären.
 
