@@ -395,7 +395,7 @@ try {
     }
     $revokedAfterReplay = $mobileHttp('GET', '/api/v1/mobile/auth/me', null, $rotatedAccess);
     if ($revokedAfterReplay['status'] !== 401) {
-        throw new RuntimeException('Replay-Erkennung hat das native Gerät nicht widerrufen.');
+        throw new RuntimeException('Replay-Erkennung hat die alten Tokens nicht vollständig ungültig gemacht.');
     }
 
     echo "HTTP-API-Integrationstests erfolgreich: Browser- und Native-Auth, CORS, Mobile-Route-Whitelist, Teamgrenzen und Token-Replay.\n";
