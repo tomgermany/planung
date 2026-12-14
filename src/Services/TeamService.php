@@ -11,6 +11,8 @@ use RuntimeException;
 
 require_once dirname(__DIR__) . '/Services/ScheduleChangeService.php';
 
+require_once dirname(__DIR__) . '/Services/MonthPlanService.php';
+
 /**
  * Verwaltet Teammitgliedschaften und die dazugehörigen Teamrollen.
  *
