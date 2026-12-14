@@ -1,4 +1,6 @@
 <?php
+
+require_once dirname(__DIR__) . '/Services/ScheduleChangeService.php';
 declare(strict_types=1);
 
 namespace App\Services;
