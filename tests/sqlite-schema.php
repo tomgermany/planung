@@ -120,9 +120,13 @@ assertSqliteSchema(
         && is_string($publishedAt) && $publishedAt !== '',
     'SQLite-Monatsstatus hat den ersten Veröffentlichungszeitpunkt nicht gespeichert.'
 );
-$monthPlan->setStatus($teamId, $userId, '2027-01', 'bearbeitung');
 assertSqliteSchema(
-    $monthPlan->getStatus($teamId, '2027-01')['published_at'] === $publishedAt,
+    $monthPlan->reopenAfterChange($teamId, $userId, '2027-01', 'test_shift_change'),
+    'SQLite hat einen veröffentlichten Monat nach einer Dienständerung nicht wieder geöffnet.'
+);
+assertSqliteSchema(
+    $monthPlan->getStatus($teamId, '2027-01')['status'] === 'bearbeitung'
+        && $monthPlan->getStatus($teamId, '2027-01')['published_at'] === $publishedAt,
     'SQLite hat den Veröffentlichungszeitpunkt beim Wiederöffnen des Monats verloren.'
 );
 
