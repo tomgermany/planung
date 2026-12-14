@@ -257,6 +257,23 @@ final class ShiftService
                 'date' => $date,
                 'employee_id' => $employeeId,
             ], $employeeUserId);
+            (new ScheduleChangeService($this->database))->record(
+                $teamId,
+                $actorUserId,
+                $date,
+                'created',
+                null,
+                [
+                    'date' => $date,
+                    'start' => $start,
+                    'end' => $end,
+                    'typeCode' => $typeCode,
+                    'typeName' => $typeName,
+                    'employeeId' => $employeeUserId,
+                    'isPoolOpen' => false,
+                ],
+                $shiftId
+            );
             $this->resetFinishedMonthAfterChange($teamId, $actorUserId, $date);
             Database::commit($this->database);
         } catch (\Throwable $exception) {
@@ -363,10 +380,12 @@ final class ShiftService
         Database::beginTransaction($this->database);
         try {
             $dateQuery = $this->database->prepare(
-                'SELECT date_value FROM shifts WHERE id = :id AND team_id = :team_id LIMIT 1'
+                'SELECT date_value, employee_user_id, start_time, end_time, type_code, type_name, is_pool_open
+                 FROM shifts WHERE id = :id AND team_id = :team_id LIMIT 1'
             );
             $dateQuery->execute(['id' => $shiftId, 'team_id' => $teamId]);
-            $shiftDate = $dateQuery->fetchColumn();
+            $shiftBefore = $dateQuery->fetch(PDO::FETCH_ASSOC);
+            $shiftDate = $shiftBefore['date_value'] ?? null;
             $delete = $this->database->prepare(
                 'DELETE FROM shifts WHERE id = :id AND team_id = :team_id'
             );
@@ -377,7 +396,24 @@ final class ShiftService
             }
 
             $this->writeShiftAudit($teamId, $actorUserId, 'shift.deleted', $shiftId);
-            if (is_string($shiftDate)) {
+            if (is_array($shiftBefore) && is_string($shiftDate)) {
+                (new ScheduleChangeService($this->database))->record(
+                    $teamId,
+                    $actorUserId,
+                    $shiftDate,
+                    'deleted',
+                    [
+                        'date' => $shiftDate,
+                        'start' => substr((string) $shiftBefore['start_time'], 0, 5),
+                        'end' => substr((string) $shiftBefore['end_time'], 0, 5),
+                        'typeCode' => (string) ($shiftBefore['type_code'] ?? ''),
+                        'typeName' => (string) ($shiftBefore['type_name'] ?? ''),
+                        'employeeId' => $shiftBefore['employee_user_id'] !== null ? (int) $shiftBefore['employee_user_id'] : null,
+                        'isPoolOpen' => (bool) $shiftBefore['is_pool_open'],
+                    ],
+                    null,
+                    $shiftId
+                );
                 $this->resetFinishedMonthAfterChange($teamId, $actorUserId, $shiftDate);
             }
             Database::commit($this->database);
