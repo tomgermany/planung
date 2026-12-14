@@ -333,4 +333,21 @@ mobileAuthAssert(
     'Das Refresh-Token ist trotz abgelaufener Token-Familie weiterhin gespeichert.'
 );
 
+// Die API-Wartung läuft höchstens einmal je Intervall, auch bei parallelen/folgenden Requests.
+$scheduledCleanup = $service->runScheduledTokenCleanupIfDue();
+mobileAuthAssert($scheduledCleanup['ran'] === true, 'Die erste fällige automatische Bereinigung wurde nicht ausgeführt.');
+$scheduledCleanupAgain = $service->runScheduledTokenCleanupIfDue();
+mobileAuthAssert($scheduledCleanupAgain['ran'] === false, 'Die automatische Bereinigung lief mehrfach innerhalb des Intervalls.');
+
+$database->exec(
+    "UPDATE app_maintenance_state
+     SET last_run_at = '2000-01-01 00:00:00'
+     WHERE task_key = 'mobile_token_cleanup'"
+);
+$scheduledCleanupAfterInterval = $service->runScheduledTokenCleanupIfDue();
+mobileAuthAssert(
+    $scheduledCleanupAfterInterval['ran'] === true,
+    'Die automatische Bereinigung wurde nach Ablauf des Intervalls nicht erneut ausgeführt.'
+);
+
 echo "Mobile-Auth-Service erfolgreich: Token-Hashing, Rotation, Replay-Erkennung, sichere Token-Aufbewahrung und -Bereinigung, Logout, Geräteübersicht, Passwortwiderruf, Kontosperre und Familienablauf geprüft.\n";
