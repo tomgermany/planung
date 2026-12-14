@@ -79,11 +79,18 @@ Verwendet wird `@capgo/capacitor-native-biometric` in der zu Capacitor 9 passend
 - zentraler API-Client mit getrennten nativen/PWA-Authentifizierungswegen
 - echte Monatsdienste aus der PHP-API
 - Umschaltung zwischen persönlichen Diensten und Teamübersicht
+- Persönlicher Monatsdienstplan als iCal-Datei für Mitarbeiter und Teamleitung
+- Gesamter Team-Monatsdienstplan als iCal-Datei ausschließlich für Teamleitungen
+- Einzelne Dienste aus den Tagesdetails als Text, PNG-Bild oder PDF teilen
 - Mitarbeiterfarben aus dem bestehenden Backend, inklusive Teamlegende
 - Anzeige der Dienstzeiten und Fortsetzung über Mitternacht
 - CI-Prüfung des Webbundles und der PWA-Speicherschutz-Grenze
 
 Noch nicht in der mobilen Oberfläche integriert sind Frei-Anträge, Diensttausch, vollständige Geräteverwaltung und native Push-Integration. Die mobile Kalenderoberfläche ist jetzt an die echte API angebunden; sie verwendet keine erfundenen Beispieldienste.
+
+## Kalenderexport und Teilen
+
+Die mobilen Exportfunktionen verwenden ausschließlich die bereits für den angemeldeten Benutzer und das ausgewählte Team geladenen Monatsdienste. Persönliche iCal-Dateien enthalten nur Dienste des angemeldeten Kontos. Der Team-iCal-Export wird in der Oberfläche nur für Teamleitungen des aktuell ausgewählten Teams angeboten. Einzelne Dienste können aus den Tagesdetails als Text, PNG oder PDF geteilt werden. Das Betriebssystem stellt kompatible Teilen-Ziele bereit; falls die Dateifreigabe nicht unterstützt wird, wird die Datei stattdessen zum Download angeboten.
 
 ## Sicherheitshinweis
 
