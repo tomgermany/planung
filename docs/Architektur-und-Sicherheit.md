@@ -88,15 +88,17 @@ Zentral in MySQL (Tabellen aus `schema.sql`):
 | `teams`, `team_settings` | Teams, Dienstplanmodell (`pending`/`rotation`/`pool`), Nachtanrechnung |
 | `users`, `team_memberships`, `user_roles` | globale Konten, teambezogene Mitgliedschaft und Rollen (`employee`, `team_lead`) |
 | `shifts` | Dienste; offene Pooldienste sind Einträge ohne Mitarbeiter |
-| `monthly_plan_statuses` | Monatsstatus je Team |
+| `monthly_plan_statuses` | Monatsstatus je Team und Zeitpunkt der ersten Veröffentlichung (`published_at`) |
 | `free_requests`, `shift_swap_offers` | Frei-Anträge, Tauschangebote |
-| `team_absences` | mehrtägige Abwesenheiten (Kategorie Urlaub/Fortbildung/Elternzeit/Sonstiges, Status fest/vorläufig, interne Notiz) |
+| `team_absences` | mehrtägige Abwesenheiten (Kategorien Urlaub/Fortbildung/Freizeit/Sonstiges, Status Fest/Vorläufig, interne Notiz) |
 | `employee_contract_hours` | Wochenstunden als Hundertstelstunden (20,00 h = 2000), Gültig-ab-Monat, optional festes Monatssoll |
 | `rotation_slots` | die sechs Rotationsplätze je Team |
 | `year_plan_runs` | Protokoll übernommener Jahrespläne |
 | `ntfy_notifications` | Versandwarteschlange der Benachrichtigungen |
-| `audit_events` | Audit-Ereignisse mit Identitäts-Schnappschüssen |
+| `audit_events` | Audit-Ereignisse mit Identitäts-Schnappschüssen; daraus werden Änderungen an bereits veröffentlichten Diensten abgeleitet |
 | `login_rate_limits` | pseudonymisierte Login-Zähler |
+
+Frei-Anträge und Tauschvorgänge bleiben ausschließlich in `free_requests` und `shift_swap_offers` maßgeblich. Eine genehmigte Frei-Anfrage wird zusätzlich als Dienstlöschung protokolliert; ein umgesetzter Tausch als Löschung und Neuanlage der betroffenen Dienste. Eine separate Tabelle für Dienstplanänderungen existiert nicht. Die Änderungsansichten filtern `shift.created`/`shift.deleted` aus `audit_events` anhand von `monthly_plan_statuses.published_at` und zeigen nur Monate im Status `fertig` oder `bearbeitung`.
 
 Browserlokal (nicht synchronisiert) sind nur Dienstart-Vorlagen und deren individuelle Einstellungen. Wochenstunden werden erst bei der Berechnung mit 52/12 in Monatswerte umgerechnet, ohne vorzeitige Rundung.
 
