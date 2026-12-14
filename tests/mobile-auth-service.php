@@ -87,11 +87,23 @@ mobileAuthAssert(
     $service->authenticateAccessToken($second['access_token']) === null,
     'Nach Replay-Erkennung ist ein Access-Token des Geräts weiterhin gültig.'
 );
-$deviceState = $database->query('SELECT revoked_at, revoked_reason FROM mobile_devices')->fetch();
+$deviceState = $database->query('SELECT revoked_at, revoked_reason FROM mobile_devices ORDER BY id LIMIT 1')->fetch();
 mobileAuthAssert(
-    is_array($deviceState) && $deviceState['revoked_at'] !== null
-        && $deviceState['revoked_reason'] === 'refresh_replay',
-    'Replay-Erkennung hat das betroffene Gerät nicht gesperrt.'
+    is_array($deviceState) && $deviceState['revoked_at'] === null,
+    'Replay-Erkennung hat die Geräteinstallation fälschlich dauerhaft gesperrt.'
+);
+
+// Nach einem Replay bleiben alle alten Tokens ungültig, aber dieselbe Installation
+// darf sich nach erneuter Passwortprüfung wieder anmelden.
+$reloginAfterReplay = $service->createSession(
+    $user,
+    'f2f7b50a-8d8c-4d3e-9f4b-123456789abc',
+    'android',
+    'Android-Testgerät erneut'
+);
+mobileAuthAssert(
+    $service->authenticateAccessToken($reloginAfterReplay['access_token']) !== null,
+    'Dieselbe Installation konnte sich nach einem Refresh-Replay nicht erneut anmelden.'
 );
 
 // Ein zweites Gerät prüft Abmeldung und benutzerspezifische Geräteverwaltung.
@@ -140,6 +152,22 @@ mobileAuthAssert(
     $service->authenticateAccessToken($fourth['access_token']) === null,
     'Ein Passwortwechsel hat ein bestehendes App-Token nicht widerrufen.'
 );
+$passwordDevice = $database->prepare('SELECT revoked_at FROM mobile_devices WHERE installation_id = :installation_id');
+$passwordDevice->execute(['installation_id' => 'b2f7b50a-8d8c-4d3e-9f4b-123456789abc']);
+mobileAuthAssert(
+    $passwordDevice->fetchColumn() === null,
+    'Ein Passwortwechsel hat die Geräteinstallation dauerhaft gesperrt.'
+);
+$reloginAfterPasswordChange = $service->createSession(
+    $user,
+    'b2f7b50a-8d8c-4d3e-9f4b-123456789abc',
+    'android',
+    'Weiteres Testgerät erneut'
+);
+mobileAuthAssert(
+    $service->authenticateAccessToken($reloginAfterPasswordChange['access_token']) !== null,
+    'Dieselbe Installation konnte sich nach dem Passwortwechsel nicht erneut anmelden.'
+);
 
 // Ein deaktiviertes Konto muss trotz noch nicht abgelaufenem Token sofort abgewiesen werden.
 $insertUser->execute([
@@ -185,4 +213,4 @@ try {
 }
 mobileAuthAssert($familyExpired, 'Die absolute Laufzeit der Token-Familie wurde nicht erzwungen.');
 
-echo "Mobile-Auth-Service erfolgreich: Token-Hashing, Rotation, Replay-Widerruf, Logout, Geräteübersicht, Passwortwiderruf, Kontosperre und Familienablauf geprüft.\n";
+echo "Mobile-Auth-Service erfolgreich: Token-Hashing, Rotation, Replay-Tokenwiderruf mit erneuter Anmeldung, Logout, Geräteübersicht, Passwortwiderruf, Kontosperre und Familienablauf geprüft.\n";
