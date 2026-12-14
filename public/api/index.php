@@ -19,6 +19,7 @@ use App\Services\YearPlanningService;
 use App\Services\NtfyNotificationService;
 use App\Services\MobileAuthService;
 use App\Services\MobileDeviceManagementService;
+use App\Services\ScheduleChangeService;
 
 require_once dirname(__DIR__, 2) . '/src/Http/JsonResponse.php';
 require_once dirname(__DIR__, 2) . '/src/Config/Database.php';
@@ -41,6 +42,7 @@ require_once dirname(__DIR__, 2) . '/src/Services/YearPlanningRules.php';
 require_once dirname(__DIR__, 2) . '/src/Services/BlockPlanningRules.php';
 require_once dirname(__DIR__, 2) . '/src/Services/BlockRosterGenerator.php';
 require_once dirname(__DIR__, 2) . '/src/Services/YearPlanningService.php';
+require_once dirname(__DIR__, 2) . '/src/Services/ScheduleChangeService.php';
 
 // Native Token-Endpunkte benötigen keine PHP-Browsersitzung.
 $requestPath = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
