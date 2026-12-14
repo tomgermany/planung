@@ -28,7 +28,7 @@ final class MonthPlanService
     {
         $this->validateMonth($month);
         $query = $this->database->prepare(
-            'SELECT status, updated_at FROM monthly_plan_statuses
+            'SELECT status, published_at, updated_at FROM monthly_plan_statuses
              WHERE team_id = :team_id AND month_key = :month_key LIMIT 1'
         );
         $query->execute(['team_id' => $teamId, 'month_key' => $month]);
@@ -38,6 +38,7 @@ final class MonthPlanService
             'month' => $month,
             'status' => $row ? (string) $row['status'] : 'entwurf',
             'updated_at' => $row ? (string) $row['updated_at'] : null,
+            'published_at' => $row && $row['published_at'] !== null ? (string) $row['published_at'] : null,
         ];
     }
 
@@ -70,18 +71,23 @@ final class MonthPlanService
 
                 // Die Konfliktklausel unterscheidet sich zwischen MySQL/MariaDB und SQLite.
                 $saveSql = $this->database->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite'
-                    ? 'INSERT INTO monthly_plan_statuses (team_id, month_key, status, updated_by)
-                       VALUES (:team_id, :month_key, :status, :updated_by)
+                    ? 'INSERT INTO monthly_plan_statuses (team_id, month_key, status, published_at, updated_by)
+                       VALUES (:team_id, :month_key, :status, CASE WHEN :status_check = \'fertig\' THEN CURRENT_TIMESTAMP ELSE NULL END, :updated_by)
                        ON CONFLICT(team_id, month_key) DO UPDATE SET
-                           status = excluded.status, updated_by = excluded.updated_by'
-                    : 'INSERT INTO monthly_plan_statuses (team_id, month_key, status, updated_by)
-                       VALUES (:team_id, :month_key, :status, :updated_by)
-                       ON DUPLICATE KEY UPDATE status = VALUES(status), updated_by = VALUES(updated_by)';
+                           status = excluded.status,
+                           published_at = CASE WHEN excluded.status = \'fertig\' THEN COALESCE(monthly_plan_statuses.published_at, CURRENT_TIMESTAMP) ELSE monthly_plan_statuses.published_at END,
+                           updated_by = excluded.updated_by'
+                    : 'INSERT INTO monthly_plan_statuses (team_id, month_key, status, published_at, updated_by)
+                       VALUES (:team_id, :month_key, :status, CASE WHEN :status_check = \'fertig\' THEN CURRENT_TIMESTAMP ELSE NULL END, :updated_by)
+                       ON DUPLICATE KEY UPDATE
+                           published_at = CASE WHEN VALUES(status) = \'fertig\' THEN COALESCE(published_at, CURRENT_TIMESTAMP) ELSE published_at END,
+                           status = VALUES(status), updated_by = VALUES(updated_by)';
                 $save = $this->database->prepare($saveSql);
                 $save->execute([
                     'team_id' => $teamId,
                     'month_key' => $month,
                     'status' => $status,
+                    'status_check' => $status,
                     'updated_by' => $actorUserId,
                 ]);
 
