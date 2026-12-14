@@ -43,6 +43,7 @@ export function renderCalendar(root, { user = null, onLogout = null, onSessionEx
   let transactionLoading = false;
   let transactionLoaded = false;
   let transactionError = '';
+  let transactionLoadWarning = '';
   let transactionSequence = 0;
   let transactionActionBusy = null;
 
@@ -85,8 +86,6 @@ export function renderCalendar(root, { user = null, onLogout = null, onSessionEx
     if (tab === 'transactions') {
       if (transactionLoading) {
         body = '<section class="transaction-card"><p class="legend-placeholder">Vorgänge werden geladen …</p></section>';
-      } else if (transactionError) {
-        body = `<section class="transaction-card"><p class="transaction-error" role="alert">${escapeHtml(transactionError)}</p><button class="export-button" type="button" data-action="reload-transactions">Erneut versuchen</button></section>`;
       } else {
         const freeRows = transactionData.freeRequests.map((item) => `
           <article class="transaction-item">
@@ -138,6 +137,8 @@ export function renderCalendar(root, { user = null, onLogout = null, onSessionEx
             </div>`
           : '';
         body = `
+          ${transactionLoadWarning ? `<section class="transaction-card"><p class="transaction-error" role="alert">${escapeHtml(transactionLoadWarning)}</p><button class="export-button" type="button" data-action="reload-transactions">Erneut versuchen</button></section>` : ''}
+          ${transactionError ? `<section class="transaction-card"><p class="transaction-error" role="alert">${escapeHtml(transactionError)}</p></section>` : ''}
           <section class="transaction-card"><div class="section-heading"><h3>Frei-Anträge</h3><span class="muted-label">${transactionData.freeRequests.length}</span></div>${freeRows}</section>
           <section class="transaction-card"><div class="section-heading"><h3>Tauschangebote</h3><span class="muted-label">${transactionData.swaps.length}</span></div>${swapRows}</section>
           <section class="transaction-card"><div class="section-heading"><h3>Abwesenheiten</h3><span class="muted-label">${transactionData.absences.length}</span></div>${absenceRows}<p class="transaction-footnote">Angezeigt werden ausschließlich deine eigenen Einträge. „Sonstiges“ enthält keine nähere Begründung.</p></section>
@@ -211,8 +212,16 @@ export function renderCalendar(root, { user = null, onLogout = null, onSessionEx
     const sequence = ++transactionSequence;
     transactionLoading = true;
     transactionError = '';
+    transactionLoadWarning = '';
     renderSecondaryPage('transactions');
     const team = encodeURIComponent(selectedTeamId);
+    const endpointLabels = [
+      'Frei-Anträge (/api/v1/team/free-requests)',
+      'Tauschangebote (/api/v1/team/shift-swaps)',
+      'Abwesenheiten (/api/v1/team/absences/mine)',
+      'Meine Dienstplanänderungen (/api/v1/team/schedule-changes?view=mine)',
+      'Teamänderungen (/api/v1/team/schedule-changes?view=team)',
+    ];
     const results = await Promise.allSettled([
       apiRequest(`/api/v1/team/free-requests?team_id=${team}`),
       apiRequest(`/api/v1/team/shift-swaps?team_id=${team}`),
@@ -223,25 +232,32 @@ export function renderCalendar(root, { user = null, onLogout = null, onSessionEx
         : Promise.resolve({ changes: [] }),
     ]);
     if (sequence !== transactionSequence) return;
-    const failure = results.find((result) => result.status === 'rejected');
-    if (failure) {
-      const error = failure.reason;
-      if (['AUTH_REQUIRED', 'INVALID_REFRESH_TOKEN', 'REFRESH_TOKEN_EXPIRED', 'DEVICE_REVOKED'].includes(error?.code)
-        || error?.message === 'LOGIN_REQUIRED') {
-        if (onSessionExpired) await onSessionExpired();
-        return;
-      }
-      transactionError = error?.message || 'Die Vorgänge konnten nicht vollständig geladen werden.';
-    } else {
-      transactionData = {
-        freeRequests: Array.isArray(results[0].value.my_requests) ? results[0].value.my_requests : [],
-        swaps: Array.isArray(results[1].value.offers) ? results[1].value.offers : [],
-        absences: Array.isArray(results[2].value.absences) ? results[2].value.absences : [],
-        myChanges: Array.isArray(results[3].value.changes) ? results[3].value.changes : [],
-        teamChanges: Array.isArray(results[4].value.changes) ? results[4].value.changes : [],
-      };
-      transactionLoaded = true;
+    const authFailure = results.find((result) => result.status === 'rejected'
+      && (['AUTH_REQUIRED', 'INVALID_REFRESH_TOKEN', 'REFRESH_TOKEN_EXPIRED', 'DEVICE_REVOKED'].includes(result.reason?.code)
+        || result.reason?.message === 'LOGIN_REQUIRED'));
+    if (authFailure) {
+      if (onSessionExpired) await onSessionExpired();
+      return;
     }
+    const valueAt = (index) => results[index].status === 'fulfilled' ? results[index].value : {};
+    transactionData = {
+      freeRequests: Array.isArray(valueAt(0).my_requests) ? valueAt(0).my_requests : [],
+      swaps: Array.isArray(valueAt(1).offers) ? valueAt(1).offers : [],
+      absences: Array.isArray(valueAt(2).absences) ? valueAt(2).absences : [],
+      myChanges: Array.isArray(valueAt(3).changes) ? valueAt(3).changes : [],
+      teamChanges: Array.isArray(valueAt(4).changes) ? valueAt(4).changes : [],
+    };
+    const failures = results.map((result, index) => ({ result, index }))
+      .filter(({ result }) => result.status === 'rejected');
+    if (failures.length) {
+      transactionLoadWarning = failures.map(({ result, index }) => {
+        const error = result.reason;
+        const status = Number.isInteger(error?.status) ? `HTTP ${error.status}` : 'Netzwerkfehler';
+        const detail = error?.message || 'Unbekannter Fehler';
+        return `${endpointLabels[index]}: ${status} – ${detail}`;
+      }).join(' | ');
+    }
+    transactionLoaded = true;
     transactionLoading = false;
     transactionActionBusy = null;
     renderSecondaryPage('transactions');
