@@ -23,7 +23,7 @@ test('iCalendar uses real CRLF line endings and correct UTC DTSTAMP', () => {
   assert.match(ical, /SUMMARY:Nacht\\, Bereitschaft\\; Dienst\r\n/);
   assert.match(ical, /DESCRIPTION:Müller · 22:00–06:00 Uhr\r\n/);
   assert.ok(ical.endsWith('END:VCALENDAR\r\n'));
-  assert.equal(ical.includes('\\\\r\\\\n'), false);
+  assert.equal(ical.includes('\\r\\n'), false);
 });
 
 test('iCalendar escapes backslashes and embedded newlines', () => {
@@ -52,7 +52,7 @@ test('PDF has a valid header, object offsets and xref pointer', () => {
   assert.ok(pdf.startsWith('%PDF-1.4\n'));
   assert.ok(pdf.includes('(Fruhdienst) Tj'));
   assert.ok(pdf.includes('(Muller \\(Team A\\)\\\\Vertretung) Tj'));
-  assert.equal(pdf.includes('\\\\n'), false);
+  assert.equal(pdf.includes('\\n'), false);
 
   const xrefMatch = pdf.match(/startxref\n(\d+)\n%%EOF/);
   assert.ok(xrefMatch, 'PDF muss einen startxref-Verweis enthalten');
