@@ -461,6 +461,15 @@ final class TeamService
                 );
             }
 
+            $monthPlan = new MonthPlanService($this->database);
+            $affectedMonths = array_values(array_unique(array_map(
+                static fn (array $shift): string => substr((string) $shift['date_value'], 0, 7),
+                $memberShifts
+            )));
+            foreach ($affectedMonths as $month) {
+                $monthPlan->reopenAfterChange($teamId, $actorUserId, $month, 'team_member_removed');
+            }
+
             // Nur Dienste dieses Teams werden entfernt; Dienste anderer Teams bleiben erhalten.
             $removeShifts = $this->database->prepare(
                 'DELETE FROM shifts WHERE team_id = :team_id AND employee_user_id = :user_id'
