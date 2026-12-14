@@ -139,14 +139,19 @@ export function renderCalendar(root, { user = null, onLogout = null, onSessionEx
           ? `<button class="free-request-button" type="button" data-free-shift="${escapeHtml(shiftId)}" ${requestBusyShiftId === shiftId ? 'disabled' : ''}>${requestBusyShiftId === shiftId ? 'Wird gesendet …' : actionLabel}</button>`
           : '';
         const swapActionMarkup = canStartSwap
-          ? `<button class="swap-action-button" type="button" data-swap-source="${escapeHtml(shiftId)}">Tausch</button>`
+          ? `<button class="shift-action-button swap-action-button" type="button" data-swap-source="${escapeHtml(shiftId)}">Tausch</button>`
           : canChooseSwapTarget
-            ? `<button class="swap-action-button swap-action-button--target" type="button" data-swap-target="${escapeHtml(shiftId)}" ${swapBusy ? 'disabled' : ''}>Diesen Dienst auswählen</button>`
+            ? `<button class="shift-action-button swap-action-button swap-action-button--target" type="button" data-swap-target="${escapeHtml(shiftId)}" aria-label="Diesen Dienst als Tauschziel auswählen" title="Diesen Dienst als Tauschziel auswählen" ${swapBusy ? 'disabled' : ''}>Tausch</button>`
             : isOfferedShift ? '<span class="swap-selection-status">Ausgewählter eigener Dienst</span>' : '';
         const shareActionMarkup = !swapMode
-          ? `<button class="share-shift-button" type="button" data-share-shift="${escapeHtml(shiftId)}" ${shareBusy ? 'disabled' : ''}>Teilen</button>`
+          ? `<button class="shift-action-button share-shift-button" type="button" data-share-shift="${escapeHtml(shiftId)}" ${shareBusy ? 'disabled' : ''}>Teilen</button>`
           : '';
-        const actionMarkup = `${freeActionMarkup}${swapActionMarkup}${shareActionMarkup}`;
+        // Drei feste Aktionsspalten halten Frei, Tausch und Teilen auf einer gemeinsamen Zeile.
+        const actionMarkup = `<div class="shift-action-row">
+          <div class="shift-action-slot shift-action-slot--left">${freeActionMarkup}</div>
+          <div class="shift-action-slot shift-action-slot--center">${swapActionMarkup}</div>
+          <div class="shift-action-slot shift-action-slot--right">${shareActionMarkup}</div>
+        </div>`;
         return `
           <div class="shift-detail shift-detail--with-action">
             <span class="employee-swatch" style="--employee-color:${color}"></span>
