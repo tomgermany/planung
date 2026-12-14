@@ -206,6 +206,10 @@ final class ScheduleChangeService
                   AND m.status IN ('fertig', 'bearbeitung')
                   AND a.occurred_at >= m.published_at";
         $params = ['team_id' => $teamId];
+        if ($month !== null) {
+            $sql .= " AND m.month_key = :month_key";
+            $params['month_key'] = $month;
+        }
         if ($employeeUserId !== null) {
             $sql .= " AND f.employee_user_id = :employee_id";
             $params['employee_id'] = $employeeUserId;
