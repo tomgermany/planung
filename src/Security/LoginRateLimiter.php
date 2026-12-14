@@ -106,7 +106,7 @@ final class LoginRateLimiter
         $network = $this->normalizeIpNetwork($ip);
         return [
             'account' => $this->hashKey('password-account', (string) $userId),
-            'ip' => $this->hashKey('password-ip', $network),
+            'ip' => $this->hashKey('password-account-ip', (string) $userId . "\0" . $network),
         ];
     }
 
