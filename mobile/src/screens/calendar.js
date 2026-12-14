@@ -465,13 +465,6 @@ function downloadIcal(shifts, monthKey, calendarName) {
   return new File([content], `${calendarName}-${monthKey}.ics`, { type: 'text/calendar;charset=utf-8' });
 }
 
-/** Addiert einen Kalendertag ohne UTC-/Zeitzonenverschiebung. */
-function addDaysToDate(dateKey, days) {
-  const date = new Date(`${dateKey}T12:00:00`);
-  date.setDate(date.getDate() + days);
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-}
-
 /** Öffnet das native Teilen-Menü, sofern die Plattform Dateifreigabe unterstützt. */
 async function shareFileOrDownload(file, title, text) {
   // Native Capacitor-Apps verwenden das Betriebssystem-Teilen-Menü. Dateien
