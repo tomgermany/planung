@@ -90,7 +90,7 @@ Noch nicht in der mobilen Oberfläche integriert sind Frei-Anträge, Diensttausc
 
 ## Kalenderexport und Teilen
 
-Die mobilen Exportfunktionen verwenden ausschließlich die bereits für den angemeldeten Benutzer und das ausgewählte Team geladenen Monatsdienste. Persönliche iCal-Dateien enthalten nur Dienste des angemeldeten Kontos. Der Team-iCal-Export wird in der Oberfläche nur für Teamleitungen des aktuell ausgewählten Teams angeboten. Einzelne Dienste können aus den Tagesdetails als Text, PNG oder PDF geteilt werden. Das Betriebssystem stellt kompatible Teilen-Ziele bereit; falls die Dateifreigabe nicht unterstützt wird, wird die Datei stattdessen zum Download angeboten.
+Die native Teilen-Funktion verwendet `@capacitor/share` und `@capacitor/filesystem`, damit Android und iOS ihre systemeigenen Teilen-Menüs einschließlich Dateifreigabe öffnen. Die mobilen Exportfunktionen verwenden ausschließlich die bereits für den angemeldeten Benutzer und das ausgewählte Team geladenen Monatsdienste. Persönliche iCal-Dateien enthalten nur Dienste des angemeldeten Kontos. Der Team-iCal-Export wird in der Oberfläche nur für Teamleitungen des aktuell ausgewählten Teams angeboten. Einzelne Dienste können aus den Tagesdetails als Text, PNG oder PDF geteilt werden. Das Betriebssystem stellt kompatible Teilen-Ziele bereit; falls die Dateifreigabe nicht unterstützt wird, wird die Datei stattdessen zum Download angeboten.
 
 ## Sicherheitshinweis
 
