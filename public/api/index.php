@@ -1356,7 +1356,7 @@ function handleApiRequest(): never
             if (!$roles->hasRole((int) $user['id'], $teamId, 'team_lead')) {
                 JsonResponse::error('FORBIDDEN', 'Die teamweite Änderungsübersicht ist ausschließlich für die Teamleitung bestimmt.', 403);
             }
-            $changes = (new ScheduleChangeService($database))->listForTeam($teamId);
+            $changes = (new ScheduleChangeService($database))->listForTeam($teamId, 200, $month);
         } else {
             if (!$roles->hasRole((int) $user['id'], $teamId, 'employee')
                 && !$roles->hasRole((int) $user['id'], $teamId, 'team_lead')) {
