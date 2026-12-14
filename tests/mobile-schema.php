@@ -52,6 +52,10 @@ mobileSchemaAssert(
     $tables === ['mobile_access_tokens', 'mobile_device_team_restrictions', 'mobile_devices', 'mobile_refresh_tokens'],
     'Upgrade hat nicht genau die drei erwarteten Tabellen angelegt.'
 );
+$maintenanceState = $database->query(
+    "SELECT last_run_at FROM app_maintenance_state WHERE task_key = 'mobile_token_cleanup'"
+)->fetchColumn();
+mobileSchemaAssert($maintenanceState === null, 'Wartungsstatus für die automatische Token-Bereinigung fehlt.');
 
 $familyExpiryIndex = $database->query(
     "SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name = 'idx_mobile_refresh_family_expiry'"
