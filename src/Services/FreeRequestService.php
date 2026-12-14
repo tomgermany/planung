@@ -114,6 +114,35 @@ final class FreeRequestService
         ],$q->fetchAll(PDO::FETCH_ASSOC));
     }
 
+    /**
+     * Liefert den vollständigen Frei-Antragsverlauf ausschließlich für das eigene Konto.
+     *
+     * @return list<array<string,mixed>>
+     */
+    public function listForEmployee(int $teamId, int $employeeUserId): array
+    {
+        $query = $this->database->prepare(
+            "SELECT id, shift_id, shift_date, start_time, end_time, type_code, type_name,
+                    status, created_at, updated_at
+             FROM free_requests
+             WHERE team_id = :team_id AND employee_user_id = :employee_id
+             ORDER BY created_at DESC, id DESC"
+        );
+        $query->execute(['team_id' => $teamId, 'employee_id' => $employeeUserId]);
+        return array_map(static fn (array $row): array => [
+            'id' => (string) $row['id'],
+            'shiftId' => (string) $row['shift_id'],
+            'date' => (string) $row['shift_date'],
+            'start' => substr((string) $row['start_time'], 0, 5),
+            'end' => substr((string) $row['end_time'], 0, 5),
+            'typeCode' => (string) ($row['type_code'] ?? ''),
+            'typeName' => (string) ($row['type_name'] ?? ''),
+            'status' => (string) $row['status'],
+            'requestedAt' => (string) $row['created_at'],
+            'updatedAt' => (string) $row['updated_at'],
+        ], $query->fetchAll(PDO::FETCH_ASSOC));
+    }
+
     /** @return list<string> Dienst-IDs, für die der Mitarbeiter einen offenen Antrag gestellt hat. */
     public function listOpenShiftIdsForEmployee(int $teamId,int $employeeUserId): array
     {
