@@ -82,6 +82,9 @@ Verwendet wird `@capgo/capacitor-native-biometric` in der zu Capacitor 9 passend
 - echte Monatsdienste aus der PHP-API
 - Umschaltung zwischen persönlichen Diensten und Teamübersicht
 - Frei-Anträge aus den Tagesdetails über die vorhandenen PHP-API-Endpunkte
+- zentrale Vorgangsübersicht mit persönlichem Frei-Antragsverlauf, eingehenden und ausgehenden Tauschangeboten sowie eigenen Abwesenheiten (Urlaub, Fortbildung, Freizeit, Sonstiges; Status Fest/Vorläufig)
+- eingehende Tauschangebote können in der App angenommen oder abgelehnt werden; die Umsetzung des Tauschs bleibt Aufgabe der Teamleitung
+- Navigation mit Kalender, Vorgänge und Mehr; Kontoeinstellungen/Geräteverwaltung verbleiben bis zur separaten mobilen Umsetzung in der PHP-Webanwendung
 - kalenderbasierte Diensttausch-Auswahl: eigenen Dienst aus den Tagesdetails wählen und den Zieldienst direkt im Kalender antippen
 - Persönlicher Monatsdienstplan als iCal-Datei für Mitarbeiter und Teamleitung
 - Gesamter Team-Monatsdienstplan als iCal-Datei ausschließlich für Teamleitungen
@@ -105,3 +108,7 @@ Die native Teilen-Funktion verwendet `@capacitor/share` und `@capacitor/filesyst
 ## Sicherheitshinweis
 
 Die vorhandene PHP-Cookie-/CSRF-Anmeldung wird nicht als native Authentifizierung verwendet. Die native API nutzt einen getrennten, widerrufbaren Token- und Gerätefluss. Erlaubte Capacitor-Ursprünge sind serverseitig begrenzt; für lokale Vite-Entwicklung muss `http://localhost:5173` bei Bedarf in `mobile.allowed_origins` der lokalen Serverkonfiguration ergänzt werden. Zugangsdaten oder Tokens dürfen nicht in Web-Storage abgelegt werden.
+
+## Persönliche Vorgangsübersicht
+
+Die mobile Vorgangsübersicht fragt Frei-Anträge und Tauschangebote des angemeldeten Kontos sowie Abwesenheiten ausschließlich für die eigene Benutzer-ID ab. Die persönliche Abwesenheitsroute gibt nur Zeitraum, Abwesenheitskategorie und Planungsstatus zurück; interne Notizen und Freitextgründe werden nicht abgefragt. Für „Sonstiges“ werden insbesondere keine konkreten Anlässe wie Krankheit oder Elternzeit ausgegeben. Die vorhandene Teamleitungsroute zur Einsicht in vertrauliche Abwesenheitsdetails wird von der mobilen App nicht verwendet.
