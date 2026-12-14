@@ -98,7 +98,7 @@ function renderPrototypePage(): void
 <meta name="description" content="Interaktiver Prototyp einer teamweiten Dienstplanung">
 <title><?= ($_GET['monitoring'] ?? '') === '1' ? 'Monitoring – Dienstplanung' : 'Verwaltung – Dienstplanung' ?></title>
 <link rel="stylesheet" href="/assets/css/app.css?v=20261214-02">
-<script type="module" src="/assets/js/app.js?v=20261214-02"></script>
+<script type="module" src="/assets/js/app.js?v=20261214-03"></script>
 </head>
 <body class="<?= ($_GET['monitoring'] ?? '') === '1' ? 'monitoring-page' : 'admin-page' ?>">
 <header class="topbar"><strong>Dienstplanung</strong><div class="topbar-account"><select id="team-selector" class="team-selector" aria-label="Aktives Team" hidden></select><span id="current-user"></span><button id="password-toggle" class="button secondary" type="button" hidden>Kontoeinstellungen</button><a id="monitoring-link" class="button secondary" href="/monitoring.php" hidden>Monitoring</a><a class="button secondary" href="/jahresplanung.php?team_id=<?= (int) ($_GET['team_id'] ?? 0) ?>">Jahresplanung</a><a id="dashboard-link" class="button secondary" href="<?= ($_GET['monitoring'] ?? '') === '1' ? '/verwaltung.php' : '/' ?>" hidden><?= ($_GET['monitoring'] ?? '') === '1' ? 'Zur Verwaltung' : 'Zur Dienstplanübersicht' ?></a><button id="logout-button" class="button secondary" type="button" hidden>Abmelden</button></div></header>
@@ -177,6 +177,11 @@ function renderPrototypePage(): void
 
 
 
+<section id="team-schedule-changes-panel" class="panel schedule-changes-panel" hidden>
+<div class="panel-heading"><div><h2>Teamweite Dienstplanänderungen</h2><p class="muted">Diese Übersicht enthält alle Änderungen an bereits veröffentlichten Diensten dieses Teams. Die persönliche Mitarbeiteransicht bleibt davon getrennt.</p></div></div>
+<div class="table-wrap"><table><thead><tr><th>Änderung</th><th>Dienst</th><th>Betroffene Mitarbeiter</th><th>Geändert von</th><th>Zeitpunkt</th></tr></thead><tbody id="team-schedule-changes-body"><tr><td colspan="5">Änderungen werden geladen …</td></tr></tbody></table></div>
+<p id="team-schedule-changes-message" class="form-message" role="status" aria-live="polite"></p>
+</section>
 <section id="free-requests-panel" class="panel free-requests-panel" hidden>
 <div class="panel-heading"><div><h2>Offene Anträge auf Frei</h2><p class="muted">Anträge aus allen Monaten. Genehmigung entfernt den betroffenen Dienst und setzt den Monat auf „Bearbeitung“; bei Ablehnung bleibt der Dienst bestehen.</p></div></div>
 <div class="table-wrap"><table><thead><tr><th>Mitarbeiter</th><th>Monat</th><th>Betroffener Dienst</th><th>Uhrzeit</th><th>Dienstart</th><th>Status</th><th>Aktionen</th></tr></thead><tbody id="free-requests-body"><tr><td colspan="7">Anträge werden geladen …</td></tr></tbody></table></div>
