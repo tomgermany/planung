@@ -367,7 +367,7 @@ Der DocumentRoot der Domain soll auf `planung/public` zeigen. Dann sind Konfigur
 
 ## C4. Erstinstallation
 
-1. Den freigegebenen Stand des Branches `beide` als ZIP herunterladen (`https://github.com/tomgermany/planung/archive/refs/heads/beide.zip`), entpacken und die Verzeichnisstruktur erhalten.
+1. Den ausdrücklich freigegebenen Branch und Commit als ZIP herunterladen, entpacken und die Verzeichnisstruktur erhalten. Entwicklungsbranches sind nicht automatisch für den produktiven Einsatz freigegeben.
 2. Dateien per SFTP/FTP hochladen und den DocumentRoot auf `public/` setzen.
 3. Eigene MySQL-Datenbank und eigenen Datenbankbenutzer anlegen. Zugangsdaten notieren, aber nirgends in Git oder SQL-Dateien eintragen.
 4. `database/schema.sql` einmalig in die leere Datenbank importieren (zum Beispiel über phpMyAdmin → Importieren).
@@ -392,6 +392,13 @@ return [
     ],
     // Nur bis zum Abschluss der Ersteinrichtung vorhanden:
     'installer_key' => 'ZUFALLSWERT_MIT_MINDESTENS_64_ZEICHEN',
+
+    // Optional: nur nach bestätigter Proxy-Konfiguration eintragen.
+    // Unterstützt einzelne IPs und CIDR-Netze; keine pauschalen Netze freigeben.
+    'mobile' => [
+        'allowed_origins' => ['https://localhost', 'capacitor://localhost'],
+        // 'trusted_proxies' => ['203.0.113.10'],
+    ],
 
     // Optionale ntfy-Benachrichtigungen (siehe unten):
     'ntfy' => [
@@ -425,7 +432,7 @@ Versendet wird per cURL (Zertifikatsprüfung aktiv), ersatzweise über PHP-Strea
 2. Dateien und Datenbank sichern.
 3. Änderungen und Migrationshinweise lesen.
 4. Geänderte PHP-, JS- und CSS-Dateien hochladen, **ohne `config.local.php` zu überschreiben**. Die Einstiegsseiten enthalten Versionsparameter für den Browser-Cache; sie müssen mitkommen, sonst laden Browser alte Skripte.
-5. Nur die noch nicht ausgeführten Migrationen ausführen, jede genau einmal.
+5. Nur die noch nicht ausgeführten Migrationen ausführen. Die neueren Upgrade-Skripte sind für ihren vorgesehenen Schema-Stand wiederholt ausführbar; trotzdem vor jeder Ausführung Backup erstellen und den tatsächlichen Datenbankstand prüfen.
 6. Anmeldung, Mitarbeiteransicht, Teamleitungsansicht und die geänderte Funktion testen.
 
 Für eine **neue, leere** Datenbank wird nur `schema.sql` importiert. `schema.sql` niemals über eine bestehende Datenbank importieren.
@@ -438,9 +445,11 @@ Für eine **neue, leere** Datenbank wird nur `schema.sql` importiert. `schema.sq
 | 2 | `database/update-contract-hours.sql` | Historie der vertraglichen Sollstunden |
 | 3 | `database/update-team-model-selection.sql` | Modellstatus `pending` für neue Teams |
 | 4 | `database/update-team-absences.sql` | Tabelle für mehrtägige Abwesenheiten |
-| 5 | `database/add-login-rate-limits.sql` | Login-Rate-Limiting |
+| 5 | `database/add-login-rate-limits.sql` | ursprüngliche Login-Rate-Limits (nur falls diese ältere Migration noch nicht ausgeführt wurde) |
 | 6 | `database/upgrade-jahresplanung.sql` | Abwesenheitskategorie und -status, Tabellen `rotation_slots` und `year_plan_runs` (setzt Schritt 4 voraus; vorhandene Abwesenheiten gelten danach als „fest/Sonstiges“) |
 | 7 | `database/ntfy_notifications_upgrade.sql` | ntfy-Versandwarteschlange |
+| 8 | `database/mysql-mariadb/upgrade-mobile-auth.sql` bzw. `database/sqlite/upgrade-mobile-auth.sql` | native Geräte-/Token-Tabellen, Teamgerätesperren, Wartungsstatus und Index für Token-Familienablauf |
+| 9 | `database/mysql-mariadb/upgrade-login-rate-limits.sql` bzw. `database/sqlite/upgrade-login-rate-limits.sql` | zusätzliche Login-, Refresh- und Passwortbestätigungs-Zählertypen |
 
 Die Modellauswahl in der Jahresplanung benötigt **keine** zusätzliche Migration. Ältere Einzelmigrationen (001–006) gibt es nicht mehr.
 
