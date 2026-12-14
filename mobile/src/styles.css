@@ -207,3 +207,25 @@ button:focus-visible { outline: 3px solid #78a9dc; outline-offset: 2px; }
   cursor: pointer;
 }
 .share-shift-button:disabled { opacity: .55; cursor: wait; }
+
+
+/* Direkte Formatwahl beim Teilen eines einzelnen Dienstes. */
+.share-choice-overlay {
+  position: fixed; z-index: 20; inset: 0; display: grid; place-items: center;
+  padding: 20px; background: rgba(15, 27, 43, .48);
+}
+.share-choice-dialog {
+  display: flex; flex-direction: column; gap: 9px; width: min(100%, 380px);
+  padding: 20px; border: 1px solid var(--line); border-radius: 18px;
+  background: var(--surface); box-shadow: 0 18px 48px rgba(15, 27, 43, .22);
+}
+.share-choice-dialog h3 { margin: 0; color: var(--ink); font-size: 17px; }
+.share-choice-dialog p { margin: 0 0 5px; color: var(--muted); font-size: 13px; line-height: 1.45; }
+.share-choice-option {
+  min-height: 46px; padding: 0 13px; border: 1px solid #b9cde2; border-radius: 11px;
+  background: #edf5fd; color: #285f96; font-size: 13px; font-weight: 750; text-align: left;
+}
+.share-choice-cancel {
+  min-height: 42px; margin-top: 3px; border: 0; border-radius: 10px;
+  background: transparent; color: var(--muted); font-size: 12px; font-weight: 700;
+}
