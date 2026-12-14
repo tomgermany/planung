@@ -44,7 +44,8 @@ final class ScheduleChangeService
              WHERE team_id = :team_id AND month_key = :month_key LIMIT 1'
         );
         $published->execute(['team_id' => $teamId, 'month_key' => $month]);
-        if ($published->fetchColumn() === false || $published->fetchColumn() === null) {
+        $publishedAt = $published->fetchColumn();
+        if ($publishedAt === false || $publishedAt === null) {
             // Der Monat wurde noch nie als fertig veröffentlicht.
             return;
         }
@@ -111,7 +112,7 @@ final class ScheduleChangeService
         return $this->mapRows($query->fetchAll(PDO::FETCH_ASSOC));
     }
 
-    /** Liefert die getrennte, teamweite Historie ausschließlich aan Teamleitungen. */
+    /** Liefert die getrennte, teamweite Historie ausschließlich an Teamleitungen. */
     public function listForTeam(int $teamId, int $limit = 200): array
     {
         $limit = max(1, min(500, $limit));
