@@ -71,7 +71,7 @@ Alle Endpunkte liegen unter `/api/v1/mobile/` und sind ausschließlich für den 
 | GET | `/devices` | Eigene registrierte Geräte auflisten |
 | DELETE | `/devices/{id}` | Eigenes Gerät widerrufen |
 
-Die oben genannten Endpunkte sind im Branch `mobile` implementiert. Zusätzlich bestehen die browserseitigen Endpunkte `GET /api/v1/account/mobile-devices` und `DELETE /api/v1/account/mobile-devices/{id}` für die eigenen Geräte in den Kontoeinstellungen sowie `GET /api/v1/team/mobile-devices?team_id=…` und `POST /api/v1/team/mobile-devices/manage` für die Teamleitungsverwaltung. Die Teamleitungsendpunkte prüfen die Teamleiterrolle serverseitig und begrenzen Liste und Aktionen auf aktive Mitglieder des ausgewählten Teams.
+Die oben genannten Endpunkte sind implementiert. Zusätzlich bestehen die browserseitigen Endpunkte `GET /api/v1/account/mobile-devices` und `DELETE /api/v1/account/mobile-devices/{id}` für die eigenen Geräte in den Kontoeinstellungen sowie `GET /api/v1/team/mobile-devices?team_id=…` und `POST /api/v1/team/mobile-devices/manage` für die Teamleitungsverwaltung. Die Teamleitungsendpunkte prüfen die Teamleiterrolle serverseitig und begrenzen Liste und Aktionen auf aktive Mitglieder des ausgewählten Teams.
 
 Die nativen Ursprünge `https://localhost` und `capacitor://localhost` sind für CORS freigegeben; zusätzliche Entwicklungsursprünge können über `mobile.allowed_origins` in `config.local.php` ergänzt werden.
 
@@ -111,6 +111,7 @@ Vorgesehene Tabellen:
 - `mobile_devices`: Benutzer, Installationskennung, Plattform, Anzeigename, Registrierungs-/Aktivitätszeitpunkt, Widerrufsstatus.
 - `mobile_refresh_tokens`: gehashte Refresh-Token, Gerätezuordnung, Token-Familie, gleitende Ablaufzeit, feste Ablaufgrenze der Token-Familie sowie Verbrauchs-/Widerrufszeitpunkt.
 - `mobile_access_tokens`: gehashte kurzlebige Zugriffstoken, Gerätezuordnung und Ablaufzeit.
+- `app_maintenance_state`: letzter erfolgreicher Lauf der intervallgesteuerten Wartungsaufgaben.
 - `mobile_device_team_restrictions`: aktueller teambezogener Sperr-/Widerrufsstatus je Geräteinstallation und Team; die Historie der Aktionen liegt in `audit_events`.
 
 Alle Fremdschlüssel, eindeutigen Kennungen und Indizes werden so angelegt, dass Tokenrotation und Widerruf transaktional und ohne parallele Doppelverwendung erfolgen. Der Index `idx_mobile_refresh_family_expiry` unterstützt die regelmäßige Bereinigung nach Ablauf der Familiengrenze.
@@ -142,22 +143,49 @@ Alle Fremdschlüssel, eindeutigen Kennungen und Indizes werden so angelegt, dass
 5. Tests für Ablauf, Rotation, Replay, Widerruf, deaktivierte Konten, Teamwechsel und parallele Refresh-Anfragen ergänzen.
 6. Erst danach Login-Oberfläche und sichere native Speicherung in Capacitor integrieren.
 
-## Client-Implementierung im Branch `mobile`
+## Aktueller Stand der nativen Client-Implementierung
 
-Die erste native Client-Stufe ist inzwischen integriert:
+Die native App und die PWA verwenden getrennte Authentifizierungswege. Die PHP-API bleibt für Rollen, Berechtigungen und fachliche Prüfungen maßgeblich.
 
-- Login-Maske für native App und PWA.
-- Native Anmeldung über `/api/v1/mobile/auth/login`; die PWA bleibt beim bestehenden Cookie-/CSRF-Verfahren.
-- Access-Token ausschließlich im Arbeitsspeicher, mit 15 Minuten Laufzeit.
-- Refresh-Token ausschließlich im nativen Keychain/Keystore, geschützt mit `BIOMETRY_CURRENT_SET`.
-- Die Installationskennung wird ebenfalls nativ gespeichert, jedoch ohne biometrische Abfrage; sie ist kein Geheimnis und kein Authentifizierungsfaktor.
-- Der Client bündelt parallele Refresh-Aufrufe zu genau einem Request. Ein Replay widerruft serverseitig vorsorglich alle Tokens der Installation; die Gerätekennung bleibt für einen erneuten Passwort-Login erhalten.
-- Native Datenaufrufe werden auf den Pfad `/api/v1/mobile/data/…` umgeleitet und verwenden Bearer-Authentifizierung. Die PWA verwendet weiterhin die bestehenden API-Pfade und PHP-Cookies.
-- Abmeldung widerruft die aktuelle native Token-Familie und löscht den lokalen Refresh-Token.
-- Die Web/PWA-Laufzeit wird vor jedem Plugin-Aufruf abgewiesen. Es existiert kein localStorage-Fallback für Zugangsdaten oder Tokens.
-- Wenn biometrischer Gerätespeicher nicht verfügbar ist, wird nicht auf ungeschützte Speicherung ausgewichen. Die Anmeldung bleibt höchstens bis zum Ablauf des kurzlebigen Access-Tokens aktiv; danach ist eine erneute Passwortanmeldung nötig.
+### Anmeldung und dauerhafte Sitzung
 
-Als Capacitor-Plugin wird `@capgo/capacitor-native-biometric` in Hauptversion 9 verwendet (MPL-2.0, passend zu Capacitor 9). Die Plugin-API bietet biometrisch geschützte Datenablage im Keychain/Keystore. Der Web-Mock wird bewusst nicht verwendet. Die native Integration muss noch auf realen Android- und iOS-Geräten geprüft werden; insbesondere die Face-ID-Nutzungsbeschreibung in der iOS-`Info.plist` ist vor dem iOS-Gerätebuild zu ergänzen.
+- Das kurzlebige Access-Token (15 Minuten) bleibt ausschließlich im Arbeitsspeicher.
+- Der Refresh-Token wird nur dann dauerhaft im Android-Keystore bzw. iOS-Keychain gespeichert, wenn der Benutzer dies beim Login auswählt.
+- Es gibt drei Einstellungen: biometrisch entsperren, angemeldet bleiben ohne Biometrie oder keine dauerhafte Anmeldung.
+- Bei biometrischer Speicherung wird der Zugriff über `BIOMETRY_CURRENT_SET` geschützt. Bei „Angemeldet bleiben“ wird der native sichere Speicher ohne biometrische Abfrage verwendet.
+- Ohne eine der beiden dauerhaften Optionen bleibt der Refresh-Token nur im Arbeitsspeicher. Nach einem App-Neustart ist eine neue Passwortanmeldung erforderlich.
+- Ein Speicherfehler führt nicht zu einem unsicheren Fallback: Die aktuelle Sitzung kann weiterlaufen, die dauerhafte Anmeldung wird aber deaktiviert und der gespeicherte Refresh-Token entfernt.
+- Die gewählte Einstellung ist ein Komfortwert und enthält selbst kein Geheimnis. Zugangstokens und Refresh-Tokens werden nicht in localStorage, Session Storage oder IndexedDB gespeichert.
+- Die PWA verwendet weiterhin die PHP-Sitzung mit Cookie und CSRF-Schutz. Native Plugins werden im Browser/PWA-Modus nicht aufgerufen.
+
+### Mobile Funktionen
+
+- Monatskalender mit persönlicher Ansicht und Teamübersicht sowie Monatsstatus.
+- Frei-Anträge aus den Tagesdetails; die vorhandenen PHP-Endpunkte und Geschäftsregeln bleiben maßgeblich.
+- Diensttausch: eigener Dienst aus den Tagesdetails auswählen, anschließend den Zieldienst direkt im Teamkalender antippen. Es wird keine separate Zieldienstliste verwendet.
+- Persönlicher Monatsdienstplan als iCal für Mitarbeitende und Teamleitungen.
+- Gesamter Team-Monatsdienstplan als iCal ausschließlich für Teamleitungen.
+- Einzelne Dienste aus den Tagesdetails als Text, PNG-Bild oder PDF über die native Teilen-Funktion teilen.
+- iCal- und PDF-Erzeugung liegt in `mobile/src/services/share-formats.js`; Regressionstests prüfen unter anderem CRLF-Zeilenenden, iCal-Escaping sowie PDF-Streamlängen und Querverweise.
+- Temporäre Bild- und PDF-Dateien werden im nativen Cache abgelegt und nach Abschluss des Teilen-Vorgangs wieder gelöscht. Beim Logout wird zusätzlich das Verzeichnis `planung-share` entfernt. Fehler beim Aufräumen dürfen die Abmeldung nicht verhindern.
+
+### Geräteverwaltung
+
+- Mitarbeitende können ihre eigenen registrierten Geräte in den Kontoeinstellungen der Webanwendung einsehen und global widerrufen.
+- Teamleitungen können Geräte aktiver Mitglieder des ausgewählten Teams in der Web-Verwaltung einsehen, teambezogen sperren bzw. dauerhaft für dieses Team widerrufen.
+- Die native App-Oberfläche selbst enthält keine vollständige Geräteverwaltung. Serverseitige API-Prüfungen setzen teambezogene Sperren auch dann durch, wenn ein Client die Oberfläche manipulieren sollte.
+
+### Clientseitige zusätzliche Schutzmaßnahmen
+
+- `mobile/index.html` enthält eine Content Security Policy: Ressourcen standardmäßig nur von `self`, API-Verbindungen zusätzlich zur festgelegten HTTPS-API, keine Inline-Skripte, keine Plugins/Objekte und keine fremde Basis-URL. Inline-Style-Attribute sind für die dynamischen Mitarbeiterfarben ausdrücklich zugelassen; externe Stylesheets bleiben auf `self` beschränkt.
+- `mobile/.gitignore` schließt Android-Signaturschlüssel und lokale Build-Konfiguration sowie iOS-/Firebase-Konfigurationsdateien und nutzerspezifische Xcode-/CocoaPods-Verzeichnisse aus. Bereits getrackte Dateien werden durch `.gitignore` nicht nachträglich aus Git entfernt.
+- Die native App verwendet keine unsichere Web-Storage-Ausweichlösung für Zugangsdaten oder Tokens.
+
+### Token- und Gerätewiderruf
+
+- Passwortänderung durch den Benutzer und Passwortreset durch die Teamleitung widerrufen die bestehenden Access- und Refresh-Tokens des Kontos, markieren aber nicht die Geräteinstallation als dauerhaft widerrufen. Nach erneuter Passwortprüfung kann dieselbe Installation wieder angemeldet werden.
+- Ein Refresh-Replay oder eine erkannte Refresh-Race-Situation widerruft alle Tokens der betroffenen Installation und wird auditiert. Die Geräteinstallation bleibt registriert, damit ein erneuter Login nach erfolgreicher Passwortprüfung möglich ist.
+- Nur ein ausdrücklicher globaler Gerätewiderruf durch den Benutzer bzw. ein dafür vorgesehener administrativer Widerruf setzt den dauerhaften Gerätestatus. Eine teambezogene Sperre bleibt auf das betreffende Team begrenzt.
 
 ## Noch offen
 
