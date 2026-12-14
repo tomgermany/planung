@@ -6,6 +6,7 @@ use App\Services\MobileAuthService;
 require_once dirname(__DIR__) . '/src/Config/Database.php';
 require_once dirname(__DIR__) . '/src/Services/AuthService.php';
 require_once dirname(__DIR__) . '/src/Services/MobileAuthService.php';
+require_once dirname(__DIR__) . '/src/Services/MobileDeviceManagementService.php';
 
 function mobileAuthAssert(bool $condition, string $message): void
 {
@@ -106,6 +107,21 @@ mobileAuthAssert(
     $service->authenticateAccessToken($third['access_token']) === null,
     'Access-Token ist nach Abmeldung weiterhin gültig.'
 );
+
+$database->exec("INSERT INTO teams (name) VALUES ('Gerätetest A')");
+$teamA = (int) $database->lastInsertId();
+$database->exec("INSERT INTO teams (name) VALUES ('Gerätetest B')");
+$teamB = (int) $database->lastInsertId();
+$membership = $database->prepare('INSERT INTO team_memberships (team_id, user_id) VALUES (:team_id, :user_id)');
+$membership->execute(['team_id' => $teamA, 'user_id' => $userId]);
+$membership->execute(['team_id' => $teamB, 'user_id' => $userId]);
+$management = new MobileDeviceManagementService($database);
+$deviceId = (int) $third['device_id'];
+mobileAuthAssert($management->manageTeamDevice($teamA, $userId, $deviceId, 'block') === 'blocked', 'Teamgerät konnte nicht gesperrt werden.');
+mobileAuthAssert(!$management->isDeviceAllowedInTeam($deviceId, $teamA) && $management->isDeviceAllowedInTeam($deviceId, $teamB), 'Teamsperre wirkt nicht ausschließlich im ausgewählten Team.');
+mobileAuthAssert($management->manageTeamDevice($teamA, $userId, $deviceId, 'unblock') === 'active', 'Teamsperre konnte nicht aufgehoben werden.');
+mobileAuthAssert($management->manageTeamDevice($teamA, $userId, $deviceId, 'revoke') === 'revoked', 'Dauerhafter Teamwiderruf schlug fehl.');
+
 
 // Ein Passwortwechsel widerruft alle nativen Geräte des Benutzerkontos.
 $fourth = $service->createSession(
