@@ -131,6 +131,59 @@ final class MonthPlanService
     }
 
     /**
+     * Öffnet einen veröffentlichten Monat nach einer tatsächlichen Dienständerung.
+     * Entwürfe und bereits bearbeitete Monate bleiben unverändert; der Statuswechsel
+     * wird genau einmal zentral im Audit-Protokoll festgehalten.
+     *
+     * Aufrufer führen diese Methode innerhalb ihrer bestehenden Fachtransaktion aus.
+     */
+    public function reopenAfterChange(int $teamId, int $actorUserId, string $month, string $reason): bool
+    {
+        $this->validateMonth($month);
+        $update = $this->database->prepare(
+            "UPDATE monthly_plan_statuses
+             SET status = 'bearbeitung', updated_by = :actor_id
+             WHERE team_id = :team_id AND month_key = :month_key AND status = 'fertig'"
+        );
+        $update->execute([
+            'actor_id' => $actorUserId,
+            'team_id' => $teamId,
+            'month_key' => $month,
+        ]);
+        if ($update->rowCount() !== 1) {
+            return false;
+        }
+
+        $identity = $this->database->prepare(
+            'SELECT display_name, email FROM users WHERE id = :id LIMIT 1'
+        );
+        $identity->execute(['id' => $actorUserId]);
+        $actor = $identity->fetch(PDO::FETCH_ASSOC) ?: ['display_name' => 'Unbekannt', 'email' => ''];
+
+        $audit = $this->database->prepare(
+            "INSERT INTO audit_events
+                (team_id, actor_user_id, actor_display_name, actor_email, event_type,
+                 object_type, object_id, metadata_json)
+             VALUES
+                (:team_id, :actor_id, :actor_name, :actor_email, 'month_plan.status_changed',
+                 'month_plan', :month_key, :metadata)"
+        );
+        $audit->execute([
+            'team_id' => $teamId,
+            'actor_id' => $actorUserId,
+            'actor_name' => $actor['display_name'],
+            'actor_email' => $actor['email'],
+            'month_key' => $month,
+            'metadata' => json_encode([
+                'from' => 'fertig',
+                'to' => 'bearbeitung',
+                'reason' => $reason,
+            ], JSON_THROW_ON_ERROR),
+        ]);
+        return true;
+    }
+
+    /**
      * Prüft das Format YYYY-MM, damit Statuswerte nicht versehentlich falsch zugeordnet werden.
      */
     private function validateMonth(string $month): void
