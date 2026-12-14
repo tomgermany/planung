@@ -230,13 +230,20 @@ export function renderCalendar(root, { user = null, onLogout = null, onSessionEx
     `;
 
     root.querySelectorAll('[data-export]').forEach((button) => {
-      button.addEventListener('click', () => {
+      button.addEventListener('click', async () => {
         const kind = button.dataset.export;
         if (kind === 'team-ical' && !isTeamLead()) return;
         const exportShifts = kind === 'team-ical'
           ? shifts
           : shifts.filter((shift) => String(shift.employeeId) === String(user?.id));
-        downloadIcal(exportShifts, monthKey, kind === 'team-ical' ? 'Teamdienstplan' : 'Mein-Dienstplan');
+        const file = downloadIcal(exportShifts, monthKey, kind === 'team-ical' ? 'Teamdienstplan' : 'Mein-Dienstplan');
+        try {
+          await shareFileOrDownload(file, 'Dienstplan als iCal exportieren', `${kind === 'team-ical' ? 'Teamdienstplan' : 'Persönlicher Dienstplan'} ${monthKey}`);
+        } catch (error) {
+          requestMessage = error?.message || 'Der iCal-Export konnte nicht bereitgestellt werden.';
+          render();
+          return;
+        }
         requestMessage = kind === 'team-ical'
           ? 'Der iCal-Export des gesamten Team-Monatsdienstplans wurde erstellt.'
           : 'Der iCal-Export deines persönlichen Monatsdienstplans wurde erstellt.';
@@ -480,7 +487,7 @@ function downloadIcal(shifts, monthKey, calendarName) {
     });
   const content = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Dienstplanung//Mobile//DE', 'CALSCALE:GREGORIAN',
     `X-WR-CALNAME:${escapeIcal(calendarName)} ${monthKey}`, ...events, 'END:VCALENDAR'].join('\\r\\n');
-  downloadBlob(new Blob([content], { type: 'text/calendar;charset=utf-8' }), `${calendarName}-${monthKey}.ics`);
+  return new File([content], `${calendarName}-${monthKey}.ics`, { type: 'text/calendar;charset=utf-8' });
 }
 
 /** Addiert einen Kalendertag ohne UTC-/Zeitzonenverschiebung. */
@@ -514,7 +521,7 @@ async function openShiftShareMenu(shift) {
     weekday: 'long', year: 'numeric', month: 'long', day: 'numeric',
   });
   const description = [
-    'Mein Dienst',
+    'Dienst',
     dateLabel,
     shift.typeName || shift.typeCode || 'Dienst',
     `${shift.start}–${shift.end} Uhr`,
