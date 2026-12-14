@@ -28,7 +28,7 @@ $database->exec("CREATE TABLE login_rate_limits (
     attempt_count INTEGER NOT NULL DEFAULT 0,
     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (bucket_type, identifier_hash),
-    CHECK (bucket_type IN ('ip', 'account_ip', 'account', 'refresh_ip', 'refresh_token'))
+    CHECK (bucket_type IN ('ip', 'account_ip', 'account', 'refresh_ip', 'refresh_token', 'password_account', 'password_ip'))
 )");
 
 $limiter = new LoginRateLimiter($database);
@@ -70,6 +70,24 @@ rateLimitAssert(
 rateLimitAssert(
     $limiter->refreshRetryAfter('192.0.2.11', $token) > 0,
     'Das Refresh-Token-Limit ist nicht unabhängig von der IP-Adresse.'
+);
+
+// Passwortbestätigungen werden endpointübergreifend pro Benutzerkonto und Quellnetz begrenzt.
+for ($i = 0; $i < 10; $i++) {
+    $limiter->recordPasswordConfirmationFailure(42, '2001:db8:feed:beef::' . dechex($i + 1));
+}
+rateLimitAssert(
+    $limiter->passwordConfirmationRetryAfter(42, '2001:db8:feed:beef::ffff') > 0,
+    'Das kontoweite Passwortbestätigungs-Limit greift nicht über wechselnde IPv6-Adressen desselben /64.'
+);
+rateLimitAssert(
+    $limiter->passwordConfirmationRetryAfter(43, '2001:db8:feed:beef::ffff') === 0,
+    'Fehlversuche eines Kontos blockieren unerwartet ein anderes Konto.'
+);
+$limiter->clearPasswordConfirmationFailures(42, '2001:db8:feed:beef::ffff');
+rateLimitAssert(
+    $limiter->passwordConfirmationRetryAfter(42, '2001:db8:feed:beef::ffff') === 0,
+    'Erfolgreiche Passwortbestätigung setzt die Zähler nicht zurück.'
 );
 
 // Datenbankeinträge enthalten weder E-Mail-Adresse, IP-Adresse noch Token im Klartext.
