@@ -361,6 +361,7 @@ function handleMobileDataRequest(string $method, string $path): string
         'GET /api/v1/team/shifts',
         'GET /api/v1/team/plan-status',
         'GET /api/v1/team/absences',
+        'GET /api/v1/team/absences/mine',
         'GET /api/v1/team/free-requests',
         'POST /api/v1/team/free-requests',
         'GET /api/v1/team/shift-swaps',
@@ -1065,6 +1066,21 @@ function handleApiRequest(): never
     }
 
     // Mitarbeiter stellen Frei-Anträge zu eigenen Diensten; Teamleitungen lesen die offene Liste.
+    // Die Vorgangsübersicht erhält nur die eigenen Abwesenheiten mit neutraler Kategorie und Planungsstatus.
+    if ($method === 'GET' && $path === '/api/v1/team/absences/mine') {
+        $user = requireAuthenticatedUser();
+        $teamId = filter_input(INPUT_GET, 'team_id', FILTER_VALIDATE_INT);
+        if (!is_int($teamId) || $teamId < 1) JsonResponse::error('INVALID_TEAM', 'Die Team-ID ist ungültig.', 400);
+        $database = Database::connect();
+        if (!(new TeamService($database))->hasRole((int) $user['id'], $teamId, 'employee')) {
+            JsonResponse::error('FORBIDDEN', 'Nur Mitarbeiter dieses Teams können eigene Abwesenheiten abrufen.', 403);
+        }
+        JsonResponse::send([
+            'success' => true,
+            'absences' => (new AbsenceService($database))->listForEmployee($teamId, (int) $user['id']),
+        ]);
+    }
+
     if ($method === 'GET' && $path === '/api/v1/team/free-requests') {
         $user = requireAuthenticatedUser();
         $teamId = filter_input(INPUT_GET, 'team_id', FILTER_VALIDATE_INT);
@@ -1083,6 +1099,7 @@ function handleApiRequest(): never
             'requests'=>$isLead ? $requests->listOpenForTeam($teamId) : [],
             'requested_shift_ids'=>$isLead ? [] : $requests->listOpenShiftIdsForEmployee($teamId,(int)$user['id']),
             'rejected_requests'=>$isLead ? [] : $requests->listRejectedForEmployee($teamId,(int)$user['id']),
+            'my_requests'=>$isLead ? [] : $requests->listForEmployee($teamId,(int)$user['id']),
         ]);
     }
 
