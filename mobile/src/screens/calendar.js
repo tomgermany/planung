@@ -275,6 +275,7 @@ export function renderCalendar(root, { user = null, onLogout = null, onSessionEx
     const requestId = ++loadSequence;
     if (!selectedTeamId) {
       shifts = [];
+      planStatus = null;
       loadError = 'Deinem Konto ist derzeit kein Team mit Dienstplan zugeordnet.';
       loading = false;
       render();
@@ -285,6 +286,7 @@ export function renderCalendar(root, { user = null, onLogout = null, onSessionEx
     const month = String(visibleMonth.getMonth() + 1).padStart(2, '0');
     loading = true;
     loadError = '';
+    planStatus = null;
     render();
 
     try {
