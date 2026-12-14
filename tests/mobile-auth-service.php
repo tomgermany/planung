@@ -333,4 +333,4 @@ mobileAuthAssert(
     'Das Refresh-Token ist trotz abgelaufener Token-Familie weiterhin gespeichert.'
 );
 
-echo "Mobile-Auth-Service erfolgreich: Token-Hashing, Rotation, Replay-Tokenwiderruf mit erneuter Anmeldung, Logout, Geräteübersicht, Passwortwiderruf, Kontosperre und Familienablauf geprüft.\n";
+echo "Mobile-Auth-Service erfolgreich: Token-Hashing, Rotation, Replay-Erkennung, sichere Token-Aufbewahrung und -Bereinigung, Logout, Geräteübersicht, Passwortwiderruf, Kontosperre und Familienablauf geprüft.\n";
