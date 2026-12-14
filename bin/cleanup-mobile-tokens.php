@@ -5,7 +5,8 @@ declare(strict_types=1);
  * Bereinigt abgelaufene native App-Tokens.
  *
  * Ausschließlich als CLI-Cronjob ausführen, niemals über HTTP erreichbar machen.
- * Pro Aufruf werden höchstens 1.000 Datensätze je Token-Tabelle gelöscht.
+ * Pro Transaktion werden höchstens 1.000 Datensätze je Token-Tabelle gelöscht;
+ * ein Aufruf verarbeitet maximal zehn solcher Pakete.
  */
 
 if (PHP_SAPI !== 'cli') {
