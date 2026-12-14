@@ -17,6 +17,29 @@ PREPARE published_at_stmt FROM @published_at_sql;
 EXECUTE published_at_stmt;
 DEALLOCATE PREPARE published_at_stmt;
 
+-- Bereits veröffentlichte oder zwischenzeitlich wieder geöffnete Monate erkennen.
+-- Die vorhandenen Status-Auditereignisse liefern den ersten bekannten Veröffentlichungszeitpunkt.
+UPDATE monthly_plan_statuses m
+SET published_at = COALESCE(
+    (SELECT MIN(a.occurred_at)
+     FROM audit_events a
+     WHERE a.team_id = m.team_id
+       AND a.object_type = 'month_plan'
+       AND a.object_id = m.month_key
+       AND a.event_type = 'month_plan.status_changed'
+       AND CAST(a.metadata_json AS CHAR) LIKE '%"to":"fertig"%'),
+    m.updated_at
+)
+WHERE m.published_at IS NULL
+  AND (m.status = 'fertig' OR EXISTS (
+      SELECT 1 FROM audit_events a
+      WHERE a.team_id = m.team_id
+        AND a.object_type = 'month_plan'
+        AND a.object_id = m.month_key
+        AND a.event_type = 'month_plan.status_changed'
+        AND CAST(a.metadata_json AS CHAR) LIKE '%"to":"fertig"%'
+  ));
+
 CREATE TABLE IF NOT EXISTS schedule_changes (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
     team_id BIGINT UNSIGNED NOT NULL,
