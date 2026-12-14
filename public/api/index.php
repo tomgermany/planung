@@ -360,6 +360,7 @@ function handleMobileDataRequest(string $method, string $path): string
     $allowedRoutes = [
         'GET /api/v1/team/shifts',
         'GET /api/v1/team/plan-status',
+        'GET /api/v1/team/schedule-changes',
         'GET /api/v1/team/absences',
         'GET /api/v1/team/absences/mine',
         'GET /api/v1/team/free-requests',
@@ -1326,6 +1327,31 @@ function handleApiRequest(): never
         JsonResponse::send(['success' => true, 'settings' => [
             'night_shift_credit_percent' => round((float) $creditPercent, 2),
         ]]);
+    }
+
+    // Dienstplanänderungen: persönliche Sicht und getrennte Teamleitungssicht.
+    if ($method === 'GET' && $path === '/api/v1/team/schedule-changes') {
+        $user = requireAuthenticatedUser();
+        $teamId = filter_input(INPUT_GET, 'team_id', FILTER_VALIDATE_INT);
+        $view = isset($_GET['view']) && is_string($_GET['view']) ? $_GET['view'] : 'mine';
+        if (!is_int($teamId) || $teamId < 1 || !in_array($view, ['mine', 'team'], true)) {
+            JsonResponse::error('INVALID_REQUEST', 'Team oder Änderungsansicht ist ungültig.', 400);
+        }
+
+        $database = Database::connect();
+        $roles = new TeamService($database);
+        if ($view === 'team') {
+            if (!$roles->hasRole((int) $user['id'], $teamId, 'team_lead')) {
+                JsonResponse::error('FORBIDDEN', 'Die teamweite Änderungsübersicht ist ausschließlich für die Teamleitung bestimmt.', 403);
+            }
+            $changes = (new ScheduleChangeService($database))->listForTeam($teamId);
+        } else {
+            if (!$roles->hasRole((int) $user['id'], $teamId, 'employee')) {
+                JsonResponse::error('FORBIDDEN', 'Die persönliche Änderungsübersicht ist für Mitarbeiter dieses Teams bestimmt.', 403);
+            }
+            $changes = (new ScheduleChangeService($database))->listForEmployee($teamId, (int) $user['id']);
+        }
+        JsonResponse::send(['success' => true, 'view' => $view, 'changes' => $changes]);
     }
 
     // Monatsstatus: Teammitglieder dürfen ihn lesen, ändern darf ihn nur die Teamleitung.
