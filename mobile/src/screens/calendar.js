@@ -1,3 +1,4 @@
+import { Capacitor } from '@capacitor/core';
 import { apiRequest } from '../services/api.js';
 
 const WEEKDAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
@@ -499,6 +500,31 @@ function addDaysToDate(dateKey, days) {
 
 /** Öffnet das native Teilen-Menü, sofern die Plattform Dateifreigabe unterstützt. */
 async function shareFileOrDownload(file, title, text) {
+  // Native Capacitor-Apps verwenden das Betriebssystem-Teilen-Menü. Dateien
+  // werden zuvor im Cache abgelegt, damit Android/iOS sie als Datei übergeben können.
+  if (Capacitor.isNativePlatform()) {
+    const [{ Share }, { Filesystem, Directory }] = await Promise.all([
+      import('@capacitor/share'),
+      import('@capacitor/filesystem'),
+    ]);
+    const options = { title, text, dialogTitle: title };
+    if (file) {
+      const base64 = await fileToBase64(file);
+      const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+      const saved = await Filesystem.writeFile({
+        path: `planung-share/${Date.now()}-${safeName}`,
+        data: base64,
+        directory: Directory.Cache,
+        recursive: true,
+      });
+      options.files = [saved.uri];
+    }
+    await Share.share(options);
+    return;
+  }
+
+  // Browser/PWA: Web Share API verwenden, andernfalls Datei herunterladen
+  // bzw. reinen Text in die Zwischenablage kopieren.
   if (typeof navigator.share === 'function') {
     try {
       if (!file || typeof navigator.canShare !== 'function' || navigator.canShare({ files: [file] })) {
@@ -513,6 +539,17 @@ async function shareFileOrDownload(file, title, text) {
   if (file) downloadBlob(file, file.name);
   else if (typeof navigator.clipboard?.writeText === 'function') await navigator.clipboard.writeText(text);
   else throw new Error('Das Teilen-Menü ist auf diesem Gerät nicht verfügbar.');
+}
+
+/** Konvertiert eine Datei in Base64, ohne die Argumentgrenze von btoa zu überschreiten. */
+async function fileToBase64(file) {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  let binary = '';
+  const chunkSize = 0x8000;
+  for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + chunkSize));
+  }
+  return btoa(binary);
 }
 
 /** Bietet für einen Dienst Text, Bild und PDF an; die Auswahl bleibt beim Anwender. */
