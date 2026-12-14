@@ -42,6 +42,7 @@ $requiredTables = [
     'monthly_plan_statuses', 'ntfy_notifications', 'free_requests',
     'shift_swap_offers', 'team_absences', 'rotation_slots', 'year_plan_runs',
     'mobile_devices', 'mobile_refresh_tokens', 'mobile_access_tokens', 'mobile_device_team_restrictions',
+    'app_maintenance_state',
 ];
 
 foreach ($requiredTables as $table) {
