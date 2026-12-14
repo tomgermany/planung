@@ -509,18 +509,33 @@ async function shareFileOrDownload(file, title, text) {
       import('@capacitor/filesystem'),
     ]);
     const options = { title, text, dialogTitle: title };
-    if (file) {
-      const base64 = await fileToBase64(file);
-      const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
-      const saved = await Filesystem.writeFile({
-        path: `planung-share/${Date.now()}-${safeName}`,
-        data: base64,
-        directory: Directory.Cache,
-        recursive: true,
-      });
-      options.files = [saved.uri];
+    let temporaryPath = null;
+    try {
+      if (file) {
+        const base64 = await fileToBase64(file);
+        const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+        temporaryPath = `planung-share/${Date.now()}-${safeName}`;
+        const saved = await Filesystem.writeFile({
+          path: temporaryPath,
+          data: base64,
+          directory: Directory.Cache,
+          recursive: true,
+        });
+        options.files = [saved.uri];
+      }
+      await Share.share(options);
+    } finally {
+      // Erst nach Rückkehr des nativen Teilen-Menüs löschen: Android/iOS
+      // benötigen die Cache-Datei während der Übergabe an die Ziel-App.
+      if (temporaryPath) {
+        await Filesystem.deleteFile({
+          path: temporaryPath,
+          directory: Directory.Cache,
+        }).catch(() => {
+          // Ein fehlgeschlagenes Aufräumen darf den Teilen-Vorgang nicht überlagern.
+        });
+      }
     }
-    await Share.share(options);
     return;
   }
 
