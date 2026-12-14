@@ -398,7 +398,24 @@ try {
         throw new RuntimeException('Replay-Erkennung hat die alten Tokens nicht vollständig ungültig gemacht.');
     }
 
-    echo "HTTP-API-Integrationstests erfolgreich: Browser- und Native-Auth, CORS, Mobile-Route-Whitelist, Teamgrenzen und Token-Replay.\n";
+    // Wiederholte ungültige Refresh-Versuche werden je Token begrenzt.
+    for ($attempt = 0; $attempt < 9; $attempt++) {
+        $repeatedReplay = $mobileHttp('POST', '/api/v1/mobile/auth/refresh', [
+            'refresh_token' => $mobileRefresh,
+        ]);
+        if ($repeatedReplay['status'] !== 401) {
+            throw new RuntimeException('Refresh-Fehlversuch wurde vor Erreichen des Token-Limits unerwartet blockiert.');
+        }
+    }
+    $refreshLimited = $mobileHttp('POST', '/api/v1/mobile/auth/refresh', [
+        'refresh_token' => $mobileRefresh,
+    ]);
+    if ($refreshLimited['status'] !== 429
+        || ($refreshLimited['json']['error']['code'] ?? '') !== 'REFRESH_RATE_LIMITED') {
+        throw new RuntimeException('Refresh-Rate-Limit hat wiederholte Token-Fehlversuche nicht begrenzt.');
+    }
+
+    echo "HTTP-API-Integrationstests erfolgreich: Browser- und Native-Auth, CORS, Mobile-Route-Whitelist, Teamgrenzen, Token-Replay und Refresh-Rate-Limit.\n";
 } finally {
     foreach ($pipes as $pipe) {
         if (is_resource($pipe)) {
