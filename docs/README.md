@@ -8,7 +8,7 @@ Responsive Dienstplan-Webanwendung mit PHP-Backend, MySQL und JavaScript. Der Br
 ## Plattform und Hosting
 
 - Browser auf Windows, macOS, Linux und Smartphones: vollständiger Zugang ohne Installation.
-- Native Android- und iOS-Apps sind spätere Clients derselben Anwendung.
+- Die native Android-App ist als zusätzlicher Client derselben Anwendung implementiert; die iOS-Plattform ist vorbereitet und benötigt noch eine eigene Geräteabnahme.
 - Alle Clients verwenden dieselbe PHP-API, Benutzerkonten, Rollen, Berechtigungen und MySQL-Datenbank.
 - Ende-zu-Ende-Verschlüsselung gegen den Hosting-Anbieter ist kein Projektziel. Fachliche Daten werden serverseitig verarbeitet; HTTPS, sicherer Speicherschutz, restriktive Berechtigungen und Protokollierung bleiben erforderlich.
 
@@ -33,7 +33,7 @@ Responsive Dienstplan-Webanwendung mit PHP-Backend, MySQL und JavaScript. Der Br
 
 ## Sicherheit und Freigabestatus
 
-Vorhanden sind unter anderem Argon2id-Passwort-Hashing, serverseitige Sitzungen, CSRF-Schutz, Sicherheitsheader, Login-Rate-Limiting sowie teambezogene Berechtigungsprüfungen. Automatisierte CI-Prüfungen umfassen PHP-/JavaScript-Prüfungen, gezielte MySQL- und HTTP-Berechtigungstests sowie Parallelzugriffstests für Teamleitungsänderungen.
+Vorhanden sind unter anderem Argon2id-Passwort-Hashing, serverseitige Sitzungen, CSRF-Schutz, Sicherheitsheader, mehrstufiges Login-/Refresh- und Passwortbestätigungs-Rate-Limiting, native Token-/Geräteverwaltung sowie teambezogene Berechtigungsprüfungen. Automatisierte CI-Prüfungen umfassen PHP-/JavaScript-Prüfungen, gezielte MySQL- und HTTP-Berechtigungstests sowie Parallelzugriffstests für Teamleitungsänderungen.
 
 Diese Tests sind keine vollständige Sicherheitsabnahme. Vor Produktivbetrieb bleiben insbesondere unabhängige Audit-Sicherung und Benachrichtigung, sicherer Passwort-Reset und Sitzungswiderruf, nachgewiesene Backup-Wiederherstellung, Datenschutz-/Hostingprüfung und unabhängiger Sicherheitsreview zu erledigen.
 
