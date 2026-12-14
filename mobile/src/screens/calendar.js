@@ -197,12 +197,13 @@ export function renderCalendar(root, { user = null, onLogout = null, onSessionEx
             </div>
 
             <div class="calendar-footer">
-              <button class="text-button" type="button" data-action="today">Heute anzeigen</button>
-              <span class="view-label">${loading ? 'Aktualisierung …' : `${visibleShifts.length} Dienste · ${viewMode === 'own' ? 'Persönliche Ansicht' : 'Teamübersicht'}`}</span>
-            </div>
-            <div class="calendar-export-actions">
-              <button class="export-button" type="button" data-export="personal-ical" ${loading ? 'disabled' : ''}>Meinen Monatsdienstplan als iCal exportieren</button>
-              ${isTeamLead() ? `<button class="export-button export-button--secondary" type="button" data-export="team-ical" ${loading ? 'disabled' : ''}>Gesamten Team-Monatsdienstplan als iCal exportieren</button>` : ''}
+              <button class="text-button calendar-footer-today" type="button" data-action="today">Heute anzeigen</button>
+              <span class="view-label calendar-footer-view">${viewMode === 'own' ? 'Persönliche Ansicht' : 'Teamübersicht'}</span>
+              ${viewMode === 'own'
+                ? `<button class="text-button calendar-footer-export" type="button" data-export="personal-ical" ${loading ? 'disabled' : ''}>Export</button>`
+                : isTeamLead()
+                  ? `<button class="text-button calendar-footer-export" type="button" data-export="team-ical" ${loading ? 'disabled' : ''}>Export</button>`
+                  : '<span class="calendar-footer-export-placeholder" aria-hidden="true"></span>'}
             </div>
           </section>
 
