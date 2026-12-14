@@ -39,6 +39,7 @@ CREATE TABLE IF NOT EXISTS mobile_refresh_tokens (
     UNIQUE KEY uq_mobile_refresh_token_hash (token_hash),
     KEY idx_mobile_refresh_device_family (device_id, token_family),
     KEY idx_mobile_refresh_expiry (expires_at),
+    KEY idx_mobile_refresh_family_expiry (family_expires_at),
     CONSTRAINT fk_mobile_refresh_device FOREIGN KEY (device_id) REFERENCES mobile_devices (id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
