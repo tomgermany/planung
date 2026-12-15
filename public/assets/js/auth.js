@@ -773,11 +773,11 @@ export async function createPlanBackups(teamId, year) {
     });
 }
 
-/** Stellt eine ausdrücklich ausgewählte Sicherungsversion wieder her. */
-export async function restorePlanBackup(teamId, backupId) {
+/** Stellt eine oder mehrere ausdrücklich ausgewählte Sicherungsversionen atomar wieder her. */
+export async function restorePlanBackups(teamId, backupIds) {
     const payload = await apiRequest('team/plan-backups/restore', {
         method: 'POST',
-        body: { team_id: teamId, backup_id: backupId }
+        body: { team_id: teamId, backup_ids: backupIds }
     });
     return payload.restored;
 }
