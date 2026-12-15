@@ -169,6 +169,27 @@ CREATE TABLE IF NOT EXISTS monthly_plan_statuses (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 
+-- Unveränderliche Versionen fertiger Monatsdienstpläne.
+-- Der SHA-256-Prüfwert schützt vor unbemerkten Änderungen am gespeicherten Snapshot.
+CREATE TABLE plan_backups (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    team_id BIGINT UNSIGNED NOT NULL,
+    month_key CHAR(7) NOT NULL,
+    version_no INT UNSIGNED NOT NULL,
+    snapshot_json LONGTEXT NOT NULL,
+    snapshot_sha256 CHAR(64) NOT NULL,
+    created_by BIGINT UNSIGNED NULL,
+    actor_display_name VARCHAR(120) NOT NULL,
+    actor_email VARCHAR(254) NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    UNIQUE KEY uq_plan_backups_version (team_id, month_key, version_no),
+    KEY idx_plan_backups_team_month (team_id, month_key, created_at),
+    CONSTRAINT fk_plan_backups_team FOREIGN KEY (team_id) REFERENCES teams (id) ON DELETE CASCADE,
+    CONSTRAINT fk_plan_backups_actor FOREIGN KEY (created_by) REFERENCES users (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+
 -- Datensparsame Versandwarteschlange für ntfy.
 -- Erfolgreich versendete Nachrichtentexte werden unmittelbar gelöscht; nur der Status bleibt erhalten.
 CREATE TABLE ntfy_notifications (
