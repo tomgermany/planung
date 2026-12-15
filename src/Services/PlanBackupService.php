@@ -190,19 +190,19 @@ final class PlanBackupService
 
                 try {
                     $payload = json_decode($json, true, 512, JSON_THROW_ON_ERROR);
-                } catch (\\JsonException) {
+                } catch (\JsonException) {
                     throw new RuntimeException('Eine ausgewählte Sicherung enthält unlesbare Daten. Die gesamte Wiederherstellung wurde abgebrochen.');
                 }
 
                 $month = (string) $backup['month_key'];
-                if (!preg_match('/^\\d{4}-(0[1-9]|1[0-2])$/D', $month)
+                if (!preg_match('/^\d{4}-(0[1-9]|1[0-2])$/D', $month)
                     || !is_array($payload)
                     || !is_array($payload['shifts'] ?? null)) {
                     throw new RuntimeException('Eine ausgewählte Sicherung hat ein ungültiges Format.');
                 }
 
                 $startDate = $month . '-01';
-                $endDate = (new \\DateTimeImmutable($startDate))->modify('+1 month')->format('Y-m-d');
+                $endDate = (new \DateTimeImmutable($startDate))->modify('+1 month')->format('Y-m-d');
                 $beforeHash = $this->currentMonthHash($teamId, $month);
 
                 $delete = $this->database->prepare(
