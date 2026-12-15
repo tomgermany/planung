@@ -1415,6 +1415,64 @@ function handleApiRequest(): never
         JsonResponse::send(['success' => true, 'plan_status' => $status]);
     }
 
+    // Jahresbezogene Dienstplansicherungen sind ausschließlich für Teamleitungen verfügbar.
+    if ($method === 'GET' && $path === '/api/v1/team/plan-backups') {
+        $user = requireAuthenticatedUser();
+        $teamId = filter_input(INPUT_GET, 'team_id', FILTER_VALIDATE_INT);
+        $year = filter_input(INPUT_GET, 'year', FILTER_VALIDATE_INT);
+        if (!is_int($teamId) || $teamId < 1 || !is_int($year) || $year < 2000 || $year > 2200) {
+            JsonResponse::error('INVALID_BACKUP_QUERY', 'Team oder Kalenderjahr ist ungültig.', 400);
+        }
+        $database = Database::connect();
+        if (!(new TeamService($database))->hasRole((int) $user['id'], $teamId, 'team_lead')) {
+            JsonResponse::error('FORBIDDEN', 'Nur die Teamleitung darf Dienstplansicherungen einsehen.', 403);
+        }
+        JsonResponse::send([
+            'success' => true,
+            'backups' => (new PlanBackupService($database))->listYearBackups($teamId, $year),
+        ]);
+    }
+
+    if ($method === 'POST' && $path === '/api/v1/team/plan-backups') {
+        $user = requireAuthenticatedUser();
+        $input = readJsonBody();
+        $teamId = readPositiveInt($input, 'team_id');
+        $year = readPositiveInt($input, 'year');
+        if ($teamId < 1 || $year < 2000 || $year > 2200) {
+            JsonResponse::error('INVALID_BACKUP_QUERY', 'Team oder Kalenderjahr ist ungültig.', 400);
+        }
+        $database = Database::connect();
+        if (!(new TeamService($database))->hasRole((int) $user['id'], $teamId, 'team_lead')) {
+            JsonResponse::error('FORBIDDEN', 'Nur die Teamleitung darf Dienstpläne sichern.', 403);
+        }
+        try {
+            $result = (new PlanBackupService($database))->createYearBackups($teamId, (int) $user['id'], $year);
+        } catch (RuntimeException $exception) {
+            JsonResponse::error('PLAN_BACKUP_FAILED', $exception->getMessage(), 422);
+        }
+        JsonResponse::send(['success' => true] + $result);
+    }
+
+    if ($method === 'POST' && $path === '/api/v1/team/plan-backups/restore') {
+        $user = requireAuthenticatedUser();
+        $input = readJsonBody();
+        $teamId = readPositiveInt($input, 'team_id');
+        $backupIds = $input['backup_ids'] ?? [];
+        if ($teamId < 1 || !is_array($backupIds) || $backupIds === [] || count($backupIds) > 12) {
+            JsonResponse::error('INVALID_BACKUP_SELECTION', 'Bitte wähle gültige Sicherungen aus.', 400);
+        }
+        $database = Database::connect();
+        if (!(new TeamService($database))->hasRole((int) $user['id'], $teamId, 'team_lead')) {
+            JsonResponse::error('FORBIDDEN', 'Nur die Teamleitung darf Dienstpläne wiederherstellen.', 403);
+        }
+        try {
+            $restored = (new PlanBackupService($database))->restoreMany($teamId, (int) $user['id'], $backupIds);
+        } catch (RuntimeException $exception) {
+            JsonResponse::error('PLAN_RESTORE_FAILED', $exception->getMessage(), 422);
+        }
+        JsonResponse::send(['success' => true, 'restored' => $restored]);
+    }
+
     // Kalenderabwesenheiten sind für Teammitglieder sichtbar, Gründe nur für Teamleitungen.
     if ($method === 'GET' && $path === '/api/v1/team/absences') {
         $user = requireAuthenticatedUser();
