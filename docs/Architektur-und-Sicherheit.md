@@ -1,6 +1,6 @@
 # Architektur und Sicherheitsanforderungen – Dienstplanung
 
-**Geltungsbereich:** Webanwendung mit PHP-Backend und MySQL, Branch `beide`
+**Geltungsbereich:** Webanwendung und native Clients mit PHP-Backend und MySQL
 **Stand:** 12.12.2026
 **Freigabestatus:** Entwicklungsstand, **keine Produktivfreigabe**. Vorhandene Schutzmaßnahmen und CI-Prüfungen sind keine vollständige Sicherheitsabnahme.
 
@@ -22,9 +22,9 @@ Bedienung, Installation und Betrieb stehen im [Handbuch](Handbuch.md). Dieses Do
 
 ## 1. Leitprinzipien und Vertrauensmodell
 
-- Es gibt **eine** zentrale Geschäftslogik und **eine** Datenhaltung. Alle Clients (Browser, später native Apps) nutzen dieselbe PHP-API, dieselben Konten, Rollen, Berechtigungen und dieselbe MySQL-Datenbank.
+- Es gibt **eine** zentrale Geschäftslogik und **eine** Datenhaltung. Alle Clients (Browser und native Apps) nutzen dieselbe PHP-API, dieselben Konten, Rollen, Berechtigungen und dieselbe MySQL-Datenbank.
 - **Serverseitige Berechtigungsprüfung ist verpflichtend.** Oberfläche und Apps sind keine Sicherheitsgrenze.
-- Der Browser ist der vollständige, installationsfreie Zugang. Native Android- und iOS-Apps sind spätere Clients. Für Windows gibt es keine EXE und keine Desktopinstallation.
+- Der Browser ist der vollständige, installationsfreie Zugang. Die native Android-App ist ein zusätzlicher Client; die iOS-Plattform ist vorbereitet und benötigt noch eine Geräteabnahme. Für Windows gibt es keine EXE und keine Desktopinstallation.
 - Keine selbst entwickelten kryptografischen Verfahren.
 - Fachliche Regeln müssen zentral, nachvollziehbar und testbar sein.
 
@@ -107,7 +107,7 @@ Browserlokal (nicht synchronisiert) sind nur Dienstart-Vorlagen und deren indivi
 - Basis `/api/v1/`, JSON in UTF-8. Schreibende Aufrufe benötigen den Header `X-CSRF-Token`.
 - Identität, Sitzungsstatus, globaler Kontostatus, Teammitgliedschaft und Teamrolle werden pro Aufruf serverseitig geprüft. Teamrollen gelten nur im jeweiligen Team; Objekt-IDs werden gegen Team und Eigentümer geprüft.
 - Zusammengehörige Änderungen laufen in Datenbanktransaktionen; kritische Teamänderungen sperren die Teamzeile (`SELECT … FOR UPDATE`).
-- Browser und spätere Apps verwenden dieselben Endpunkte und Regeln.
+- Browser und native Apps verwenden dieselben Endpunkte und Regeln.
 
 **Endpunkte** (alle unter `/api/v1`):
 
