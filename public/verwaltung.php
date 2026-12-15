@@ -135,6 +135,16 @@ function renderPrototypePage(): void
 <p id="own-mobile-devices-message" class="form-message" role="status" aria-live="polite"></p>
 </section>
 </section>
+<section id="plan-backup-panel" class="panel" hidden>
+ <div class="panel-heading"><div><h2>Dienstplansicherung</h2><p class="muted">Sichert alle im ausgewählten Kalenderjahr als „Fertig“ markierten Monate. Unveränderte Monate werden nicht erneut gespeichert; geänderte und erneut fertiggestellte Monate erhalten eine neue, unveränderliche Version.</p></div><div class="monitoring-year-control"><label for="plan-backup-year">Kalenderjahr</label><select id="plan-backup-year"></select></div></div>
+ <div class="dialog-actions">
+  <button id="plan-backup-create" class="button primary" type="button">Fertige Monate jetzt sichern</button>
+  <button id="plan-backup-restore" class="button secondary" type="button" disabled>Ausgewählte Monate wiederherstellen</button>
+ </div>
+ <p class="muted">Für eine Wiederherstellung können mehrere Monate ausgewählt werden. Alle ausgewählten Monate werden gemeinsam und nur nach ausdrücklicher Bestätigung zurückgesetzt. Frühere Sicherungsversionen bleiben erhalten.</p>
+ <div class="table-wrap"><table><thead><tr><th>Auswahl</th><th>Monat</th><th>Version</th><th>Gesichert am</th><th>Gesichert durch</th><th>Prüfsumme (SHA-256)</th></tr></thead><tbody id="plan-backup-body"><tr><td colspan="6">Sicherungshistorie wird geladen …</td></tr></tbody></table></div>
+ <p id="plan-backup-message" class="form-message" role="status" aria-live="polite"></p>
+</section>
 <section id="monitoring-panel" class="panel monitoring-panel" hidden>
  <div class="panel-heading"><div><h2>Dienstbelastung und Planungs-Stundenkonto</h2><p class="muted">Jeder Dienst zählt als eine Belastungseinheit – ein Nachtdienst also genauso als ein Dienst wie ein Früh- oder Spätdienst. Für Dienstanzahlen zählt das Startdatum: Freitag-Nachtdienste zählen zu den Werktagen, Samstag- und Sonntagsdienste zum Wochenende. Bei der Frage, ob ein Wochenende vollständig frei ist, zählt ein Freitag-Nachtdienst wegen seines Endes am Samstagmorgen bereits als Wochenendbelastung.</p></div><div class="monitoring-year-control"><label for="monitoring-year">Kalenderjahr</label><select id="monitoring-year"></select></div></div>
  <p class="muted">Die Nachtdienst-Anrechnung von derzeit 12,5&nbsp;% beeinflusst ausschließlich das Planungs-Stundenkonto. Sie verändert nicht die Dienstbelastung. Das Stundenkonto ist ein Planungsrichtwert und keine minutengenaue Lohn- oder Arbeitszeitabrechnung. Vertragssollwerte stammen aus der zentralen Vertragshistorie des Teams.</p>
