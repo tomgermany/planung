@@ -3290,8 +3290,8 @@ async function initializeApplication(user) {
     const poolPanel = document.querySelector('#pool-shift-entry-panel');
     if (poolPanel) poolPanel.hidden = !leadTeam || activeTeam?.schedule_model !== 'pool' || isOwnScheduleView;
     document.querySelector('#calendar-description').textContent = isOwnScheduleView
-        ? 'Dein persönlicher Dienstplan. Eigene Dienste sind rot hervorgehoben; die übrigen Dienste werden neutral angezeigt.'
-        : 'Monatsübersicht des gemeinsamen Team-Dienstplans. Eigene Dienste sind rot hervorgehoben.';
+        ? 'Dein persönlicher Dienstplan.'
+        : 'Monatsübersicht des gemeinsamen Team-Dienstplans.';
 
     // Mitarbeiter erhalten eine bewusst reduzierte, reine Dienstplanansicht.
     // Kennzahlen, Besetzungsanalyse und interne Stunden-/Verwaltungsbereiche
