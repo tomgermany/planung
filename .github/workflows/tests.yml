@@ -89,6 +89,13 @@ jobs:
           mysql --host=127.0.0.1 --port=3306 --user=root --password=root -e "CREATE DATABASE rate_limit_upgrade_test; CREATE TABLE rate_limit_upgrade_test.login_rate_limits (bucket_type VARCHAR(16) NOT NULL, identifier_hash CHAR(64) NOT NULL, window_started_at DATETIME NOT NULL, attempt_count SMALLINT UNSIGNED NOT NULL DEFAULT 0, updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP, PRIMARY KEY (bucket_type, identifier_hash), CONSTRAINT chk_login_rate_limits_bucket CHECK (bucket_type IN ('ip', 'account_ip'))) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;"
           mysql --host=127.0.0.1 --port=3306 --user=root --password=root rate_limit_upgrade_test < database/mysql-mariadb/upgrade-login-rate-limits.sql
           mysql --host=127.0.0.1 --port=3306 --user=root --password=root rate_limit_upgrade_test -e "INSERT INTO login_rate_limits (bucket_type, identifier_hash, window_started_at, attempt_count) VALUES ('account', REPEAT('a',64), CURRENT_TIMESTAMP, 1), ('refresh_ip', REPEAT('b',64), CURRENT_TIMESTAMP, 1), ('refresh_token', REPEAT('c',64), CURRENT_TIMESTAMP, 1); SELECT COUNT(*) FROM login_rate_limits;"
+      - name: MySQL-Dienstplansicherungs-Upgrade auf bestehender Datenbank prüfen
+        run: |
+          mysql --host=127.0.0.1 --port=3306 --user=root --password=root -e "CREATE DATABASE plan_backup_upgrade_test; CREATE TABLE plan_backup_upgrade_test.teams (id BIGINT UNSIGNED NOT NULL PRIMARY KEY) ENGINE=InnoDB; CREATE TABLE plan_backup_upgrade_test.users (id BIGINT UNSIGNED NOT NULL PRIMARY KEY) ENGINE=InnoDB;"
+          mysql --host=127.0.0.1 --port=3306 --user=root --password=root plan_backup_upgrade_test < database/mysql-mariadb/upgrade-plan-backups.sql
+          mysql --host=127.0.0.1 --port=3306 --user=root --password=root plan_backup_upgrade_test < database/mysql-mariadb/upgrade-plan-backups.sql
+          test "$(mysql --host=127.0.0.1 --port=3306 --user=root --password=root --batch --skip-column-names -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = 'plan_backup_upgrade_test' AND table_name = 'plan_backups'")" = "1"
+          test "$(mysql --host=127.0.0.1 --port=3306 --user=root --password=root --batch --skip-column-names -e "SELECT COUNT(*) FROM information_schema.statistics WHERE table_schema = 'plan_backup_upgrade_test' AND table_name = 'plan_backups' AND index_name = 'uq_plan_backups_version'")" = "1"
       - name: MySQL-Schema für Integrationstests bereitstellen
         run: |
           mysql --host=127.0.0.1 --port=3306 --user=root --password=root planung_test < database/schema.sql
