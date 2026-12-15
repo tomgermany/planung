@@ -839,22 +839,29 @@ body.dashboard-page .calendar-panel > .calendar-panel-heading {
     font-weight: 750;
     letter-spacing: -.025em;
 }
-.topbar > strong::before {
-    content: "";
-    display: inline-block;
+.topbar-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 11px;
+}
+.topbar-brand-icon {
+    display: block;
     width: 34px;
     height: 34px;
     flex: 0 0 34px;
+    padding: 6px;
+    box-sizing: border-box;
     border-radius: 10px;
-    background:
-        linear-gradient(#fff, #fff) 8px 13px / 18px 2px no-repeat,
-        linear-gradient(#fff, #fff) 8px 18px / 5px 4px no-repeat,
-        linear-gradient(#fff, #fff) 15px 18px / 5px 4px no-repeat,
-        linear-gradient(#fff, #fff) 22px 18px / 4px 4px no-repeat,
-        linear-gradient(#fff, #fff) 10px 6px / 2px 5px no-repeat,
-        linear-gradient(#fff, #fff) 22px 6px / 2px 5px no-repeat,
-        #2563eb;
+    color: #fff;
+    background: #2563eb;
     box-shadow: 0 3px 7px rgba(37, 99, 235, .2);
+}
+.topbar-nav-icon {
+    display: block;
+    width: 17px;
+    height: 17px;
+    flex: 0 0 17px;
+    stroke-width: 1.9;
 }
 .topbar-account {
     display: flex;
