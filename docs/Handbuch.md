@@ -468,7 +468,7 @@ return [
 2. Bei geschützten Topics einen Zugriffstoken eintragen; öffentliche Topics brauchen keinen.
 3. `base_url` muss mit `https://` beginnen. Ohne Eintrag wird `https://ntfy.sh` verwendet; ein eigener Server ist möglich.
 4. `'enabled' => true` setzen. Die Teammitglieder abonnieren den Topic in der ntfy-App.
-5. Bei bestehender Datenbank einmalig `database/ntfy_notifications_upgrade.sql` ausführen (Tabelle `ntfy_notifications`; im vollständigen `schema.sql` bereits enthalten).
+5. Die Tabelle `ntfy_notifications` ist Bestandteil der vollständigen Datenbankschemata. Für die bestehende Working-Datenbank muss sie bereits vorhanden sein; ein separates ntfy-Upgrade-Skript wird nicht mehr gepflegt.
 
 Versendet wird per cURL (Zertifikatsprüfung aktiv), ersatzweise über PHP-Streams. Nachrichten enthalten nur Vornamen, Datum und Ereignisart. Der Versandstatus ist für die Teamleitung in der Verwaltung sichtbar (B4.6). Wer Zugriff auf den Topic hat, kann die Nachrichten lesen; behandle ihn wie ein Geheimnis. Ohne Konfiguration wird jede Nachricht als „Nicht konfiguriert“ markiert; die Anwendung funktioniert unverändert weiter.
 
@@ -480,23 +480,24 @@ Versendet wird per cURL (Zertifikatsprüfung aktiv), ersatzweise über PHP-Strea
 2. Dateien und Datenbank sichern.
 3. Änderungen und Migrationshinweise lesen.
 4. Geänderte PHP-, JS- und CSS-Dateien hochladen, **ohne `config.local.php` zu überschreiben**. Die Einstiegsseiten enthalten Versionsparameter für den Browser-Cache; sie müssen mitkommen, sonst laden Browser alte Skripte.
-5. Nur die noch nicht ausgeführten Migrationen ausführen. Die neueren Upgrade-Skripte sind für ihren vorgesehenen Schema-Stand wiederholt ausführbar; trotzdem vor jeder Ausführung Backup erstellen und den tatsächlichen Datenbankstand prüfen.
+5. Nur eine ausdrücklich dokumentierte Datenmigration ausführen, wenn sie für den vorhandenen Datenbestand erforderlich ist. Vorher Backup erstellen und den tatsächlichen Datenbankstand prüfen. Vollständige Schemata sind keine Migrationsskripte.
 6. Anmeldung, Mitarbeiteransicht, Teamleitungsansicht und die geänderte Funktion testen.
 
 Für eine **neue, leere** Datenbank wird nur `schema.sql` importiert. `schema.sql` niemals über eine bestehende Datenbank importieren.
 
-**Sicherheits- und Mobile-Upgrades für bestehende Datenbanken**
+**Verbleibende Datenmigrationen für ältere Bestandsdatenbanken**
 
-Die vollständigen Upgrade-Dateien und der jeweilige Datenbankstand sind in `database/README.md` dokumentiert. Für die ergänzten Sicherheits- und Mobile-Funktionen sind relevant:
+Die vollständigen Schemata enthalten bereits alle aktuellen Sicherheits- und Mobile-Strukturen. Die früheren Schema-Upgrades für Mobile-Auth und Rate-Limits wurden entfernt, weil ihre Tabellen, Indizes und Constraints vollständig in den Schemata enthalten sind.
+
+Nur zwei Datenmigrationen bleiben erhalten, weil sie vorhandene Datensätze verändern und diese Datenkorrekturen nicht durch ein Schema für eine leere Datenbank ersetzt werden können:
 
 | Datenbank | Datei | Zweck |
 |---|---|---|
-| MySQL/MariaDB | `database/mysql-mariadb/upgrade-mobile-auth.sql` | Native Geräte- und Token-Tabellen, teambezogene Gerätesperren, Wartungsstatus für die tägliche Token-Bereinigung und Index für den Ablauf der Token-Familie |
-| MySQL/MariaDB | `database/mysql-mariadb/upgrade-login-rate-limits.sql` | Erweiterung der Rate-Limit-Zählertypen für zusätzliche Login-, Refresh- und Passwortbestätigungs-Limits |
-| SQLite | `database/sqlite/upgrade-mobile-auth.sql` | Entsprechende Erweiterungen für SQLite |
-| SQLite | `database/sqlite/upgrade-login-rate-limits.sql` | Entsprechende Rate-Limit-Erweiterung für SQLite |
+| MySQL/MariaDB | `database/mysql-mariadb/upgrade-absence-categories.sql` | Überführt alte Kategorie `elternzeit` nach `sonstiges` und setzt die aktuelle Kategorienprüfung |
+| MySQL/MariaDB | `database/mysql-mariadb/upgrade-month-plan-published-at.sql` | Ergänzt bei älteren Datenbanken `published_at` und rekonstruiert den ersten Veröffentlichungszeitpunkt aus dem Audit |
+| SQLite | `database/sqlite/upgrade-month-plan-published-at.sql` | Entsprechende Ergänzung und Rekonstruktion für ältere SQLite-Datenbanken |
 
-Auf Manitu ist für die bestehende MySQL-/MariaDB-Working-Datenbank ausschließlich die MySQL-/MariaDB-Variante vorgesehen. Vor jedem Upgrade ein vollständiges Backup erstellen, prüfen, welche Erweiterungen bereits ausgeführt wurden, und nur fehlende Schritte anwenden. Niemals das vollständige Schema über eine bestehende Datenbank importieren.
+Diese Skripte sind keine regulären Update-Schritte und dürfen nicht auf eine frisch mit dem vollständigen Schema angelegte Datenbank angewendet werden. Auf Manitu ist ausschließlich die MySQL-/MariaDB-Variante relevant. Vor einer erforderlichen Datenmigration ein vollständiges Backup erstellen. Niemals das vollständige Schema über eine bestehende Datenbank importieren.
 
 Die Modellauswahl in der Jahresplanung benötigt **keine** zusätzliche Migration. Ältere Einzelmigrationen (001–006) gibt es nicht mehr.
 
