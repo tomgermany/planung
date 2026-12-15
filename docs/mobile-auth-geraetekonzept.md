@@ -136,7 +136,7 @@ Alle Fremdschlüssel, eindeutigen Kennungen und Indizes werden so angelegt, dass
 
 ## Implementierungsreihenfolge
 
-1. Datenbankschema und Upgrade-SQL ergänzen.
+1. Vollständiges Datenbankschema ergänzen; erforderliche Anpassungen einer bestehenden Working-Datenbank einmalig ausführen und das Anpassungsskript nach erfolgreicher Kontrolle entfernen.
 2. Native Token- und Geräte-Services implementieren (Erzeugung, Hashing, Rotation, Ablauf, Widerruf, Replay-Erkennung).
 3. Native Auth-Endpunkte ergänzen, ohne Browser-Session-Flow zu verändern.
 4. Gemeinsame API-Authentifizierung so erweitern, dass native Tokens nur an explizit unterstützten Endpunkten akzeptiert werden.
