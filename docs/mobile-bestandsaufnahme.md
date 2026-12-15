@@ -1,8 +1,7 @@
-# Mobile-App – Bestandsaufnahme und Architektur-Ausgangslage
+# Mobile-App – Historische Bestandsaufnahme und Architektur-Ausgangslage
 
-**Branch:** `mobile`  
-**Ausgangsbasis:** Branch `security` (der Branch `mobile` liegt laut GitHub-Branchvergleich einen Commit voraus und ist nicht hinter `security`; der Vergleich meldet keine abweichenden Dateien).  
-**Status:** Phase 0 – Bestandsaufnahme, noch keine Mobile-Implementierung.
+**Dokumenttyp:** Historische Planungsnotiz aus der Zeit vor Beginn der Mobile-Implementierung.  
+**Status:** Überholt. Die darin beschriebene Ausgangslage ist nicht der aktuelle Funktionsstand. Die inzwischen implementierten Funktionen stehen in [mobile/README.md](../mobile/README.md); bestätigte Gerätetests sind im [Testprotokoll](mobile-testprotokoll.md) dokumentiert.
 
 ## 1. Ziel und Leitplanken
 
@@ -10,7 +9,7 @@ Die mobile Anwendung wird als eigenständige Mitarbeiteroberfläche mit JavaScri
 
 - Backend und Datenbank bleiben die zentrale Quelle der Wahrheit.
 - Fachliche Regeln und Berechtigungen bleiben serverseitig.
-- Bestehende PHP-Browseranwendung und Branch `security` werden nicht durch mobile UI-Arbeiten verändert.
+- Die bestehende PHP-Browseranwendung sollte durch die ergänzende mobile Oberfläche funktional unverändert bleiben.
 - Entwicklung und Builds erfolgen auf dem Entwicklerrechner; Node.js wird nicht auf Manitu benötigt.
 - Funktionen für einen späteren API-Domain-/URL-Wechsel werden vorerst nicht implementiert. Die API-Adresse wird später über eine zentrale Konfigurationsstelle bezogen und darf nicht in einzelnen Screens fest codiert sein.
 - Vor einer Produktivfreigabe sind eigene Sicherheits- und Datenschutzprüfungen notwendig.
@@ -19,7 +18,7 @@ Die mobile Anwendung wird als eigenständige Mitarbeiteroberfläche mit JavaScri
 
 ### 2.1 Mobile-Projekt und Build
 
-Im Branch sind derzeit keine Dateien für eine eigenständige Mobile-App vorhanden:
+Zum damaligen Erhebungszeitpunkt waren noch keine Dateien für eine eigenständige Mobile-App vorhanden:
 - kein Verzeichnis `mobile/`
 - keine `capacitor.config.ts`
 - keine Android- oder iOS-Projektdateien
@@ -96,7 +95,7 @@ In API und Datenbankschema sind derzeit keine mobilen Geräte, Refresh-Tokens od
 4. Fehlende Funktionen (genehmigte Frei-Historie, Tauschbörse, Angebotsrücknahme, Geräteverwaltung und zusätzliche ntfy-Ereignisse) werden als gezielte Backend-Erweiterungen geplant.
 5. Die vorhandenen Mitarbeiterfarben werden unverändert übernommen.
 6. Die API-Basisadresse wird später zentral konfigurierbar gehalten. Fernkonfiguration, Signierung und Domainwechselmechanismus sind ausdrücklich nicht Teil der ersten Implementierung.
-7. Die CI muss auch Pushes auf `mobile` prüfen; die bestehenden PHP- und Browser-Tests bleiben Regressionstest-Basis.
+7. Die CI sollte die mobile App ebenso prüfen wie die bestehenden PHP- und Browserfunktionen; diese bleiben Teil der Regressionstest-Basis.
 
 ## 4. Vorgeschlagene Umsetzungsreihenfolge
 
