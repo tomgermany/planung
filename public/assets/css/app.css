@@ -944,3 +944,35 @@ body.dashboard-page .calendar-panel > .calendar-panel-heading {
         font-size: .78rem;
     }
 }
+
+
+/* Status-Badge und Statussteuerung stehen in einer gemeinsamen Zeile. */
+body.dashboard-page .plan-status-area {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 10px;
+    min-width: 0;
+}
+body.dashboard-page .plan-status-area > #draft-status {
+    flex: 0 0 auto;
+    white-space: nowrap;
+}
+body.dashboard-page .plan-status-admin {
+    align-items: center;
+    justify-content: flex-start;
+    flex-wrap: wrap;
+}
+body.dashboard-page .plan-status-admin label {
+    white-space: nowrap;
+    font-size: .82rem;
+}
+@media (max-width: 760px) {
+    body.dashboard-page .plan-status-area {
+        align-items: flex-start;
+        justify-content: flex-start;
+        flex-wrap: wrap;
+        width: 100%;
+    }
+}
