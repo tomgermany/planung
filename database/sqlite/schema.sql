@@ -157,6 +157,26 @@ CREATE TABLE IF NOT EXISTS monthly_plan_statuses (
 
 );
 
+-- Unveränderliche Versionen fertiger Monatsdienstpläne.
+-- Der SHA-256-Prüfwert schützt vor unbemerkten Änderungen am gespeicherten Snapshot.
+CREATE TABLE plan_backups (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    team_id INTEGER NOT NULL,
+    month_key TEXT NOT NULL,
+    version_no INTEGER NOT NULL,
+    snapshot_json TEXT NOT NULL,
+    snapshot_sha256 TEXT NOT NULL,
+    created_by INTEGER NULL,
+    actor_display_name TEXT NOT NULL,
+    actor_email TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uq_plan_backups_version UNIQUE (team_id, month_key, version_no),
+    CONSTRAINT fk_plan_backups_team FOREIGN KEY (team_id) REFERENCES teams (id) ON DELETE CASCADE,
+    CONSTRAINT fk_plan_backups_actor FOREIGN KEY (created_by) REFERENCES users (id) ON DELETE SET NULL
+);
+CREATE INDEX idx_plan_backups_team_month ON plan_backups (team_id, month_key, created_at);
+
+
 CREATE TABLE ntfy_notifications (
 
     id INTEGER PRIMARY KEY AUTOINCREMENT,
