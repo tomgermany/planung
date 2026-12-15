@@ -137,123 +137,156 @@ final class PlanBackupService
     }
 
     /**
-     * Stellt eine ausdrücklich ausgewählte, zuvor auf Hashintegrität geprüfte Version wieder her.
+     * Stellt eine oder mehrere ausdrücklich ausgewählte Sicherungsversionen atomar wieder her.
+     * Das Audit protokolliert die Aktion und den Zeitraum, nicht die wiederhergestellten Dienstdaten.
      *
-     * @return array{month:string,version:int,shift_count:int}
+     * @param list<int> $backupIds
+     * @return array{months:list<string>,versions:list<int>,shift_count:int}
      */
-    public function restore(int $teamId, int $actorUserId, int $backupId): array
+    public function restoreMany(int $teamId, int $actorUserId, array $backupIds): array
     {
-        if ($backupId < 1) {
-            throw new RuntimeException('Die ausgewählte Sicherung ist ungültig.');
+        $backupIds = array_values(array_unique(array_filter(
+            array_map('intval', $backupIds),
+            static fn (int $id): bool => $id > 0
+        )));
+        if ($backupIds === [] || count($backupIds) > 12) {
+            throw new RuntimeException('Bitte wähle mindestens eine und höchstens zwölf Sicherungen aus.');
         }
+
         $actor = $this->loadActor($actorUserId);
+        $driver = (string) $this->database->getAttribute(PDO::ATTR_DRIVER_NAME);
+        $restoredMonths = [];
+        $versions = [];
+        $totalShifts = 0;
 
         $this->database->beginTransaction();
         try {
-            $query = $this->database->prepare(
-                'SELECT id, team_id, month_key, version_no, snapshot_json, snapshot_sha256
-                 FROM plan_backups WHERE id = :id AND team_id = :team_id LIMIT 1'
-            );
-            $query->execute(['id' => $backupId, 'team_id' => $teamId]);
-            $backup = $query->fetch(PDO::FETCH_ASSOC);
-            if (!$backup) {
-                throw new RuntimeException('Die Sicherung wurde nicht gefunden oder gehört nicht zu diesem Team.');
-            }
+            $statusSql = $driver === 'sqlite'
+                ? "INSERT INTO monthly_plan_statuses (team_id, month_key, status, published_at, updated_by)
+                   VALUES (:team_id, :month_key, 'fertig', CURRENT_TIMESTAMP, :updated_by)
+                   ON CONFLICT(team_id, month_key) DO UPDATE SET
+                     status = 'fertig', updated_by = excluded.updated_by"
+                : "INSERT INTO monthly_plan_statuses (team_id, month_key, status, published_at, updated_by)
+                   VALUES (:team_id, :month_key, 'fertig', CURRENT_TIMESTAMP, :updated_by)
+                   ON DUPLICATE KEY UPDATE status = 'fertig', updated_by = VALUES(updated_by)";
+            $statusStatement = $this->database->prepare($statusSql);
 
-            $json = (string) $backup['snapshot_json'];
-            $actualHash = hash('sha256', $json);
-            if (!hash_equals((string) $backup['snapshot_sha256'], $actualHash)) {
-                throw new RuntimeException('Die Sicherung ist beschädigt oder wurde nachträglich verändert. Wiederherstellung abgebrochen.');
-            }
-
-            try {
-                $payload = json_decode($json, true, 512, JSON_THROW_ON_ERROR);
-            } catch (\JsonException) {
-                throw new RuntimeException('Die Sicherungsdaten sind nicht lesbar. Wiederherstellung abgebrochen.');
-            }
-            $month = (string) $backup['month_key'];
-            if (!is_array($payload) || !is_array($payload['shifts'] ?? null)) {
-                throw new RuntimeException('Die Sicherungsdaten haben ein ungültiges Format.');
-            }
-
-            $startDate = $month . '-01';
-            $endDate = (new \DateTimeImmutable($startDate))->modify('+1 month')->format('Y-m-d');
-            $beforeHash = $this->currentMonthHash($teamId, $month);
-
-            $delete = $this->database->prepare(
-                'DELETE FROM shifts WHERE team_id = :team_id AND date_value >= :start_date AND date_value < :end_date'
-            );
-            $delete->execute(['team_id' => $teamId, 'start_date' => $startDate, 'end_date' => $endDate]);
-
-            $insert = $this->database->prepare(
-                'INSERT INTO shifts
-                    (id, team_id, employee_id, employee_user_id, is_pool_open, date_value,
-                     start_time, end_time, type_code, type_name, note, created_by, created_at, updated_at)
-                 VALUES
-                    (:id, :team_id, :employee_id, :employee_user_id, :is_pool_open, :date_value,
-                     :start_time, :end_time, :type_code, :type_name, :note, :created_by, :created_at, :updated_at)'
-            );
-
-            foreach ($payload['shifts'] as $shift) {
-                if (!is_array($shift)
-                    || !isset($shift['id'], $shift['date_value'])
-                    || !str_starts_with((string) $shift['date_value'], $month . '-')
-                    || (int) ($shift['team_id'] ?? 0) !== $teamId) {
-                    throw new RuntimeException('Die Sicherung enthält einen ungültigen oder teamfremden Dienst.');
-                }
-                $insert->execute([
-                    'id' => (int) $shift['id'],
-                    'team_id' => $teamId,
-                    'employee_id' => (string) $shift['employee_id'],
-                    'employee_user_id' => $shift['employee_user_id'] !== null ? (int) $shift['employee_user_id'] : null,
-                    'is_pool_open' => (int) $shift['is_pool_open'],
-                    'date_value' => (string) $shift['date_value'],
-                    'start_time' => (string) $shift['start_time'],
-                    'end_time' => (string) $shift['end_time'],
-                    'type_code' => $shift['type_code'],
-                    'type_name' => $shift['type_name'],
-                    'note' => $shift['note'],
-                    'created_by' => $shift['created_by'] !== null ? (int) $shift['created_by'] : null,
-                    'created_at' => (string) $shift['created_at'],
-                    'updated_at' => (string) $shift['updated_at'],
-                ]);
-            }
-
-            $status = $this->database->prepare(
-                "INSERT INTO monthly_plan_statuses (team_id, month_key, status, published_at, updated_by)
-                 VALUES (:team_id, :month_key, 'fertig', CURRENT_TIMESTAMP, :updated_by)
-                 ON CONFLICT(team_id, month_key) DO UPDATE SET
-                    status = 'fertig', updated_by = excluded.updated_by"
-            );
-            if ($this->database->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'sqlite') {
-                $status = $this->database->prepare(
-                    "INSERT INTO monthly_plan_statuses (team_id, month_key, status, published_at, updated_by)
-                     VALUES (:team_id, :month_key, 'fertig', CURRENT_TIMESTAMP, :updated_by)
-                     ON DUPLICATE KEY UPDATE status = 'fertig', updated_by = VALUES(updated_by)"
+            foreach ($backupIds as $backupId) {
+                $query = $this->database->prepare(
+                    'SELECT id, team_id, month_key, version_no, snapshot_json, snapshot_sha256
+                     FROM plan_backups WHERE id = :id AND team_id = :team_id LIMIT 1'
                 );
-            }
-            $status->execute(['team_id' => $teamId, 'month_key' => $month, 'updated_by' => $actorUserId]);
+                $query->execute(['id' => $backupId, 'team_id' => $teamId]);
+                $backup = $query->fetch(PDO::FETCH_ASSOC);
+                if (!$backup) {
+                    throw new RuntimeException('Mindestens eine ausgewählte Sicherung wurde nicht gefunden oder gehört nicht zu diesem Team.');
+                }
 
-            $this->writeAuditEvent($teamId, $actorUserId, $actor, 'plan_backup.restored', $backupId, [
-                'month' => $month,
-                'version' => (int) $backup['version_no'],
-                'snapshot_sha256' => $actualHash,
-                'previous_live_plan_sha256' => $beforeHash,
-                'restored_shift_count' => count($payload['shifts']),
+                $json = (string) $backup['snapshot_json'];
+                $actualHash = hash('sha256', $json);
+                if (!hash_equals((string) $backup['snapshot_sha256'], $actualHash)) {
+                    throw new RuntimeException('Eine ausgewählte Sicherung ist beschädigt oder wurde nachträglich verändert. Die gesamte Wiederherstellung wurde abgebrochen.');
+                }
+
+                try {
+                    $payload = json_decode($json, true, 512, JSON_THROW_ON_ERROR);
+                } catch (\\JsonException) {
+                    throw new RuntimeException('Eine ausgewählte Sicherung enthält unlesbare Daten. Die gesamte Wiederherstellung wurde abgebrochen.');
+                }
+
+                $month = (string) $backup['month_key'];
+                if (!preg_match('/^\\d{4}-(0[1-9]|1[0-2])$/D', $month)
+                    || !is_array($payload)
+                    || !is_array($payload['shifts'] ?? null)) {
+                    throw new RuntimeException('Eine ausgewählte Sicherung hat ein ungültiges Format.');
+                }
+
+                $startDate = $month . '-01';
+                $endDate = (new \\DateTimeImmutable($startDate))->modify('+1 month')->format('Y-m-d');
+                $beforeHash = $this->currentMonthHash($teamId, $month);
+
+                $delete = $this->database->prepare(
+                    'DELETE FROM shifts WHERE team_id = :team_id AND date_value >= :start_date AND date_value < :end_date'
+                );
+                $delete->execute(['team_id' => $teamId, 'start_date' => $startDate, 'end_date' => $endDate]);
+
+                $insert = $this->database->prepare(
+                    'INSERT INTO shifts
+                        (id, team_id, employee_id, employee_user_id, is_pool_open, date_value,
+                         start_time, end_time, type_code, type_name, note, created_by, created_at, updated_at)
+                     VALUES
+                        (:id, :team_id, :employee_id, :employee_user_id, :is_pool_open, :date_value,
+                         :start_time, :end_time, :type_code, :type_name, :note, :created_by, :created_at, :updated_at)'
+                );
+
+                foreach ($payload['shifts'] as $shift) {
+                    if (!is_array($shift)
+                        || !isset($shift['id'], $shift['date_value'], $shift['employee_id'])
+                        || !str_starts_with((string) $shift['date_value'], $month . '-')
+                        || (int) ($shift['team_id'] ?? 0) !== $teamId) {
+                        throw new RuntimeException('Eine Sicherung enthält einen ungültigen oder teamfremden Dienst.');
+                    }
+                    $insert->execute([
+                        'id' => (int) $shift['id'],
+                        'team_id' => $teamId,
+                        'employee_id' => (string) $shift['employee_id'],
+                        'employee_user_id' => ($shift['employee_user_id'] ?? null) !== null ? (int) $shift['employee_user_id'] : null,
+                        'is_pool_open' => (int) ($shift['is_pool_open'] ?? 0),
+                        'date_value' => (string) $shift['date_value'],
+                        'start_time' => (string) $shift['start_time'],
+                        'end_time' => (string) $shift['end_time'],
+                        'type_code' => $shift['type_code'] ?? null,
+                        'type_name' => $shift['type_name'] ?? null,
+                        'note' => $shift['note'] ?? null,
+                        'created_by' => ($shift['created_by'] ?? null) !== null ? (int) $shift['created_by'] : null,
+                        'created_at' => (string) $shift['created_at'],
+                        'updated_at' => (string) $shift['updated_at'],
+                    ]);
+                }
+
+                $statusStatement->execute([
+                    'team_id' => $teamId,
+                    'month_key' => $month,
+                    'updated_by' => $actorUserId,
+                ]);
+
+                $restoredMonths[] = $month;
+                $versions[] = (int) $backup['version_no'];
+                $totalShifts += count($payload['shifts']);
+            }
+
+            sort($restoredMonths);
+            $period = count($restoredMonths) === 1
+                ? $restoredMonths[0]
+                : $restoredMonths[0] . ' bis ' . $restoredMonths[count($restoredMonths) - 1];
+
+            $this->writeAuditEvent($teamId, $actorUserId, $actor, 'Wiederhergestellt', $backupIds[0], [
+                'period' => $period,
+                'months' => $restoredMonths,
+                'versions' => $versions,
+                'backup_ids' => $backupIds,
+                'actor_role' => 'team_lead',
             ]);
 
             $this->database->commit();
-            return [
-                'month' => $month,
-                'version' => (int) $backup['version_no'],
-                'shift_count' => count($payload['shifts']),
-            ];
+            return ['months' => $restoredMonths, 'versions' => $versions, 'shift_count' => $totalShifts];
         } catch (Throwable $exception) {
             if ($this->database->inTransaction()) {
                 $this->database->rollBack();
             }
             throw $exception;
         }
+    }
+
+    /** Kompatibilitätsmethode für die Wiederherstellung einer einzelnen Sicherung. */
+    public function restore(int $teamId, int $actorUserId, int $backupId): array
+    {
+        $result = $this->restoreMany($teamId, $actorUserId, [$backupId]);
+        return [
+            'month' => $result['months'][0],
+            'version' => $result['versions'][0],
+            'shift_count' => $result['shift_count'],
+        ];
     }
 
     /** @return array{shifts:array<int,array<string,mixed>>} */
