@@ -7,6 +7,7 @@ use App\Services\PlanBackupService;
 
 require_once dirname(__DIR__) . '/src/Config/Database.php';
 require_once dirname(__DIR__) . '/src/Services/MonthPlanService.php';
+require_once dirname(__DIR__) . '/src/Services/NtfyNotificationService.php';
 require_once dirname(__DIR__) . '/src/Services/PlanBackupService.php';
 
 function assertPlanBackup(bool $condition, string $message): void
