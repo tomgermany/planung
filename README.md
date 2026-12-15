@@ -1,8 +1,8 @@
 # Dienstplanung
 
-Responsive, browserbasierte Dienstplan-Webanwendung für Teams mit Schicht- und Bereitschaftsdiensten. Das Repository enthält die PHP-Anwendung mit JavaScript als gemeinsamer Grundlage für Browser und mögliche spätere native Clients.
+Responsive Dienstplananwendung für Teams mit Schicht- und Bereitschaftsdiensten. Das Repository enthält die PHP-Webanwendung und eine native Smartphone-App auf gemeinsamer Backend- und API-Grundlage.
 
-Die Browseranwendung ist der vollständige Zugang auf Desktop, Tablet und Smartphone. Native Apps für Android und iOS sind als mögliche spätere Clients vorgesehen.
+Die Browseranwendung ist der vollständige Zugang auf Desktop, Tablet und Smartphone. Zusätzlich ist eine native Android-App implementiert. Die iOS-Plattform ist vorbereitet, aber noch nicht auf einem realen Gerät abgenommen.
 
 **Projektstatus:** Entwicklungs- und Working-Modell. Bis zu einer ausdrücklichen Produktivfreigabe ausschließlich synthetische Testdaten verwenden.
 
@@ -102,13 +102,12 @@ Die Anwendung verarbeitet fachliche Daten serverseitig. Eine Ende-zu-Ende-Versch
 ## Dokumentation
 
 - [Dokumentationsübersicht](docs/README.md)
-- [Mitarbeiterhandbuch](docs/benutzer.md)
-- [Teamleitungshandbuch](docs/teamleitung.md)
-- [Fachkonzept und Jahresrotation](docs/fachkonzept.md)
-- [Technik: Architektur, PHP-Backend und API](docs/technik.md)
-- [Betrieb: Installation, Administration und Datenbank](docs/betrieb.md)
-- [SQLite-Hinweise](docs/sqlite.md)
-- [Sicherheitsarchitektur](docs/sicherheitsarchitektur.md)
+- [Handbuch](docs/Handbuch.md): Mitarbeiter, Teamleitung, Smartphone-App und Administration
+- [Architektur und Sicherheitsanforderungen](docs/Architektur-und-Sicherheit.md)
+- [Dokumentationsübersicht](docs/README.md)
+- [Technische Dokumentation der mobilen Anmeldung und Geräteverwaltung](docs/mobile-auth-geraetekonzept.md)
+- [Testprotokoll der Android-App](docs/mobile-testprotokoll.md)
+- [Technische Anleitung zur Mobile-App](mobile/README.md)
 
 ## Lizenz
 
