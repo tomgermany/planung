@@ -480,18 +480,29 @@ Versendet wird per cURL (Zertifikatsprüfung aktiv), ersatzweise über PHP-Strea
 2. Dateien und Datenbank sichern.
 3. Änderungen und Migrationshinweise lesen.
 4. Geänderte PHP-, JS- und CSS-Dateien hochladen, **ohne `config.local.php` zu überschreiben**. Die Einstiegsseiten enthalten Versionsparameter für den Browser-Cache; sie müssen mitkommen, sonst laden Browser alte Skripte.
-5. Nur eine ausdrücklich dokumentierte Datenmigration ausführen, wenn sie für den vorhandenen Datenbestand erforderlich ist. Vorher Backup erstellen und den tatsächlichen Datenbankstand prüfen. Vollständige Schemata sind keine Migrationsskripte.
+5. Eine Datenbankanpassung nur ausführen, wenn sie für den vorhandenen Datenbestand ausdrücklich vorgesehen ist. Vorher Backup erstellen und den tatsächlichen Datenbankstand prüfen. Nach erfolgreicher Ausführung und Kontrolle wird das einmalige Anpassungsskript aus dem Repository entfernt.
 6. Anmeldung, Mitarbeiteransicht, Teamleitungsansicht und die geänderte Funktion testen.
 
-Für eine **neue, leere** Datenbank wird nur `schema.sql` importiert. `schema.sql` niemals über eine bestehende Datenbank importieren.
+Für eine **neue, leere** Datenbank wird das passende vollständige Schema importiert. Ein vollständiges Schema niemals über eine bestehende Datenbank importieren.
 
-**Verbleibende Datenmigrationen für ältere Bestandsdatenbanken**
+**Working-Datenbank und temporäre Anpassungsskripte**
 
-Die vollständigen Schemata enthalten bereits alle aktuellen Sicherheits- und Mobile-Strukturen. Die früheren Schema-Upgrades für Mobile-Auth und Rate-Limits wurden entfernt, weil ihre Tabellen, Indizes und Constraints vollständig in den Schemata enthalten sind.
+Auf Manitu existiert derzeit nur eine Working-/Testdatenbank und keine getrennte Produktionsdatenbank. Die erforderlichen bisherigen Datenmigrationen wurden auf dieser Datenbank bereits durchgeführt und kontrolliert. Deshalb werden keine Anpassungs- oder Upgrade-Skripte dauerhaft im Repository gesammelt.
 
-Nur zwei Datenmigrationen bleiben erhalten, weil sie vorhandene Datensätze verändern und diese Datenkorrekturen nicht durch ein Schema für eine leere Datenbank ersetzt werden können:
+Die vollständigen Schemata enthalten den aktuellen Tabellen-, Spalten-, Index- und Constraint-Stand. Reset-Skripte bleiben erhalten. Wenn künftig eine Änderung an der bestehenden Datenbank nötig ist, wird dafür bei Bedarf ein einmaliges Skript erstellt. Nach erfolgreicher Ausführung und Kontrolle wird dieses Skript entfernt; die resultierende Struktur wird im vollständigen Schema nachgeführt.
 
-| Datenbank | Datei | Zweck |
+Die Modellauswahl in der Jahresplanung benötigt **keine** zusätzliche Migration. Ältere Einzelmigrationen (001–006) gibt es nicht mehr.
+
+**Update-Checkliste**
+
+- [ ] Freigegebenen Versionsstand geprüft
+- [ ] Datenbank und Anwendung gesichert
+- [ ] `config.local.php` geschützt und nicht überschrieben
+- [ ] Erforderliche einmalige Datenbankanpassung ausgeführt und kontrolliert; Skript anschließend entfernt
+- [ ] PHP-, JS- und CSS-Dateien samt Versionsparametern hochgeladen, Browser-Cache neu geladen
+- [ ] Anmeldung und Abmeldung geprüft
+- [ ] Mitarbeiteransicht, Teamleitungsansicht, Verwaltung und Jahresplanung geprüft
+Zweck |
 |---|---|---|
 | MySQL/MariaDB | `database/mysql-mariadb/upgrade-absence-categories.sql` | Überführt alte Kategorie `elternzeit` nach `sonstiges` und setzt die aktuelle Kategorienprüfung |
 | MySQL/MariaDB | `database/mysql-mariadb/upgrade-month-plan-published-at.sql` | Ergänzt bei älteren Datenbanken `published_at` und rekonstruiert den ersten Veröffentlichungszeitpunkt aus dem Audit |
