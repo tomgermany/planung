@@ -32,10 +32,11 @@ Für normale Code-Updates bleiben Datenbank und lokale Konfiguration unveränder
 
 Die früheren Schema-Upgrade-Skripte für Mobile-Auth und Rate-Limits sind deshalb entfallen: Ihre strukturellen Änderungen sind vollständig in `mysql-mariadb/schema.sql` und `sqlite/schema.sql` enthalten. Auch `database/schema.sql` ist inhaltlich mit dem MySQL-/MariaDB-Schema synchron.
 
-Zwei gezielte Datenmigrationen bleiben vorerst erhalten, weil ihre Wirkung nicht allein durch ein Schema für eine neue, leere Datenbank abgedeckt werden kann:
+Gezielte Datenmigrationen bleiben vorerst erhalten, weil ihre Wirkung nicht allein durch ein Schema für eine neue, leere Datenbank abgedeckt werden kann:
 
 - `mysql-mariadb/upgrade-absence-categories.sql`: überführt vorhandene Abwesenheitseinträge mit der früheren Kategorie `elternzeit` nach `sonstiges` und setzt anschließend die bereits im vollständigen Schema definierte Kategorienprüfung.
 - `mysql-mariadb/upgrade-month-plan-published-at.sql` und `sqlite/upgrade-month-plan-published-at.sql`: ergänzen bei älteren Bestandsdatenbanken die bereits im Schema enthaltene Spalte `published_at` und rekonstruieren den ersten Veröffentlichungszeitpunkt aus dem vorhandenen Audit-Protokoll.
+- `mysql-mariadb/upgrade-plan-backups.sql`: legt in der bestehenden MySQL-/MariaDB-Datenbank die neue Tabelle für unveränderliche Dienstplan-Sicherungsversionen an. Dieses Skript ist einmalig auf der bestehenden Working-Datenbank auszuführen und nach erfolgreicher Kontrolle wieder aus dem Repository zu entfernen.
 
 Diese Skripte sind ausschließlich für passende ältere Bestandsdatenbanken vorgesehen. Sie dürfen nicht auf eine neue Datenbank angewendet werden, deren Struktur bereits mit dem vollständigen Schema angelegt wurde. Auf Manitu ist ausschließlich die MySQL-/MariaDB-Variante relevant. Vor einer manuellen Datenmigration ist ein vollständiges Backup anzulegen; die Anwendung führt keine Schema- oder Datenmigration automatisch aus.
 ## Native Token-Bereinigung
