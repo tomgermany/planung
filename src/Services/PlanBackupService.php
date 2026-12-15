@@ -165,6 +165,7 @@ final class PlanBackupService
         $versions = [];
         $totalShifts = 0;
         $seenMonths = [];
+        $restoreYear = null;
         $backupDetails = [];
 
         $this->database->beginTransaction();
@@ -211,6 +212,11 @@ final class PlanBackupService
                 if (isset($seenMonths[$month])) {
                     throw new RuntimeException('Pro Monat darf nur eine Sicherungsversion ausgewählt werden.');
                 }
+                $monthYear = substr($month, 0, 4);
+                if ($restoreYear !== null && $restoreYear !== $monthYear) {
+                    throw new RuntimeException('Eine gemeinsame Wiederherstellung ist nur innerhalb eines Kalenderjahres möglich.');
+                }
+                $restoreYear = $monthYear;
                 $seenMonths[$month] = true;
 
                 $startDate = $month . '-01';
