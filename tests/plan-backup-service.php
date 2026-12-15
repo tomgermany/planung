@@ -19,6 +19,7 @@ function assertPlanBackup(bool $condition, string $message): void
 }
 
 $database = Database::connect();
+// Der Test läuft unabhängig von der produktiven Datenbank ausschließlich in SQLite.
 assertPlanBackup($database->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite', 'Der Plan-Backup-Test benötigt SQLite.');
 
 $database->exec("INSERT INTO teams (name, schedule_model) VALUES ('Backup-Testteam', 'rotation')");
