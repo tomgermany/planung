@@ -1345,8 +1345,10 @@ async function handlePlanBackupCreate() {
     message.classList.remove('error');
     try {
         const result = await createPlanBackups(activeTeamId, year);
-        message.textContent = `Sicherung abgeschlossen: ${result.created} neue Version(en), ${result.unchanged} unveränderte Monat(e).`;
+        const summary = `Sicherung abgeschlossen: ${result.created} neue Version(en), ${result.unchanged} unveränderte Monat(e).`;
         await loadPlanBackups(activeTeamId, year);
+        message.textContent = summary;
+        message.classList.remove('error');
     } catch (error) {
         message.textContent = error.message;
         message.classList.add('error');
@@ -1371,8 +1373,10 @@ async function handlePlanBackupRestore() {
     message.classList.remove('error');
     try {
         const restored = await restorePlanBackups(activeTeamId, backupIds);
-        message.textContent = `Wiederhergestellt: ${restored.months.join(', ')}. Die Aktion wurde im Audit-Protokoll dokumentiert.`;
+        const summary = `Wiederhergestellt: ${restored.months.join(', ')}. Die Aktion wurde im Audit-Protokoll dokumentiert.`;
         await loadPlanBackups(activeTeamId, Number(document.querySelector('#plan-backup-year').value));
+        message.textContent = summary;
+        message.classList.remove('error');
     } catch (error) {
         message.textContent = error.message;
         message.classList.add('error');
