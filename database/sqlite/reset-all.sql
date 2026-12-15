@@ -8,6 +8,7 @@ BEGIN IMMEDIATE;
 DELETE FROM user_roles;
 DELETE FROM free_requests;
 DELETE FROM shift_swap_offers;
+DELETE FROM plan_backups;
 DELETE FROM monthly_plan_statuses;
 DELETE FROM ntfy_notifications;
 DELETE FROM year_plan_runs;
