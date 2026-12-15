@@ -41,7 +41,7 @@ header("Content-Security-Policy: default-src 'self'; script-src 'self'; style-sr
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Jahresplanung – Dienstplanung</title>
-<link rel="stylesheet" href="/assets/css/app.css?v=20261209-04">
+<link rel="stylesheet" href="/assets/css/app.css?v=20261215-02">
 <script type="module" src="/assets/js/year-planning.js?v=20261212-02"></script>
 </head>
 <body class="admin-page year-planning-page">
