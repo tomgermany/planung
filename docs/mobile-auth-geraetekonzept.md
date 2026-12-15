@@ -93,7 +93,7 @@ Ein erfolgreicher Login löscht nur den Zähler für Konto+Netz; der kontoweite 
 
 Die technische Unterstützung für vertrauenswürdige Proxies ist vorbereitet: In `config.local.php` kann unter `mobile.trusted_proxies` eine Liste bestätigter Proxy-IP-Adressen oder CIDR-Netze hinterlegt werden. Erst wenn `REMOTE_ADDR` zu einem dieser Netze gehört, wird die von diesem Proxy gelieferte `X-Forwarded-For`-Kette ausgewertet. Die Proxy-Konfiguration muss die Header-Kette zuverlässig überschreiben oder ergänzen; niemals beliebige Proxy-Netze oder das Internet pauschal als vertrauenswürdig eintragen. Im Beispiel `config.local.example.php` ist die Option kommentiert und standardmäßig deaktiviert.
 
-Für bestehende Datenbanken sind die einmaligen Erweiterungen `database/mysql-mariadb/upgrade-login-rate-limits.sql` bzw. `database/sqlite/upgrade-login-rate-limits.sql` auszuführen. Bei einer frischen Datenbank ist die Erweiterung bereits im vollständigen Schema enthalten.
+Die zulässigen Zählertypen sind in den vollständigen MySQL-/MariaDB- und SQLite-Schemata enthalten. Die früheren Schema-Upgrade-Skripte wurden entfernt, weil sie keine Änderungen mehr enthalten, die nicht bereits im jeweiligen vollständigen Schema erfasst sind.
 
 ## Login und Passwortwechsel
 
@@ -105,7 +105,7 @@ Für bestehende Datenbanken sind die einmaligen Erweiterungen `database/mysql-ma
 
 ## Datenbankentwurf
 
-Die vollständige Neuanlage erhält die neuen Tabellen über `database/schema.sql` bzw. `database/sqlite/schema.sql`. Für bestehende Datenbanken werden die gezielten Upgrade-Skripte `database/mysql-mariadb/upgrade-mobile-auth.sql` und `database/sqlite/upgrade-mobile-auth.sql` verwendet; das vollständige Schema darf nicht erneut über eine bestehende Datenbank importiert werden.
+Die vollständige Neuanlage erhält die neuen Tabellen über `database/mysql-mariadb/schema.sql` bzw. `database/sqlite/schema.sql`. Die vollständigen Schemata enthalten sämtliche Mobile-Auth-Tabellen, Fremdschlüssel und Indizes. Die früheren Mobile-Auth-Schema-Upgrades wurden entfernt. Das vollständige Schema darf niemals erneut über eine bestehende Datenbank importiert werden.
 
 Vorgesehene Tabellen:
 - `mobile_devices`: Benutzer, Installationskennung, Plattform, Anzeigename, Registrierungs-/Aktivitätszeitpunkt, Widerrufsstatus.
@@ -124,8 +124,8 @@ Alle Fremdschlüssel, eindeutigen Kennungen und Indizes werden so angelegt, dass
 - `MobileAuthService::runScheduledTokenCleanupIfDue()` prüft bei regulären API-Aufrufen, ob die letzte Bereinigung mindestens 24 Stunden zurückliegt. Nur dann werden bis zu zehn Pakete mit jeweils maximal 1.000 Datensätzen pro Token-Tabelle innerhalb einer Transaktion gelöscht.
 - `app_maintenance_state` speichert den letzten erfolgreichen Lauf. Eine Zeilensperre serialisiert parallele PHP-FPM-Aufrufe; dadurch startet nicht jeder Request eine eigene Bereinigung.
 - Die Wartung läuft sowohl bei Browser- als auch bei nativen API-Aufrufen. Fehler werden serverseitig protokolliert, blockieren aber nicht die eigentliche Benutzeranfrage.
-- Es ist kein Cronjob und keine zusätzliche Serverkonfiguration erforderlich. Die vollständigen Schemata und Upgrade-Skripte legen die Steuerungstabelle samt Startdatensatz an.
-- Bestehende MySQL-/MariaDB-Datenbanken erhalten den Familienablaufindex durch `database/mysql-mariadb/upgrade-mobile-auth.sql`; SQLite erhält ihn durch `database/sqlite/upgrade-mobile-auth.sql`. Die vollständigen Schemata enthalten ihn ebenfalls.
+- Es ist kein Cronjob und keine zusätzliche Serverkonfiguration erforderlich. Die vollständigen Schemata legen die Steuerungstabelle samt Startdatensatz an.
+- Der Familienablaufindex ist in den vollständigen MySQL-/MariaDB- und SQLite-Schemata enthalten.
 
 ## Audit und Datenschutz
 
