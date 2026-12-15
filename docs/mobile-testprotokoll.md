@@ -1,7 +1,6 @@
 # Mobiles Dienstplanungstool – Testprotokoll
 
-Stand: 14.12.2026  
-Branch: `mobile`
+Stand: 14.12.2026
 
 Dieses Dokument hält manuell durchgeführte Funktionstests auf einem Android-Gerät fest. Es beschreibt den bestätigten Funktionsstand, nicht die vollständige Abnahme aller denkbaren Sonderfälle.
 
@@ -57,6 +56,14 @@ Die Export- und Teilen-Funktionen wurden nach dem Einbau auf einem Android-Gerä
 - Die Dateien bzw. der Text werden über die native Android-Teilen-Funktion an die verfügbaren Apps übergeben.
 
 **Ergebnis:** Der Anwender hat die Export- und Teilen-Funktionen einschließlich der überarbeiteten direkten Formatauswahl erfolgreich getestet und bestätigt.
+
+### Vorgänge und Monatsfilter
+
+- Die Vorgangsübersicht zeigt Frei-Anträge, Tauschangebote und Dienstplanänderungen für den im Kalender ausgewählten Monat.
+- Persönliche Abwesenheiten werden unabhängig vom ausgewählten Monat für das gesamte Kalenderjahr angezeigt.
+- Die Teamleitung kann zwischen den eigenen Dienstplanänderungen und den Änderungen des Teams unterscheiden.
+
+**Ergebnis:** Die monatsbezogene Anzeige der Vorgänge und die jahresweite Abwesenheitsübersicht wurden im mobilen Client erfolgreich geprüft.
 
 ## Architekturhinweis
 
