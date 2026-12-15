@@ -85,11 +85,12 @@ final class PlanBackupService
                 ]);
                 $backupId = (int) $this->database->lastInsertId();
 
-                $this->writeAuditEvent($teamId, $actorUserId, $actor, 'plan_backup.created', $backupId, [
+                $this->writeAuditEvent($teamId, $actorUserId, $actor, 'Gesichert', $backupId, [
                     'month' => $month,
                     'version' => $version,
                     'snapshot_sha256' => $hash,
                     'shift_count' => count($payload['shifts']),
+                    'actor_role' => 'team_lead',
                 ]);
 
                 $created++;
