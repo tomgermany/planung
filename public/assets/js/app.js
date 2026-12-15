@@ -3352,7 +3352,7 @@ async function initializeApplication(user) {
             handleTeamMemberSubmit(event, leadTeam.id);
         });
         await loadTeamMembers(leadTeam.id);
-        const planBackupPanel = document.querySelector('#plan-backup-panel');
+        if (planBackupPanel && !isOwnScheduleView && !document.body.classList.contains('monitoring-page')) {
         if (planBackupPanel && !isOwnScheduleView && !document.body.classList.contains('monitoring-page')) {
             await loadPlanBackups(leadTeam.id, Number(document.querySelector('#plan-backup-year')?.value || currentMonth.getFullYear()));
         }
