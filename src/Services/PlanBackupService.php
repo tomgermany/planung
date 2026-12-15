@@ -222,6 +222,29 @@ final class PlanBackupService
                 $startDate = $month . '-01';
                 $endDate = (new \DateTimeImmutable($startDate))->modify('+1 month')->format('Y-m-d');
 
+                // Offene Anträge und noch nicht umgesetzte Tausche verweisen auf konkrete Dienst-IDs.
+                // Sie werden nicht Teil einer Planwiederherstellung und müssen vorher entschieden sein.
+                $pendingFree = $this->database->prepare(
+                    "SELECT COUNT(*) FROM free_requests
+                     WHERE team_id = :team_id AND shift_date >= :start_date AND shift_date < :end_date
+                       AND status = 'offen'"
+                );
+                $pendingFree->execute(['team_id' => $teamId, 'start_date' => $startDate, 'end_date' => $endDate]);
+                $pendingSwaps = $this->database->prepare(
+                    "SELECT COUNT(*) FROM shift_swap_offers
+                     WHERE team_id = :team_id AND status IN ('offen', 'angenommen')
+                       AND (
+                         (offered_date >= :start_date AND offered_date < :end_date)
+                         OR (recipient_date >= :start_date AND recipient_date < :end_date)
+                       )"
+                );
+                $pendingSwaps->execute(['team_id' => $teamId, 'start_date' => $startDate, 'end_date' => $endDate]);
+                if ((int) $pendingFree->fetchColumn() > 0 || (int) $pendingSwaps->fetchColumn() > 0) {
+                    throw new RuntimeException(
+                        'Für mindestens einen ausgewählten Monat gibt es noch offene Frei-Anträge oder nicht umgesetzte Tauschangebote. Bitte entscheide diese Vorgänge zuerst und starte die Wiederherstellung danach erneut.'
+                    );
+                }
+
                 $delete = $this->database->prepare(
                     'DELETE FROM shifts WHERE team_id = :team_id AND date_value >= :start_date AND date_value < :end_date'
                 );
