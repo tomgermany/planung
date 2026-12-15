@@ -90,7 +90,8 @@ final class PlanBackupService
                     'version' => $version,
                     'snapshot_sha256' => $hash,
                     'shift_count' => count($payload['shifts']),
-                    'actor_role' => 'team_lead',
+                    'actor_role' => 'Teamleitung',
+                    'role_key' => 'team_lead',
                 ]);
 
                 $created++;
@@ -276,7 +277,8 @@ final class PlanBackupService
                 'period' => $period,
                 'months' => $restoredMonths,
                 'backup_versions' => $backupDetails,
-                'actor_role' => 'team_lead',
+                'actor_role' => 'Teamleitung',
+                    'role_key' => 'team_lead',
             ]);
 
             $this->database->commit();
