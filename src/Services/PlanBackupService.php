@@ -158,17 +158,19 @@ final class PlanBackupService
         $restoredMonths = [];
         $versions = [];
         $totalShifts = 0;
+        $seenMonths = [];
+        $backupDetails = [];
 
         $this->database->beginTransaction();
         try {
             $statusSql = $driver === 'sqlite'
                 ? "INSERT INTO monthly_plan_statuses (team_id, month_key, status, published_at, updated_by)
-                   VALUES (:team_id, :month_key, 'fertig', CURRENT_TIMESTAMP, :updated_by)
+                   VALUES (:team_id, :month_key, 'fertig', COALESCE(:published_at, CURRENT_TIMESTAMP), :updated_by)
                    ON CONFLICT(team_id, month_key) DO UPDATE SET
-                     status = 'fertig', updated_by = excluded.updated_by"
+                     status = 'fertig', published_at = excluded.published_at, updated_by = excluded.updated_by"
                 : "INSERT INTO monthly_plan_statuses (team_id, month_key, status, published_at, updated_by)
-                   VALUES (:team_id, :month_key, 'fertig', CURRENT_TIMESTAMP, :updated_by)
-                   ON DUPLICATE KEY UPDATE status = 'fertig', updated_by = VALUES(updated_by)";
+                   VALUES (:team_id, :month_key, 'fertig', COALESCE(:published_at, CURRENT_TIMESTAMP), :updated_by)
+                   ON DUPLICATE KEY UPDATE status = 'fertig', published_at = VALUES(published_at), updated_by = VALUES(updated_by)";
             $statusStatement = $this->database->prepare($statusSql);
 
             foreach ($backupIds as $backupId) {
@@ -200,10 +202,13 @@ final class PlanBackupService
                     || !is_array($payload['shifts'] ?? null)) {
                     throw new RuntimeException('Eine ausgewählte Sicherung hat ein ungültiges Format.');
                 }
+                if (isset($seenMonths[$month])) {
+                    throw new RuntimeException('Pro Monat darf nur eine Sicherungsversion ausgewählt werden.');
+                }
+                $seenMonths[$month] = true;
 
                 $startDate = $month . '-01';
                 $endDate = (new \DateTimeImmutable($startDate))->modify('+1 month')->format('Y-m-d');
-                $beforeHash = $this->currentMonthHash($teamId, $month);
 
                 $delete = $this->database->prepare(
                     'DELETE FROM shifts WHERE team_id = :team_id AND date_value >= :start_date AND date_value < :end_date'
@@ -247,15 +252,21 @@ final class PlanBackupService
                 $statusStatement->execute([
                     'team_id' => $teamId,
                     'month_key' => $month,
+                    'published_at' => $payload['published_at'] ?? null,
                     'updated_by' => $actorUserId,
                 ]);
 
-                $restoredMonths[] = $month;
-                $versions[] = (int) $backup['version_no'];
+                $backupDetails[] = [
+                    'month' => $month,
+                    'version' => (int) $backup['version_no'],
+                    'backup_id' => $backupId,
+                ];
                 $totalShifts += count($payload['shifts']);
             }
 
-            sort($restoredMonths);
+            usort($backupDetails, static fn (array $a, array $b): int => strcmp($a['month'], $b['month']));
+            $restoredMonths = array_column($backupDetails, 'month');
+            $versions = array_column($backupDetails, 'version');
             $period = count($restoredMonths) === 1
                 ? $restoredMonths[0]
                 : $restoredMonths[0] . ' bis ' . $restoredMonths[count($restoredMonths) - 1];
@@ -263,8 +274,7 @@ final class PlanBackupService
             $this->writeAuditEvent($teamId, $actorUserId, $actor, 'Wiederhergestellt', $backupIds[0], [
                 'period' => $period,
                 'months' => $restoredMonths,
-                'versions' => $versions,
-                'backup_ids' => $backupIds,
+                'backup_versions' => $backupDetails,
                 'actor_role' => 'team_lead',
             ]);
 
@@ -289,9 +299,14 @@ final class PlanBackupService
         ];
     }
 
-    /** @return array{shifts:array<int,array<string,mixed>>} */
+    /** @return array{shifts:array<int,array<string,mixed>>,published_at:?string} */
     private function captureMonth(int $teamId, string $month): array
     {
+        $statusQuery = $this->database->prepare(
+            'SELECT published_at FROM monthly_plan_statuses WHERE team_id = :team_id AND month_key = :month_key LIMIT 1'
+        );
+        $statusQuery->execute(['team_id' => $teamId, 'month_key' => $month]);
+        $publishedAt = $statusQuery->fetchColumn();
         $startDate = $month . '-01';
         $endDate = (new \DateTimeImmutable($startDate))->modify('+1 month')->format('Y-m-d');
         $query = $this->database->prepare(
@@ -302,7 +317,10 @@ final class PlanBackupService
              ORDER BY date_value, start_time, id'
         );
         $query->execute(['team_id' => $teamId, 'start_date' => $startDate, 'end_date' => $endDate]);
-        return ['shifts' => $query->fetchAll(PDO::FETCH_ASSOC)];
+        return [
+            'shifts' => $query->fetchAll(PDO::FETCH_ASSOC),
+            'published_at' => $publishedAt === false || $publishedAt === null ? null : (string) $publishedAt,
+        ];
     }
 
     private function currentMonthHash(int $teamId, string $month): string
