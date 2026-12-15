@@ -3353,7 +3353,6 @@ async function initializeApplication(user) {
         });
         await loadTeamMembers(leadTeam.id);
         if (planBackupPanel && !isOwnScheduleView && !document.body.classList.contains('monitoring-page')) {
-        if (planBackupPanel && !isOwnScheduleView && !document.body.classList.contains('monitoring-page')) {
             await loadPlanBackups(leadTeam.id, Number(document.querySelector('#plan-backup-year')?.value || currentMonth.getFullYear()));
         }
     }
