@@ -147,13 +147,17 @@ final class PlanBackupService
      */
     public function restoreMany(int $teamId, int $actorUserId, array $backupIds): array
     {
-        $backupIds = array_values(array_unique(array_filter(
-            array_map('intval', $backupIds),
-            static fn (int $id): bool => $id > 0
-        )));
         if ($backupIds === [] || count($backupIds) > 12) {
             throw new RuntimeException('Bitte wähle mindestens eine und höchstens zwölf Sicherungen aus.');
         }
+        $normalizedIds = [];
+        foreach ($backupIds as $backupId) {
+            if (!is_int($backupId) || $backupId < 1) {
+                throw new RuntimeException('Die Auswahl enthält eine ungültige Sicherungs-ID.');
+            }
+            $normalizedIds[$backupId] = $backupId;
+        }
+        $backupIds = array_values($normalizedIds);
 
         $actor = $this->loadActor($actorUserId);
         $driver = (string) $this->database->getAttribute(PDO::ATTR_DRIVER_NAME);
