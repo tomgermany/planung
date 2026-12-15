@@ -234,11 +234,17 @@ final class PlanBackupService
                     "SELECT COUNT(*) FROM shift_swap_offers
                      WHERE team_id = :team_id AND status IN ('offen', 'angenommen')
                        AND (
-                         (offered_date >= :start_date AND offered_date < :end_date)
-                         OR (recipient_date >= :start_date AND recipient_date < :end_date)
+                         (offered_date >= :offered_start AND offered_date < :offered_end)
+                         OR (recipient_date >= :recipient_start AND recipient_date < :recipient_end)
                        )"
                 );
-                $pendingSwaps->execute(['team_id' => $teamId, 'start_date' => $startDate, 'end_date' => $endDate]);
+                $pendingSwaps->execute([
+                    'team_id' => $teamId,
+                    'offered_start' => $startDate,
+                    'offered_end' => $endDate,
+                    'recipient_start' => $startDate,
+                    'recipient_end' => $endDate,
+                ]);
                 if ((int) $pendingFree->fetchColumn() > 0 || (int) $pendingSwaps->fetchColumn() > 0) {
                     throw new RuntimeException(
                         'Für mindestens einen ausgewählten Monat gibt es noch offene Frei-Anträge oder nicht umgesetzte Tauschangebote. Bitte entscheide diese Vorgänge zuerst und starte die Wiederherstellung danach erneut.'
