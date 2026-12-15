@@ -2,7 +2,6 @@
 
 Responsive Dienstplananwendung mit PHP-Backend, MySQL und JavaScript. Der Browser ist der vollständige, installationsfreie Zugang; die native Android-App ist als zusätzlicher Client implementiert, die iOS-Plattform benötigt noch eine eigene Geräteabnahme.
 
-**Entwicklungsstand:** Weiterentwicklung erfolgt auf dem jeweils ausdrücklich benannten Feature-Branch; `main` wird nur nach ausdrücklicher Merge-Freigabe geändert.  
 **Produktivfreigabe:** nicht erteilt – bis zur formellen Freigabe ausschließlich synthetische Testdaten verwenden.
 
 ## Plattform und Hosting
@@ -43,12 +42,14 @@ MySQL speichert Benutzerkonten, Teammitgliedschaften, Rollen, Dienstzeiten, Pool
 
 ## Dokumentation
 
-- [Handbuch](docs/Handbuch.md): Mitarbeiter, Teamleitung und Administration (Installation, Konfiguration, Updates, Wartung)
-- [Architektur und Sicherheitsanforderungen](docs/Architektur-und-Sicherheit.md): Architektur, Anforderungen, Planungsmodelle, Benachrichtigungen, Sicherheit und Freigabekriterien
+- [Handbuch](Handbuch.md): Mitarbeiter, Teamleitung und Administration; einschließlich Smartphone-App, Installation, Konfiguration, Updates und Wartung
+- [Architektur und Sicherheitsanforderungen](Architektur-und-Sicherheit.md): Architektur, Anforderungen, Planungsmodelle, Benachrichtigungen, Sicherheit und Freigabekriterien
+- [Mobile-App: technische Dokumentation](mobile-auth-geraetekonzept.md): Anmeldung, Tokens, Geräteverwaltung und Sicherheitsmaßnahmen
+- [Mobile-App: Bestandsaufnahme](mobile-bestandsaufnahme.md): historischer Ausgangspunkt vor der Implementierung
+- [Mobile-App: Testprotokoll](mobile-testprotokoll.md): manuell bestätigte Android-Funktionen
 
-## Entwicklungsregeln
+## Entwicklungs- und Qualitätsregeln
 
-- Neue Arbeiten erfolgen auf dem ausdrücklich benannten Branch `beide`; `main` bleibt bis zu einer ausdrücklichen Merge-Freigabe unverändert.
 - PHP- und JavaScript-Funktionen erhalten aussagekräftige deutsche Kommentare.
 - Serverseitige Berechtigungsprüfung ist verpflichtend; die Oberfläche ist keine Sicherheitsgrenze.
 - Keine selbst entwickelten kryptografischen Verfahren.
