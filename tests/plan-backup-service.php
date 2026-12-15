@@ -83,6 +83,28 @@ $third = $service->createYearBackups($teamId, $actorId, 2027);
 assertPlanBackup($third['created'] === 1 && $third['unchanged'] === 1, 'Unveränderte Monate wurden erneut gesichert oder neue fertige Monate ausgelassen.');
 $marchBackupId = (int) $third['backups'][0]['id'];
 
+$pendingRequest = $database->prepare(
+    "INSERT INTO free_requests
+        (team_id, shift_id, employee_user_id, employee_display_name, employee_email,
+         shift_date, start_time, end_time, type_code, type_name, status)
+     VALUES
+        (:team_id, :shift_id, :employee_id, 'MitarbeiterD', 'backup-test@example.invalid',
+         '2027-02-10', '06:00:00', '14:00:00', 'FD', 'Frühdienst', 'offen')"
+);
+$pendingRequest->execute([
+    'team_id' => $teamId,
+    'shift_id' => $shiftId,
+    'employee_id' => $actorId,
+]);
+$pendingRestoreBlocked = false;
+try {
+    $service->restoreMany($teamId, $actorId, [$firstBackupId]);
+} catch (RuntimeException $exception) {
+    $pendingRestoreBlocked = str_contains($exception->getMessage(), 'offene Frei-Anträge');
+}
+assertPlanBackup($pendingRestoreBlocked, 'Eine Wiederherstellung trotz offenem Frei-Antrag wurde nicht verhindert.');
+$database->exec('DELETE FROM free_requests');
+
 $restored = $service->restoreMany($teamId, $actorId, [$marchBackupId, $firstBackupId]);
 assertPlanBackup(
     $restored['months'] === ['2027-02', '2027-03'] && $restored['shift_count'] === 2,
