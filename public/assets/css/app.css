@@ -976,3 +976,44 @@ body.dashboard-page .plan-status-admin label {
         width: 100%;
     }
 }
+
+
+/* Dienstplanstatus: Badge und Bearbeitung kompakt in einer Zeile */
+.plan-status-area {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 9px;
+    min-width: 0;
+}
+.plan-status-admin {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 7px;
+    flex-wrap: wrap;
+}
+.plan-status-admin[hidden] {
+    display: none !important;
+}
+.plan-status-admin label {
+    margin: 0;
+    font-size: .78rem;
+    white-space: nowrap;
+}
+.plan-status-area > .status-pill {
+    flex: 0 0 auto;
+    white-space: nowrap;
+}
+@media (max-width: 760px) {
+    .plan-status-area {
+        justify-content: flex-start;
+        align-items: flex-start;
+        flex-wrap: wrap;
+        width: 100%;
+    }
+    .plan-status-admin {
+        justify-content: flex-start;
+    }
+}
