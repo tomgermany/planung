@@ -28,7 +28,7 @@ final class MonthPlanService
     {
         $this->validateMonth($month);
         $query = $this->database->prepare(
-            'SELECT status, updated_at FROM monthly_plan_statuses
+            'SELECT status, published_at, updated_at FROM monthly_plan_statuses
              WHERE team_id = :team_id AND month_key = :month_key LIMIT 1'
         );
         $query->execute(['team_id' => $teamId, 'month_key' => $month]);
@@ -38,6 +38,7 @@ final class MonthPlanService
             'month' => $month,
             'status' => $row ? (string) $row['status'] : 'entwurf',
             'updated_at' => $row ? (string) $row['updated_at'] : null,
+            'published_at' => $row && $row['published_at'] !== null ? (string) $row['published_at'] : null,
         ];
     }
 
@@ -70,18 +71,23 @@ final class MonthPlanService
 
                 // Die Konfliktklausel unterscheidet sich zwischen MySQL/MariaDB und SQLite.
                 $saveSql = $this->database->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite'
-                    ? 'INSERT INTO monthly_plan_statuses (team_id, month_key, status, updated_by)
-                       VALUES (:team_id, :month_key, :status, :updated_by)
+                    ? 'INSERT INTO monthly_plan_statuses (team_id, month_key, status, published_at, updated_by)
+                       VALUES (:team_id, :month_key, :status, CASE WHEN :status_check = \'fertig\' THEN CURRENT_TIMESTAMP ELSE NULL END, :updated_by)
                        ON CONFLICT(team_id, month_key) DO UPDATE SET
-                           status = excluded.status, updated_by = excluded.updated_by'
-                    : 'INSERT INTO monthly_plan_statuses (team_id, month_key, status, updated_by)
-                       VALUES (:team_id, :month_key, :status, :updated_by)
-                       ON DUPLICATE KEY UPDATE status = VALUES(status), updated_by = VALUES(updated_by)';
+                           status = excluded.status,
+                           published_at = CASE WHEN excluded.status = \'fertig\' THEN COALESCE(monthly_plan_statuses.published_at, CURRENT_TIMESTAMP) ELSE monthly_plan_statuses.published_at END,
+                           updated_by = excluded.updated_by'
+                    : 'INSERT INTO monthly_plan_statuses (team_id, month_key, status, published_at, updated_by)
+                       VALUES (:team_id, :month_key, :status, CASE WHEN :status_check = \'fertig\' THEN CURRENT_TIMESTAMP ELSE NULL END, :updated_by)
+                       ON DUPLICATE KEY UPDATE
+                           published_at = CASE WHEN VALUES(status) = \'fertig\' THEN COALESCE(published_at, CURRENT_TIMESTAMP) ELSE published_at END,
+                           status = VALUES(status), updated_by = VALUES(updated_by)';
                 $save = $this->database->prepare($saveSql);
                 $save->execute([
                     'team_id' => $teamId,
                     'month_key' => $month,
                     'status' => $status,
+                    'status_check' => $status,
                     'updated_by' => $actorUserId,
                 ]);
 
@@ -122,6 +128,59 @@ final class MonthPlanService
         }
         $result['notification_queued'] = $notificationQueued;
         return $result;
+    }
+
+    /**
+     * Öffnet einen veröffentlichten Monat nach einer tatsächlichen Dienständerung.
+     * Entwürfe und bereits bearbeitete Monate bleiben unverändert; der Statuswechsel
+     * wird genau einmal zentral im Audit-Protokoll festgehalten.
+     *
+     * Aufrufer führen diese Methode innerhalb ihrer bestehenden Fachtransaktion aus.
+     */
+    public function reopenAfterChange(int $teamId, int $actorUserId, string $month, string $reason): bool
+    {
+        $this->validateMonth($month);
+        $update = $this->database->prepare(
+            "UPDATE monthly_plan_statuses
+             SET status = 'bearbeitung', updated_by = :actor_id
+             WHERE team_id = :team_id AND month_key = :month_key AND status = 'fertig'"
+        );
+        $update->execute([
+            'actor_id' => $actorUserId,
+            'team_id' => $teamId,
+            'month_key' => $month,
+        ]);
+        if ($update->rowCount() !== 1) {
+            return false;
+        }
+
+        $identity = $this->database->prepare(
+            'SELECT display_name, email FROM users WHERE id = :id LIMIT 1'
+        );
+        $identity->execute(['id' => $actorUserId]);
+        $actor = $identity->fetch(PDO::FETCH_ASSOC) ?: ['display_name' => 'Unbekannt', 'email' => ''];
+
+        $audit = $this->database->prepare(
+            "INSERT INTO audit_events
+                (team_id, actor_user_id, actor_display_name, actor_email, event_type,
+                 object_type, object_id, metadata_json)
+             VALUES
+                (:team_id, :actor_id, :actor_name, :actor_email, 'month_plan.status_changed',
+                 'month_plan', :month_key, :metadata)"
+        );
+        $audit->execute([
+            'team_id' => $teamId,
+            'actor_id' => $actorUserId,
+            'actor_name' => $actor['display_name'],
+            'actor_email' => $actor['email'],
+            'month_key' => $month,
+            'metadata' => json_encode([
+                'from' => 'fertig',
+                'to' => 'bearbeitung',
+                'reason' => $reason,
+            ], JSON_THROW_ON_ERROR),
+        ]);
+        return true;
     }
 
     /**

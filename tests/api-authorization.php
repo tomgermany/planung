@@ -155,6 +155,32 @@ try {
         throw new RuntimeException('Nach der Anmeldung fehlt das erneuerte CSRF-Token.');
     }
 
+    // Falsche aktuelle Passwörter werden endpointübergreifend begrenzt.
+    // Ein Wechsel zwischen change-password und update-profile darf das Limit nicht umgehen.
+    for ($attempt = 0; $attempt < 5; $attempt++) {
+        $wrongPassword = $http('POST', '/api/v1/auth/change-password', [
+            'current_password' => 'definitiv-falsch',
+            'new_password' => 'Neues-Integration-Passwort-2027!',
+        ]);
+        $assertStatus($wrongPassword, 400, 'Falsches aktuelles Passwort beim Passwortwechsel');
+    }
+    for ($attempt = 0; $attempt < 5; $attempt++) {
+        $wrongPassword = $http('POST', '/api/v1/auth/update-profile', [
+            'current_password' => 'definitiv-falsch',
+            'email' => 'leitung1@example.test',
+            'display_name' => 'Integration Teamleitung',
+        ]);
+        $assertStatus($wrongPassword, 422, 'Falsches aktuelles Passwort bei Profiländerung');
+    }
+    $passwordConfirmationLimited = $http('POST', '/api/v1/auth/change-password', [
+        'current_password' => 'definitiv-falsch',
+        'new_password' => 'Neues-Integration-Passwort-2027!',
+    ]);
+    if ($passwordConfirmationLimited['status'] !== 429
+        || ($passwordConfirmationLimited['json']['error']['code'] ?? '') !== 'PASSWORD_CONFIRMATION_RATE_LIMITED') {
+        throw new RuntimeException('Gemeinsames Rate-Limit für aktuelle Passwortbestätigungen greift nicht.');
+    }
+
     // Teamleitung aus Team 101 darf Team 202 weder lesen noch beschreiben.
     $assertStatus($http('GET', '/api/v1/team/shifts?team_id=101&month=2027-01'), 200, 'Eigener Dienstplan lesbar');
     $assertStatus($http('GET', '/api/v1/team/shifts?team_id=202&month=2027-01'), 403, 'Fremder Dienstplan gesperrt');
@@ -227,9 +253,13 @@ try {
         string $path,
         ?array $body = null,
         string $token = '',
-        string $origin = 'https://localhost'
+        string $origin = 'https://localhost',
+        string $forwardedFor = ''
     ) use ($baseUrl): array {
         $headers = ['Accept: application/json', 'Origin: ' . $origin];
+        if ($forwardedFor !== '') {
+            $headers[] = 'X-Forwarded-For: ' . $forwardedFor;
+        }
         if ($body !== null) {
             $headers[] = 'Content-Type: application/json';
         }
@@ -395,10 +425,50 @@ try {
     }
     $revokedAfterReplay = $mobileHttp('GET', '/api/v1/mobile/auth/me', null, $rotatedAccess);
     if ($revokedAfterReplay['status'] !== 401) {
-        throw new RuntimeException('Replay-Erkennung hat das native Gerät nicht widerrufen.');
+        throw new RuntimeException('Replay-Erkennung hat die alten Tokens nicht vollständig ungültig gemacht.');
     }
 
-    echo "HTTP-API-Integrationstests erfolgreich: Browser- und Native-Auth, CORS, Mobile-Route-Whitelist, Teamgrenzen und Token-Replay.\n";
+    // Wiederholte ungültige Refresh-Versuche werden je Token begrenzt.
+    for ($attempt = 0; $attempt < 9; $attempt++) {
+        $repeatedReplay = $mobileHttp('POST', '/api/v1/mobile/auth/refresh', [
+            'refresh_token' => $mobileRefresh,
+        ]);
+        if ($repeatedReplay['status'] !== 401) {
+            throw new RuntimeException('Refresh-Fehlversuch wurde vor Erreichen des Token-Limits unerwartet blockiert.');
+        }
+    }
+    $refreshLimited = $mobileHttp('POST', '/api/v1/mobile/auth/refresh', [
+        'refresh_token' => $mobileRefresh,
+    ]);
+    if ($refreshLimited['status'] !== 429
+        || ($refreshLimited['json']['error']['code'] ?? '') !== 'REFRESH_RATE_LIMITED') {
+        throw new RuntimeException('Refresh-Rate-Limit hat wiederholte Token-Fehlversuche nicht begrenzt.');
+    }
+
+    // Ohne ausdrücklich vertrauenswürdigen Proxy darf X-Forwarded-For
+    // den IP-Bucket nicht verändern oder durch Spoofing umgehen.
+    for ($attempt = 0; $attempt < 30; $attempt++) {
+        $spoofedIpLogin = $mobileHttp('POST', '/api/v1/mobile/auth/login', [
+            'email' => 'unknown-' . $attempt . '@example.invalid',
+            'password' => 'wrong-password',
+            'installation_id' => 'f2f7b50a-8d8c-4d3e-9f4b-123456789abc',
+            'platform' => 'android',
+        ], '', 'https://localhost', '198.51.100.' . ($attempt + 1));
+        if ($spoofedIpLogin['status'] !== 401) {
+            throw new RuntimeException('Untrusted Forwarded-Header wurde unerwartet als Client-IP akzeptiert.');
+        }
+    }
+    $spoofedIpBlocked = $mobileHttp('POST', '/api/v1/mobile/auth/login', [
+        'email' => 'another-unknown@example.invalid',
+        'password' => 'wrong-password',
+        'installation_id' => 'f2f7b50a-8d8c-4d3e-9f4b-123456789abc',
+        'platform' => 'android',
+    ], '', 'https://localhost', '203.0.113.99');
+    if ($spoofedIpBlocked['status'] !== 429) {
+        throw new RuntimeException('X-Forwarded-For konnte das IP-Netz-Limit umgehen.');
+    }
+
+    echo "HTTP-API-Integrationstests erfolgreich: Browser- und Native-Auth, CORS, Mobile-Route-Whitelist, Teamgrenzen, Token-Replay und Refresh-Rate-Limit.\n";
 } finally {
     foreach ($pipes as $pipe) {
         if (is_resource($pipe)) {

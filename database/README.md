@@ -28,10 +28,17 @@ Die Skripte löschen keine Tabellen und werden von der Anwendung niemals automat
 
 Auf Manitu existiert derzeit eine einzige Working-/Testdatenbank; es gibt keine getrennte Produktionsdatenbank. Diese Datenbank darf nicht durch einen erneuten Import des vollständigen Schemas ersetzt oder zurückgesetzt werden, nur weil Schema-Dateien im Repository aktualisiert wurden.
 
-Für normale Code-Updates bleiben Datenbank und lokale Konfiguration unverändert. Für die native App-Anmeldung liegen die manuellen Ergänzungen unter:
-- MySQL/MariaDB: `database/mysql-mariadb/upgrade-mobile-auth.sql`
-- SQLite: `database/sqlite/upgrade-mobile-auth.sql`
+Für normale Code-Updates bleiben Datenbank und lokale Konfiguration unverändert. Die vollständigen Schemata enthalten bereits alle aktuell benötigten Tabellen, Spalten, Indizes und Constraints – einschließlich der nativen Geräte-/Tokenverwaltung, der Rate-Limit-Zählertypen, der Wartungssteuerung `app_maintenance_state`, der Abwesenheitskategorien und `monthly_plan_statuses.published_at`.
 
-Diese Skripte ergänzen die drei Tabellen `mobile_devices`, `mobile_refresh_tokens` und `mobile_access_tokens`. Sie sind idempotent, ersetzen aber kein Backup. Auf Manitu ist ausschließlich das MySQL-/MariaDB-Upgrade-Skript für die bestehende Working-Datenbank vorgesehen. Es wird erst nach Sicherung und ausdrücklicher Freigabe manuell ausgeführt; die Anwendung führt keine Schemaänderung automatisch aus.
+Die früheren Schema-Upgrade-Skripte für Mobile-Auth und Rate-Limits sind deshalb entfallen: Ihre strukturellen Änderungen sind vollständig in `mysql-mariadb/schema.sql` und `sqlite/schema.sql` enthalten. Auch `database/schema.sql` ist inhaltlich mit dem MySQL-/MariaDB-Schema synchron.
 
-Für spätere Schemaänderungen gilt weiterhin: eine eigene, ausdrücklich freigegebene Update-Anweisung erstellen. Reset-Skripte sind kein Ersatz für eine Migration.
+Für die bestehende Manitu-Working-Datenbank werden erforderliche Schemaänderungen bei Bedarf als einmalige, gezielte Anpassungsskripte bereitgestellt. Diese Skripte werden nicht durch CI-Tests gegen künstlich erzeugte Altschemata geprüft. Nach Ausführung und erfolgreicher Kontrolle auf der Working-Datenbank wird das jeweilige Skript aus dem Repository entfernt. Die vollständigen Schemata bleiben der verbindliche Stand für Neuinstallationen.
+
+Aktuell liegt für die einmalige Ergänzung der Dienstplansicherungen noch `mysql-mariadb/upgrade-plan-backups.sql` bereit. Es ist ausschließlich für die bestehende Manitu-Working-Datenbank vorgesehen und nach erfolgreicher Ausführung und Kontrolle dort aus dem Repository zu entfernen. Die Dienstplansicherungs-Funktion selbst wird weiterhin mit `tests/plan-backup-service.php` gegen das aktuelle Schema getestet.
+
+Die Login-Rate-Limits und die native Geräte-/Tokenverwaltung sind bereits vollständig Bestandteil der aktuellen Schemata. Ihre Funktionalität wird gegen das aktuelle Schema getestet; dafür werden keine Upgrade-Skripte benötigt. CI prüft keine Migrationen oder künstlich nachgestellten Alt-Datenbanken.
+## Native Token-Bereinigung
+
+Die Bereinigung abgelaufener nativer Tokens wird automatisch durch reguläre API-Aufrufe angestoßen; ein Cronjob ist nicht erforderlich. Die Anwendung prüft anhand von `app_maintenance_state`, ob mindestens 24 Stunden seit der letzten erfolgreichen Bereinigung vergangen sind. Eine Datenbanksperre verhindert parallele Läufe. Pro fälligem Lauf werden höchstens zehn Pakete mit jeweils maximal 1.000 Datensätzen je Token-Tabelle verarbeitet. Refresh-Token-Datensätze bleiben bis `family_expires_at` erhalten, damit die Replay-Erkennung nicht durch vorzeitiges Löschen ausgehebelt wird. Access-Tokens werden nach ihrem eigenen Ablauf oder Widerruf entfernt. Geräte- und Audit-Daten bleiben unverändert.
+
+Für spätere Änderungen an einer bestehenden Datenbank wird bei Bedarf ein einmaliges Anpassungsskript erstellt. Nach erfolgreicher Ausführung und Kontrolle auf der Working-Datenbank wird es wieder aus dem Repository entfernt. Die resultierende Struktur muss im vollständigen Schema enthalten sein; erforderliche Datenänderungen müssen bereits in der Working-Datenbank durchgeführt sein. Reset-Skripte sind kein Ersatz für eine Migration.

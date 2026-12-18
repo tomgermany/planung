@@ -1,5 +1,6 @@
 import { Capacitor } from '@capacitor/core';
 import { apiRequest } from '../services/api.js';
+import { buildIcalContent, buildShiftPdfContent } from '../services/share-formats.js';
 
 const WEEKDAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
 const MONTHS = [
@@ -36,6 +37,15 @@ export function renderCalendar(root, { user = null, onLogout = null, onSessionEx
   let loadSequence = 0;
   let planStatus = null;
   let shareBusy = false;
+  let activeTab = 'calendar';
+  let transactionData = { freeRequests: [], swaps: [], absences: [], myChanges: [], teamChanges: [] };
+  let changeView = 'mine';
+  let transactionLoading = false;
+  let transactionLoaded = false;
+  let transactionError = '';
+  let transactionLoadWarning = '';
+  let transactionSequence = 0;
+  let transactionActionBusy = null;
 
   /** Rollen werden je Team ausgewertet; ein Teamleiterrecht gilt nicht automatisch teamübergreifend. */
   function isTeamLead() {
@@ -62,7 +72,229 @@ export function renderCalendar(root, { user = null, onLogout = null, onSessionEx
     return visible.filter((shift) => shift.date === dateKey || getShiftEndDate(shift) === dateKey);
   }
 
+  /** Rendert Vorgänge/Mehr und hält die Navigation in allen Bereichen sichtbar. */
+  function renderSecondaryPage(tab) {
+    const title = tab === 'transactions' ? 'Vorgänge' : 'Mehr';
+    const teamName = employeeTeams.find((team) => Number(team.id) === Number(selectedTeamId))?.name ?? 'Kein Team';
+    const nav = `
+      <nav class="bottom-nav" aria-label="Hauptnavigation">
+        <button class="bottom-nav-item" type="button" data-tab="calendar"><span>▦</span>Kalender</button>
+        <button class="bottom-nav-item ${tab === 'transactions' ? 'is-current' : ''}" type="button" data-tab="transactions" ${tab === 'transactions' ? 'aria-current="page"' : ''}><span>▤</span>Vorgänge</button>
+        <button class="bottom-nav-item ${tab === 'more' ? 'is-current' : ''}" type="button" data-tab="more" ${tab === 'more' ? 'aria-current="page"' : ''}><span>☰</span>Mehr</button>
+      </nav>`;
+    let body = '';
+    if (tab === 'transactions') {
+      if (transactionLoading) {
+        body = '<section class="transaction-card"><p class="legend-placeholder">Vorgänge werden geladen …</p></section>';
+      } else {
+        const freeRows = transactionData.freeRequests.map((item) => `
+          <article class="transaction-item">
+            <div class="transaction-item-heading"><strong>Frei · ${escapeHtml(item.typeName || item.typeCode || 'Dienst')}</strong>${statusBadge(item.status)}</div>
+            <p>${formatDateRange(item.date, item.date)} · ${escapeHtml(item.start)}–${escapeHtml(item.end)} Uhr</p>
+            <small>Beantragt: ${formatDateTime(item.requestedAt)}</small>
+          </article>`).join('') || '<p class="legend-placeholder">Keine Frei-Anträge vorhanden.</p>';
+        const swapRows = transactionData.swaps.map((item) => {
+          const outgoing = item.offered || {};
+          const target = item.requested || {};
+          const actions = item.incoming && item.status === 'offen'
+            ? `<div class="transaction-actions"><button class="transaction-button transaction-button--accept" type="button" data-swap-response="${escapeHtml(item.id)}" data-decision="angenommen" ${transactionActionBusy === item.id ? 'disabled' : ''}>Annehmen</button><button class="transaction-button transaction-button--reject" type="button" data-swap-response="${escapeHtml(item.id)}" data-decision="abgelehnt" ${transactionActionBusy === item.id ? 'disabled' : ''}>Ablehnen</button></div>`
+            : '';
+          return `<article class="transaction-item">
+            <div class="transaction-item-heading"><strong>Tausch · ${item.incoming ? 'Eingehend' : 'Ausgehend'}</strong>${statusBadge(item.status)}</div>
+            <p>${escapeHtml(item.senderName)}: ${escapeHtml(outgoing.typeCode || 'Dienst')} am ${formatDateRange(outgoing.date, outgoing.date)} (${escapeHtml(outgoing.start || '')}–${escapeHtml(outgoing.end || '')})</p>
+            <p>Gegendienst: ${escapeHtml(target.typeCode || 'Dienst')} am ${formatDateRange(target.date, target.date)} (${escapeHtml(target.start || '')}–${escapeHtml(target.end || '')}) · ${escapeHtml(item.recipientName || '')}</p>
+            <small>Erstellt: ${formatDateTime(item.createdAt)}</small>${actions}
+          </article>`;
+        }).join('') || '<p class="legend-placeholder">Keine Tauschangebote vorhanden.</p>';
+        const absenceRows = transactionData.absences.map((item) => `
+          <article class="transaction-item">
+            <div class="transaction-item-heading"><strong>${absenceCategoryLabel(item.absenceCategory)}</strong><span class="transaction-status ${item.absenceStatus === 'fest' ? 'is-approved' : 'is-pending'}">${item.absenceStatus === 'fest' ? 'Fest' : 'Vorläufig'}</span></div>
+            <p>${formatDateRange(item.startDate, item.endDate)}</p>
+          </article>`).join('') || '<p class="legend-placeholder">Keine fest eingetragenen Abwesenheiten vorhanden.</p>';
+        const visibleChanges = changeView === 'team' ? transactionData.teamChanges : transactionData.myChanges;
+        const changeRows = visibleChanges.map((item) => {
+          const oldShift = item.old || {};
+          const newShift = item.new || {};
+          const shown = item.changeType === 'deleted' ? oldShift : newShift;
+          const typeLabels = { created: 'Neuer Dienst', deleted: 'Dienst gelöscht', assignment_changed: 'Dienstzuordnung geändert' };
+          const shiftLine = (value) => {
+            if (!value || !value.date) return '—';
+            return `${formatDateRange(value.date, value.date)} · ${escapeHtml(value.typeCode || value.typeName || 'Dienst')} · ${escapeHtml(value.start || '')}–${escapeHtml(value.end || '')} Uhr`;
+          };
+          const comparison = item.changeType === 'assignment_changed'
+            ? `<p>Vorher: ${shiftLine(oldShift)}</p><p>Nachher: ${shiftLine(newShift)}</p>`
+            : `<p>${shiftLine(shown)}</p>`;
+          return `<article class="transaction-item">
+            <div class="transaction-item-heading"><strong>${typeLabels[item.changeType] || 'Dienstplanänderung'}</strong><span class="muted-label">${escapeHtml(item.month || '')}</span></div>
+            ${comparison}
+            <small>Geändert von ${escapeHtml(item.changedBy || 'Unbekannt')} · ${formatDateTime(item.changedAt)}</small>
+          </article>`;
+        }).join('') || '<p class="legend-placeholder">Keine Dienstplanänderungen vorhanden.</p>';
+        const changeViewControls = isTeamLead()
+          ? `<div class="transaction-view-switch" role="group" aria-label="Änderungsansicht">
+              <button type="button" class="transaction-view-button ${changeView === 'mine' ? 'is-active' : ''}" data-change-view="mine">Meine Änderungen</button>
+              <button type="button" class="transaction-view-button ${changeView === 'team' ? 'is-active' : ''}" data-change-view="team">Teamänderungen</button>
+            </div>`
+          : '';
+        body = `
+          ${transactionLoadWarning ? `<section class="transaction-card"><p class="transaction-error" role="alert">${escapeHtml(transactionLoadWarning)}</p><button class="export-button" type="button" data-action="reload-transactions">Erneut versuchen</button></section>` : ''}
+          ${transactionError ? `<section class="transaction-card"><p class="transaction-error" role="alert">${escapeHtml(transactionError)}</p></section>` : ''}
+          <section class="transaction-card"><div class="section-heading"><h3>Frei-Anträge</h3><span class="muted-label">${transactionData.freeRequests.length}</span></div>${freeRows}</section>
+          <section class="transaction-card"><div class="section-heading"><h3>Tauschangebote</h3><span class="muted-label">${transactionData.swaps.length}</span></div>${swapRows}</section>
+          <section class="transaction-card"><div class="section-heading"><h3>Abwesenheiten</h3><span class="muted-label">${transactionData.absences.length}</span></div>${absenceRows}<p class="transaction-footnote">Angezeigt werden ausschließlich deine eigenen Einträge. „Sonstiges“ enthält keine nähere Begründung.</p></section>
+          <section class="transaction-card"><div class="section-heading"><h3>Dienstplanänderungen</h3><span class="muted-label">${visibleChanges.length}</span></div>${changeViewControls}${changeRows}</section>`;
+      }
+      body = `<div class="transaction-toolbar"><span class="eyebrow">${escapeHtml(teamName)}</span><button class="text-button" type="button" data-action="reload-transactions" ${transactionLoading ? 'disabled' : ''}>Aktualisieren</button></div>${body}`;
+    } else {
+      const displayName = user?.display_name || user?.name || user?.email || 'Angemeldetes Konto';
+      body = `
+        <section class="transaction-card">
+          <div class="section-heading"><h3>Konto</h3></div>
+          <p class="more-user-name">${escapeHtml(displayName)}</p>
+          <p>${escapeHtml(user?.email || '')}</p>
+          <p class="transaction-footnote">Aktives Team: ${escapeHtml(teamName)}</p>
+        </section>
+        <section class="transaction-card">
+          <div class="section-heading"><h3>Kontoeinstellungen</h3></div>
+          <p>Passwortänderung und Geräteverwaltung stehen derzeit weiterhin in der PHP-Webanwendung unter den Kontoeinstellungen zur Verfügung.</p>
+        </section>
+        <section class="transaction-card">
+          <button class="export-button export-button--secondary" type="button" data-action="logout">Abmelden</button>
+        </section>`;
+    }
+    root.innerHTML = `
+      <div class="app-shell">
+        <header class="app-header"><div class="brand-mark" aria-hidden="true">D</div><div class="brand-copy"><span class="eyebrow">Mitarbeiter-App</span><h1>Dienstplanung</h1></div></header>
+        <main class="main-content"><div class="secondary-page-heading"><h2>${title}</h2></div>${body}</main>
+        ${nav}
+      </div>`;
+    root.querySelectorAll('[data-tab]').forEach((button) => button.addEventListener('click', () => {
+      activeTab = button.dataset.tab;
+      if (activeTab === 'transactions') loadTransactions();
+      else render();
+    }));
+    const logoutButton = root.querySelector('[data-action="logout"]');
+    if (logoutButton) logoutButton.addEventListener('click', async () => { if (onLogout) await onLogout(); });
+    const reloadButton = root.querySelector('[data-action="reload-transactions"]');
+    if (reloadButton) reloadButton.addEventListener('click', loadTransactions);
+    root.querySelectorAll('[data-change-view]').forEach((button) => button.addEventListener('click', () => {
+      changeView = button.dataset.changeView === 'team' && isTeamLead() ? 'team' : 'mine';
+      renderSecondaryPage('transactions');
+    }));
+    root.querySelectorAll('[data-swap-response]').forEach((button) => button.addEventListener('click', async () => {
+      const offerId = String(button.dataset.swapResponse || '');
+      const decision = button.dataset.decision;
+      if (!offerId || !['angenommen', 'abgelehnt'].includes(decision) || transactionActionBusy) return;
+      transactionActionBusy = offerId;
+      renderSecondaryPage('transactions');
+      try {
+        await apiRequest('/api/v1/team/shift-swaps/respond', {
+          method: 'POST',
+          body: { team_id: Number(selectedTeamId), offer_id: Number(offerId), decision },
+        });
+        await loadTransactions();
+      } catch (error) {
+        transactionActionBusy = null;
+        transactionError = error.message || 'Die Tauschentscheidung konnte nicht gespeichert werden.';
+        renderSecondaryPage('transactions');
+      }
+    }));
+  }
+
+  /** Lädt ausschließlich persönliche Vorgänge über die dafür vorgesehenen API-Antworten. */
+  async function loadTransactions() {
+    if (!selectedTeamId) {
+      transactionError = 'Deinem Konto ist derzeit kein Team zugeordnet.';
+      transactionLoading = false;
+      renderSecondaryPage('transactions');
+      return;
+    }
+    const sequence = ++transactionSequence;
+    transactionLoading = true;
+    transactionError = '';
+    transactionLoadWarning = '';
+    renderSecondaryPage('transactions');
+    const team = encodeURIComponent(selectedTeamId);
+    // Frei, Tausch und Dienstplanänderungen folgen dem im Kalender gewählten Monat.
+    // Abwesenheiten bleiben bewusst eine persönliche Jahresübersicht.
+    const selectedMonth = `${visibleMonth.getFullYear()}-${String(visibleMonth.getMonth() + 1).padStart(2, '0')}`;
+    const monthParam = `&month=${encodeURIComponent(selectedMonth)}`;
+    const endpointLabels = [
+      `Frei-Anträge (${selectedMonth})`,
+      `Tauschangebote (${selectedMonth})`,
+      'Abwesenheiten (gesamtes Jahr)',
+      `Meine Dienstplanänderungen (${selectedMonth})`,
+      `Teamänderungen (${selectedMonth})`,
+    ];
+    const results = await Promise.allSettled([
+      apiRequest(`/api/v1/team/free-requests?team_id=${team}${monthParam}`),
+      apiRequest(`/api/v1/team/shift-swaps?team_id=${team}${monthParam}`),
+      apiRequest(`/api/v1/team/absences/mine?team_id=${team}`),
+      apiRequest(`/api/v1/team/schedule-changes?team_id=${team}&view=mine${monthParam}`),
+      isTeamLead()
+        ? apiRequest(`/api/v1/team/schedule-changes?team_id=${team}&view=team${monthParam}`)
+        : Promise.resolve({ changes: [] }),
+    ]);
+    if (sequence !== transactionSequence) return;
+    const authFailure = results.find((result) => result.status === 'rejected'
+      && (['AUTH_REQUIRED', 'INVALID_REFRESH_TOKEN', 'REFRESH_TOKEN_EXPIRED', 'DEVICE_REVOKED'].includes(result.reason?.code)
+        || result.reason?.message === 'LOGIN_REQUIRED'));
+    if (authFailure) {
+      if (onSessionExpired) await onSessionExpired();
+      return;
+    }
+    const valueAt = (index) => results[index].status === 'fulfilled' ? results[index].value : {};
+    transactionData = {
+      freeRequests: Array.isArray(valueAt(0).my_requests) ? valueAt(0).my_requests : [],
+      swaps: Array.isArray(valueAt(1).offers) ? valueAt(1).offers : [],
+      absences: Array.isArray(valueAt(2).absences) ? valueAt(2).absences : [],
+      myChanges: Array.isArray(valueAt(3).changes) ? valueAt(3).changes : [],
+      teamChanges: Array.isArray(valueAt(4).changes) ? valueAt(4).changes : [],
+    };
+    const failures = results.map((result, index) => ({ result, index }))
+      .filter(({ result }) => result.status === 'rejected');
+    if (failures.length) {
+      transactionLoadWarning = failures.map(({ result, index }) => {
+        const error = result.reason;
+        const status = Number.isInteger(error?.status) ? `HTTP ${error.status}` : 'Netzwerkfehler';
+        const detail = error?.message || 'Unbekannter Fehler';
+        return `${endpointLabels[index]}: ${status} – ${detail}`;
+      }).join(' | ');
+    }
+    transactionLoaded = true;
+    transactionLoading = false;
+    transactionActionBusy = null;
+    renderSecondaryPage('transactions');
+  }
+
+  function statusBadge(status) {
+    const labels = { offen: ['Offen', 'is-pending'], genehmigt: ['Genehmigt', 'is-approved'],
+      angenommen: ['Angenommen', 'is-pending'], abgelehnt: ['Abgelehnt', 'is-rejected'],
+      umgesetzt: ['Umgesetzt', 'is-approved'], abgeschlossen: ['Abgeschlossen', 'is-approved'] };
+    const [label, css] = labels[status] || [status || 'Unbekannt', 'is-neutral'];
+    return `<span class="transaction-status ${css}">${escapeHtml(label)}</span>`;
+  }
+
+  function absenceCategoryLabel(category) {
+    return ({ urlaub: 'Urlaub', fortbildung: 'Fortbildung', freizeit: 'Freizeit', sonstiges: 'Sonstiges' })[category] || 'Abwesenheit';
+  }
+
+  function formatDateRange(start, end) {
+    const format = (value) => {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(String(value || ''))) return 'Datum unbekannt';
+      return new Date(`${value}T12:00:00`).toLocaleDateString('de-DE');
+    };
+    return start === end ? format(start) : `${format(start)}–${format(end)}`;
+  }
+
+  function formatDateTime(value) {
+    if (!value) return '—';
+    const date = new Date(String(value).replace(' ', 'T'));
+    return Number.isNaN(date.getTime()) ? '—' : date.toLocaleString('de-DE');
+  }
+
   function render() {
+    if (activeTab !== 'calendar') { renderSecondaryPage(activeTab); return; }
     const year = visibleMonth.getFullYear();
     const month = visibleMonth.getMonth();
     const monthKey = `${year}-${String(month + 1).padStart(2, '0')}`;
@@ -128,24 +360,29 @@ export function renderCalendar(root, { user = null, onLogout = null, onSessionEx
         const canStartSwap = isOwnShift && !carryover && !swapMode;
         const canChooseSwapTarget = swapMode && !isOwnShift && !carryover && !shift.isPoolOpen && Boolean(shift.employeeId);
         const isOfferedShift = swapMode && shiftId === String(offeredShiftId);
-        const actionLabel = rejectedRequest ? 'Erneut Antrag Frei' : 'Frei beantragen';
+        const actionLabel = 'Frei';
         const statusMarkup = isRequested
           ? '<span class="free-request-status is-pending">Frei beantragt</span>'
           : rejectedRequest
             ? '<span class="free-request-status is-rejected">Frei abgelehnt</span>'
             : '';
         const freeActionMarkup = canRequestFree
-          ? `<button class="free-request-button" type="button" data-free-shift="${escapeHtml(shiftId)}" ${requestBusyShiftId === shiftId ? 'disabled' : ''}>${requestBusyShiftId === shiftId ? 'Wird gesendet …' : actionLabel}</button>`
+          ? `<button class="shift-action-button free-request-button" type="button" data-free-shift="${escapeHtml(shiftId)}" ${requestBusyShiftId === shiftId ? 'disabled' : ''}>${requestBusyShiftId === shiftId ? 'Wird gesendet …' : actionLabel}</button>`
           : '';
         const swapActionMarkup = canStartSwap
-          ? `<button class="swap-action-button" type="button" data-swap-source="${escapeHtml(shiftId)}">Tausch</button>`
+          ? `<button class="shift-action-button swap-action-button" type="button" data-swap-source="${escapeHtml(shiftId)}">Tausch</button>`
           : canChooseSwapTarget
-            ? `<button class="swap-action-button swap-action-button--target" type="button" data-swap-target="${escapeHtml(shiftId)}" ${swapBusy ? 'disabled' : ''}>Diesen Dienst auswählen</button>`
+            ? `<button class="shift-action-button swap-action-button swap-action-button--target" type="button" data-swap-target="${escapeHtml(shiftId)}" aria-label="Diesen Dienst als Tauschziel auswählen" title="Diesen Dienst als Tauschziel auswählen" ${swapBusy ? 'disabled' : ''}>Tausch</button>`
             : isOfferedShift ? '<span class="swap-selection-status">Ausgewählter eigener Dienst</span>' : '';
         const shareActionMarkup = !swapMode
-          ? `<button class="share-shift-button" type="button" data-share-shift="${escapeHtml(shiftId)}" ${shareBusy ? 'disabled' : ''}>Teilen</button>`
+          ? `<button class="shift-action-button share-shift-button" type="button" data-share-shift="${escapeHtml(shiftId)}" ${shareBusy ? 'disabled' : ''}>Teilen</button>`
           : '';
-        const actionMarkup = `${freeActionMarkup}${swapActionMarkup}${shareActionMarkup}`;
+        // Drei feste Aktionsspalten halten Frei, Tausch und Teilen auf einer gemeinsamen Zeile.
+        const actionMarkup = `<div class="shift-action-row">
+          <div class="shift-action-slot shift-action-slot--left">${freeActionMarkup}</div>
+          <div class="shift-action-slot shift-action-slot--center">${swapActionMarkup}</div>
+          <div class="shift-action-slot shift-action-slot--right">${shareActionMarkup}</div>
+        </div>`;
         return `
           <div class="shift-detail shift-detail--with-action">
             <span class="employee-swatch" style="--employee-color:${color}"></span>
@@ -168,7 +405,6 @@ export function renderCalendar(root, { user = null, onLogout = null, onSessionEx
             <span class="eyebrow">Mitarbeiter-App</span>
             <h1>Dienstplanung</h1>
           </div>
-          <button class="logout-button" type="button" data-action="logout">Abmelden</button>
         </header>
 
         <main class="main-content">
@@ -223,14 +459,18 @@ export function renderCalendar(root, { user = null, onLogout = null, onSessionEx
         </main>
 
         <nav class="bottom-nav" aria-label="Hauptnavigation">
-          <button class="bottom-nav-item is-current" type="button" aria-current="page"><span>▦</span>Kalender</button>
-          <button class="bottom-nav-item" type="button" disabled><span>♡</span>Frei</button>
-          <button class="bottom-nav-item" type="button" disabled><span>⇄</span>Tausch</button>
-          <button class="bottom-nav-item" type="button" disabled><span>☰</span>Mehr</button>
+          <button class="bottom-nav-item is-current" type="button" aria-current="page" data-tab="calendar"><span>▦</span>Kalender</button>
+          <button class="bottom-nav-item" type="button" data-tab="transactions"><span>▤</span>Vorgänge</button>
+          <button class="bottom-nav-item" type="button" data-tab="more"><span>☰</span>Mehr</button>
         </nav>
       </div>
     `;
 
+    root.querySelectorAll('[data-tab]').forEach((button) => button.addEventListener('click', () => {
+      activeTab = button.dataset.tab;
+      if (activeTab === 'transactions') loadTransactions();
+      else render();
+    }));
     root.querySelectorAll('[data-export]').forEach((button) => {
       button.addEventListener('click', async () => {
         const kind = button.dataset.export;
@@ -257,9 +497,6 @@ export function renderCalendar(root, { user = null, onLogout = null, onSessionEx
         const shift = shifts.find((item) => String(item.id) === String(button.dataset.shareShift));
         if (shift) openShiftShareMenu(shift);
       });
-    });
-    root.querySelector('[data-action="logout"]').addEventListener('click', async () => {
-      if (onLogout) await onLogout();
     });
     root.querySelector('[data-action="previous"]').addEventListener('click', () => {
       visibleMonth = new Date(year, month - 1, 1);
@@ -458,45 +695,10 @@ export function renderCalendar(root, { user = null, onLogout = null, onSessionEx
 
 /** Formatiert den vom PHP-Backend gelieferten Monatsstatus als kleines Badge. */
 
-/** Erstellt einen RFC-5545-iCalendar-Monatsexport aus den bereits autorisiert geladenen Diensten. */
+/** Erstellt eine iCalendar-Datei aus den bereits autorisiert geladenen Diensten. */
 function downloadIcal(shifts, monthKey, calendarName) {
-  const escapeIcal = (value) => String(value ?? '')
-    .replace(/\\\\/g, '\\\\\\\\').replace(/\r?\n/g, '\\\\n')
-    .replace(/,/g, '\\\\,').replace(/;/g, '\\\\;');
-  const dateTime = (date, time) => {
-    const [year, month, day] = date.split('-');
-    const [hour, minute] = time.split(':');
-    return `${year}${month}${day}T${hour}${minute}00`;
-  };
-  const events = shifts.filter((shift) => /^\\d{4}-\\d{2}-\\d{2}$/.test(shift.date)
-    && /^\\d{2}:\\d{2}$/.test(shift.start) && /^\\d{2}:\\d{2}$/.test(shift.end))
-    .map((shift) => {
-      const start = dateTime(shift.date, shift.start);
-      const endDate = String(shift.end) <= String(shift.start) ? addDaysToDate(shift.date, 1) : shift.date;
-      const end = dateTime(endDate, shift.end);
-      const summary = shift.typeName || shift.typeCode || 'Dienst';
-      const description = [shift.employeeName, `${shift.start}–${shift.end} Uhr`].filter(Boolean).join(' · ');
-      return [
-        'BEGIN:VEVENT',
-        `UID:shift-${escapeIcal(shift.id)}-${escapeIcal(shift.teamId || 'team')}@planung`,
-        `DTSTAMP:${new Date().toISOString().replace(/[-:]/g, '').replace(/\\.\\d{3}Z$/, 'Z')}`,
-        `DTSTART:${start}`,
-        `DTEND:${end}`,
-        `SUMMARY:${escapeIcal(summary)}`,
-        `DESCRIPTION:${escapeIcal(description)}`,
-        'END:VEVENT',
-      ].join('\\r\\n');
-    });
-  const content = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Dienstplanung//Mobile//DE', 'CALSCALE:GREGORIAN',
-    `X-WR-CALNAME:${escapeIcal(calendarName)} ${monthKey}`, ...events, 'END:VCALENDAR'].join('\\r\\n');
+  const content = buildIcalContent(shifts, monthKey, calendarName);
   return new File([content], `${calendarName}-${monthKey}.ics`, { type: 'text/calendar;charset=utf-8' });
-}
-
-/** Addiert einen Kalendertag ohne UTC-/Zeitzonenverschiebung. */
-function addDaysToDate(dateKey, days) {
-  const date = new Date(`${dateKey}T12:00:00`);
-  date.setDate(date.getDate() + days);
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 }
 
 /** Öffnet das native Teilen-Menü, sofern die Plattform Dateifreigabe unterstützt. */
@@ -509,18 +711,33 @@ async function shareFileOrDownload(file, title, text) {
       import('@capacitor/filesystem'),
     ]);
     const options = { title, text, dialogTitle: title };
-    if (file) {
-      const base64 = await fileToBase64(file);
-      const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
-      const saved = await Filesystem.writeFile({
-        path: `planung-share/${Date.now()}-${safeName}`,
-        data: base64,
-        directory: Directory.Cache,
-        recursive: true,
-      });
-      options.files = [saved.uri];
+    let temporaryPath = null;
+    try {
+      if (file) {
+        const base64 = await fileToBase64(file);
+        const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+        temporaryPath = `planung-share/${Date.now()}-${safeName}`;
+        const saved = await Filesystem.writeFile({
+          path: temporaryPath,
+          data: base64,
+          directory: Directory.Cache,
+          recursive: true,
+        });
+        options.files = [saved.uri];
+      }
+      await Share.share(options);
+    } finally {
+      // Erst nach Rückkehr des nativen Teilen-Menüs löschen: Android/iOS
+      // benötigen die Cache-Datei während der Übergabe an die Ziel-App.
+      if (temporaryPath) {
+        await Filesystem.deleteFile({
+          path: temporaryPath,
+          directory: Directory.Cache,
+        }).catch(() => {
+          // Ein fehlgeschlagenes Aufräumen darf den Teilen-Vorgang nicht überlagern.
+        });
+      }
     }
-    await Share.share(options);
     return;
   }
 
@@ -620,36 +837,9 @@ async function createShiftImage(shift, dateLabel) {
   return new File([blob], `Dienst-${shift.date}.png`, { type: 'image/png' });
 }
 
-/** Erzeugt eine einseitige PDF-Dienstkarte mit eingebettetem Standardfont. */
+/** Erzeugt eine einseitige PDF-Dienstkarte mit korrekten Byte-Offsets. */
 function createShiftPdf(shift, dateLabel) {
-  const normalize = (value) => String(value ?? '').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '')
-    .replace(/[^\\x20-\\x7E]/g, ' ');
-  const lines = ['DIENSTPLANUNG', shift.typeName || shift.typeCode || 'Dienst', dateLabel,
-    `${shift.start} - ${shift.end} Uhr`, shift.employeeName || ''];
-  const commands = ['BT', '/F1 22 Tf', '72 760 Td'];
-  lines.forEach((line, index) => {
-    if (index > 0) commands.push('0 -42 Td', index === 1 ? '/F1 28 Tf' : '/F1 18 Tf');
-    commands.push(`(${normalize(line).replace(/([\\\\()])/g, '\\\\$1')}) Tj`);
-  });
-  commands.push('ET');
-  const stream = commands.join('\\n');
-  const objects = [
-    '<< /Type /Catalog /Pages 2 0 R >>',
-    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
-    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',
-    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
-    `<< /Length ${new TextEncoder().encode(stream).length} >>\\nstream\\n${stream}\\nendstream`,
-  ];
-  let pdf = '%PDF-1.4\\n';
-  const offsets = [0];
-  objects.forEach((object, index) => {
-    offsets.push(new TextEncoder().encode(pdf).length);
-    pdf += `${index + 1} 0 obj\\n${object}\\nendobj\\n`;
-  });
-  const xrefOffset = new TextEncoder().encode(pdf).length;
-  pdf += `xref\\n0 ${objects.length + 1}\\n0000000000 65535 f \\n`;
-  offsets.slice(1).forEach((offset) => { pdf += `${String(offset).padStart(10, '0')} 00000 n \\n`; });
-  pdf += `trailer\\n<< /Size ${objects.length + 1} /Root 1 0 R >>\\nstartxref\\n${xrefOffset}\\n%%EOF`;
+  const pdf = buildShiftPdfContent(shift, dateLabel);
   return new File([new Blob([pdf], { type: 'application/pdf' })], `Dienst-${shift.date}.pdf`, { type: 'application/pdf' });
 }
 

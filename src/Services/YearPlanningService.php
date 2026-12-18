@@ -1,4 +1,5 @@
 <?php
+
 declare(strict_types=1);
 
 namespace App\Services;
@@ -9,6 +10,10 @@ use DateTimeImmutable;
 use PDO;
 use RuntimeException;
 use Throwable;
+
+require_once dirname(__DIR__) . '/Services/ScheduleChangeService.php';
+
+require_once dirname(__DIR__) . '/Services/MonthPlanService.php';
 
 /**
  * Berechnet einen vollständigen Jahresdienstplan als unverbindliche Vorschau.
@@ -2553,6 +2558,30 @@ final class YearPlanningService
                     'type_name' => $shift['type_name'],
                     'created_by' => $actorId,
                 ]);
+                $newShiftId = (int) $this->db->lastInsertId();
+                (new ScheduleChangeService($this->db))->record(
+                    $teamId,
+                    $actorId,
+                    (string) $shift['date'],
+                    'created',
+                    null,
+                    [
+                        'date' => (string) $shift['date'],
+                        'start' => substr((string) $shift['start_time'], 0, 5),
+                        'end' => substr((string) $shift['end_time'], 0, 5),
+                        'typeCode' => (string) $shift['code'],
+                        'typeName' => (string) $shift['type_name'],
+                        'employeeId' => (int) $shift['employee_id'],
+                        'isPoolOpen' => false,
+                    ],
+                    $newShiftId
+                );
+                (new MonthPlanService($this->db))->reopenAfterChange(
+                    $teamId,
+                    $actorId,
+                    substr((string) $shift['date'], 0, 7),
+                    'year_plan_changed_after_completion'
+                );
             }
 
             $run = $this->db->prepare(

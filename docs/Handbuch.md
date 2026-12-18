@@ -1,14 +1,14 @@
 # Handbuch – Mitarbeiter, Teamleitung und Administration
 
-**Geltungsbereich:** Webanwendung „Dienstplanung“, Branch `beide`
-**Stand:** 12.12.2026
+**Geltungsbereich:** Webanwendung und Smartphone-App „Dienstplanung“
+**Stand:** 15.12.2026
 **Freigabestatus:** Entwicklungsstand. Bis zur formellen Produktivfreigabe ausschließlich synthetische Testdaten verwenden (siehe [Architektur-und-Sicherheit.md](Architektur-und-Sicherheit.md), Abschnitt „Freigabekriterien“).
 
 Dieses Handbuch hat drei Teile für drei Zielgruppen:
 
 | Teil | Zielgruppe | Inhalt |
 |---|---|---|
-| [Teil A](#teil-a--mitarbeiter) | Mitarbeiter | Anmeldung, Dienstplan, Pooldienste, Frei-Antrag, Diensttausch, Druck und iCal |
+| [Teil A](#teil-a--mitarbeiter) | Mitarbeiter | Anmeldung, Dienstplan im Browser und in der Smartphone-App, Frei-Antrag, Diensttausch, Export und Teilen |
 | [Teil B](#teil-b--teamleitung) | Teamleitung (`team_lead`) | Jahresplanung mit Modellauswahl, laufender Betrieb, Benachrichtigungen, Monitoring, Teamverwaltung |
 | [Teil C](#teil-c--administration) | Technische Administration | Installation, Konfiguration, Updates, Datenbank, Sicherung, Wartung |
 
@@ -80,17 +80,65 @@ Die Teamleitung entscheidet nicht über die Zustimmung, sie führt den beidseiti
 - **iCal exportieren** lädt die Dienste des angezeigten Monats als `.ics`-Datei (Zeitzone Europe/Berlin; Nachtdienste enden am Folgetag). In der Mitarbeiteransicht und in „Eigener Dienstplan“ enthält die Datei nur deine Dienste, in der Teamleitungsansicht den ganzen geladenen Monat.
 - Der Export ist eine Momentaufnahme. Spätere Änderungen werden nicht in bereits importierte Kalender übertragen; exportiere dann erneut.
 
-## A8. Noch nicht verfügbar
+## A8. Smartphone-App
 
-- Urlaubs-, Fortbildungs- und Abwesenheitsanträge sowie persönliche Blocktage;
+Die Smartphone-App bietet eine eigene mobile Oberfläche für den Dienstplan. Sie verwendet dieselben Konten, Teams und Berechtigungen wie die Webanwendung. Die Android-App ist auf Android-Geräten nutzbar. Die iOS-Plattform ist vorbereitet, aber noch nicht auf einem iPhone/iPad abgenommen. Auf Windows wird weiterhin der Browser verwendet.
+
+### A8.1 Anmelden und Sitzung wiederherstellen
+
+1. Öffne die installierte App und melde dich mit derselben E-Mail-Adresse und demselben Passwort wie in der Webanwendung an.
+2. Wenn dein Gerät Biometrie unterstützt, kannst du die biometrische Entsperrung aktivieren. Beim nächsten App-Start wird dann zuerst die Gerätebiometrie abgefragt und die gespeicherte Sitzung anschließend wiederhergestellt.
+3. Alternativ kannst du „Angemeldet bleiben“ ohne Biometrie wählen. Wenn du keine dauerhafte Anmeldung aktivierst, musst du dich nach einem vollständigen App-Neustart erneut mit deinem Passwort anmelden.
+
+Die App speichert Zugangstokens nicht im normalen Webspeicher. Teile dein Gerät nicht ungeschützt mit anderen und melde dich auf gemeinsam genutzten Geräten ab.
+
+### A8.2 Navigation und Kalender
+
+Am unteren Rand stehen drei Bereiche zur Verfügung:
+
+- **Kalender:** Monatskalender mit Wechsel zwischen persönlicher Ansicht und Teamübersicht. Tippe auf einen Tag, um die Tagesdetails zu öffnen.
+- **Vorgänge:** Übersicht deiner Frei-Anträge, Tauschangebote, Dienstplanänderungen und Abwesenheiten.
+- **Mehr:** Weitere App-Funktionen und Abmeldung.
+
+In den Tagesdetails erscheinen bei deinen eigenen Diensten die Aktionen **Frei**, **Tausch** und **Teilen**. Mit **Frei** beantragst du die Freigabe des Dienstes. Für einen Tausch wählst du zuerst deinen Dienst über **Tausch** und tippst anschließend den gewünschten Gegendienst direkt im Teamkalender an. Der Tauschpartner kann das Angebot annehmen oder ablehnen; die Teamleitung setzt einen angenommenen Tausch anschließend im Dienstplan um.
+
+### A8.3 Vorgänge
+
+Die Vorgangsübersicht enthält:
+
+- deine Frei-Anträge einschließlich offener, genehmigter und abgelehnter Vorgänge;
+- deine ausgehenden und eingehenden Tauschangebote einschließlich ihres Bearbeitungsstands;
+- Dienstplanänderungen, getrennt nach deinen eigenen Änderungen und – für Teamleitungen – den Änderungen des Teams;
+- deine Abwesenheiten mit Zeitraum, Kategorie und Status.
+
+Frei-Anträge, Tauschangebote und Dienstplanänderungen beziehen sich auf den im Kalender ausgewählten Monat. Abwesenheiten werden dagegen für das gesamte Kalenderjahr angezeigt. Wähle im Kalender einen anderen Monat, um den Vorgangszeitraum entsprechend zu wechseln.
+
+Eingehende Tauschangebote kannst du in der App annehmen oder ablehnen. Die endgültige Umsetzung bleibt Aufgabe der Teamleitung und erfolgt in der Webanwendung.
+
+### A8.4 Exportieren und Teilen
+
+- Jeder Anwender kann den eigenen Monatsdienstplan als iCalendar-Datei exportieren.
+- Nur Teamleitungen können zusätzlich den vollständigen Team-Monatsdienstplan als iCalendar-Datei exportieren.
+- Einen einzelnen Dienst kannst du in den Tagesdetails als Text, Bild oder PDF über das Teilen-Menü des Smartphones weitergeben.
+
+Ein Export ist eine Momentaufnahme. Nach späteren Dienstplanänderungen musst du die Datei erneut exportieren. Achte beim Teilen darauf, dass Dienstplandaten nur an berechtigte Empfänger gelangen.
+
+### A8.5 Mehr, Kontoeinstellungen und Abmeldung
+
+Unter **Mehr** kannst du dich aus der App abmelden. Kontoeinstellungen, Passwortänderung und die Verwaltung registrierter Geräte werden derzeit weiterhin in der Webanwendung vorgenommen. Öffne dafür die Dienstplan-Adresse im Browser und gehe zu den Kontoeinstellungen bzw. zur Teamverwaltung.
+
+Die App speichert keine persönlichen Dienstplandaten für eine Offline-Nutzung. Eine Internetverbindung zum Server ist für die aktuellen Kalender- und Vorgangsdaten erforderlich. Native Push-Benachrichtigungen innerhalb der App sind derzeit nicht integriert; eingerichtete ntfy-Teamnachrichten sind davon getrennt.
+
+## A9. Noch nicht verfügbar
+
+- Urlaubs-, Fortbildungs- und sonstige Abwesenheitsanträge sowie persönliche Blocktage;
 - freie Bearbeitung zugeordneter Dienste (Pooldienste übernehmen, Frei-Antrag und Tausch sind möglich);
 - E-Mail- und persönliche Push-Benachrichtigungen;
-- ein integriertes Arbeitszeitkonto und die Erfassung tatsächlicher Einsätze während einer Nachtbereitschaft;
-- native Android- und iOS-Apps (Windows nutzt den Browser).
+- ein integriertes Arbeitszeitkonto und die Erfassung tatsächlicher Einsätze während einer Nachtbereitschaft.
 
 Melde fachliche Fehler an die Teamleitung. Ändere Dienste nicht eigenmächtig außerhalb von Antrag und Tausch.
 
-## A9. Datenschutz und sichere Nutzung
+## A10. Datenschutz und sichere Nutzung
 
 - Gib Zugangsdaten nicht weiter und melde dich auf gemeinsam genutzten Geräten ab.
 - Exportierte Kalender und Ausdrucke liegen außerhalb der Anwendung. Bewahre sie geschützt auf.
@@ -367,10 +415,10 @@ Der DocumentRoot der Domain soll auf `planung/public` zeigen. Dann sind Konfigur
 
 ## C4. Erstinstallation
 
-1. Den freigegebenen Stand des Branches `beide` als ZIP herunterladen (`https://github.com/tomgermany/planung/archive/refs/heads/beide.zip`), entpacken und die Verzeichnisstruktur erhalten.
+1. Das ausdrücklich freigegebene Anwendungspaket bzw. den freigegebenen Versionsstand beziehen und entpacken. Nicht freigegebene Entwicklungsstände sind nicht für den produktiven Einsatz bestimmt.
 2. Dateien per SFTP/FTP hochladen und den DocumentRoot auf `public/` setzen.
 3. Eigene MySQL-Datenbank und eigenen Datenbankbenutzer anlegen. Zugangsdaten notieren, aber nirgends in Git oder SQL-Dateien eintragen.
-4. `database/schema.sql` einmalig in die leere Datenbank importieren (zum Beispiel über phpMyAdmin → Importieren).
+4. `database/mysql-mariadb/schema.sql` einmalig in eine leere MySQL-/MariaDB-Datenbank importieren (zum Beispiel über phpMyAdmin → Importieren). Für SQLite gilt `database/sqlite/schema.sql`.
 5. `config.local.example.php` nach `config.local.php` kopieren (außerhalb von `public/`) und Datenbankwerte eintragen. Zusätzlich einen zufälligen `installer_key` mit mindestens 64 Zeichen setzen (Passwortmanager verwenden, nicht selbst ausdenken).
 6. `https://DEINE-DOMAIN/setup.php` aufrufen. Die Seite prüft Datenbankverbindung und Argon2id, verlangt den Installationsschlüssel und legt Team, erstes Teamleiterkonto, Mitgliedschaft und die Rollen `employee` und `team_lead` in einer Transaktion an. Das Passwort braucht mindestens 14 Zeichen.
 7. Danach den Eintrag `installer_key` vollständig aus `config.local.php` entfernen.
@@ -393,6 +441,13 @@ return [
     // Nur bis zum Abschluss der Ersteinrichtung vorhanden:
     'installer_key' => 'ZUFALLSWERT_MIT_MINDESTENS_64_ZEICHEN',
 
+    // Optional: nur nach bestätigter Proxy-Konfiguration eintragen.
+    // Unterstützt einzelne IPs und CIDR-Netze; keine pauschalen Netze freigeben.
+    'mobile' => [
+        'allowed_origins' => ['https://localhost', 'capacitor://localhost'],
+        // 'trusted_proxies' => ['203.0.113.10'],
+    ],
+
     // Optionale ntfy-Benachrichtigungen (siehe unten):
     'ntfy' => [
         'enabled' => false,
@@ -413,7 +468,7 @@ return [
 2. Bei geschützten Topics einen Zugriffstoken eintragen; öffentliche Topics brauchen keinen.
 3. `base_url` muss mit `https://` beginnen. Ohne Eintrag wird `https://ntfy.sh` verwendet; ein eigener Server ist möglich.
 4. `'enabled' => true` setzen. Die Teammitglieder abonnieren den Topic in der ntfy-App.
-5. Bei bestehender Datenbank einmalig `database/ntfy_notifications_upgrade.sql` ausführen (Tabelle `ntfy_notifications`; im vollständigen `schema.sql` bereits enthalten).
+5. Die Tabelle `ntfy_notifications` ist Bestandteil der vollständigen Datenbankschemata. Für die bestehende Working-Datenbank muss sie bereits vorhanden sein; ein separates ntfy-Upgrade-Skript wird nicht mehr gepflegt.
 
 Versendet wird per cURL (Zertifikatsprüfung aktiv), ersatzweise über PHP-Streams. Nachrichten enthalten nur Vornamen, Datum und Ereignisart. Der Versandstatus ist für die Teamleitung in der Verwaltung sichtbar (B4.6). Wer Zugriff auf den Topic hat, kann die Nachrichten lesen; behandle ihn wie ein Geheimnis. Ohne Konfiguration wird jede Nachricht als „Nicht konfiguriert“ markiert; die Anwendung funktioniert unverändert weiter.
 
@@ -421,32 +476,45 @@ Versendet wird per cURL (Zertifikatsprüfung aktiv), ersatzweise über PHP-Strea
 
 **Vor jedem Update**
 
-1. Branch und Commit prüfen, die ausgerollt werden sollen.
+1. Den freigegebenen Versionsstand und die dazugehörigen Änderungs- und Migrationshinweise prüfen.
 2. Dateien und Datenbank sichern.
 3. Änderungen und Migrationshinweise lesen.
 4. Geänderte PHP-, JS- und CSS-Dateien hochladen, **ohne `config.local.php` zu überschreiben**. Die Einstiegsseiten enthalten Versionsparameter für den Browser-Cache; sie müssen mitkommen, sonst laden Browser alte Skripte.
-5. Nur die noch nicht ausgeführten Migrationen ausführen, jede genau einmal.
+5. Eine Datenbankanpassung nur ausführen, wenn sie für den vorhandenen Datenbestand ausdrücklich vorgesehen ist. Vorher Backup erstellen und den tatsächlichen Datenbankstand prüfen. Nach erfolgreicher Ausführung und Kontrolle wird das einmalige Anpassungsskript aus dem Repository entfernt.
 6. Anmeldung, Mitarbeiteransicht, Teamleitungsansicht und die geänderte Funktion testen.
 
-Für eine **neue, leere** Datenbank wird nur `schema.sql` importiert. `schema.sql` niemals über eine bestehende Datenbank importieren.
+Für eine **neue, leere** Datenbank wird das passende vollständige Schema importiert. Ein vollständiges Schema niemals über eine bestehende Datenbank importieren.
 
-**Migrationen für bestehende Datenbanken** (Reihenfolge, jeweils nur falls noch nicht angewendet, jeweils nach Sicherung):
+**Working-Datenbank und temporäre Anpassungsskripte**
 
-| Reihenfolge | Datei | Zweck |
-|---|---|---|
-| 1 | `database/update-pool-model.sql` | Dienstplanmodell je Team, offene Pooldienste |
-| 2 | `database/update-contract-hours.sql` | Historie der vertraglichen Sollstunden |
-| 3 | `database/update-team-model-selection.sql` | Modellstatus `pending` für neue Teams |
-| 4 | `database/update-team-absences.sql` | Tabelle für mehrtägige Abwesenheiten |
-| 5 | `database/add-login-rate-limits.sql` | Login-Rate-Limiting |
-| 6 | `database/upgrade-jahresplanung.sql` | Abwesenheitskategorie und -status, Tabellen `rotation_slots` und `year_plan_runs` (setzt Schritt 4 voraus; vorhandene Abwesenheiten gelten danach als „fest/Sonstiges“) |
-| 7 | `database/ntfy_notifications_upgrade.sql` | ntfy-Versandwarteschlange |
+Auf Manitu existiert derzeit nur eine Working-/Testdatenbank und keine getrennte Produktionsdatenbank. Die erforderlichen bisherigen Datenmigrationen wurden auf dieser Datenbank bereits durchgeführt und kontrolliert. Deshalb werden keine Anpassungs- oder Upgrade-Skripte dauerhaft im Repository gesammelt.
+
+Die vollständigen Schemata enthalten den aktuellen Tabellen-, Spalten-, Index- und Constraint-Stand. Reset-Skripte bleiben erhalten. Wenn künftig eine Änderung an der bestehenden Datenbank nötig ist, wird dafür bei Bedarf ein einmaliges Skript erstellt. Nach erfolgreicher Ausführung und Kontrolle wird dieses Skript entfernt; die resultierende Struktur wird im vollständigen Schema nachgeführt.
 
 Die Modellauswahl in der Jahresplanung benötigt **keine** zusätzliche Migration. Ältere Einzelmigrationen (001–006) gibt es nicht mehr.
 
 **Update-Checkliste**
 
-- [ ] Richtigen Branch und Commit geprüft
+- [ ] Freigegebenen Versionsstand geprüft
+- [ ] Datenbank und Anwendung gesichert
+- [ ] `config.local.php` geschützt und nicht überschrieben
+- [ ] Erforderliche einmalige Datenbankanpassung ausgeführt und kontrolliert; Skript anschließend entfernt
+- [ ] PHP-, JS- und CSS-Dateien samt Versionsparametern hochgeladen, Browser-Cache neu geladen
+- [ ] Anmeldung und Abmeldung geprüft
+- [ ] Mitarbeiteransicht, Teamleitungsansicht, Verwaltung und Jahresplanung geprüft
+Zweck |
+|---|---|---|
+| MySQL/MariaDB | `database/mysql-mariadb/upgrade-absence-categories.sql` | Überführt alte Kategorie `elternzeit` nach `sonstiges` und setzt die aktuelle Kategorienprüfung |
+| MySQL/MariaDB | `database/mysql-mariadb/upgrade-month-plan-published-at.sql` | Ergänzt bei älteren Datenbanken `published_at` und rekonstruiert den ersten Veröffentlichungszeitpunkt aus dem Audit |
+| SQLite | `database/sqlite/upgrade-month-plan-published-at.sql` | Entsprechende Ergänzung und Rekonstruktion für ältere SQLite-Datenbanken |
+
+Diese Skripte sind keine regulären Update-Schritte und dürfen nicht auf eine frisch mit dem vollständigen Schema angelegte Datenbank angewendet werden. Auf Manitu ist ausschließlich die MySQL-/MariaDB-Variante relevant. Vor einer erforderlichen Datenmigration ein vollständiges Backup erstellen. Niemals das vollständige Schema über eine bestehende Datenbank importieren.
+
+Die Modellauswahl in der Jahresplanung benötigt **keine** zusätzliche Migration. Ältere Einzelmigrationen (001–006) gibt es nicht mehr.
+
+**Update-Checkliste**
+
+- [ ] Freigegebenen Versionsstand geprüft
 - [ ] Datenbank und Anwendung gesichert
 - [ ] `config.local.php` geschützt und nicht überschrieben
 - [ ] Erforderliche Migrationen in richtiger Reihenfolge ausgeführt

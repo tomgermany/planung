@@ -1,4 +1,5 @@
 <?php
+
 declare(strict_types=1);
 
 namespace App\Services;
@@ -7,6 +8,10 @@ use App\Config\Database;
 
 use PDO;
 use RuntimeException;
+
+require_once dirname(__DIR__) . '/Services/ScheduleChangeService.php';
+
+require_once dirname(__DIR__) . '/Services/MonthPlanService.php';
 
 /**
  * Verwaltet Teammitgliedschaften und die dazugehörigen Teamrollen.
@@ -345,17 +350,11 @@ final class TeamService
                 throw new RuntimeException('Das globale Benutzerkonto konnte nicht aktualisiert werden.');
             }
 
-            // Ein Passwort-Reset ist global für das Benutzerkonto. Alle App-Geräte
-            // werden sofort gesperrt; nach dem erzwungenen Passwortwechsel ist ein
-            // vollständiger Login mit einem neuen Geräte-Token erforderlich.
+            // Der Passwort-Reset ist global für das Benutzerkonto: Alle vorhandenen
+            // App-Tokens werden ungültig. Die Installationen bleiben registriert,
+            // damit der Benutzer sich nach dem erzwungenen Passwortwechsel mit
+            // derselben Installation erneut anmelden kann.
             $revokedAt = gmdate('Y-m-d H:i:s');
-            $devices = $this->database->prepare(
-                "UPDATE mobile_devices
-                 SET revoked_at = COALESCE(revoked_at, :revoked_at),
-                     revoked_reason = COALESCE(revoked_reason, 'password_reset')
-                 WHERE user_id = :user_id"
-            );
-            $devices->execute(['revoked_at' => $revokedAt, 'user_id' => $memberId]);
             foreach (['mobile_refresh_tokens', 'mobile_access_tokens'] as $table) {
                 $tokens = $this->database->prepare(
                     'UPDATE ' . $table . '
@@ -435,6 +434,45 @@ final class TeamService
             if (in_array('team_lead', $member['roles'], true)
                 && $this->isLastActiveTeamLeadInTeam($teamId, $memberId)) {
                 throw new RuntimeException('Die letzte aktive Teamleitung dieses Teams kann nicht entfernt werden.');
+            }
+
+            // Vor dem Entfernen werden betroffene Dienste gesichert und – falls ihr Monat
+            // bereits veröffentlicht war – in der fachlichen Änderungshistorie festgehalten.
+            $memberShiftsQuery = $this->database->prepare(
+                'SELECT id, date_value, start_time, end_time, type_code, type_name, is_pool_open
+                 FROM shifts WHERE team_id = :team_id AND employee_user_id = :user_id
+                 ORDER BY date_value, start_time, id'
+            );
+            $memberShiftsQuery->execute(['team_id' => $teamId, 'user_id' => $memberId]);
+            $memberShifts = $memberShiftsQuery->fetchAll(PDO::FETCH_ASSOC);
+            foreach ($memberShifts as $memberShift) {
+                (new ScheduleChangeService($this->database))->record(
+                    $teamId,
+                    $actorUserId,
+                    (string) $memberShift['date_value'],
+                    'deleted',
+                    [
+                        'date' => (string) $memberShift['date_value'],
+                        'start' => substr((string) $memberShift['start_time'], 0, 5),
+                        'end' => substr((string) $memberShift['end_time'], 0, 5),
+                        'typeCode' => (string) ($memberShift['type_code'] ?? ''),
+                        'typeName' => (string) ($memberShift['type_name'] ?? ''),
+                        'employeeId' => $memberId,
+                        'employeeName' => (string) ($member['display_name'] ?? ''),
+                        'isPoolOpen' => (bool) $memberShift['is_pool_open'],
+                    ],
+                    null,
+                    (int) $memberShift['id']
+                );
+            }
+
+            $monthPlan = new MonthPlanService($this->database);
+            $affectedMonths = array_values(array_unique(array_map(
+                static fn (array $shift): string => substr((string) $shift['date_value'], 0, 7),
+                $memberShifts
+            )));
+            foreach ($affectedMonths as $month) {
+                $monthPlan->reopenAfterChange($teamId, $actorUserId, $month, 'team_member_removed');
             }
 
             // Nur Dienste dieses Teams werden entfernt; Dienste anderer Teams bleiben erhalten.

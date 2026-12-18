@@ -88,6 +88,30 @@ final class AbsenceService
         ], $statement->fetchAll(PDO::FETCH_ASSOC));
     }
 
+    /**
+     * Liefert ausschließlich die eigenen Abwesenheiten des angemeldeten Mitarbeiters.
+     * Interne Notizen und Freitextgründe werden bewusst niemals abgefragt oder ausgegeben.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function listForEmployee(int $teamId, int $employeeUserId): array
+    {
+        $statement = $this->database->prepare(
+            "SELECT id, start_date, end_date, absence_category, absence_status
+             FROM team_absences
+             WHERE team_id = :team_id AND employee_user_id = :employee_id
+             ORDER BY start_date DESC, id DESC"
+        );
+        $statement->execute(['team_id' => $teamId, 'employee_id' => $employeeUserId]);
+        return array_map(static fn (array $row): array => [
+            'id' => (string) $row['id'],
+            'startDate' => (string) $row['start_date'],
+            'endDate' => (string) $row['end_date'],
+            'absenceCategory' => (string) $row['absence_category'],
+            'absenceStatus' => (string) $row['absence_status'],
+        ], $statement->fetchAll(PDO::FETCH_ASSOC));
+    }
+
     /** Lädt Mitarbeiter, Zeitraum, Abwesenheitsart und Planungsstatus für die Teamleitungsverwaltung. */
     public function listForManagement(int $teamId, int $actorUserId): array
     {

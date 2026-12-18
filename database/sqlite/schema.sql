@@ -23,7 +23,7 @@ CREATE TABLE login_rate_limits (
     attempt_count INTEGER NOT NULL DEFAULT 0,
     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (bucket_type, identifier_hash),
-    CONSTRAINT chk_login_rate_limits_bucket CHECK (bucket_type IN ('ip', 'account_ip'))
+    CONSTRAINT chk_login_rate_limits_bucket CHECK (bucket_type IN ('ip', 'account_ip', 'account', 'refresh_ip', 'refresh_token', 'password_account', 'password_ip'))
 
 );
 
@@ -147,6 +147,7 @@ CREATE TABLE IF NOT EXISTS monthly_plan_statuses (
     team_id INTEGER NOT NULL,
     month_key TEXT NOT NULL,
     status TEXT NOT NULL DEFAULT 'entwurf',
+    published_at TEXT NULL,
     updated_by INTEGER NULL,
     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (team_id, month_key),
@@ -155,6 +156,26 @@ CREATE TABLE IF NOT EXISTS monthly_plan_statuses (
     CONSTRAINT fk_monthly_plan_status_user FOREIGN KEY (updated_by) REFERENCES users (id) ON DELETE SET NULL
 
 );
+
+-- Unveränderliche Versionen fertiger Monatsdienstpläne.
+-- Der SHA-256-Prüfwert schützt vor unbemerkten Änderungen am gespeicherten Snapshot.
+CREATE TABLE plan_backups (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    team_id INTEGER NOT NULL,
+    month_key TEXT NOT NULL,
+    version_no INTEGER NOT NULL,
+    snapshot_json TEXT NOT NULL,
+    snapshot_sha256 TEXT NOT NULL,
+    created_by INTEGER NULL,
+    actor_display_name TEXT NOT NULL,
+    actor_email TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uq_plan_backups_version UNIQUE (team_id, month_key, version_no),
+    CONSTRAINT fk_plan_backups_team FOREIGN KEY (team_id) REFERENCES teams (id) ON DELETE CASCADE,
+    CONSTRAINT fk_plan_backups_actor FOREIGN KEY (created_by) REFERENCES users (id) ON DELETE SET NULL
+);
+CREATE INDEX idx_plan_backups_team_month ON plan_backups (team_id, month_key, created_at);
+
 
 CREATE TABLE ntfy_notifications (
 
@@ -441,10 +462,21 @@ CREATE INDEX idx_mobile_refresh_device_family
     ON mobile_refresh_tokens (device_id, token_family);
 CREATE INDEX idx_mobile_refresh_expiry
     ON mobile_refresh_tokens (expires_at);
+CREATE INDEX idx_mobile_refresh_family_expiry
+    ON mobile_refresh_tokens (family_expires_at);
 CREATE INDEX idx_mobile_access_device_family
     ON mobile_access_tokens (device_id, token_family);
 CREATE INDEX idx_mobile_access_expiry
     ON mobile_access_tokens (expires_at);
+
+
+-- Intervallsteuerung für leichte, request-basierte Wartungsaufgaben.
+CREATE TABLE app_maintenance_state (
+    task_key TEXT PRIMARY KEY,
+    last_run_at TEXT NULL
+);
+INSERT INTO app_maintenance_state (task_key, last_run_at)
+VALUES ('mobile_token_cleanup', NULL);
 
 
 -- Teambezogene Sperren für registrierte App-Geräte; Audit-Historie liegt in audit_events.

@@ -1,4 +1,4 @@
-import { createTeamMember, fetchTeamMembers, fetchTeamShifts, createTeamShift, deleteTeamShift, manageTeamMember, generateTeamPoolYear, fetchMonthPlanStatus, updateMonthPlanStatus, fetchFreeRequests, createFreeRequest, decideFreeRequest, fetchShiftSwaps, createShiftSwap, respondShiftSwap, applyShiftSwap, initializeAuth, fetchTeamSettings, saveTeamSettings, createTeam, fetchTeamScheduleModelStatus, saveTeamScheduleModel, createPoolShift, claimPoolShift, assignPoolShift, releasePoolShift, fetchTeamContractHours, saveTeamContractHours, fetchTeamAbsences, fetchManagedTeamAbsences, createTeamAbsence, updateTeamAbsence, deleteTeamAbsence, fetchNtfyNotifications, retryNtfyNotification, fetchTeamMobileDevices, manageTeamMobileDevice } from './auth.js?v=20261214-02';
+import { createTeamMember, fetchTeamMembers, fetchTeamShifts, createTeamShift, deleteTeamShift, manageTeamMember, generateTeamPoolYear, fetchMonthPlanStatus, updateMonthPlanStatus, fetchFreeRequests, createFreeRequest, decideFreeRequest, fetchShiftSwaps, createShiftSwap, respondShiftSwap, applyShiftSwap, initializeAuth, fetchTeamSettings, saveTeamSettings, createTeam, fetchTeamScheduleModelStatus, saveTeamScheduleModel, createPoolShift, claimPoolShift, assignPoolShift, releasePoolShift, fetchTeamContractHours, saveTeamContractHours, fetchTeamAbsences, fetchManagedTeamAbsences, createTeamAbsence, updateTeamAbsence, deleteTeamAbsence, fetchNtfyNotifications, retryNtfyNotification, fetchTeamMobileDevices, manageTeamMobileDevice, fetchScheduleChanges, fetchPlanBackups, createPlanBackups, restorePlanBackups } from './auth.js?v=20261215-01';
 import { calculateDayCoverage, calculateShiftDuration, compareShifts, isValidDateKey, shiftsOverlap, toDateKey, createShiftInterval } from './domain.js?v=20261205-8';
 
 const STORAGE_KEY = 'dienstplanung-prototyp-v1';
@@ -1278,6 +1278,115 @@ function renderMonitoringWeeklyHoursChart(employees) {
 }
 
 /**
+ * Lädt und rendert die unveränderlichen Sicherungsversionen eines Teamjahres.
+ */
+async function loadPlanBackups(teamId, year) {
+    const body = document.querySelector('#plan-backup-body');
+    const message = document.querySelector('#plan-backup-message');
+    if (!body || !message) return;
+    body.innerHTML = '<tr><td colspan="6">Sicherungshistorie wird geladen …</td></tr>';
+    try {
+        const backups = await fetchPlanBackups(teamId, year);
+        if (!Array.isArray(backups) || backups.length === 0) {
+            body.innerHTML = '<tr><td colspan="6">Für dieses Jahr liegen noch keine Sicherungen vor.</td></tr>';
+            updatePlanBackupRestoreButton();
+            return;
+        }
+        body.innerHTML = backups.map((backup) => {
+            const createdAt = String(backup.created_at ?? '').replace('T', ' ');
+            const checksum = String(backup.snapshot_sha256 ?? '');
+            return `<tr>
+                <td><input type="checkbox" class="plan-backup-selection" data-backup-id="${escapeHtml(backup.id)}" data-backup-month="${escapeHtml(backup.month_key)}" aria-label="Sicherung ${escapeHtml(backup.month_key)} Version ${escapeHtml(backup.version_no)} auswählen"></td>
+                <td>${escapeHtml(backup.month_key)}</td>
+                <td>${escapeHtml(backup.version_no)}</td>
+                <td>${escapeHtml(createdAt)}</td>
+                <td>${escapeHtml(backup.actor_display_name || 'Unbekannt')}</td>
+                <td title="${escapeHtml(checksum)}">${escapeHtml(checksum.slice(0, 16))}…</td>
+            </tr>`;
+        }).join('');
+        body.querySelectorAll('.plan-backup-selection').forEach((checkbox) => {
+            checkbox.addEventListener('change', () => {
+                if (checkbox.checked) {
+                    body.querySelectorAll('.plan-backup-selection').forEach((other) => {
+                        if (other !== checkbox && other.dataset.backupMonth === checkbox.dataset.backupMonth) {
+                            other.checked = false;
+                        }
+                    });
+                }
+                updatePlanBackupRestoreButton();
+            });
+        });
+        updatePlanBackupRestoreButton();
+        message.textContent = '';
+        message.classList.remove('error');
+    } catch (error) {
+        body.innerHTML = '<tr><td colspan="6">Sicherungshistorie konnte nicht geladen werden.</td></tr>';
+        message.textContent = error.message;
+        message.classList.add('error');
+    }
+}
+
+function updatePlanBackupRestoreButton() {
+    const button = document.querySelector('#plan-backup-restore');
+    const body = document.querySelector('#plan-backup-body');
+    if (button && body) {
+        button.disabled = body.querySelectorAll('.plan-backup-selection:checked').length === 0;
+    }
+}
+
+async function handlePlanBackupCreate() {
+    if (!activeTeamId) return;
+    const year = Number(document.querySelector('#plan-backup-year')?.value);
+    const button = document.querySelector('#plan-backup-create');
+    const message = document.querySelector('#plan-backup-message');
+    if (!Number.isInteger(year) || !button || !message) return;
+    button.disabled = true;
+    message.textContent = 'Fertige Monatspläne werden geprüft und gesichert …';
+    message.classList.remove('error');
+    try {
+        const result = await createPlanBackups(activeTeamId, year);
+        const summary = `Sicherung abgeschlossen: ${result.created} neue Version(en), ${result.unchanged} unveränderte Monat(e).`;
+        await loadPlanBackups(activeTeamId, year);
+        message.textContent = summary;
+        message.classList.remove('error');
+    } catch (error) {
+        message.textContent = error.message;
+        message.classList.add('error');
+    } finally {
+        button.disabled = false;
+    }
+}
+
+async function handlePlanBackupRestore() {
+    if (!activeTeamId) return;
+    const body = document.querySelector('#plan-backup-body');
+    const button = document.querySelector('#plan-backup-restore');
+    const message = document.querySelector('#plan-backup-message');
+    const selected = Array.from(body?.querySelectorAll('.plan-backup-selection:checked') ?? []);
+    if (selected.length === 0 || !button || !message) return;
+    const backupIds = selected.map((checkbox) => Number(checkbox.dataset.backupId));
+    const months = selected.map((checkbox) => checkbox.dataset.backupMonth).sort();
+    const period = months.length === 1 ? months[0] : months[0] + ' bis ' + months[months.length - 1];
+    if (!window.confirm(`Achtung: Die aktuellen Dienstpläne für ${period} werden durch die ausgewählten Sicherungsversionen ersetzt. Diese Aktion wird protokolliert und kann nicht automatisch rückgängig gemacht werden. Möchtest du fortfahren?`)) return;
+    button.disabled = true;
+    message.textContent = 'Ausgewählte Monatspläne werden wiederhergestellt …';
+    message.classList.remove('error');
+    try {
+        const restored = await restorePlanBackups(activeTeamId, backupIds);
+        const summary = `Wiederhergestellt: ${restored.months.join(', ')}. Die Aktion wurde im Audit-Protokoll dokumentiert.`;
+        await loadPlanBackups(activeTeamId, Number(document.querySelector('#plan-backup-year').value));
+        message.textContent = summary;
+        message.classList.remove('error');
+    } catch (error) {
+        message.textContent = error.message;
+        message.classList.add('error');
+    } finally {
+        button.disabled = false;
+        updatePlanBackupRestoreButton();
+    }
+}
+
+/**
  * Lädt alle Monatsdienste eines Kalenderjahres und erstellt die drei bestehenden
  * Belastungsübersichten sowie die zusätzliche Vertrags-/Dienststundenverteilung.
  * Die Dienstbelastung zählt Dienste, während nur das Planungs-Stundenkonto
@@ -1872,6 +1981,76 @@ async function loadFreeRequests(teamId) {
     renderRejectedFreeRequestHistory();
     renderShiftCalendar();
     await loadShiftSwaps(teamId);
+    await loadScheduleChanges(teamId);
+}
+
+/**
+ * Lädt je nach aktueller Webansicht entweder eigene oder teamweite Dienstplanänderungen.
+ * Die API erzwingt dieselbe Trennung nochmals serverseitig.
+ */
+async function loadScheduleChanges(teamId) {
+    const teamView = canManageShifts && !isOwnScheduleView;
+    const section = document.querySelector(teamView
+        ? '#team-schedule-changes-panel'
+        : '#personal-schedule-changes-panel');
+    const body = document.querySelector(teamView
+        ? '#team-schedule-changes-body'
+        : '#personal-schedule-changes-body');
+    const message = document.querySelector(teamView
+        ? '#team-schedule-changes-message'
+        : '#personal-schedule-changes-message');
+    if (!section || !body) return;
+
+    section.hidden = false;
+    if (message) {
+        message.textContent = 'Änderungen werden geladen …';
+        message.classList.remove('error');
+    }
+    try {
+        const changes = await fetchScheduleChanges(teamId, teamView ? 'team' : 'mine');
+        const dateLabel = (value) => {
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(String(value || ''))) return 'Datum unbekannt';
+            const [year, month, day] = value.split('-').map(Number);
+            return new Intl.DateTimeFormat('de-DE', { dateStyle: 'medium' })
+                .format(new Date(year, month - 1, day));
+        };
+        const shiftLabel = (shift) => {
+            if (!shift || !shift.date) return '—';
+            return `${dateLabel(shift.date)} · ${escapeHtml(shift.typeCode || shift.typeName || 'Dienst')} · ${escapeHtml(shift.start || '')}–${escapeHtml(shift.end || '')}`;
+        };
+        const labels = {
+            created: 'Neuer Dienst',
+            deleted: 'Dienst gelöscht',
+            assignment_changed: 'Zuordnung geändert'
+        };
+        body.innerHTML = changes.length ? changes.map((item) => {
+            const oldShift = item.old || null;
+            const newShift = item.new || null;
+            const service = item.changeType === 'deleted'
+                ? shiftLabel(oldShift)
+                : item.changeType === 'assignment_changed'
+                    ? `${shiftLabel(oldShift)} → ${shiftLabel(newShift)}`
+                    : shiftLabel(newShift);
+            const affected = teamView ? (item.affectedEmployees || 'Keine persönliche Zuordnung') : '';
+            const changedAt = item.changedAt
+                ? new Date(String(item.changedAt).replace(' ', 'T')).toLocaleString('de-DE')
+                : '—';
+            return `<tr>
+                <td>${escapeHtml(labels[item.changeType] || 'Dienstplanänderung')}</td>
+                <td>${service}</td>
+                ${teamView ? `<td>${escapeHtml(affected)}</td>` : ''}
+                <td>${escapeHtml(item.changedBy || 'Unbekannt')}</td>
+                <td>${escapeHtml(changedAt)}</td>
+            </tr>`;
+        }).join('') : `<tr><td colspan="${teamView ? 5 : 4}">Keine Dienstplanänderungen vorhanden.</td></tr>`;
+        if (message) message.textContent = '';
+    } catch (error) {
+        body.innerHTML = `<tr><td colspan="${teamView ? 5 : 4}">Änderungen konnten nicht geladen werden.</td></tr>`;
+        if (message) {
+            message.textContent = error.message || 'Die Dienstplanänderungen konnten nicht geladen werden.';
+            message.classList.add('error');
+        }
+    }
 }
 
 /** Lädt fehlgeschlagene ntfy-Nachrichten ausschließlich für die Teamleitungsansicht. */
@@ -2966,6 +3145,22 @@ async function initializeApplication(user) {
             if (activeTeamId) loadMonitoringData(activeTeamId, Number(monitoringYear.value));
         });
     }
+    const backupYear = document.querySelector('#plan-backup-year');
+    if (backupYear) {
+        const queryYear = new URLSearchParams(window.location.search).get('year');
+        const selectedYear = /^\\d{4}$/.test(queryYear || '') ? Number(queryYear) : currentMonth.getFullYear();
+        const firstYear = Math.min(new Date().getFullYear() - 3, selectedYear);
+        const lastYear = Math.max(new Date().getFullYear() + 5, selectedYear);
+        backupYear.innerHTML = Array.from({ length: lastYear - firstYear + 1 }, (_, index) => firstYear + index)
+            .map((year) => `<option value="${year}">${year}</option>`).join('');
+        backupYear.value = String(selectedYear);
+        backupYear.addEventListener('change', () => {
+            if (activeTeamId) loadPlanBackups(activeTeamId, Number(backupYear.value));
+        });
+    }
+    document.querySelector('#plan-backup-create')?.addEventListener('click', handlePlanBackupCreate);
+    document.querySelector('#plan-backup-restore')?.addEventListener('click', handlePlanBackupRestore);
+
     const monitoringPanel = document.querySelector('#monitoring-panel');
     if (monitoringPanel) monitoringPanel.hidden = !document.body.classList.contains('monitoring-page');
     document.querySelector('#hours-effective-month').value = getCurrentMonthKey();
@@ -3095,8 +3290,8 @@ async function initializeApplication(user) {
     const poolPanel = document.querySelector('#pool-shift-entry-panel');
     if (poolPanel) poolPanel.hidden = !leadTeam || activeTeam?.schedule_model !== 'pool' || isOwnScheduleView;
     document.querySelector('#calendar-description').textContent = isOwnScheduleView
-        ? 'Dein persönlicher Dienstplan. Eigene Dienste sind rot hervorgehoben; die übrigen Dienste werden neutral angezeigt.'
-        : 'Monatsübersicht des gemeinsamen Team-Dienstplans. Eigene Dienste sind rot hervorgehoben.';
+        ? 'Dein persönlicher Dienstplan.'
+        : 'Monatsübersicht des gemeinsamen Team-Dienstplans.';
 
     // Mitarbeiter erhalten eine bewusst reduzierte, reine Dienstplanansicht.
     // Kennzahlen, Besetzungsanalyse und interne Stunden-/Verwaltungsbereiche
@@ -3139,6 +3334,8 @@ async function initializeApplication(user) {
         // Die Statussteuerung ist ausschließlich für Teamleitungen sichtbar.
         document.querySelector('#plan-status-admin').hidden = !canManageShifts || isOwnScheduleView || modelPending;
         document.querySelector('#team-admin-panel').hidden = isOwnScheduleView;
+        const planBackupPanel = document.querySelector('#plan-backup-panel');
+        if (planBackupPanel) planBackupPanel.hidden = isOwnScheduleView || document.body.classList.contains('monitoring-page');
         const absencePanel = document.querySelector('#absence-admin-panel');
         if (absencePanel) absencePanel.hidden = isOwnScheduleView || document.body.classList.contains('monitoring-page');
         document.querySelector('#shift-type-admin-panel').hidden = isOwnScheduleView || modelPending;
@@ -3159,6 +3356,9 @@ async function initializeApplication(user) {
             handleTeamMemberSubmit(event, leadTeam.id);
         });
         await loadTeamMembers(leadTeam.id);
+        if (planBackupPanel && !isOwnScheduleView && !document.body.classList.contains('monitoring-page')) {
+            await loadPlanBackups(leadTeam.id, Number(document.querySelector('#plan-backup-year')?.value || currentMonth.getFullYear()));
+        }
     }
 
     if (!activeTeamId) {

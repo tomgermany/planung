@@ -114,14 +114,21 @@ final class ShiftSwapService
     }
 
     /** Liefert für Mitarbeiter eingehende Angebote, eigene Vorgänge und Verlauf. */
-    public function listForEmployee(int $teamId,int $userId): array
+    public function listForEmployee(int $teamId,int $userId,?string $month=null): array
     {
-        $q=$this->database->prepare(
-            "SELECT * FROM shift_swap_offers
-             WHERE team_id=:team_id AND (offered_by_user_id=:sender OR recipient_user_id=:recipient)
-             ORDER BY created_at DESC,id DESC"
-        );
-        $q->execute(['team_id'=>$teamId,'sender'=>$userId,'recipient'=>$userId]);
+        $sql = "SELECT * FROM shift_swap_offers
+                WHERE team_id=:team_id AND (offered_by_user_id=:sender OR recipient_user_id=:recipient)";
+        $params = ['team_id'=>$teamId,'sender'=>$userId,'recipient'=>$userId];
+        if ($month !== null) {
+            // Ein Tausch gehört für die Monatsansicht zu jedem Monat, in dem einer
+            // der beiden betroffenen Dienste liegt.
+            $sql .= " AND (offered_date LIKE :offered_month OR recipient_date LIKE :recipient_month)";
+            $params['offered_month'] = $month . '-%';
+            $params['recipient_month'] = $month . '-%';
+        }
+        $sql .= " ORDER BY created_at DESC,id DESC";
+        $q=$this->database->prepare($sql);
+        $q->execute($params);
         return array_map(static function(array $r) use($userId):array {
             $incoming=(int)$r['recipient_user_id']===$userId;
             return [
@@ -190,25 +197,23 @@ final class ShiftSwapService
             if(!$r || $r['status']!=='angenommen') throw new RuntimeException('Der Tausch ist nicht mehr zur Umsetzung vorgemerkt.');
             $this->assertSwapStillPossible($teamId,$r);
             $first=(int)$r['offered_shift_id']; $second=(int)$r['recipient_shift_id'];
-            $shiftQ=$this->database->prepare('SELECT id,employee_user_id,date_value FROM shifts WHERE team_id=:team_id AND id IN (:first_id,:second_id) ORDER BY id' . Database::forUpdateClause($this->database));
+            $shiftQ=$this->database->prepare('SELECT id,employee_user_id,date_value,start_time,end_time,type_code,type_name,is_pool_open FROM shifts WHERE team_id=:team_id AND id IN (:first_id,:second_id) ORDER BY id' . Database::forUpdateClause($this->database));
             $shiftQ->execute(['team_id'=>$teamId,'first_id'=>$first,'second_id'=>$second]);
             $shifts=$shiftQ->fetchAll(PDO::FETCH_ASSOC);
             if(count($shifts)!==2) throw new RuntimeException('Einer der Dienste wurde inzwischen gelöscht. Der Tausch kann nicht umgesetzt werden.');
+            $byId=[]; foreach($shifts as $item) $byId[(int)$item['id']]=$item;
+            $firstBefore=$byId[$first]; $secondBefore=$byId[$second];
             $a=$this->database->prepare("UPDATE shifts SET employee_user_id=:new_user,employee_id=:new_employee,updated_at=CURRENT_TIMESTAMP WHERE id=:id AND team_id=:team_id");
             $a->execute(['new_user'=>(int)$r['recipient_user_id'],'new_employee'=>'user-'.(int)$r['recipient_user_id'],'id'=>$first,'team_id'=>$teamId]);
             $a->execute(['new_user'=>(int)$r['offered_by_user_id'],'new_employee'=>'user-'.(int)$r['offered_by_user_id'],'id'=>$second,'team_id'=>$teamId]);
             $months=array_unique([substr((string)$r['offered_date'],0,7),substr((string)$r['recipient_date'],0,7)]);
+
+            // Die bereits vorhandene shift_swap.applied-Auditzeile verweist auf
+            // shift_swap_offers; die Änderungsansicht leitet daraus die betroffenen
+            // Dienstlöschungen und -neuanlagen ab, ohne weitere Ereignisse zu duplizieren.
+            $monthPlan = new MonthPlanService($this->database);
             foreach($months as $month){
-                $monthStatusSql = $this->database->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite'
-                    ? "INSERT INTO monthly_plan_statuses(team_id,month_key,status,updated_by)
-                       VALUES(:team_id,:month_key,'bearbeitung',:actor_id)
-                       ON CONFLICT(team_id,month_key) DO UPDATE SET
-                           status='bearbeitung',updated_by=excluded.updated_by"
-                    : "INSERT INTO monthly_plan_statuses(team_id,month_key,status,updated_by)
-                       VALUES(:team_id,:month_key,'bearbeitung',:actor_id)
-                       ON DUPLICATE KEY UPDATE status='bearbeitung',updated_by=VALUES(updated_by)";
-                $m=$this->database->prepare($monthStatusSql);
-                $m->execute(['team_id'=>$teamId,'month_key'=>$month,'actor_id'=>$actorUserId]);
+                $monthPlan->reopenAfterChange($teamId, $actorUserId, $month, 'shift_swap_applied');
             }
             $u=$this->database->prepare("UPDATE shift_swap_offers SET status='umgesetzt',applied_by=:actor_id WHERE id=:id AND team_id=:team_id AND status='angenommen'");
             $u->execute(['actor_id'=>$actorUserId,'id'=>$offerId,'team_id'=>$teamId]);

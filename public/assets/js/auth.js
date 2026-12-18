@@ -478,6 +478,17 @@ export async function fetchTeamAbsences(teamId, month) {
 }
 
 /**
+ * Lädt die persönliche oder teamweite Dienstplanänderungshistorie.
+ * Die Berechtigung und Datentrennung werden zusätzlich serverseitig geprüft.
+ */
+export async function fetchScheduleChanges(teamId, view = 'mine') {
+    const payload = await apiRequest(
+        `team/schedule-changes?team_id=${encodeURIComponent(teamId)}&view=${encodeURIComponent(view)}`
+    );
+    return payload.changes;
+}
+
+/**
  * Lädt die vollständigen Angaben für die Teamleitungsverwaltung.
  *
  * @param {number} teamId Team-ID.
@@ -744,6 +755,31 @@ export async function updateMonthPlanStatus(teamId, month, status) {
         body: { team_id: teamId, month, status }
     });
     return payload.plan_status;
+}
+
+/** Lädt die Sicherungshistorie eines Teams und Kalenderjahres. */
+export async function fetchPlanBackups(teamId, year) {
+    const payload = await apiRequest(
+        `team/plan-backups?team_id=${encodeURIComponent(teamId)}&year=${encodeURIComponent(year)}`
+    );
+    return payload.backups;
+}
+
+/** Sichert alle noch nicht identisch gesicherten fertigen Monate des gewählten Jahres. */
+export async function createPlanBackups(teamId, year) {
+    return apiRequest('team/plan-backups', {
+        method: 'POST',
+        body: { team_id: teamId, year }
+    });
+}
+
+/** Stellt eine oder mehrere ausdrücklich ausgewählte Sicherungsversionen atomar wieder her. */
+export async function restorePlanBackups(teamId, backupIds) {
+    const payload = await apiRequest('team/plan-backups/restore', {
+        method: 'POST',
+        body: { team_id: teamId, backup_ids: backupIds }
+    });
+    return payload.restored;
 }
 
 

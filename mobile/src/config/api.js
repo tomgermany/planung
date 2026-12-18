@@ -8,7 +8,7 @@
  *
  * Der signierte Fernkonfigurationsabruf ist ausdrücklich NICHT implementiert.
  */
-const productionBaseUrl = 'https://planung.rueger.eu';
+const productionBaseUrl = 'https://URL-WEBANWENDUNG';
 const configuredBaseUrl = import.meta.env.VITE_API_BASE_URL?.trim() || productionBaseUrl;
 
 export const API_BASE_URL = configuredBaseUrl.replace(/\/+$/, '');

@@ -97,11 +97,11 @@ function renderPrototypePage(): void
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="Interaktiver Prototyp einer teamweiten Dienstplanung">
 <title><?= ($_GET['monitoring'] ?? '') === '1' ? 'Monitoring – Dienstplanung' : 'Verwaltung – Dienstplanung' ?></title>
-<link rel="stylesheet" href="/assets/css/app.css?v=20261214-02">
-<script type="module" src="/assets/js/app.js?v=20261214-02"></script>
+<link rel="stylesheet" href="/assets/css/app.css?v=20261215-03">
+<script type="module" src="/assets/js/app.js?v=20261215-02"></script>
 </head>
 <body class="<?= ($_GET['monitoring'] ?? '') === '1' ? 'monitoring-page' : 'admin-page' ?>">
-<header class="topbar"><strong>Dienstplanung</strong><div class="topbar-account"><select id="team-selector" class="team-selector" aria-label="Aktives Team" hidden></select><span id="current-user"></span><button id="password-toggle" class="button secondary" type="button" hidden>Kontoeinstellungen</button><a id="monitoring-link" class="button secondary" href="/monitoring.php" hidden>Monitoring</a><a class="button secondary" href="/jahresplanung.php?team_id=<?= (int) ($_GET['team_id'] ?? 0) ?>">Jahresplanung</a><a id="dashboard-link" class="button secondary" href="<?= ($_GET['monitoring'] ?? '') === '1' ? '/verwaltung.php' : '/' ?>" hidden><?= ($_GET['monitoring'] ?? '') === '1' ? 'Zur Verwaltung' : 'Zur Dienstplanübersicht' ?></a><button id="logout-button" class="button secondary" type="button" hidden>Abmelden</button></div></header>
+<header class="topbar"><strong class="topbar-brand"><svg class="topbar-brand-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v3M16 2v3"/><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M8 13h.01M12 13h.01M16 13h.01M8 17h.01M12 17h.01M16 17h.01"/></svg><span>Dienstplanung</span></strong><div class="topbar-account"><select id="team-selector" class="team-selector" aria-label="Aktives Team" hidden></select><span id="current-user"></span><a id="monitoring-link" class="button secondary" href="/monitoring.php" hidden><svg class="topbar-nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16v5M16 14.639V21M20 10.656V21m2-18-8.646 8.646a.5.5 0 0 1-.708 0L9.354 8.354a.5.5 0 0 0-.707 0L2 15M4 18.463V21M8 14.656V21"/></svg>Monitoring</a><a class="button secondary" href="/jahresplanung.php?team_id=<?= (int) ($_GET['team_id'] ?? 0) ?>"><svg class="topbar-nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M16 2v3M8 2v3M3 9h18M17 13h-6M13 17H7M7 13h.01M17 17h.01"/></svg>Jahresplanung</a><a id="dashboard-link" class="button secondary" href="<?= ($_GET['monitoring'] ?? '') === '1' ? '/verwaltung.php' : '/' ?>" hidden><svg class="topbar-nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M16 2v3M8 2v3M3 9h18M17 13h-6M13 17H7M7 13h.01M17 17h.01"/></svg><?= ($_GET['monitoring'] ?? '') === '1' ? 'Zur Verwaltung' : 'Zur Dienstplanübersicht' ?></a><button id="password-toggle" class="button secondary" type="button" hidden><svg class="topbar-nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/></svg>Kontoeinstellungen</button><button id="logout-button" class="button secondary" type="button" hidden><svg class="topbar-nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m16 17 5-5-5-5M21 12H9M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/></svg>Abmelden</button></div></header>
 <main class="page-shell">
 <section id="login-view" class="login-panel panel" hidden>
 <h1>Anmeldung</h1>
@@ -134,6 +134,16 @@ function renderPrototypePage(): void
 <div class="table-wrap"><table><thead><tr><th>Gerät</th><th>Plattform</th><th>App-Version</th><th>Letzte Aktivität</th><th>Status / Aktion</th></tr></thead><tbody id="own-mobile-devices-body"><tr><td colspan="5">Geräteübersicht wird beim Öffnen geladen …</td></tr></tbody></table></div>
 <p id="own-mobile-devices-message" class="form-message" role="status" aria-live="polite"></p>
 </section>
+</section>
+<section id="plan-backup-panel" class="panel" hidden>
+ <div class="panel-heading"><div><h2>Dienstplansicherung</h2><p class="muted">Sichert alle im ausgewählten Kalenderjahr als „Fertig“ markierten Monate. Unveränderte Monate werden nicht erneut gespeichert; geänderte und erneut fertiggestellte Monate erhalten eine neue, unveränderliche Version.</p></div><div class="monitoring-year-control"><label for="plan-backup-year">Kalenderjahr</label><select id="plan-backup-year"></select></div></div>
+ <div class="dialog-actions">
+  <button id="plan-backup-create" class="button primary" type="button">Fertige Monate jetzt sichern</button>
+  <button id="plan-backup-restore" class="button secondary" type="button" disabled>Ausgewählte Monate wiederherstellen</button>
+ </div>
+ <p class="muted">Für eine Wiederherstellung können mehrere Monate ausgewählt werden. Alle ausgewählten Monate werden gemeinsam und nur nach ausdrücklicher Bestätigung zurückgesetzt. Frühere Sicherungsversionen bleiben erhalten.</p>
+ <div class="table-wrap"><table><thead><tr><th>Auswahl</th><th>Monat</th><th>Version</th><th>Gesichert am</th><th>Gesichert durch</th><th>Prüfsumme (SHA-256)</th></tr></thead><tbody id="plan-backup-body"><tr><td colspan="6">Sicherungshistorie wird geladen …</td></tr></tbody></table></div>
+ <p id="plan-backup-message" class="form-message" role="status" aria-live="polite"></p>
 </section>
 <section id="monitoring-panel" class="panel monitoring-panel" hidden>
  <div class="panel-heading"><div><h2>Dienstbelastung und Planungs-Stundenkonto</h2><p class="muted">Jeder Dienst zählt als eine Belastungseinheit – ein Nachtdienst also genauso als ein Dienst wie ein Früh- oder Spätdienst. Für Dienstanzahlen zählt das Startdatum: Freitag-Nachtdienste zählen zu den Werktagen, Samstag- und Sonntagsdienste zum Wochenende. Bei der Frage, ob ein Wochenende vollständig frei ist, zählt ein Freitag-Nachtdienst wegen seines Endes am Samstagmorgen bereits als Wochenendbelastung.</p></div><div class="monitoring-year-control"><label for="monitoring-year">Kalenderjahr</label><select id="monitoring-year"></select></div></div>
@@ -177,8 +187,13 @@ function renderPrototypePage(): void
 
 
 
+<section id="team-schedule-changes-panel" class="panel schedule-changes-panel" hidden>
+<div class="panel-heading"><div><h2>Teamweite Dienstplanänderungen</h2><p class="muted">Diese Übersicht enthält alle Änderungen an bereits veröffentlichten Diensten dieses Teams. Die persönliche Mitarbeiteransicht bleibt davon getrennt.</p></div></div>
+<div class="table-wrap"><table><thead><tr><th>Änderung</th><th>Dienst</th><th>Betroffene Mitarbeiter</th><th>Geändert von</th><th>Zeitpunkt</th></tr></thead><tbody id="team-schedule-changes-body"><tr><td colspan="5">Änderungen werden geladen …</td></tr></tbody></table></div>
+<p id="team-schedule-changes-message" class="form-message" role="status" aria-live="polite"></p>
+</section>
 <section id="free-requests-panel" class="panel free-requests-panel" hidden>
-<div class="panel-heading"><div><h2>Offene Anträge auf Frei</h2><p class="muted">Anträge aus allen Monaten. Genehmigung entfernt den betroffenen Dienst und setzt den Monat auf „Bearbeitung“; bei Ablehnung bleibt der Dienst bestehen.</p></div></div>
+<div class="panel-heading"><div><h2>Offene Anträge auf Frei</h2><p class="muted">Anträge aus allen Monaten. Genehmigung entfernt den betroffenen Dienst und öffnet einen zuvor fertigen Monat wieder zur Bearbeitung; bei Ablehnung bleibt der Dienst bestehen.</p></div></div>
 <div class="table-wrap"><table><thead><tr><th>Mitarbeiter</th><th>Monat</th><th>Betroffener Dienst</th><th>Uhrzeit</th><th>Dienstart</th><th>Status</th><th>Aktionen</th></tr></thead><tbody id="free-requests-body"><tr><td colspan="7">Anträge werden geladen …</td></tr></tbody></table></div>
 <p id="free-requests-message" class="form-message" role="status" aria-live="polite"></p>
 </section>

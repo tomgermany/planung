@@ -1,4 +1,5 @@
 <?php
+
 declare(strict_types=1);
 
 namespace App\Services;
@@ -8,6 +9,10 @@ use App\Config\Database;
 use DateTimeImmutable;
 use PDO;
 use RuntimeException;
+
+require_once dirname(__DIR__) . '/Services/ScheduleChangeService.php';
+
+require_once dirname(__DIR__) . '/Services/MonthPlanService.php';
 
 /**
  * Verwaltet die teambezogenen Dienste dauerhaft in MySQL.
@@ -28,42 +33,13 @@ final class ShiftService
      */
     private function resetFinishedMonthAfterChange(int $teamId, int $actorUserId, string $date): void
     {
-        $month = substr($date, 0, 7);
-        $reset = $this->database->prepare(
-            "UPDATE monthly_plan_statuses
-             SET status = 'bearbeitung', updated_by = :actor_id
-             WHERE team_id = :team_id AND month_key = :month_key AND status = 'fertig'"
+        // Beide Dienstplanmodelle verwenden dieselbe Status- und Auditlogik.
+        (new MonthPlanService($this->database))->reopenAfterChange(
+            $teamId,
+            $actorUserId,
+            substr($date, 0, 7),
+            'shift_changed_after_completion'
         );
-        $reset->execute(['actor_id' => $actorUserId, 'team_id' => $teamId, 'month_key' => $month]);
-        if ($reset->rowCount() !== 1) {
-            return;
-        }
-
-        $actorQuery = $this->database->prepare(
-            'SELECT display_name, email FROM users WHERE id = :id LIMIT 1'
-        );
-        $actorQuery->execute(['id' => $actorUserId]);
-        $actor = $actorQuery->fetch(PDO::FETCH_ASSOC);
-        $audit = $this->database->prepare(
-            "INSERT INTO audit_events
-                (team_id, actor_user_id, actor_display_name, actor_email, event_type,
-                 object_type, object_id, metadata_json)
-             VALUES
-                (:team_id, :actor_id, :actor_name, :actor_email, 'month_plan.status_changed',
-                 'month_plan', :month_key, :metadata)"
-        );
-        $audit->execute([
-            'team_id' => $teamId,
-            'actor_id' => $actorUserId,
-            'actor_name' => $actor['display_name'] ?? 'Unbekannt',
-            'actor_email' => $actor['email'] ?? '',
-            'month_key' => $month,
-            'metadata' => json_encode([
-                'from' => 'fertig',
-                'to' => 'bearbeitung',
-                'reason' => 'shift_changed_after_completion',
-            ], JSON_THROW_ON_ERROR),
-        ]);
     }
 
     /**
@@ -253,9 +229,18 @@ final class ShiftService
             ]);
             $shiftId = (int) $this->database->lastInsertId();
 
+            // Das Audit-Ereignis ist zugleich die Quelle für die Änderungsübersicht.
+            // Es wird auch vor der ersten Veröffentlichung für das allgemeine Audit geführt;
+            // die Anzeige filtert anhand published_at auf Änderungen danach.
             $this->writeShiftAudit($teamId, $actorUserId, 'shift.created', $shiftId, [
                 'date' => $date,
+                'start' => $start,
+                'end' => $end,
+                'typeCode' => $typeCode,
+                'typeName' => $typeName,
                 'employee_id' => $employeeId,
+                'employee_user_id' => $employeeUserId,
+                'isPoolOpen' => false,
             ], $employeeUserId);
             $this->resetFinishedMonthAfterChange($teamId, $actorUserId, $date);
             Database::commit($this->database);
@@ -363,10 +348,12 @@ final class ShiftService
         Database::beginTransaction($this->database);
         try {
             $dateQuery = $this->database->prepare(
-                'SELECT date_value FROM shifts WHERE id = :id AND team_id = :team_id LIMIT 1'
+                'SELECT date_value, employee_user_id, start_time, end_time, type_code, type_name, is_pool_open
+                 FROM shifts WHERE id = :id AND team_id = :team_id LIMIT 1'
             );
             $dateQuery->execute(['id' => $shiftId, 'team_id' => $teamId]);
-            $shiftDate = $dateQuery->fetchColumn();
+            $shiftBefore = $dateQuery->fetch(PDO::FETCH_ASSOC);
+            $shiftDate = $shiftBefore['date_value'] ?? null;
             $delete = $this->database->prepare(
                 'DELETE FROM shifts WHERE id = :id AND team_id = :team_id'
             );
@@ -376,8 +363,18 @@ final class ShiftService
                 return false;
             }
 
-            $this->writeShiftAudit($teamId, $actorUserId, 'shift.deleted', $shiftId);
-            if (is_string($shiftDate)) {
+            if (is_array($shiftBefore) && is_string($shiftDate)) {
+                $subjectUserId = $shiftBefore['employee_user_id'] !== null
+                    ? (int) $shiftBefore['employee_user_id'] : null;
+                $this->writeShiftAudit($teamId, $actorUserId, 'shift.deleted', $shiftId, [
+                    'date' => $shiftDate,
+                    'start' => substr((string) $shiftBefore['start_time'], 0, 5),
+                    'end' => substr((string) $shiftBefore['end_time'], 0, 5),
+                    'typeCode' => (string) ($shiftBefore['type_code'] ?? ''),
+                    'typeName' => (string) ($shiftBefore['type_name'] ?? ''),
+                    'employee_user_id' => $subjectUserId,
+                    'isPoolOpen' => (bool) $shiftBefore['is_pool_open'],
+                ], $subjectUserId);
                 $this->resetFinishedMonthAfterChange($teamId, $actorUserId, $shiftDate);
             }
             Database::commit($this->database);
@@ -411,7 +408,7 @@ final class ShiftService
         if (!$members) throw new RuntimeException('Es gibt keine aktiven Mitarbeiter für die Zuordnung.');
 
         $legacyQuery = $this->database->prepare(
-            'SELECT id, date_value, start_time, end_time
+            'SELECT id, date_value, start_time, end_time, type_code, type_name
              FROM shifts
              WHERE team_id = :team_id AND employee_user_id IS NULL
              ORDER BY date_value, start_time, id'
@@ -476,6 +473,32 @@ final class ShiftService
                     'team_id' => $teamId,
                 ]);
                 if ($update->rowCount() === 1) {
+                    (new ScheduleChangeService($this->database))->record(
+                        $teamId,
+                        $actorUserId,
+                        $date,
+                        'assignment_changed',
+                        [
+                            'date' => $date,
+                            'start' => substr((string) $shift['start_time'], 0, 5),
+                            'end' => substr((string) $shift['end_time'], 0, 5),
+                            'typeCode' => (string) ($shift['type_code'] ?? ''),
+                            'typeName' => (string) ($shift['type_name'] ?? ''),
+                            'employeeId' => null,
+                            'isPoolOpen' => false,
+                        ],
+                        [
+                            'date' => $date,
+                            'start' => substr((string) $shift['start_time'], 0, 5),
+                            'end' => substr((string) $shift['end_time'], 0, 5),
+                            'typeCode' => (string) ($shift['type_code'] ?? ''),
+                            'typeName' => (string) ($shift['type_name'] ?? ''),
+                            'employeeId' => $chosen,
+                            'isPoolOpen' => false,
+                        ],
+                        (int) $shift['id']
+                    );
+                    $this->resetFinishedMonthAfterChange($teamId, $actorUserId, $date);
                     $assigned++;
                     $load[$chosen]++;
                 } else {

@@ -10,6 +10,7 @@ use App\Services\AuthService;
 use App\Services\TeamService;
 use App\Services\ShiftService;
 use App\Services\MonthPlanService;
+use App\Services\PlanBackupService;
 use App\Services\FreeRequestService;
 use App\Services\ShiftSwapService;
 use App\Services\PoolService;
@@ -19,6 +20,7 @@ use App\Services\YearPlanningService;
 use App\Services\NtfyNotificationService;
 use App\Services\MobileAuthService;
 use App\Services\MobileDeviceManagementService;
+use App\Services\ScheduleChangeService;
 
 require_once dirname(__DIR__, 2) . '/src/Http/JsonResponse.php';
 require_once dirname(__DIR__, 2) . '/src/Config/Database.php';
@@ -29,6 +31,7 @@ require_once dirname(__DIR__, 2) . '/src/Services/AuthService.php';
 require_once dirname(__DIR__, 2) . '/src/Services/TeamService.php';
 require_once dirname(__DIR__, 2) . '/src/Services/ShiftService.php';
 require_once dirname(__DIR__, 2) . '/src/Services/MonthPlanService.php';
+require_once dirname(__DIR__, 2) . '/src/Services/PlanBackupService.php';
 require_once dirname(__DIR__, 2) . '/src/Services/NtfyNotificationService.php';
 require_once dirname(__DIR__, 2) . '/src/Services/MobileAuthService.php';
 require_once dirname(__DIR__, 2) . '/src/Services/MobileDeviceManagementService.php';
@@ -41,6 +44,7 @@ require_once dirname(__DIR__, 2) . '/src/Services/YearPlanningRules.php';
 require_once dirname(__DIR__, 2) . '/src/Services/BlockPlanningRules.php';
 require_once dirname(__DIR__, 2) . '/src/Services/BlockRosterGenerator.php';
 require_once dirname(__DIR__, 2) . '/src/Services/YearPlanningService.php';
+require_once dirname(__DIR__, 2) . '/src/Services/ScheduleChangeService.php';
 
 // Native Token-Endpunkte benötigen keine PHP-Browsersitzung.
 $requestPath = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
@@ -150,6 +154,99 @@ function readPositiveInt(array $input, string $key): int
 }
 
 /**
+ * Prüft, ob eine IP-Adresse zu einem konfigurierten vertrauenswürdigen Proxy-Netz gehört.
+ * Unterstützt einzelne IPv4-/IPv6-Adressen sowie CIDR-Netze.
+ */
+function isTrustedProxyAddress(string $address, array $trustedProxies): bool
+{
+    $packedAddress = @inet_pton($address);
+    if ($packedAddress === false) {
+        return false;
+    }
+
+    foreach ($trustedProxies as $trustedProxy) {
+        if (!is_string($trustedProxy) || trim($trustedProxy) === '') {
+            continue;
+        }
+        $parts = explode('/', trim($trustedProxy), 2);
+        $packedNetwork = @inet_pton($parts[0]);
+        if ($packedNetwork === false || strlen($packedNetwork) !== strlen($packedAddress)) {
+            continue;
+        }
+
+        $maxBits = strlen($packedAddress) * 8;
+        $prefix = isset($parts[1]) && ctype_digit($parts[1]) ? (int) $parts[1] : $maxBits;
+        if ($prefix < 0 || $prefix > $maxBits) {
+            continue;
+        }
+
+        $wholeBytes = intdiv($prefix, 8);
+        $remainingBits = $prefix % 8;
+        if (substr($packedAddress, 0, $wholeBytes) !== substr($packedNetwork, 0, $wholeBytes)) {
+            continue;
+        }
+        if ($remainingBits > 0) {
+            $mask = (0xff << (8 - $remainingBits)) & 0xff;
+            if ((ord($packedAddress[$wholeBytes]) & $mask) !== (ord($packedNetwork[$wholeBytes]) & $mask)) {
+                continue;
+            }
+        }
+        return true;
+    }
+
+    return false;
+}
+
+/**
+ * Ermittelt die Client-IP. Forwarded-Header werden ausschließlich akzeptiert,
+ * wenn REMOTE_ADDR zu einem ausdrücklich konfigurierten vertrauenswürdigen
+ * Proxy gehört. Ohne diese Konfiguration bleibt REMOTE_ADDR maßgeblich.
+ */
+function resolveClientIpAddress(): string
+{
+    $remoteAddress = $_SERVER['REMOTE_ADDR'] ?? '';
+    if (!is_string($remoteAddress) || filter_var($remoteAddress, FILTER_VALIDATE_IP) === false) {
+        return 'unknown';
+    }
+
+    $trustedProxies = [];
+    $localConfigFile = dirname(__DIR__, 2) . '/config.local.php';
+    if (is_file($localConfigFile)) {
+        $localConfig = require $localConfigFile;
+        if (is_array($localConfig)
+            && isset($localConfig['mobile']['trusted_proxies'])
+            && is_array($localConfig['mobile']['trusted_proxies'])) {
+            $trustedProxies = $localConfig['mobile']['trusted_proxies'];
+        }
+    }
+
+    if (!isTrustedProxyAddress($remoteAddress, $trustedProxies)) {
+        return $remoteAddress;
+    }
+
+    $forwardedFor = $_SERVER['HTTP_X_FORWARDED_FOR'] ?? '';
+    if (!is_string($forwardedFor) || trim($forwardedFor) === '') {
+        return $remoteAddress;
+    }
+
+    // Von rechts nach links laufen: Ein vertrauenswürdiger Proxy darf die
+    // Kette ergänzen. Der erste nicht vertrauenswürdige Hop ist der Client.
+    $chain = array_merge(explode(',', $forwardedFor), [$remoteAddress]);
+    foreach (array_reverse($chain) as $candidate) {
+        $candidate = trim($candidate);
+        if (filter_var($candidate, FILTER_VALIDATE_IP) === false) {
+            continue;
+        }
+        if (isTrustedProxyAddress($candidate, $trustedProxies)) {
+            continue;
+        }
+        return $candidate;
+    }
+
+    return $remoteAddress;
+}
+
+/**
  * Prüft, ob eine gültige Benutzeridentität in der Sitzung hinterlegt ist.
  *
  * @return array<string, mixed> Angemeldete Benutzerinformationen.
@@ -238,6 +335,24 @@ function applyMobileCorsHeaders(string $method): void
 }
 
 /**
+ * Startet die tägliche Token-Bereinigung bei normalen API-Aufrufen.
+ *
+ * Wartungsfehler dürfen reguläre Benutzeranfragen nicht blockieren. Die
+ * Datenbankzeile in app_maintenance_state sorgt dafür, dass parallele
+ * PHP-FPM-Worker die Bereinigung nicht mehrfach gleichzeitig ausführen.
+ */
+function runDueMobileTokenCleanup(): void
+{
+    try {
+        $database = Database::connect();
+        (new MobileAuthService($database))->runScheduledTokenCleanupIfDue();
+    } catch (Throwable $exception) {
+        // Fail-open: Authentifizierung und Fachfunktionen bleiben verfügbar.
+        error_log('Mobile-Token-Bereinigung fehlgeschlagen: ' . $exception->getMessage());
+    }
+}
+
+/**
  * Authentifiziert eine eng begrenzte Auswahl vorhandener Mitarbeiter-Endpunkte
  * über Bearer-Token und leitet sie anschließend an die unveränderte Fachlogik weiter.
  *
@@ -249,7 +364,9 @@ function handleMobileDataRequest(string $method, string $path): string
     $allowedRoutes = [
         'GET /api/v1/team/shifts',
         'GET /api/v1/team/plan-status',
+        'GET /api/v1/team/schedule-changes',
         'GET /api/v1/team/absences',
+        'GET /api/v1/team/absences/mine',
         'GET /api/v1/team/free-requests',
         'POST /api/v1/team/free-requests',
         'GET /api/v1/team/shift-swaps',
@@ -329,7 +446,7 @@ function handleMobileAuthRequest(string $method, string $path): never
         $appVersion = isset($input['app_version']) && is_string($input['app_version'])
             ? $input['app_version'] : null;
 
-        $clientIp = is_string($_SERVER['REMOTE_ADDR'] ?? null) ? $_SERVER['REMOTE_ADDR'] : 'unknown';
+        $clientIp = resolveClientIpAddress();
         $rateLimiter = new LoginRateLimiter($database);
         $retryAfter = $rateLimiter->retryAfter($email, $clientIp);
         if ($retryAfter > 0) {
@@ -392,10 +509,25 @@ function handleMobileAuthRequest(string $method, string $path): never
         $input = readJsonBody(16_384);
         $refreshToken = isset($input['refresh_token']) && is_string($input['refresh_token'])
             ? $input['refresh_token'] : '';
+        $clientIp = resolveClientIpAddress();
+        $rateLimiter = new LoginRateLimiter($database);
+        $retryAfter = $rateLimiter->refreshRetryAfter($clientIp, $refreshToken);
+        if ($retryAfter > 0) {
+            header('Retry-After: ' . $retryAfter);
+            JsonResponse::error(
+                'REFRESH_RATE_LIMITED',
+                'Zu viele fehlgeschlagene Token-Erneuerungen. Bitte später erneut versuchen.',
+                429
+            );
+        }
+
         try {
             $tokens = $mobileAuth->refresh($refreshToken);
         } catch (RuntimeException $exception) {
             $code = $exception->getMessage();
+            if (in_array($code, ['REFRESH_TOKEN_EXPIRED', 'REFRESH_REPLAY_DETECTED', 'INVALID_REFRESH_TOKEN'], true)) {
+                $rateLimiter->recordRefreshFailure($clientIp, $refreshToken);
+            }
             if ($code === 'PASSWORD_CHANGE_REQUIRED') {
                 JsonResponse::error($code, 'Bitte ändere zuerst dein Passwort über die reguläre Webanmeldung.', 403);
             }
@@ -483,11 +615,16 @@ function handleApiRequest(): never
     // Native API-Routen sind vom Browser-Session-/CSRF-Flow getrennt.
     if (str_starts_with($path, '/api/v1/mobile/')) {
         applyMobileCorsHeaders($method);
+        runDueMobileTokenCleanup();
         if (str_starts_with($path, '/api/v1/mobile/data/')) {
             $path = handleMobileDataRequest($method, $path);
         } else {
             handleMobileAuthRequest($method, $path);
         }
+    } else {
+        // Auch reguläre Browser-API-Aufrufe übernehmen die Wartung; OPTIONS-
+        // Preflights der nativen App verlassen applyMobileCorsHeaders() vorher.
+        runDueMobileTokenCleanup();
     }
 
     if ($method === 'GET' && $path === '/api/v1/auth/csrf') {
@@ -507,7 +644,7 @@ function handleApiRequest(): never
         $rateLimiter = new LoginRateLimiter($database);
         // Ausschließlich REMOTE_ADDR verwenden: nicht vertrauenswürdige Forwarded-Header
         // könnten von einem Angreifer frei gesetzt werden.
-        $clientIp = is_string($_SERVER['REMOTE_ADDR'] ?? null) ? $_SERVER['REMOTE_ADDR'] : 'unknown';
+        $clientIp = resolveClientIpAddress();
         $retryAfter = $rateLimiter->retryAfter($email, $clientIp);
         if ($retryAfter > 0) {
             header('Retry-After: ' . $retryAfter);
@@ -573,7 +710,22 @@ function handleApiRequest(): never
         $newPassword = isset($input['new_password']) && is_string($input['new_password'])
             ? $input['new_password'] : null;
 
-        $auth = new AuthService(Database::connect());
+        // Beide Endpunkte teilen dieselben Zähler: ein Wechsel zwischen
+        // Profiländerung und Passwortänderung setzt den Schutz nicht zurück.
+        $database = Database::connect();
+        $rateLimiter = new LoginRateLimiter($database);
+        $clientIp = resolveClientIpAddress();
+        $retryAfter = $rateLimiter->passwordConfirmationRetryAfter((int) $user['id'], $clientIp);
+        if ($retryAfter > 0) {
+            header('Retry-After: ' . $retryAfter);
+            JsonResponse::error(
+                'PASSWORD_CONFIRMATION_RATE_LIMITED',
+                'Zu viele fehlgeschlagene Passwortbestätigungen. Bitte später erneut versuchen.',
+                429
+            );
+        }
+
+        $auth = new AuthService($database);
         try {
             $profile = $auth->updateProfile(
                 (int) $user['id'],
@@ -583,8 +735,13 @@ function handleApiRequest(): never
                 $newPassword
             );
         } catch (RuntimeException $exception) {
+            if ($exception->getMessage() === 'Das aktuelle Passwort ist nicht korrekt.') {
+                $rateLimiter->recordPasswordConfirmationFailure((int) $user['id'], $clientIp);
+            }
             JsonResponse::error('PROFILE_UPDATE_FAILED', $exception->getMessage(), 422);
         }
+
+        $rateLimiter->clearPasswordConfirmationFailures((int) $user['id'], $clientIp);
 
         // Die Sitzung erhält die neuen Kontodaten; ein Passwortwechsel erneuert zusätzlich die Sitzungskennung.
         $_SESSION['user']['email'] = $profile['email'];
@@ -605,7 +762,20 @@ function handleApiRequest(): never
         $newPassword = isset($input['new_password']) && is_string($input['new_password'])
             ? $input['new_password'] : '';
 
-        $auth = new AuthService(Database::connect());
+        $database = Database::connect();
+        $rateLimiter = new LoginRateLimiter($database);
+        $clientIp = resolveClientIpAddress();
+        $retryAfter = $rateLimiter->passwordConfirmationRetryAfter((int) $user['id'], $clientIp);
+        if ($retryAfter > 0) {
+            header('Retry-After: ' . $retryAfter);
+            JsonResponse::error(
+                'PASSWORD_CONFIRMATION_RATE_LIMITED',
+                'Zu viele fehlgeschlagene Passwortbestätigungen. Bitte später erneut versuchen.',
+                429
+            );
+        }
+
+        $auth = new AuthService($database);
         try {
             $changed = $auth->changePassword((int) $user['id'], $currentPassword, $newPassword);
         } catch (RuntimeException $exception) {
@@ -613,8 +783,11 @@ function handleApiRequest(): never
         }
 
         if (!$changed) {
+            $rateLimiter->recordPasswordConfirmationFailure((int) $user['id'], $clientIp);
             JsonResponse::error('PASSWORD_INVALID', 'Das bisherige Passwort ist nicht korrekt.', 400);
         }
+
+        $rateLimiter->clearPasswordConfirmationFailures((int) $user['id'], $clientIp);
 
         SessionManager::regenerate();
         $csrfToken = CsrfProtection::rotateToken();
@@ -898,10 +1071,29 @@ function handleApiRequest(): never
     }
 
     // Mitarbeiter stellen Frei-Anträge zu eigenen Diensten; Teamleitungen lesen die offene Liste.
-    if ($method === 'GET' && $path === '/api/v1/team/free-requests') {
+    // Die Vorgangsübersicht erhält nur die eigenen Abwesenheiten mit neutraler Kategorie und Planungsstatus.
+    if ($method === 'GET' && $path === '/api/v1/team/absences/mine') {
         $user = requireAuthenticatedUser();
         $teamId = filter_input(INPUT_GET, 'team_id', FILTER_VALIDATE_INT);
         if (!is_int($teamId) || $teamId < 1) JsonResponse::error('INVALID_TEAM', 'Die Team-ID ist ungültig.', 400);
+        $database = Database::connect();
+        if (!(new TeamService($database))->hasRole((int) $user['id'], $teamId, 'employee')) {
+            JsonResponse::error('FORBIDDEN', 'Nur Mitarbeiter dieses Teams können eigene Abwesenheiten abrufen.', 403);
+        }
+        JsonResponse::send([
+            'success' => true,
+            'absences' => (new AbsenceService($database))->listForEmployee($teamId, (int) $user['id']),
+        ]);
+    }
+
+    if ($method === 'GET' && $path === '/api/v1/team/free-requests') {
+        $user = requireAuthenticatedUser();
+        $teamId = filter_input(INPUT_GET, 'team_id', FILTER_VALIDATE_INT);
+        $month = isset($_GET['month']) && is_string($_GET['month']) ? $_GET['month'] : null;
+        if (!is_int($teamId) || $teamId < 1) JsonResponse::error('INVALID_TEAM', 'Die Team-ID ist ungültig.', 400);
+        if ($month !== null && !preg_match('/^\\d{4}-(0[1-9]|1[0-2])$/D', $month)) {
+            JsonResponse::error('INVALID_MONTH', 'Der ausgewählte Monat ist ungültig.', 400);
+        }
         $database = Database::connect();
         $roles = new TeamService($database);
         // Die Mitarbeiter-App erhält ausschließlich die persönliche Mitarbeitersicht,
@@ -916,6 +1108,7 @@ function handleApiRequest(): never
             'requests'=>$isLead ? $requests->listOpenForTeam($teamId) : [],
             'requested_shift_ids'=>$isLead ? [] : $requests->listOpenShiftIdsForEmployee($teamId,(int)$user['id']),
             'rejected_requests'=>$isLead ? [] : $requests->listRejectedForEmployee($teamId,(int)$user['id']),
+            'my_requests'=>$isLead ? [] : $requests->listForEmployee($teamId,(int)$user['id'],$month),
         ]);
     }
 
@@ -971,7 +1164,11 @@ function handleApiRequest(): never
     if ($method === 'GET' && $path === '/api/v1/team/shift-swaps') {
         $user = requireAuthenticatedUser();
         $teamId = filter_input(INPUT_GET, 'team_id', FILTER_VALIDATE_INT);
+        $month = isset($_GET['month']) && is_string($_GET['month']) ? $_GET['month'] : null;
         if (!is_int($teamId) || $teamId < 1) JsonResponse::error('INVALID_TEAM', 'Die Team-ID ist ungültig.', 400);
+        if ($month !== null && !preg_match('/^\\d{4}-(0[1-9]|1[0-2])$/D', $month)) {
+            JsonResponse::error('INVALID_MONTH', 'Der ausgewählte Monat ist ungültig.', 400);
+        }
         $database = Database::connect();
         $roles = new TeamService($database);
         // Teamweite Leitungslisten bleiben im nativen Mitarbeiterbereich verborgen.
@@ -982,7 +1179,7 @@ function handleApiRequest(): never
         $service = new ShiftSwapService($database);
         JsonResponse::send([
             'success' => true,
-            'offers' => $isEmployee ? $service->listForEmployee($teamId, (int)$user['id']) : [],
+            'offers' => $isEmployee ? $service->listForEmployee($teamId, (int)$user['id'], $month) : [],
             'team_offers' => $isLead ? $service->listForTeamLead($teamId) : [],
         ]);
     }
@@ -1055,7 +1252,7 @@ function handleApiRequest(): never
         if (!(new TeamService($database))->hasRole((int) $user['id'], $teamId, 'team_lead')) {
             JsonResponse::error('FORBIDDEN', 'Nur die Teamleitung darf die Vertragssollstunden verwalten.', 403);
         }
-        $entries = (new ContractHoursService($database))->listForTeam($teamId);
+        $entries = (new ContractHoursService($database))->listForTeam($teamId, 200, $month);
         JsonResponse::send(['success' => true, 'entries' => $entries]);
     }
 
@@ -1144,6 +1341,34 @@ function handleApiRequest(): never
         ]]);
     }
 
+    // Dienstplanänderungen: persönliche Sicht und getrennte Teamleitungssicht.
+    if ($method === 'GET' && $path === '/api/v1/team/schedule-changes') {
+        $user = requireAuthenticatedUser();
+        $teamId = filter_input(INPUT_GET, 'team_id', FILTER_VALIDATE_INT);
+        $view = isset($_GET['view']) && is_string($_GET['view']) ? $_GET['view'] : 'mine';
+        $month = isset($_GET['month']) && is_string($_GET['month']) ? $_GET['month'] : null;
+        if (!is_int($teamId) || $teamId < 1 || !in_array($view, ['mine', 'team'], true)
+            || ($month !== null && !preg_match('/^\\d{4}-(0[1-9]|1[0-2])$/D', $month))) {
+            JsonResponse::error('INVALID_REQUEST', 'Team oder Änderungsansicht ist ungültig.', 400);
+        }
+
+        $database = Database::connect();
+        $roles = new TeamService($database);
+        if ($view === 'team') {
+            if (!$roles->hasRole((int) $user['id'], $teamId, 'team_lead')) {
+                JsonResponse::error('FORBIDDEN', 'Die teamweite Änderungsübersicht ist ausschließlich für die Teamleitung bestimmt.', 403);
+            }
+            $changes = (new ScheduleChangeService($database))->listForTeam($teamId, 200, $month);
+        } else {
+            if (!$roles->hasRole((int) $user['id'], $teamId, 'employee')
+                && !$roles->hasRole((int) $user['id'], $teamId, 'team_lead')) {
+                JsonResponse::error('FORBIDDEN', 'Die persönliche Änderungsübersicht ist nur für Mitglieder dieses Teams bestimmt.', 403);
+            }
+            $changes = (new ScheduleChangeService($database))->listForEmployee($teamId, (int) $user['id'], 100, $month);
+        }
+        JsonResponse::send(['success' => true, 'view' => $view, 'changes' => $changes]);
+    }
+
     // Monatsstatus: Teammitglieder dürfen ihn lesen, ändern darf ihn nur die Teamleitung.
     if ($method === 'GET' && $path === '/api/v1/team/plan-status') {
         $user = requireAuthenticatedUser();
@@ -1188,6 +1413,64 @@ function handleApiRequest(): never
             JsonResponse::error('PLAN_STATUS_INVALID', $exception->getMessage(), 422);
         }
         JsonResponse::send(['success' => true, 'plan_status' => $status]);
+    }
+
+    // Jahresbezogene Dienstplansicherungen sind ausschließlich für Teamleitungen verfügbar.
+    if ($method === 'GET' && $path === '/api/v1/team/plan-backups') {
+        $user = requireAuthenticatedUser();
+        $teamId = filter_input(INPUT_GET, 'team_id', FILTER_VALIDATE_INT);
+        $year = filter_input(INPUT_GET, 'year', FILTER_VALIDATE_INT);
+        if (!is_int($teamId) || $teamId < 1 || !is_int($year) || $year < 2000 || $year > 2200) {
+            JsonResponse::error('INVALID_BACKUP_QUERY', 'Team oder Kalenderjahr ist ungültig.', 400);
+        }
+        $database = Database::connect();
+        if (!(new TeamService($database))->hasRole((int) $user['id'], $teamId, 'team_lead')) {
+            JsonResponse::error('FORBIDDEN', 'Nur die Teamleitung darf Dienstplansicherungen einsehen.', 403);
+        }
+        JsonResponse::send([
+            'success' => true,
+            'backups' => (new PlanBackupService($database))->listYearBackups($teamId, $year),
+        ]);
+    }
+
+    if ($method === 'POST' && $path === '/api/v1/team/plan-backups') {
+        $user = requireAuthenticatedUser();
+        $input = readJsonBody();
+        $teamId = readPositiveInt($input, 'team_id');
+        $year = readPositiveInt($input, 'year');
+        if ($teamId < 1 || $year < 2000 || $year > 2200) {
+            JsonResponse::error('INVALID_BACKUP_QUERY', 'Team oder Kalenderjahr ist ungültig.', 400);
+        }
+        $database = Database::connect();
+        if (!(new TeamService($database))->hasRole((int) $user['id'], $teamId, 'team_lead')) {
+            JsonResponse::error('FORBIDDEN', 'Nur die Teamleitung darf Dienstpläne sichern.', 403);
+        }
+        try {
+            $result = (new PlanBackupService($database))->createYearBackups($teamId, (int) $user['id'], $year);
+        } catch (RuntimeException $exception) {
+            JsonResponse::error('PLAN_BACKUP_FAILED', $exception->getMessage(), 422);
+        }
+        JsonResponse::send(['success' => true] + $result);
+    }
+
+    if ($method === 'POST' && $path === '/api/v1/team/plan-backups/restore') {
+        $user = requireAuthenticatedUser();
+        $input = readJsonBody();
+        $teamId = readPositiveInt($input, 'team_id');
+        $backupIds = $input['backup_ids'] ?? [];
+        if ($teamId < 1 || !is_array($backupIds) || $backupIds === [] || count($backupIds) > 12) {
+            JsonResponse::error('INVALID_BACKUP_SELECTION', 'Bitte wähle gültige Sicherungen aus.', 400);
+        }
+        $database = Database::connect();
+        if (!(new TeamService($database))->hasRole((int) $user['id'], $teamId, 'team_lead')) {
+            JsonResponse::error('FORBIDDEN', 'Nur die Teamleitung darf Dienstpläne wiederherstellen.', 403);
+        }
+        try {
+            $restored = (new PlanBackupService($database))->restoreMany($teamId, (int) $user['id'], $backupIds);
+        } catch (RuntimeException $exception) {
+            JsonResponse::error('PLAN_RESTORE_FAILED', $exception->getMessage(), 422);
+        }
+        JsonResponse::send(['success' => true, 'restored' => $restored]);
     }
 
     // Kalenderabwesenheiten sind für Teammitglieder sichtbar, Gründe nur für Teamleitungen.

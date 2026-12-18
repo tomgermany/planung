@@ -114,6 +114,41 @@ final class FreeRequestService
         ],$q->fetchAll(PDO::FETCH_ASSOC));
     }
 
+    /**
+     * Liefert den vollständigen Frei-Antragsverlauf ausschließlich für das eigene Konto.
+     *
+     * @return list<array<string,mixed>>
+     */
+    public function listForEmployee(int $teamId, int $employeeUserId, ?string $month = null): array
+    {
+        // Optionaler Monatsfilter: Die App lädt nur den ausgewählten Monat.
+        $sql = "SELECT id, shift_id, shift_date, start_time, end_time, type_code, type_name,
+                       status, created_at, updated_at
+                FROM free_requests
+                WHERE team_id = :team_id AND employee_user_id = :employee_id";
+        $params = ['team_id' => $teamId, 'employee_id' => $employeeUserId];
+        if ($month !== null) {
+            $sql .= " AND shift_date >= :month_start AND shift_date < :month_end";
+            $params['month_start'] = $month . '-01';
+            $params['month_end'] = (new \DateTimeImmutable($month . '-01'))->modify('+1 month')->format('Y-m-d');
+        }
+        $sql .= " ORDER BY created_at DESC, id DESC";
+        $query = $this->database->prepare($sql);
+        $query->execute($params);
+        return array_map(static fn (array $row): array => [
+            'id' => (string) $row['id'],
+            'shiftId' => (string) $row['shift_id'],
+            'date' => (string) $row['shift_date'],
+            'start' => substr((string) $row['start_time'], 0, 5),
+            'end' => substr((string) $row['end_time'], 0, 5),
+            'typeCode' => (string) ($row['type_code'] ?? ''),
+            'typeName' => (string) ($row['type_name'] ?? ''),
+            'status' => (string) $row['status'],
+            'requestedAt' => (string) $row['created_at'],
+            'updatedAt' => (string) $row['updated_at'],
+        ], $query->fetchAll(PDO::FETCH_ASSOC));
+    }
+
     /** @return list<string> Dienst-IDs, für die der Mitarbeiter einen offenen Antrag gestellt hat. */
     public function listOpenShiftIdsForEmployee(int $teamId,int $employeeUserId): array
     {
@@ -160,8 +195,8 @@ final class FreeRequestService
     /**
      * Entscheidet einen offenen Frei-Antrag atomar.
      *
-     * Bei Genehmigung wird der konkrete Dienst entfernt und der betroffene
-     * Monatsplan auf "bearbeitung" gesetzt. Bei Ablehnung bleibt der Dienst bestehen.
+     * Bei Genehmigung wird der konkrete Dienst entfernt. Ein bereits fertiger Monatsplan
+     * wird wieder auf "bearbeitung" gesetzt; bei Entwürfen bleibt der Status unverändert.
      * Entscheidung, Dienständerung und Statuswechsel werden gemeinsam protokolliert.
      *
      * @return array{id:string,status:string,month:string,shift_deleted:bool,notification_queued:bool}
@@ -197,7 +232,9 @@ final class FreeRequestService
             if ($decision === 'genehmigt') {
                 // Nur wenn der ursprüngliche Dienst noch existiert, darf der Antrag genehmigt werden.
                 $shiftQuery = $this->database->prepare(
-                    'SELECT id FROM shifts
+                    'SELECT id, date_value, employee_user_id, start_time, end_time,
+                            type_code, type_name, is_pool_open
+                     FROM shifts
                      WHERE id = :shift_id AND team_id = :team_id
                      LIMIT 1' . Database::forUpdateClause($this->database)
                 );
@@ -205,7 +242,8 @@ final class FreeRequestService
                     'shift_id' => (int) $request['shift_id'],
                     'team_id' => $teamId,
                 ]);
-                if ($shiftQuery->fetchColumn() === false) {
+                $shiftBefore = $shiftQuery->fetch(PDO::FETCH_ASSOC);
+                if (!$shiftBefore) {
                     throw new RuntimeException('Der zugehörige Dienst ist nicht mehr im Dienstplan vorhanden. Der Antrag kann daher nicht genehmigt werden.');
                 }
 
@@ -217,33 +255,12 @@ final class FreeRequestService
                     'team_id' => $teamId,
                 ]);
                 $shiftDeleted = $deleteShift->rowCount() === 1;
+                if ($shiftDeleted) {
 
-                // Der Monat wird auch dann auf Bearbeitung gesetzt, wenn er zuvor Entwurf war.
-                $monthStatusQuery = $this->database->prepare(
-                    'SELECT status FROM monthly_plan_statuses
-                     WHERE team_id = :team_id AND month_key = :month_key
-                     LIMIT 1' . Database::forUpdateClause($this->database)
-                );
-                $monthStatusQuery->execute(['team_id' => $teamId, 'month_key' => $month]);
-                $previousMonthStatus = $monthStatusQuery->fetchColumn();
-                $previousMonthStatus = $previousMonthStatus === false ? 'entwurf' : (string) $previousMonthStatus;
-
-                $saveMonthStatusSql = $this->database->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite'
-                    ? "INSERT INTO monthly_plan_statuses (team_id, month_key, status, updated_by)
-                       VALUES (:team_id, :month_key, 'bearbeitung', :actor_id)
-                       ON CONFLICT(team_id, month_key) DO UPDATE SET
-                           status = 'bearbeitung', updated_by = excluded.updated_by"
-                    : "INSERT INTO monthly_plan_statuses (team_id, month_key, status, updated_by)
-                       VALUES (:team_id, :month_key, 'bearbeitung', :actor_id)
-                       ON DUPLICATE KEY UPDATE status = 'bearbeitung', updated_by = VALUES(updated_by)";
-                $saveMonthStatus = $this->database->prepare($saveMonthStatusSql);
-                $saveMonthStatus->execute([
-                    'team_id' => $teamId,
-                    'month_key' => $month,
-                    'actor_id' => $actorUserId,
-                ]);
-            } else {
-                $previousMonthStatus = null;
+                    (new MonthPlanService($this->database))->reopenAfterChange(
+                        $teamId, $actorUserId, $month, 'free_request_approved'
+                    );
+                }
             }
 
             // Der Antrag erhält den endgültigen Status.
@@ -298,29 +315,7 @@ final class FreeRequestService
                 ], JSON_THROW_ON_ERROR),
             ]);
 
-            if ($decision === 'genehmigt' && $previousMonthStatus !== 'bearbeitung') {
-                $monthAudit = $this->database->prepare(
-                    "INSERT INTO audit_events
-                        (team_id, actor_user_id, actor_display_name, actor_email, event_type,
-                         object_type, object_id, metadata_json)
-                     VALUES
-                        (:team_id, :actor_id, :actor_name, :actor_email, 'month_plan.status_changed',
-                         'month_plan', :month_key, :metadata)"
-                );
-                $monthAudit->execute([
-                    'team_id' => $teamId,
-                    'actor_id' => $actorUserId,
-                    'actor_name' => $actor['display_name'],
-                    'actor_email' => $actor['email'],
-                    'month_key' => $month,
-                    'metadata' => json_encode([
-                        'from' => $previousMonthStatus,
-                        'to' => 'bearbeitung',
-                        'reason' => 'free_request_approved',
-                        'free_request_id' => $requestId,
-                    ], JSON_THROW_ON_ERROR),
-                ]);
-            }
+
 
             Database::commit($this->database);
 

@@ -26,7 +26,7 @@ CREATE TABLE login_rate_limits (
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     PRIMARY KEY (bucket_type, identifier_hash),
     KEY idx_login_rate_limits_window (window_started_at),
-    CONSTRAINT chk_login_rate_limits_bucket CHECK (bucket_type IN ('ip', 'account_ip'))
+    CONSTRAINT chk_login_rate_limits_bucket CHECK (bucket_type IN ('ip', 'account_ip', 'account', 'refresh_ip', 'refresh_token', 'password_account', 'password_ip'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE users (
@@ -158,6 +158,7 @@ CREATE TABLE IF NOT EXISTS monthly_plan_statuses (
     team_id BIGINT UNSIGNED NOT NULL,
     month_key CHAR(7) NOT NULL,
     status VARCHAR(20) NOT NULL DEFAULT 'entwurf',
+    published_at DATETIME NULL,
     updated_by BIGINT UNSIGNED NULL,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     PRIMARY KEY (team_id, month_key),
@@ -165,6 +166,27 @@ CREATE TABLE IF NOT EXISTS monthly_plan_statuses (
     CONSTRAINT chk_monthly_plan_status_value CHECK (status IN ('entwurf', 'bearbeitung', 'fertig')),
     CONSTRAINT fk_monthly_plan_status_team FOREIGN KEY (team_id) REFERENCES teams (id) ON DELETE CASCADE,
     CONSTRAINT fk_monthly_plan_status_user FOREIGN KEY (updated_by) REFERENCES users (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+
+-- Unveränderliche Versionen fertiger Monatsdienstpläne.
+-- Der SHA-256-Prüfwert schützt vor unbemerkten Änderungen am gespeicherten Snapshot.
+CREATE TABLE plan_backups (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    team_id BIGINT UNSIGNED NOT NULL,
+    month_key CHAR(7) NOT NULL,
+    version_no INT UNSIGNED NOT NULL,
+    snapshot_json LONGTEXT NOT NULL,
+    snapshot_sha256 CHAR(64) NOT NULL,
+    created_by BIGINT UNSIGNED NULL,
+    actor_display_name VARCHAR(120) NOT NULL,
+    actor_email VARCHAR(254) NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    UNIQUE KEY uq_plan_backups_version (team_id, month_key, version_no),
+    KEY idx_plan_backups_team_month (team_id, month_key, created_at),
+    CONSTRAINT fk_plan_backups_team FOREIGN KEY (team_id) REFERENCES teams (id) ON DELETE CASCADE,
+    CONSTRAINT fk_plan_backups_actor FOREIGN KEY (created_by) REFERENCES users (id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 
@@ -330,8 +352,8 @@ CREATE TABLE mobile_devices (
     CONSTRAINT fk_mobile_devices_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Refresh-Tokens werden gehasht gespeichert. Verbrauchte Datensätze bleiben zunächst
--- erhalten, damit eine erneute Verwendung (Replay) erkannt und die Token-Familie gesperrt wird.
+-- Refresh-Tokens werden gehasht gespeichert. Verbrauchte Datensätze bleiben bis zum
+-- Ablauf der Token-Familie erhalten, damit Replay-Versuche erkannt werden können.
 CREATE TABLE mobile_refresh_tokens (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
     device_id BIGINT UNSIGNED NOT NULL,
@@ -346,6 +368,7 @@ CREATE TABLE mobile_refresh_tokens (
     UNIQUE KEY uq_mobile_refresh_token_hash (token_hash),
     KEY idx_mobile_refresh_device_family (device_id, token_family),
     KEY idx_mobile_refresh_expiry (expires_at),
+    KEY idx_mobile_refresh_family_expiry (family_expires_at),
     CONSTRAINT fk_mobile_refresh_device FOREIGN KEY (device_id) REFERENCES mobile_devices (id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -365,6 +388,15 @@ CREATE TABLE mobile_access_tokens (
     KEY idx_mobile_access_expiry (expires_at),
     CONSTRAINT fk_mobile_access_device FOREIGN KEY (device_id) REFERENCES mobile_devices (id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+
+-- Intervallsteuerung für leichte, request-basierte Wartungsaufgaben.
+CREATE TABLE app_maintenance_state (
+    task_key VARCHAR(100) NOT NULL,
+    last_run_at DATETIME NULL,
+    PRIMARY KEY (task_key)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+INSERT INTO app_maintenance_state (task_key, last_run_at) VALUES ('mobile_token_cleanup', NULL);
 
 
 -- Teambezogene Sperren für registrierte App-Geräte.
